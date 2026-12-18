@@ -44,6 +44,7 @@ func (s *countingStore) GetLatestHeight(ctx context.Context) (uint64, error) {
 func TestBatchChargesPerItem(t *testing.T) {
 	store := &countingStore{mockStorage: &mockStorage{latestHeight: 7}}
 	server := NewServer(store, zap.NewNop())
+	t.Cleanup(server.Close)
 	defer server.Close()
 	limiter := middleware.NewRateLimiter(5, 10, zap.NewNop())
 	defer limiter.Stop()
@@ -86,6 +87,7 @@ func TestBatchStopsWhenClientGone(t *testing.T) {
 		}
 	}
 	server := NewServer(store, zap.NewNop())
+	t.Cleanup(server.Close)
 	defer server.Close()
 
 	r := httptest.NewRequest(http.MethodPost, "/rpc", batchBody(50)).WithContext(ctx)
@@ -99,6 +101,7 @@ func TestBatchStopsWhenClientGone(t *testing.T) {
 func TestBatchWithoutLimiterIsUnchanged(t *testing.T) {
 	store := &countingStore{mockStorage: &mockStorage{latestHeight: 7}}
 	server := NewServer(store, zap.NewNop())
+	t.Cleanup(server.Close)
 	defer server.Close()
 
 	w := httptest.NewRecorder()

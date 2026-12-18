@@ -45,6 +45,7 @@ func TestFeeDelegationTxOutput(t *testing.T) {
 	}
 
 	srv := NewServer(st, zap.NewNop())
+	t.Cleanup(srv.Close)
 	var nodeTxs []map[string]any
 	var block struct {
 		Transactions []map[string]any `json:"transactions"`

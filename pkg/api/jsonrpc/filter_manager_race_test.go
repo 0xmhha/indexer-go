@@ -20,6 +20,7 @@ const filterRaceRounds = 200
 func TestGetFilterReturnsSnapshot(t *testing.T) {
 	fm := NewFilterManager(t.Context(), time.Minute)
 	t.Cleanup(fm.Close)
+	t.Cleanup(fm.Close)
 	id := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{}, 5, false)
 
 	first, ok := fm.GetFilter(id)
@@ -37,6 +38,7 @@ func TestGetFilterReturnsSnapshot(t *testing.T) {
 // request records a poll point is race free (run with -race).
 func TestConcurrentPollAndSetPollPointHasNoRace(t *testing.T) {
 	fm := NewFilterManager(t.Context(), time.Minute)
+	t.Cleanup(fm.Close)
 	t.Cleanup(fm.Close)
 	id := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{}, 0, false)
 	db, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))

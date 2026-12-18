@@ -35,6 +35,7 @@ func (s *executionSnapshotProbe) GetLatestHeight(ctx context.Context) (uint64, e
 func TestExecutionJSONRPCReadSnapshotAndRewindError(t *testing.T) {
 	s := &executionSnapshotProbe{mockStorage: &mockStorage{}}
 	h := NewHandler(s, zap.NewNop())
+	t.Cleanup(h.Close)
 	defer h.Close()
 	_, err := h.HandleMethod(t.Context(), "getLatestHeight", nil)
 	require.Nil(t, err)
@@ -62,6 +63,7 @@ func (s executionStateProbe) VisibleExecutionCode(context.Context, execwire.Addr
 func TestExecutionJSONRPCStateValuesAndStrictParameters(t *testing.T) {
 	s := executionStateProbe{&executionSnapshotProbe{mockStorage: &mockStorage{}}}
 	h := NewHandler(s, zap.NewNop())
+	t.Cleanup(h.Close)
 	defer h.Close()
 	result, err := h.HandleMethod(t.Context(), "getExecutionAccount", json.RawMessage(`{"address":"0x0000000000000000000000000000000000000001"}`))
 	require.Nil(t, err)

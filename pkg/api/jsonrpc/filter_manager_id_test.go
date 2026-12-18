@@ -18,6 +18,7 @@ func newTestFilterManager(t *testing.T) *FilterManager {
 	t.Helper()
 	fm := NewFilterManager(context.Background(), time.Minute)
 	t.Cleanup(fm.Close)
+	t.Cleanup(fm.Close)
 	return fm
 }
 

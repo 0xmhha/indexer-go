@@ -561,6 +561,7 @@ func TestJSONRPCServer(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("GetLatestHeight", func(t *testing.T) {
 		reqBody := `{"jsonrpc":"2.0","method":"getLatestHeight","params":{},"id":1}`
@@ -778,7 +779,9 @@ func TestJSONRPCMethods(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 	serverWithData := NewServer(storeWithData, logger)
+	t.Cleanup(serverWithData.Close)
 	ctx := context.Background()
 
 	t.Run("GetBlock_InvalidParams_MissingNumber", func(t *testing.T) {
@@ -932,6 +935,7 @@ func TestJSONRPCMethods(t *testing.T) {
 	t.Run("GetLatestHeight_Error", func(t *testing.T) {
 		errorStore := &mockStorageWithErrors{}
 		errorServer := NewServer(errorStore, logger)
+		t.Cleanup(errorServer.Close)
 		params := json.RawMessage(`{}`)
 		_, err := errorServer.HandleMethodDirect(ctx, "getLatestHeight", params)
 		if err == nil {
@@ -945,6 +949,7 @@ func TestJSONRPCMethods(t *testing.T) {
 	t.Run("GetBlock_StorageError", func(t *testing.T) {
 		errorStore := &mockStorageWithErrors{}
 		errorServer := NewServer(errorStore, logger)
+		t.Cleanup(errorServer.Close)
 		params := json.RawMessage(`{"number": 1}`)
 		_, err := errorServer.HandleMethodDirect(ctx, "getBlock", params)
 		if err == nil {
@@ -955,6 +960,7 @@ func TestJSONRPCMethods(t *testing.T) {
 	t.Run("GetBlockByHash_StorageError", func(t *testing.T) {
 		errorStore := &mockStorageWithErrors{}
 		errorServer := NewServer(errorStore, logger)
+		t.Cleanup(errorServer.Close)
 		params := json.RawMessage(`{"hash": "0x123"}`)
 		_, err := errorServer.HandleMethodDirect(ctx, "getBlockByHash", params)
 		if err == nil {
@@ -965,6 +971,7 @@ func TestJSONRPCMethods(t *testing.T) {
 	t.Run("GetTxResult_StorageError", func(t *testing.T) {
 		errorStore := &mockStorageWithErrors{}
 		errorServer := NewServer(errorStore, logger)
+		t.Cleanup(errorServer.Close)
 		params := json.RawMessage(`{"hash": "0x123"}`)
 		_, err := errorServer.HandleMethodDirect(ctx, "getTxResult", params)
 		if err == nil {
@@ -975,6 +982,7 @@ func TestJSONRPCMethods(t *testing.T) {
 	t.Run("GetTxReceipt_StorageError", func(t *testing.T) {
 		errorStore := &mockStorageWithErrors{}
 		errorServer := NewServer(errorStore, logger)
+		t.Cleanup(errorServer.Close)
 		params := json.RawMessage(`{"hash": "0x123"}`)
 		_, err := errorServer.HandleMethodDirect(ctx, "getTxReceipt", params)
 		if err == nil {
@@ -1016,6 +1024,7 @@ func TestJSONRPCMethods(t *testing.T) {
 		}
 
 		serverWithDynamicTx := NewServer(storeWithDynamicTx, logger)
+		t.Cleanup(serverWithDynamicTx.Close)
 		params := json.RawMessage(`{"hash": "` + dynamicTx.Hash().Hex() + `"}`)
 		result, err := serverWithDynamicTx.HandleMethodDirect(ctx, "getTxResult", params)
 		if err != nil {
@@ -1069,6 +1078,7 @@ func TestJSONRPCMethods(t *testing.T) {
 		}
 
 		serverWithAccessListTx := NewServer(storeWithAccessListTx, logger)
+		t.Cleanup(serverWithAccessListTx.Close)
 		params := json.RawMessage(`{"hash": "` + accessListTx.Hash().Hex() + `"}`)
 		result, err := serverWithAccessListTx.HandleMethodDirect(ctx, "getTxResult", params)
 		if err != nil {
@@ -1121,6 +1131,7 @@ func TestJSONRPCMethods(t *testing.T) {
 		}
 
 		serverWithLogs := NewServer(storeWithLogs, logger)
+		t.Cleanup(serverWithLogs.Close)
 		params := json.RawMessage(`{"hash": "` + testTx.Hash().Hex() + `"}`)
 		result, err := serverWithLogs.HandleMethodDirect(ctx, "getTxReceipt", params)
 		if err != nil {
@@ -2119,6 +2130,7 @@ func TestJSONRPCServerEdgeCases(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("InvalidJSONRequest", func(t *testing.T) {
 		reqBody := `invalid json`
@@ -2172,6 +2184,7 @@ func TestJSONRPCBatchEdgeCases(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("EmptyBatch", func(t *testing.T) {
 		reqBody := `[]`
@@ -2295,6 +2308,7 @@ func TestTransactionJSONConversion(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"hash": "` + contractTx.Hash().Hex() + `"}`)
 		result, err := server.HandleMethodDirect(ctx, "getTxResult", params)
 		if err != nil {
@@ -2334,6 +2348,7 @@ func TestTransactionJSONConversion(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"hash": "` + zeroValueTx.Hash().Hex() + `"}`)
 		result, err := server.HandleMethodDirect(ctx, "getTxResult", params)
 		if err != nil {
@@ -2372,6 +2387,7 @@ func TestTransactionJSONConversion(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"hash": "` + contractTx.Hash().Hex() + `"}`)
 		result, err := server.HandleMethodDirect(ctx, "getTxReceipt", params)
 		if err != nil {
@@ -2400,6 +2416,7 @@ func TestJSONRPCErrorLogging(t *testing.T) {
 	// Use non-NotFound errors to trigger logging paths
 	errorStore := &mockStorageWithNonNotFoundErrors{}
 	server := NewServer(errorStore, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("GetBlock_DatabaseError", func(t *testing.T) {
 		params := json.RawMessage(`{"number": 1}`)

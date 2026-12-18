@@ -78,6 +78,7 @@ func TestAddressListAfterParam(t *testing.T) {
 	ctx := context.Background()
 	store := &cursorAddressStorage{mockAddressIndexStorage: &mockAddressIndexStorage{mockStorage: &mockStorage{}}}
 	server := NewServer(store, zap.NewNop())
+	t.Cleanup(server.Close)
 
 	result, rpcErr := server.HandleMethodDirect(ctx, "getERC20TransfersByToken", json.RawMessage(`{"token": "0x01", "limit": 5, "offset": 3, "after": "prev"}`))
 	require.Nil(t, rpcErr)
