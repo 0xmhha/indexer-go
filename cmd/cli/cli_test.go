@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/pkg/app"
@@ -240,4 +241,25 @@ func TestBuildInjectsVersion(t *testing.T) {
 		}
 		require.Equal(t, map[string]bool{"version": true, "commit": true, "buildTime": true}, got, file)
 	}
+}
+
+func TestNewLoggerHonorsLevelForJSON(t *testing.T) {
+	log, err := newLogger(config.LogConfig{Format: "json", Level: "error"})
+	require.NoError(t, err)
+	defer func() { _ = log.Sync() }()
+	require.False(t, log.Core().Enabled(zapcore.InfoLevel))
+	require.True(t, log.Core().Enabled(zapcore.ErrorLevel))
+}
+
+func TestNewLoggerJSONDefaultLevelIsInfo(t *testing.T) {
+	log, err := newLogger(config.LogConfig{Format: "json", Level: "info"})
+	require.NoError(t, err)
+	defer func() { _ = log.Sync() }()
+	require.False(t, log.Core().Enabled(zapcore.DebugLevel))
+	require.True(t, log.Core().Enabled(zapcore.InfoLevel))
+}
+
+func TestNewLoggerRejectsInvalidLevel(t *testing.T) {
+	_, err := newLogger(config.LogConfig{Format: "json", Level: "loud"})
+	require.Error(t, err)
 }

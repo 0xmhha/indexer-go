@@ -62,6 +62,17 @@ func NewProduction() (*zap.Logger, error) {
 	return config.Build()
 }
 
+// NewProductionWithLevel creates the production logger (JSON encoding,
+// sampling, stack traces for errors) at the named level. It returns an error
+// when level is not a zap level name.
+func NewProductionWithLevel(level string) (*zap.Logger, error) {
+	config := zap.NewProductionConfig()
+	if err := config.Level.UnmarshalText([]byte(level)); err != nil {
+		return nil, fmt.Errorf("invalid log level %q: %w", level, err)
+	}
+	return config.Build()
+}
+
 // NewWithConfig creates a logger with the specified configuration
 func NewWithConfig(cfg *Config) (*zap.Logger, error) {
 	if cfg == nil {

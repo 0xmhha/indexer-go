@@ -363,3 +363,16 @@ func TestConfigValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestNewProductionWithLevel(t *testing.T) {
+	log, err := NewProductionWithLevel("warn")
+	if err != nil {
+		t.Fatalf("NewProductionWithLevel() error = %v", err)
+	}
+	if log.Core().Enabled(zapcore.InfoLevel) || !log.Core().Enabled(zapcore.WarnLevel) {
+		t.Fatal("level warn not applied")
+	}
+	if _, err := NewProductionWithLevel("loud"); err == nil {
+		t.Fatal("expected an error for an unknown level")
+	}
+}
