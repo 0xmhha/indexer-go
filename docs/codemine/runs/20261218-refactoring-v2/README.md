@@ -123,7 +123,8 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - V2-P6 연결 조건: GraphQL 검증 경로를 연결할 때 etherscan과 같은 대기 잡 집합이나 조건부 저장 포트를 써야 같은 주소의 동시 검증이 서로 덮어쓰지 않는다.
 - V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
 - (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.
-- (처리됨) `pkg/storage` goleak 도입 중 발견: `pebble.Open`이 실패하면 Pebble이 만든 디스크 상태 검사 파일시스템의 고루틴이 프로세스가 끝날 때까지 남는다. `NewPebbleStorage`가 래퍼를 직접 만들어 `opts.FS`로 넘기고, Open 실패 때와 `PebbleStorage.Close`에서 닫는다. 멀티체인에서 열기에 실패한 체인을 다시 시작할 때마다 고루틴이 하나씩 늘던 문제다.
+- (처리됨, #305 `82c256f`) `pkg/storage` goleak 도입 중 발견: `pebble.Open`이 실패하면 Pebble이 만든 디스크 상태 검사 파일시스템의 고루틴이 프로세스가 끝날 때까지 남는다. `NewPebbleStorage`가 래퍼를 직접 만들어 `opts.FS`로 넘기고, Open 실패 때와 `PebbleStorage.Close`에서 닫는다. 멀티체인에서 열기에 실패한 체인을 다시 시작할 때마다 고루틴이 하나씩 늘던 문제다.
+- (처리됨) `ChainInstance.Stop`이 ctx 만료로 Start의 끝을 기다리다 포기하면, 이미 `Indexer`를 넘겨받은 run 고루틴의 인덱서를 닫지 않았다. 이제 포기한 경로도 `Indexer`를 가져가 run이 끝난 뒤 닫는다. `TestStopTimedOutDuringStartTailClosesIndexer`가 고정하고, #303의 `stopIndexerBus` 우회는 뺐다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준
 
