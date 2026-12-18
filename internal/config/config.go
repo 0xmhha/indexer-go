@@ -313,6 +313,12 @@ type APIConfig struct {
 	// JSONRPC bounds what one JSON-RPC client may hold.
 	JSONRPC APIJSONRPCConfig `yaml:"jsonrpc"`
 
+	// MaxOffset is the largest list offset the APIs accept (GraphQL,
+	// JSON-RPC and REST); a request over it is refused before the store is
+	// read. Deeper pages are read with the after cursor. It must be
+	// positive.
+	MaxOffset int `yaml:"max_offset"`
+
 	// SubscriptionEngine delivers GraphQL subscriptions through the
 	// subscription engine (refactoring plan R3-3): events encoded once per
 	// subscription kind, slow connections disconnected with the sequence to
@@ -762,6 +768,7 @@ func NewConfig() *Config {
 	cfg.API.JSONRPC = APIJSONRPCConfig{
 		MaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
 	}
+	cfg.API.MaxOffset = constants.DefaultMaxOffset
 	return cfg
 }
 
@@ -1299,6 +1306,13 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.API.JSONRPC.MaxFiltersPerClient = val
 	}
+	if v := os.Getenv("INDEXER_API_MAX_OFFSET"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_MAX_OFFSET: %w", err)
+		}
+		c.API.MaxOffset = val
+	}
 
 	// System contracts configuration
 	if enabled := os.Getenv("INDEXER_SYSTEM_CONTRACTS_ENABLED"); enabled != "" {
@@ -1782,6 +1796,9 @@ func (a *APIConfig) validate() error {
 	}
 	if a.JSONRPC.MaxFiltersPerClient <= 0 {
 		return fmt.Errorf("api.jsonrpc.max_filters_per_client must be positive")
+	}
+	if a.MaxOffset <= 0 {
+		return fmt.Errorf("api.max_offset must be positive (got %d); the default is %d", a.MaxOffset, constants.DefaultMaxOffset)
 	}
 	return nil
 }

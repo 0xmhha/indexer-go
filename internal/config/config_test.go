@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -57,7 +58,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "valid config",
 			config: &Config{
-				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
+				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}, MaxOffset: constants.DefaultMaxOffset},
 				RPC: RPCConfig{
 					Endpoint: "http://localhost:8545",
 					Timeout:  30 * time.Second,
@@ -116,7 +117,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "invalid worker count",
 			config: &Config{
-				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
+				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}, MaxOffset: constants.DefaultMaxOffset},
 				RPC: RPCConfig{
 					Endpoint: "http://localhost:8545",
 					Timeout:  30 * time.Second,
@@ -139,7 +140,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "invalid chunk size",
 			config: &Config{
-				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
+				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}, MaxOffset: constants.DefaultMaxOffset},
 				RPC: RPCConfig{
 					Endpoint: "http://localhost:8545",
 					Timeout:  30 * time.Second,
@@ -527,7 +528,7 @@ log:
 // TestValidateInvalidLogLevel tests validation with invalid log level
 func TestValidateInvalidLogLevel(t *testing.T) {
 	cfg := &Config{
-		API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
+		API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}, MaxOffset: constants.DefaultMaxOffset},
 		RPC: RPCConfig{
 			Endpoint: "http://localhost:8545",
 			Timeout:  30 * time.Second,
@@ -553,7 +554,7 @@ func TestValidateInvalidLogLevel(t *testing.T) {
 // TestValidateInvalidLogFormat tests validation with invalid log format
 func TestValidateInvalidLogFormat(t *testing.T) {
 	cfg := &Config{
-		API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
+		API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}, MaxOffset: constants.DefaultMaxOffset},
 		RPC: RPCConfig{
 			Endpoint: "http://localhost:8545",
 			Timeout:  30 * time.Second,
@@ -980,7 +981,7 @@ func TestNodeFeedRequiresQueuedFullStateIngest(t *testing.T) {
 }
 
 func TestAPIKeyAuthRequiresKeys(t *testing.T) {
-	cfg := &APIConfig{EnableKeyAuth: true, JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 1}}
+	cfg := &APIConfig{EnableKeyAuth: true, JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 1}, MaxOffset: constants.DefaultMaxOffset}
 	require.Error(t, cfg.validate())
 	cfg.Keys = map[string]string{"web": strings.Repeat("k", minAPIKeyLength)}
 	require.NoError(t, cfg.validate())
@@ -1003,7 +1004,7 @@ func TestKeyScopesValidation(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := (&APIConfig{Keys: tc.keys, KeyScopes: tc.scopes, JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 1}}).validate()
+			err := (&APIConfig{Keys: tc.keys, KeyScopes: tc.scopes, JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 1}, MaxOffset: constants.DefaultMaxOffset}).validate()
 			if tc.wantErr {
 				require.Error(t, err)
 			} else {
@@ -1075,5 +1076,39 @@ func TestAPIJSONRPCFilterCap(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "api.jsonrpc.max_filters_per_client") {
 			t.Errorf("cap %d: error = %v, want one naming api.jsonrpc.max_filters_per_client", n, err)
 		}
+	}
+}
+
+func TestConfig_MaxOffset(t *testing.T) {
+	t.Run("default", func(t *testing.T) {
+		require.Equal(t, 10000, NewConfig().API.MaxOffset)
+	})
+	t.Run("yaml", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "c.yaml")
+		require.NoError(t, os.WriteFile(path, []byte("api:\n  max_offset: 500\n"), 0o600))
+		cfg, err := LoadUnvalidated(path)
+		require.NoError(t, err)
+		require.Equal(t, 500, cfg.API.MaxOffset)
+	})
+	t.Run("environment", func(t *testing.T) {
+		t.Setenv("INDEXER_API_MAX_OFFSET", "250")
+		cfg, err := LoadUnvalidated("")
+		require.NoError(t, err)
+		require.Equal(t, 250, cfg.API.MaxOffset)
+	})
+	t.Run("bad environment", func(t *testing.T) {
+		t.Setenv("INDEXER_API_MAX_OFFSET", "many")
+		_, err := LoadUnvalidated("")
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "INDEXER_API_MAX_OFFSET")
+	})
+	for _, v := range []int{0, -1} {
+		t.Run(fmt.Sprintf("rejects %d", v), func(t *testing.T) {
+			cfg := NewConfig()
+			cfg.API.MaxOffset = v
+			err := cfg.API.validate()
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "api.max_offset")
+		})
 	}
 }

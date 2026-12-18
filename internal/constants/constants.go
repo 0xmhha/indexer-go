@@ -51,6 +51,10 @@ const (
 	// GraphQL request: about 2x the costliest indexer-frontend query asking
 	// for pages of 100
 	DefaultGraphQLMaxComplexity = 5000
+
+	// DefaultMaxOffset is the default largest list offset the APIs accept
+	// (api.max_offset).
+	DefaultMaxOffset = 10000
 )
 
 // API Paths

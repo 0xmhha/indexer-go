@@ -49,6 +49,9 @@ type Config struct {
 	// JSONRPCMaxFiltersPerClient is how many active JSON-RPC filters one
 	// client address may hold (must be positive).
 	JSONRPCMaxFiltersPerClient int
+	// MaxOffset is the largest list offset GraphQL, JSON-RPC and REST
+	// accept (0: no limit).
+	MaxOffset int
 
 	// MaxHeaderBytes is the maximum size of request headers
 	MaxHeaderBytes int
@@ -159,6 +162,7 @@ func DefaultConfig() *Config {
 		RateLimitBurst:             constants.DefaultRateLimitBurst,
 		GraphQLMaxDepth:            constants.DefaultGraphQLMaxDepth,
 		GraphQLMaxComplexity:       constants.DefaultGraphQLMaxComplexity,
+		MaxOffset:                  constants.DefaultMaxOffset,
 		JSONRPCMaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
 		EnableAPIKeyAuth:           false, // Disabled by default for development
 	}
@@ -202,6 +206,9 @@ func (c *Config) Validate() error {
 	}
 	if c.JSONRPCMaxFiltersPerClient <= 0 {
 		return errors.New("JSON-RPC max filters per client must be positive")
+	}
+	if c.MaxOffset < 0 {
+		return errors.New("max offset cannot be negative")
 	}
 	if _, err := apimiddleware.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return err
