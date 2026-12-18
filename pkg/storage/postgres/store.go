@@ -52,8 +52,19 @@ type Options struct {
 	WritablePrefixes []string
 }
 
-// Store implements the storage ports on PostgreSQL.
+// Store implements the storage ports on PostgreSQL. It is the facade over
+// Pool4Coordinator, which owns the one pool and the state every method
+// shares; the ports' methods are promoted from it.
 type Store struct {
+	*Pool4Coordinator
+}
+
+// Pool4Coordinator owns the single connection pool (max_conns 4) and the
+// state shared by every store method: the schema, read-only mode, the
+// API's reserved query connection, the execution-mode flag and the genesis
+// lookup memo. The pool is reached only through its methods, except where
+// TestRepositoriesDoNotTouchPool lists a direct use.
+type Pool4Coordinator struct {
 	pool          *pgxpool.Pool
 	executionMode atomic.Bool
 	schema        string
@@ -84,7 +95,7 @@ type Store struct {
 // migrates nor reads the database, so tests can attach a store to a pool
 // they configured themselves.
 func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
-	return &Store{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
+	return &Store{Pool4Coordinator: &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}}
 }
 
 // Open connects to the database, creates the schema when missing, and
@@ -143,7 +154,7 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 }
 
 // Close closes the connection pool.
-func (s *Store) Close() error {
+func (s *Pool4Coordinator) Close() error {
 	s.queryMu.Lock()
 	s.queryClosing = true
 	if s.queryReader != nil {
@@ -167,7 +178,7 @@ type blockTxKey struct{}
 
 // q returns where a call made with ctx runs: the block transaction of this
 // store bound to ctx, or the pool.
-func (s *Store) q(ctx context.Context) querier {
+func (s *Pool4Coordinator) q(ctx context.Context) querier {
 	if tx := s.boundTx(ctx); tx != nil {
 		return tx.q()
 	}
@@ -182,7 +193,7 @@ func (s *Store) q(ctx context.Context) querier {
 	return s.pool
 }
 
-func (s *Store) boundTx(ctx context.Context) *blockTx {
+func (s *Pool4Coordinator) boundTx(ctx context.Context) *blockTx {
 	if ctx == nil {
 		return nil
 	}
@@ -193,7 +204,7 @@ func (s *Store) boundTx(ctx context.Context) *blockTx {
 }
 
 // write checks that the store accepts writes.
-func (s *Store) write() error {
+func (s *Pool4Coordinator) write() error {
 	if s.readOnly {
 		return port.ErrReadOnly
 	}
@@ -202,7 +213,7 @@ func (s *Store) write() error {
 
 // writeKey checks that the store accepts a write of a key-value key: any
 // key, or with ReadOnly a key under a writable prefix.
-func (s *Store) writeKey(key []byte) error {
+func (s *Pool4Coordinator) writeKey(key []byte) error {
 	if !s.readOnly {
 		return nil
 	}
@@ -216,7 +227,7 @@ func (s *Store) writeKey(key []byte) error {
 
 // inTx runs fn in the block transaction bound to ctx, or in a transaction
 // of its own, so a method's writes apply together.
-func (s *Store) inTx(ctx context.Context, fn func(q querier) error) error {
+func (s *Pool4Coordinator) inTx(ctx context.Context, fn func(q querier) error) error {
 	if s.executionReadBound(ctx) {
 		return port.ErrReadOnly
 	}
@@ -231,7 +242,7 @@ func (s *Store) inTx(ctx context.Context, fn func(q querier) error) error {
 
 // blockTx is an open block transaction.
 type blockTx struct {
-	owner  *Store
+	owner  *Pool4Coordinator
 	tx     pgx.Tx
 	done   bool
 	height *uint64
@@ -253,7 +264,7 @@ type blockTx struct {
 var _ port.BlockTransactor = (*Store)(nil)
 
 // BeginBlock implements port.BlockTransactor.
-func (s *Store) BeginBlock(ctx context.Context) (context.Context, port.BlockTx, error) {
+func (s *Pool4Coordinator) BeginBlock(ctx context.Context) (context.Context, port.BlockTx, error) {
 	if s.executionReadBound(ctx) {
 		return nil, nil, port.ErrReadOnly
 	}

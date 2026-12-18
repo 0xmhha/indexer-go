@@ -31,7 +31,7 @@ func (s *Store) CommitExecution(ctx context.Context, p port.ExecutionPublication
 	if err != nil {
 		return false, err
 	}
-	bt := &blockTx{owner: s, tx: tx}
+	bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 	defer bt.Rollback()
 	var locked bool
 	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock_shared("+executionLockSQL+")").Scan(&locked); err != nil {

@@ -74,7 +74,7 @@ func (s *Store) WriteExecutionPart(ctx context.Context, p port.ExecutionPart, ap
 		if _, err := tx.Exec(ctx, "SELECT set_config('indexer.height',$1,true)", strconv.FormatUint(p.Ref.Height, 10)); err != nil {
 			return err
 		}
-		bt := &blockTx{owner: s, tx: tx}
+		bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 		bound := context.WithValue(ctx, blockTxKey{}, bt)
 		scope := &executionPartScope{part: p, chain: c.Chain}
 		scope.active.Store(true)

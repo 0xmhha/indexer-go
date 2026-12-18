@@ -17,7 +17,7 @@ import (
 
 type rawDeletionKey struct{}
 type rawDeletionScope struct {
-	owner  *Store
+	owner  *Pool4Coordinator
 	digest execwire.Hash
 	active atomic.Bool
 }
@@ -128,7 +128,7 @@ func (s *Store) WithExecutionRawDeletion(ctx context.Context, p retention.Permit
 		if err := s.persistRawTicket(ctx, p, e, false); err != nil {
 			return err
 		}
-		scope := &rawDeletionScope{owner: s, digest: digest}
+		scope := &rawDeletionScope{owner: s.Pool4Coordinator, digest: digest}
 		scope.active.Store(true)
 		defer scope.active.Store(false)
 		bound = context.WithValue(bound, rawDeletionKey{}, scope)
@@ -149,7 +149,7 @@ func (s *Store) CheckExecutionRawDeletion(ctx context.Context, p retention.Permi
 		return port.ErrClosed
 	}
 	scope, _ := ctx.Value(rawDeletionKey{}).(*rawDeletionScope)
-	if scope == nil || scope.owner != s || !scope.active.Load() || s.boundTx(ctx) == nil {
+	if scope == nil || scope.owner != s.Pool4Coordinator || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed
 	}
 	if err := ctx.Err(); err != nil {

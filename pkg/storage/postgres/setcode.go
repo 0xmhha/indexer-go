@@ -89,7 +89,7 @@ func (s *Store) GetRecentSetCodeAuthorizations(ctx context.Context, limit int) (
 }
 
 // count runs a count query.
-func (s *Store) count(ctx context.Context, sql string, args ...any) (int, error) {
+func (s *Pool4Coordinator) count(ctx context.Context, sql string, args ...any) (int, error) {
 	var n int
 	err := s.q(ctx).QueryRow(ctx, sql, args...).Scan(&n)
 	return n, err

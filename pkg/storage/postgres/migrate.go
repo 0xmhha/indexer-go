@@ -77,7 +77,7 @@ const migrateLock = 0x696e6478 // "indx"
 
 // Migrate applies the migrations the schema has not had yet. A schema newer
 // than this build is refused.
-func (s *Store) Migrate(ctx context.Context) error {
+func (s *Pool4Coordinator) Migrate(ctx context.Context) error {
 	ms, err := migrations()
 	if err != nil {
 		return err
@@ -122,7 +122,7 @@ func appliedVersion(ctx context.Context, q querier) (int, error) {
 
 // checkVersion fails unless the schema is at this build's version (a
 // read-only store does not migrate).
-func (s *Store) checkVersion(ctx context.Context) error {
+func (s *Pool4Coordinator) checkVersion(ctx context.Context) error {
 	var exists bool
 	if err := s.pool.QueryRow(ctx, "SELECT to_regclass('schema_migrations') IS NOT NULL").Scan(&exists); err != nil {
 		return fmt.Errorf("postgres: read schema version: %w", err)

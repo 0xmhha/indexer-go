@@ -45,7 +45,7 @@ func (s *Store) BootstrapExecution(ctx context.Context, r io.Reader, m format.Ma
 		if e := executionDurable(ctx, tx); e != nil {
 			return e
 		}
-		bt := &blockTx{owner: s, tx: tx}
+		bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 		bound := context.WithValue(ctx, blockTxKey{}, bt)
 		cfg := port.ExecutionConfig{Chain: m.Chain, Anchor: m.Ref, AnchorRoot: m.Root, PartitionBlocks: 1_000_000}
 		control := port.ExecutionControl{ExecutionConfig: cfg, Generation: 1, Visible: m.Ref, Root: m.Root}

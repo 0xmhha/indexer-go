@@ -206,7 +206,7 @@ func (s *Store) CompleteExecutionRetention(ctx context.Context, p retention.Perm
 }
 func (s *Store) retentionFresh(ctx context.Context, tx pgx.Tx, p retention.Permit, pending bool, fresh func(context.Context) error) error {
 	// All maintenance DML is flushed before this separate uncached canonical read.
-	bound := context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s, tx: tx})
+	bound := context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s.Pool4Coordinator, tx: tx})
 	if err := fresh(bound); err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func (s *Store) withExecutionRetention(ctx context.Context, p retention.Permit, 
 		if coverage != p.Coverage || !bytes.Equal(baseline, p.BaselineDigest[:]) {
 			return port.ErrExecutionCoverage
 		}
-		return apply(context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s, tx: tx}))
+		return apply(context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s.Pool4Coordinator, tx: tx}))
 	})
 }
 

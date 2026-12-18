@@ -14,7 +14,7 @@ import (
 
 type executionReadKey struct{}
 
-func (s *Store) loadExecutionMode(ctx context.Context) error {
+func (s *Pool4Coordinator) loadExecutionMode(ctx context.Context) error {
 	var active bool
 	if err := s.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM exec_control WHERE id) OR EXISTS(SELECT 1 FROM exec_rewinds)").Scan(&active); err != nil {
 		return err
@@ -22,7 +22,7 @@ func (s *Store) loadExecutionMode(ctx context.Context) error {
 	s.executionMode.Store(active)
 	return nil
 }
-func (s *Store) executionReadBound(ctx context.Context) bool {
+func (s *Pool4Coordinator) executionReadBound(ctx context.Context) bool {
 	if ctx == nil {
 		return false
 	}
@@ -71,7 +71,7 @@ func (s *Store) ReadSnapshot(ctx context.Context, read func(context.Context) err
 		return port.ErrExecutionRewinding
 	}
 	viewCtx, cancel := context.WithCancel(ctx)
-	v := &executionReadView{owner: s, tx: tx, ctx: viewCtx, cancel: cancel, gate: make(chan struct{}, 1)}
+	v := &executionReadView{owner: s.Pool4Coordinator, tx: tx, ctx: viewCtx, cancel: cancel, gate: make(chan struct{}, 1)}
 	v.gate <- struct{}{}
 	defer v.stop()
 	return read(context.WithValue(viewCtx, executionReadKey{}, v))
@@ -80,7 +80,7 @@ func (s *Store) ReadSnapshot(ctx context.Context, read func(context.Context) err
 // executionReadConnection reuses an API reservation when supplied. The caller
 // must finish its transaction before returning this synchronous connection loan.
 func (s *Store) executionReadConnection(ctx context.Context) (*pgxpool.Conn, func(), error) {
-	if reader, ok := ctx.Value(queryReaderKey{}).(*reservedQueryReader); ok && reader.owner == s {
+	if reader, ok := ctx.Value(queryReaderKey{}).(*reservedQueryReader); ok && reader.owner == s.Pool4Coordinator {
 		return reader.acquire(ctx)
 	}
 	conn, err := s.pool.Acquire(ctx)
@@ -91,7 +91,7 @@ func (s *Store) executionReadConnection(ctx context.Context) (*pgxpool.Conn, fun
 }
 
 type executionReadView struct {
-	owner   *Store
+	owner   *Pool4Coordinator
 	tx      pgx.Tx
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -260,4 +260,4 @@ func (r *executionReadRows) Conn() *pgx.Conn { r.mu.Lock(); defer r.mu.Unlock();
 
 var _ port.QuerySnapshotter = (*Store)(nil)
 
-func (s *Store) ExecutionSnapshotsEnabled() bool { return s.executionMode.Load() }
+func (s *Pool4Coordinator) ExecutionSnapshotsEnabled() bool { return s.executionMode.Load() }
