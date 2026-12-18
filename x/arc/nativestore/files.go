@@ -19,7 +19,6 @@ func readJSON(path string, v any) error          { return files.ReadJSON(path, v
 func writeJSON(path string, v any) error         { return files.WriteJSON(path, v) }
 func removeTree(path string) error               { return files.RemoveTree(path) }
 func identity(path string) (fileIdentity, error) { return files.Identity(path) }
-func regular(path string) error                  { return files.Regular(path) }
 func freeBytes(path string) (uint64, error)      { return files.FreeBytes(path) }
 func treeBytes(ctx context.Context, path string) (uint64, error) {
 	return files.TreeBytes(ctx, path)
