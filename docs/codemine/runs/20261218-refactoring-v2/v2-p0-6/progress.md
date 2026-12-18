@@ -132,3 +132,51 @@ Go 명령은 샌드박스에서 캐시 락이 막혀 `dangerouslyDisableSandbox`
 - 직접 구독(`direct`) 연결 추적과 종료: 2.6의 남은 위험이다.
 - 골든과 스냅샷 파일은 고치지 않았다. `make test-ci-short`의 `pkg/app` 골든 시험이 통과했다.
 - `betterleaks`: 커밋마다 staged 스캔을 하지 못했다. 커밋을 모두 만든 뒤 `betterleaks git . --log-opts="main..HEAD"`로 브랜치 전체를 스캔했고 "no leaks found"였다. push 전에 오케스트레이터가 staged 스캔 규칙대로 한 번 더 돌린다.
+
+## 리뷰 반영 (D1)
+
+리뷰의 D1(Stop이 끝나기 전에 상태가 Stopped가 되어 새 Start가 끼어든다)을 고쳤다.
+
+### RED
+
+`TestStartDuringCancelledStartTailIsRefused`(`internal/multichain/instance_lifecycle_test.go`)를 추가했다. 취소된 시작이 "chain instance stopped while starting"을 로그하는 순간(`zap.Hooks`) 두 번째 `Start`를 부른다. 로그 훅이 순서를 고정하므로 `time.Sleep`으로 맞추지 않는다.
+`zap.NewNop`은 훅을 실행하지 않아 활성 코어(`discardCore`)를 쓴다.
+
+수정 전 코드의 결과:
+
+```
+--- FAIL: TestStartDuringCancelledStartTailIsRefused (0.10s)
+    instance_lifecycle_test.go:163:
+        Error:      	Expected error with "chain is already running" in chain but got nil.
+        Messages:   	a Start during the Stop is refused
+FAIL	github.com/0xmhha/indexer-go/internal/multichain	0.645s
+```
+
+두 번째 `Start`가 통과했다는 뜻이다. 리뷰가 본 좀비(status=stopped, 인덱서 분리, run 미종료)의 원인이 그대로 드러났다.
+
+### 수정 (`internal/multichain/instance.go`)
+
+- `Start`(`:112`): factory 뒤 취소 여부를 `runCtx.Err() != nil || status == StatusStopping`으로 판단한다.
+- `finishStoppedStart`(`:148-156`): `idx.Close()`만 하고 상태를 바꾸지 않는다. Stop이 진행 중이면 상태는 `Stopping`으로 남고 Stop이 끝에서 `Stopped`로 바꾼다(`:215`).
+- `Stop`의 `starting` 대기 시간 초과 경로(`:181-185`): `return nil` 앞에서 `Stopped`로 바꾼다. 늦게 돌아온 `Start`는 `runCtx.Err()`로 정지를 알아채고 상태를 건드리지 않는다.
+- 호출자 ctx만 끝난 경우(Stop 없음)는 아무도 `Starting`을 벗어나게 하지 않으므로, 이 경우에 한해 `Start`가 `Stopped`로 바꾼다(`:117-119`). 조건은 상태가 `Starting`이고 `ci.starting`이 자기 채널일 때다. 새 `Start`가 이미 들어왔으면 건드리지 않는다.
+- 락 순서: 락은 `statusMu` 하나다. `Start` 주석에 적었다.
+- 건드리지 않은 것: `Stop`의 ctx 마감 경로(`:208-212`)는 수정 전부터 `Wait` 고루틴을 남긴 채 `Stopped`로 바꾼다. 이 경로는 넓히지 않았다.
+
+### 게이트
+
+패턴 `^(TestManagerConfigValidateAppliesChainDefaults|TestStopDuringStartLeavesNoZombie|TestStartDuringCancelledStartTailIsRefused|TestConcurrentStartStopHasNoRace|TestStopJoinsMetricsTracker)$`
+
+| 명령 | 결과 |
+| --- | --- |
+| `GOMAXPROCS=1 go test -race -count=200 -run <패턴> ./internal/multichain` | ok, 62.3초 |
+| `go test -race -count=200 -run <패턴> ./internal/multichain` | ok, 62.4초 |
+| `go test -count=200 -run <패턴> ./internal/multichain` | ok, 61.0초 |
+| `go test -race -short ./internal/multichain ./pkg/app -run 'Multi\|Chain\|Instance'` | ok (1.7초, 8.4초) |
+| `go test -race -short ./internal/multichain` | ok, 4.7초 |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `make test-ci-short; echo EXIT=$?` 첫 실행 | EXIT=2. `pkg/api`의 `TestServerStopClosesSubscriptionEngine`가 한 번 실패했다(연결이 닫히지 않아 i/o timeout) |
+| `make test-ci-short; echo EXIT=$?` 재실행 | EXIT=0, FAIL 0건 |
+
+첫 실행의 실패는 D1과 무관하다. 이 수정은 `internal/multichain`만 바꾼다. 같은 시험을 단독으로 세 번 돌리면 모두 통과했다. 전체 시험을 병렬로 돌릴 때 dial 직후 `Stop`이 연결 등록보다 먼저 도는 창으로 보이지만 원인은 확인하지 못했다(확인 안 됨). 리뷰 3.6의 "남는 창"과 같은 계열이다. 후속으로 시험을 `Eventually`로 기다리게 하는 것을 검토할 만하다.

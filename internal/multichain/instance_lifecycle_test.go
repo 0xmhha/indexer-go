@@ -2,6 +2,7 @@ package multichain
 
 import (
 	"context"
+	"io"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
@@ -108,6 +110,63 @@ func TestStopDuringStartLeavesNoZombie(t *testing.T) {
 	require.Nil(t, ci.runningIndexer())
 	require.EqualValues(t, 1, idx.closes.Load(), "the indexer the factory built is closed once")
 	require.EqualValues(t, 0, idx.runs.Load(), "a stopped start never runs the indexer")
+}
+
+// discardCore is an enabled core that drops entries; zap runs hooks only for
+// entries a core accepts, which the no-op logger never does.
+func discardCore() zapcore.Core {
+	return zapcore.NewCore(zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig()),
+		zapcore.AddSync(io.Discard), zapcore.DebugLevel)
+}
+
+// TestStartDuringCancelledStartTailIsRefused: while a Stop is still in
+// progress, a cancelled start that has closed its indexer must not make the
+// chain look stopped. A Start issued at that moment (from the log hook of the
+// cancelled start, so the order is fixed without sleeping) is refused, and
+// the stopped chain runs no indexer.
+func TestStartDuringCancelledStartTailIsRefused(t *testing.T) {
+	first, second := newLifecycleIndexer(), newLifecycleIndexer()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	factory := func(context.Context, *ChainConfig) (Indexer, error) {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-release
+			return first, nil
+		}
+		return second, nil
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), lifecycleWithin)
+	defer cancel()
+	var ci *ChainInstance
+	secondErr := make(chan error, 1)
+	var once sync.Once
+	hook := zap.Hooks(func(e zapcore.Entry) error {
+		if e.Message == "chain instance stopped while starting" {
+			once.Do(func() { secondErr <- ci.Start(ctx) })
+		}
+		return nil
+	})
+	ci = NewChainInstance(testChainConfig("tail"), factory, zap.New(discardCore(), hook))
+
+	startErr := make(chan error, 1)
+	go func() { startErr <- ci.Start(ctx) }()
+	<-entered
+	stopDone := make(chan error, 1)
+	go func() { stopDone <- ci.Stop(ctx) }()
+	require.Never(t, func() bool { return len(stopDone) > 0 }, lifecycleNever, lifecycleTick,
+		"Stop returned while the factory was still building the indexer")
+	close(release)
+
+	require.ErrorIs(t, <-startErr, ErrChainStopped)
+	require.ErrorIs(t, <-secondErr, ErrChainAlreadyRunning, "a Start during the Stop is refused")
+	require.NoError(t, <-stopDone)
+	require.Equal(t, StatusStopped, ci.Status())
+	require.Nil(t, ci.runningIndexer())
+	require.EqualValues(t, 1, calls.Load(), "the refused Start never reaches the factory")
+	require.EqualValues(t, 1, first.closes.Load())
+	require.EqualValues(t, 0, second.runs.Load(), "no second indexer runs after Stop")
 }
 
 // TestConcurrentStartStopHasNoRace: starts and stops from several

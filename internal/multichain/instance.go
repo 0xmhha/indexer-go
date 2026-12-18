@@ -62,6 +62,9 @@ func NewChainInstance(cfg *ChainConfig, factory IndexerFactory, logger *zap.Logg
 
 // Start initializes and starts the chain instance.
 //
+// Lock order: statusMu is the only lock; nothing is called under it that
+// takes another. A cancelled start never sets Stopped while a Stop runs.
+//
 // A Stop that arrives while the factory still builds the indexer cancels the
 // start: Start closes what the factory built, leaves the chain stopped and
 // returns ErrChainStopped.
@@ -106,8 +109,15 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	}
 
 	ci.statusMu.Lock()
-	if ci.status == StatusStopping {
-		// Stop arrived while the factory ran; it owns the status change.
+	if runCtx.Err() != nil || ci.status == StatusStopping {
+		// The start was cancelled while the factory ran. A Stop in progress
+		// owns the status change and sets Stopped when it ends; setting it
+		// here would let a new Start in while that Stop still waits.
+		// Without a Stop (the caller's ctx ended) nobody else will leave
+		// Starting, unless a newer Start has already replaced this one.
+		if ci.status == StatusStarting && ci.starting == starting {
+			ci.setStatusLocked(StatusStopped)
+		}
 		ci.statusMu.Unlock()
 		cancel()
 		return ci.finishStoppedStart(idx)
@@ -136,12 +146,11 @@ func (ci *ChainInstance) stopRequested() bool {
 }
 
 // finishStoppedStart ends a start that a Stop cancelled: it closes idx (nil
-// when the factory built none) and leaves the chain stopped.
+// when the factory built none). It does not touch the status; Stop owns it.
 func (ci *ChainInstance) finishStoppedStart(idx Indexer) error {
 	if idx != nil {
 		idx.Close()
 	}
-	ci.setStatus(StatusStopped)
 	ci.logger.Info("chain instance stopped while starting")
 	return ErrChainStopped
 }
@@ -171,6 +180,8 @@ func (ci *ChainInstance) Stop(ctx context.Context) error {
 		case <-starting:
 		case <-ctx.Done():
 			ci.logger.Warn("chain instance stop timed out waiting for its start to end")
+			// The late start sees its cancelled runCtx and leaves the status alone.
+			ci.setStatus(StatusStopped)
 			return nil
 		}
 	}
