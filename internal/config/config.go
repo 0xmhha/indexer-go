@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,10 @@ type Config struct {
 	// Features turns registered features on or off (pkg/feature). Features
 	// not listed keep the chain profile's default.
 	Features map[string]FeatureConfig `yaml:"features"`
+
+	// legacyEventBusEnv names the set environment variables of the removed
+	// Redis and Kafka event bus settings (names only, never values).
+	legacyEventBusEnv []string
 }
 
 // FeatureConfig configures one feature: enabled, and the feature's own
@@ -433,7 +438,7 @@ type EventBusConfig struct {
 	// PublishBufferSize is the size of the publish buffer
 	PublishBufferSize int `yaml:"publish_buffer_size"`
 	// SubscriberBufferSize is the channel size of each API subscription
-	// (GraphQL subscriptions, JSON-RPC pending pool). Events are dropped for
+	// (GraphQL subscriptions). Events are dropped for
 	// a subscriber only when its channel is full.
 	SubscriberBufferSize int `yaml:"subscriber_buffer_size"`
 	// HistorySize is the number of events to keep in history for replay
@@ -446,89 +451,20 @@ type EventBusConfig struct {
 	// OutboxRetention is how many delivered events the outbox keeps in the
 	// database after the relay delivered them; 0 keeps all.
 	OutboxRetention uint64 `yaml:"outbox_retention"`
-	// Redis holds Redis EventBus configuration
-	Redis EventBusRedisConfig `yaml:"redis"`
-	// Kafka holds Kafka EventBus configuration
-	Kafka EventBusKafkaConfig `yaml:"kafka"`
+	// Redis and Kafka hold the sections of the removed Redis and Kafka event
+	// buses. Config files that still carry them keep loading; the content is
+	// discarded and UnsupportedSettings reports the keys.
+	Redis *RemovedSection `yaml:"redis,omitempty"`
+	Kafka *RemovedSection `yaml:"kafka,omitempty"`
 }
 
-// EventBusRedisConfig holds Redis Pub/Sub EventBus configuration
-type EventBusRedisConfig struct {
-	// Enabled indicates whether Redis EventBus is active
-	Enabled bool `yaml:"enabled"`
-	// Addresses is the list of Redis server addresses (supports cluster mode)
-	Addresses []string `yaml:"addresses"`
-	// Password is the Redis password
-	Password string `yaml:"password,omitempty"`
-	// DB is the Redis database number (ignored in cluster mode)
-	DB int `yaml:"db"`
-	// PoolSize is the maximum number of socket connections
-	PoolSize int `yaml:"pool_size"`
-	// MinIdleConns is the minimum number of idle connections
-	MinIdleConns int `yaml:"min_idle_conns"`
-	// MaxRetries is the maximum number of retries before giving up
-	MaxRetries int `yaml:"max_retries"`
-	// DialTimeout is the timeout for establishing new connections
-	DialTimeout time.Duration `yaml:"dial_timeout"`
-	// ReadTimeout is the timeout for socket reads
-	ReadTimeout time.Duration `yaml:"read_timeout"`
-	// WriteTimeout is the timeout for socket writes
-	WriteTimeout time.Duration `yaml:"write_timeout"`
-	// ChannelPrefix is the prefix for Redis Pub/Sub channels
-	ChannelPrefix string `yaml:"channel_prefix"`
-	// TLS holds TLS configuration for secure connections
-	TLS TLSConfig `yaml:"tls"`
-	// ClusterMode indicates whether to use Redis Cluster
-	ClusterMode bool `yaml:"cluster_mode"`
-}
+// RemovedSection is the placeholder of a config section whose feature was
+// removed. It accepts any content and keeps none, so strict decoding does not
+// reject files that still carry the section.
+type RemovedSection struct{}
 
-// EventBusKafkaConfig holds Kafka EventBus configuration
-type EventBusKafkaConfig struct {
-	// Enabled indicates whether Kafka EventBus is active
-	Enabled bool `yaml:"enabled"`
-	// Brokers is the list of Kafka broker addresses
-	Brokers []string `yaml:"brokers"`
-	// Topic is the Kafka topic for events
-	Topic string `yaml:"topic"`
-	// GroupID is the consumer group ID
-	GroupID string `yaml:"group_id"`
-	// ClientID is the client ID for this producer
-	ClientID string `yaml:"client_id"`
-	// SecurityProtocol is the security protocol: "PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"
-	SecurityProtocol string `yaml:"security_protocol"`
-	// SASLMechanism is the SASL mechanism: "PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"
-	SASLMechanism string `yaml:"sasl_mechanism"`
-	// SASLUsername is the SASL username
-	SASLUsername string `yaml:"sasl_username,omitempty"`
-	// SASLPassword is the SASL password
-	SASLPassword string `yaml:"sasl_password,omitempty"`
-	// BatchSize is the maximum size of a message batch
-	BatchSize int `yaml:"batch_size"`
-	// LingerMs is the time to wait for the batch to fill
-	LingerMs int `yaml:"linger_ms"`
-	// Compression is the compression type: "none", "gzip", "snappy", "lz4", "zstd"
-	Compression string `yaml:"compression"`
-	// RequiredAcks is the number of acknowledgments required: 0, 1, -1 (all)
-	RequiredAcks int `yaml:"required_acks"`
-	// TLS holds TLS configuration for secure connections
-	TLS TLSConfig `yaml:"tls"`
-}
-
-// TLSConfig holds TLS configuration for secure connections
-type TLSConfig struct {
-	// Enabled indicates whether TLS is enabled
-	Enabled bool `yaml:"enabled"`
-	// CertFile is the path to the client certificate file
-	CertFile string `yaml:"cert_file,omitempty"`
-	// KeyFile is the path to the client key file
-	KeyFile string `yaml:"key_file,omitempty"`
-	// CAFile is the path to the CA certificate file
-	CAFile string `yaml:"ca_file,omitempty"`
-	// InsecureSkipVerify disables server certificate verification
-	InsecureSkipVerify bool `yaml:"insecure_skip_verify"`
-	// ServerName is the expected server name for verification
-	ServerName string `yaml:"server_name,omitempty"`
-}
+// UnmarshalYAML discards the section's content.
+func (*RemovedSection) UnmarshalYAML(*yaml.Node) error { return nil }
 
 // Node roles (node.role).
 const (
@@ -913,50 +849,6 @@ func (c *Config) SetDefaults() {
 	}
 	if c.EventBus.HistorySize == 0 {
 		c.EventBus.HistorySize = 100
-	}
-	// Redis EventBus defaults
-	if c.EventBus.Redis.PoolSize == 0 {
-		c.EventBus.Redis.PoolSize = 100
-	}
-	if c.EventBus.Redis.MinIdleConns == 0 {
-		c.EventBus.Redis.MinIdleConns = 10
-	}
-	if c.EventBus.Redis.MaxRetries == 0 {
-		c.EventBus.Redis.MaxRetries = 3
-	}
-	if c.EventBus.Redis.DialTimeout == 0 {
-		c.EventBus.Redis.DialTimeout = 5 * time.Second
-	}
-	if c.EventBus.Redis.ReadTimeout == 0 {
-		c.EventBus.Redis.ReadTimeout = 3 * time.Second
-	}
-	if c.EventBus.Redis.WriteTimeout == 0 {
-		c.EventBus.Redis.WriteTimeout = 3 * time.Second
-	}
-	if c.EventBus.Redis.ChannelPrefix == "" {
-		c.EventBus.Redis.ChannelPrefix = "indexer:events"
-	}
-	// Kafka EventBus defaults
-	if c.EventBus.Kafka.Topic == "" {
-		c.EventBus.Kafka.Topic = "indexer-events"
-	}
-	if c.EventBus.Kafka.GroupID == "" {
-		c.EventBus.Kafka.GroupID = "indexer-group"
-	}
-	if c.EventBus.Kafka.SecurityProtocol == "" {
-		c.EventBus.Kafka.SecurityProtocol = "PLAINTEXT"
-	}
-	if c.EventBus.Kafka.BatchSize == 0 {
-		c.EventBus.Kafka.BatchSize = 16384
-	}
-	if c.EventBus.Kafka.LingerMs == 0 {
-		c.EventBus.Kafka.LingerMs = 5
-	}
-	if c.EventBus.Kafka.Compression == "" {
-		c.EventBus.Kafka.Compression = "snappy"
-	}
-	if c.EventBus.Kafka.RequiredAcks == 0 {
-		c.EventBus.Kafka.RequiredAcks = -1 // All replicas
 	}
 
 	// Node defaults
@@ -1407,74 +1299,7 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.EventBus.HistorySize = val
 	}
-	// Redis EventBus configuration
-	if redisEnabled := os.Getenv("INDEXER_EVENTBUS_REDIS_ENABLED"); redisEnabled != "" {
-		val, err := strconv.ParseBool(redisEnabled)
-		if err != nil {
-			return fmt.Errorf("invalid INDEXER_EVENTBUS_REDIS_ENABLED: %w", err)
-		}
-		c.EventBus.Redis.Enabled = val
-	}
-	if redisAddrs := os.Getenv("INDEXER_EVENTBUS_REDIS_ADDRESSES"); redisAddrs != "" {
-		addrs := make([]string, 0)
-		for _, addr := range strings.Split(redisAddrs, ",") {
-			addr = strings.TrimSpace(addr)
-			if addr != "" {
-				addrs = append(addrs, addr)
-			}
-		}
-		c.EventBus.Redis.Addresses = addrs
-	}
-	if redisPassword := os.Getenv("INDEXER_EVENTBUS_REDIS_PASSWORD"); redisPassword != "" {
-		c.EventBus.Redis.Password = redisPassword
-	}
-	if redisDB := os.Getenv("INDEXER_EVENTBUS_REDIS_DB"); redisDB != "" {
-		val, err := strconv.Atoi(redisDB)
-		if err != nil {
-			return fmt.Errorf("invalid INDEXER_EVENTBUS_REDIS_DB: %w", err)
-		}
-		c.EventBus.Redis.DB = val
-	}
-	if redisCluster := os.Getenv("INDEXER_EVENTBUS_REDIS_CLUSTER_MODE"); redisCluster != "" {
-		val, err := strconv.ParseBool(redisCluster)
-		if err != nil {
-			return fmt.Errorf("invalid INDEXER_EVENTBUS_REDIS_CLUSTER_MODE: %w", err)
-		}
-		c.EventBus.Redis.ClusterMode = val
-	}
-	// Kafka EventBus configuration
-	if kafkaEnabled := os.Getenv("INDEXER_EVENTBUS_KAFKA_ENABLED"); kafkaEnabled != "" {
-		val, err := strconv.ParseBool(kafkaEnabled)
-		if err != nil {
-			return fmt.Errorf("invalid INDEXER_EVENTBUS_KAFKA_ENABLED: %w", err)
-		}
-		c.EventBus.Kafka.Enabled = val
-	}
-	if kafkaBrokers := os.Getenv("INDEXER_EVENTBUS_KAFKA_BROKERS"); kafkaBrokers != "" {
-		brokers := make([]string, 0)
-		for _, broker := range strings.Split(kafkaBrokers, ",") {
-			broker = strings.TrimSpace(broker)
-			if broker != "" {
-				brokers = append(brokers, broker)
-			}
-		}
-		c.EventBus.Kafka.Brokers = brokers
-	}
-	if kafkaTopic := os.Getenv("INDEXER_EVENTBUS_KAFKA_TOPIC"); kafkaTopic != "" {
-		c.EventBus.Kafka.Topic = kafkaTopic
-	}
-	if kafkaGroupID := os.Getenv("INDEXER_EVENTBUS_KAFKA_GROUP_ID"); kafkaGroupID != "" {
-		c.EventBus.Kafka.GroupID = kafkaGroupID
-	}
-	if kafkaClientID := os.Getenv("INDEXER_EVENTBUS_KAFKA_CLIENT_ID"); kafkaClientID != "" {
-		c.EventBus.Kafka.ClientID = kafkaClientID
-	}
-	if kafkaSASLUser := os.Getenv("INDEXER_EVENTBUS_KAFKA_SASL_USERNAME"); kafkaSASLUser != "" {
-		c.EventBus.Kafka.SASLUsername = kafkaSASLUser
-	}
-	if kafkaSASLPass := os.Getenv("INDEXER_EVENTBUS_KAFKA_SASL_PASSWORD"); kafkaSASLPass != "" {
-		c.EventBus.Kafka.SASLPassword = kafkaSASLPass
-	}
+	c.legacyEventBusEnv = legacyEventBusEnv()
 
 	// Node configuration
 	if nodeID := os.Getenv("INDEXER_NODE_ID"); nodeID != "" {
@@ -1712,24 +1537,6 @@ func (c *Config) Validate() error {
 	if c.EventBus.HistorySize < 0 {
 		return fmt.Errorf("eventbus history size cannot be negative")
 	}
-	// Validate Redis configuration if enabled
-	if c.EventBus.Redis.Enabled {
-		if len(c.EventBus.Redis.Addresses) == 0 {
-			return fmt.Errorf("redis eventbus enabled but no addresses configured")
-		}
-		if c.EventBus.Redis.PoolSize <= 0 {
-			return fmt.Errorf("redis pool size must be positive")
-		}
-	}
-	// Validate Kafka configuration if enabled
-	if c.EventBus.Kafka.Enabled {
-		if len(c.EventBus.Kafka.Brokers) == 0 {
-			return fmt.Errorf("kafka eventbus enabled but no brokers configured")
-		}
-		if c.EventBus.Kafka.Topic == "" {
-			return fmt.Errorf("kafka topic is required when kafka is enabled")
-		}
-	}
 
 	// Validate Node configuration
 	switch c.NodeRole() {
@@ -1850,6 +1657,17 @@ func (c *Config) UnsupportedSettings() []string {
 	if c.EventBus.Type != "" && c.EventBus.Type != "local" {
 		out = append(out, fmt.Sprintf("eventbus.type=%q is not wired; the in-process event bus is used (node.priority is ignored too)", c.EventBus.Type))
 	}
+	if c.EventBus.Redis != nil {
+		out = append(out, "eventbus.redis is ignored: the Redis event bus was removed; remove the section")
+	}
+	if c.EventBus.Kafka != nil {
+		out = append(out, "eventbus.kafka is ignored: the Kafka event bus was removed; remove the section")
+	}
+	for _, prefix := range legacyEventBusEnvPrefixes {
+		if names := c.legacyEnvNames(prefix); len(names) > 0 {
+			out = append(out, strings.Join(names, ", ")+" are ignored: the Redis and Kafka event buses were removed")
+		}
+	}
 	if c.Watchlist.Enabled {
 		out = append(out, "watchlist.enabled has no effect: the watchlist was removed after v0.1.0")
 	}
@@ -1876,6 +1694,40 @@ func (c *Config) UnsupportedSettings() []string {
 			if setting.set {
 				out = append(out, setting.name+" has no effect in multichain mode: chains are configured by their multichain.chains entries")
 			}
+		}
+	}
+	return out
+}
+
+// legacyEventBusEnvPrefixes are the prefixes of the environment variables of
+// the removed Redis and Kafka event bus settings.
+var legacyEventBusEnvPrefixes = []string{"INDEXER_EVENTBUS_REDIS_", "INDEXER_EVENTBUS_KAFKA_"}
+
+// legacyEventBusEnv returns the names of the set variables that carry one of
+// legacyEventBusEnvPrefixes, sorted.
+func legacyEventBusEnv() []string {
+	var names []string
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if value == "" {
+			continue
+		}
+		for _, prefix := range legacyEventBusEnvPrefixes {
+			if strings.HasPrefix(name, prefix) {
+				names = append(names, name)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// legacyEnvNames returns the recorded legacy variable names with the prefix.
+func (c *Config) legacyEnvNames(prefix string) []string {
+	var out []string
+	for _, name := range c.legacyEventBusEnv {
+		if strings.HasPrefix(name, prefix) {
+			out = append(out, name)
 		}
 	}
 	return out

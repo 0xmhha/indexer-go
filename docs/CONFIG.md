@@ -481,30 +481,9 @@ eventbus:
   # 그룹은 시작 시점 뒤에 commit된 이벤트부터 받는다. node.id가 바뀌면 새 그룹이 되므로
   # 이전 그룹이 받지 못한 이벤트는 넘어간다. 전달이 끝난 항목은 지금 소비 중인 그룹 중
   # 가장 느린 그룹보다 outbox_retention개 넘게 뒤처진 것만 지운다.
-
-  # Redis 백엔드 (type: redis 또는 hybrid)
-  redis:
-    enabled: false
-    addresses:
-      - "localhost:6379"
-    password: ""
-    db: 0
-    pool_size: 10
-    channel_prefix: "indexer:"
-    cluster_mode: false
-    tls:
-      enabled: false
-
-  # Kafka 백엔드 (type: kafka 또는 hybrid)
-  kafka:
-    enabled: false
-    brokers:
-      - "localhost:9092"
-    topic: "indexer-events"
-    group_id: "indexer"
-    compression: "snappy"               # none | gzip | snappy | lz4 | zstd
-    required_acks: -1                   # 0 | 1 | -1 (all)
 ```
+
+Redis와 Kafka 이벤트 버스는 제거했다. 예전 설정 파일의 `eventbus.redis`, `eventbus.kafka` 섹션은 계속 읽히지만 내용은 버려지고, 시작할 때 경고가 나온다. `INDEXER_EVENTBUS_REDIS_*`, `INDEXER_EVENTBUS_KAFKA_*` 환경 변수도 무시하고 경고한다. `eventbus.type`은 `local`만 쓰인다.
 
 ### Multi-Chain
 
