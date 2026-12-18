@@ -377,16 +377,16 @@ var pageFields = map[string]pageFieldSource{
 	"tokens": observed, "tokenHolders": observed, "searchTokens": observed, "reorgs": observed,
 	"dynamicContractEvents": shared,
 	"executionCalls":        declared,
-	"balanceHistory":        generic, "blocks": generic, "blocksByTimeRange": generic, "bundlers": generic,
+	"balanceHistory":        generic, "blocks": generic, "blocksByTimeRange": observed, "bundlers": generic,
 	"contracts": generic, "contractsByCreator": generic,
 	"erc20TransfersByAddress": generic, "erc20TransfersByToken": generic,
 	"erc721TransfersByAddress": generic, "erc721TransfersByToken": generic,
 	"factories": generic, "installedModules": generic, "internalTransactionsByAddress": generic,
 	"listModuleStats": generic, "logs": generic, "nftsByOwner": generic, "paymasters": generic,
-	"recentSetCodeTransactions": generic, "search": generic,
+	"recentSetCodeTransactions": observed, "search": observed,
 	"setCodeAuthorizationsByAuthority": generic, "setCodeAuthorizationsByTarget": generic,
-	"smartAccounts": generic, "topAddressesByGasUsed": generic, "topAddressesByTxCount": generic,
-	"topMiners": generic, "transactions": generic, "transactionsByAddress": generic,
+	"smartAccounts": generic, "topAddressesByGasUsed": observed, "topAddressesByTxCount": observed,
+	"topMiners": observed, "transactions": generic, "transactionsByAddress": generic,
 	"transactionsByAddressFiltered": generic, "userOperations": generic, "userOperationsBySender": generic,
 }
 
@@ -425,10 +425,58 @@ func observedPage(t *testing.T, field, limit string) int {
 		require.Len(t, rec.reorgPages, 1)
 		return rec.reorgPages[0].Limit
 	default:
-		t.Fatalf("no recorder for %s", field)
+		q, ok := genericQueries[field]
+		if !ok {
+			t.Fatalf("no recorder for %s", field)
+		}
+		run(t, h, q(limit))
+		require.Len(t, rec.seen[field], 1, field)
+		return rec.seen[field][0]
 	}
 	require.Len(t, rec.pages, 1)
 	return rec.pages[0].Limit
+}
+
+// limitArg is ", limit: N" or "" for the fields with a limit argument.
+func limitArg(limit string) string {
+	if limit == "" {
+		return ""
+	}
+	return ", limit: " + limit
+}
+
+// pageArg is "pagination: {limit: N}" or "" for the fields with a pagination argument.
+func pageArg(limit string) string {
+	if limit == "" {
+		return ""
+	}
+	return ", pagination: {limit: " + limit + "}"
+}
+
+// genericQueries are the generic page fields whose store call is recorded: the
+// five fields with a limit argument and two with a pagination argument. The
+// others read their page through the same parsePaginationParams.
+var genericQueries = map[string]func(limit string) string{
+	"topMiners": func(l string) string { return `{ topMiners(fromBlock: "0"` + limitArg(l) + `) { address } }` },
+	"topAddressesByGasUsed": func(l string) string {
+		return `{ topAddressesByGasUsed(fromBlock: "0", toBlock: "9"` + limitArg(l) + `) { address } }`
+	},
+	"topAddressesByTxCount": func(l string) string {
+		return `{ topAddressesByTxCount(fromBlock: "0", toBlock: "9"` + limitArg(l) + `) { address } }`
+	},
+	"recentSetCodeTransactions": func(l string) string {
+		if l == "" {
+			return `{ recentSetCodeTransactions { hash } }`
+		}
+		return `{ recentSetCodeTransactions(limit: ` + l + `) { hash } }`
+	},
+	"search": func(l string) string { return `{ search(query: "x"` + limitArg(l) + `) { type } }` },
+	"blocksByTimeRange": func(l string) string {
+		return `{ blocksByTimeRange(fromTime: "0", toTime: "9"` + pageArg(l) + `) { nodes { number } } }`
+	},
+	"balanceHistory": func(l string) string {
+		return `{ balanceHistory(address: "0x01", fromBlock: "0", toBlock: "9"` + pageArg(l) + `) { nodes { blockNumber } } }`
+	},
 }
 
 // TestPageDefaultsMatchResolvers compares what each resolver does with what the
@@ -449,6 +497,24 @@ func TestPageDefaultsMatchResolvers(t *testing.T) {
 	for _, name := range inSchema {
 		_, ok := pageFields[name]
 		assert.True(t, ok, "page field %q is not in pageFields: check its resolver's default and list it", name)
+	}
+
+	// Subscription fields are not charged by the cost (they run on the WebSocket
+	// path, not through checkDocumentLimits) and their limit is not a page: it
+	// bounds a live filter. Each one is listed with that reason.
+	notApplicable := map[string]string{
+		"newPendingTransactions": "subscription; limit caps a live stream, not a page read from a store",
+	}
+	if sub := h.schema.schema.SubscriptionType(); sub != nil {
+		for name, f := range sub.Fields() {
+			for _, a := range f.Args {
+				if a.PrivateName == "limit" || a.PrivateName == "first" || a.PrivateName == "pagination" {
+					_, ok := notApplicable[name]
+					assert.True(t, ok, "subscription page field %q is not listed as not applicable", name)
+					break
+				}
+			}
+		}
 	}
 
 	assert.Equal(t, defaultListMultiplier, parsePaginationParams(graphql.ResolveParams{}, 0).Limit, "parsePaginationParams default")

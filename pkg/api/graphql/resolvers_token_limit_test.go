@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -22,6 +23,49 @@ type tokenRecorder struct {
 	pages                       []port.Page
 	limits                      []int
 	reorgPages                  []port.Page
+	seen                        map[string][]int // other fields: the limit or page limit each store call received
+}
+
+func (r *tokenRecorder) note(name string, limit int) {
+	if r.seen == nil {
+		r.seen = map[string][]int{}
+	}
+	r.seen[name] = append(r.seen[name], limit)
+}
+
+func (r *tokenRecorder) GetTopMiners(_ context.Context, limit int, _, _ uint64) ([]port.MinerStats, error) {
+	r.note("topMiners", limit)
+	return nil, nil
+}
+
+func (r *tokenRecorder) GetTopAddressesByGasUsed(_ context.Context, limit int, _, _ uint64) ([]port.AddressGasStats, error) {
+	r.note("topAddressesByGasUsed", limit)
+	return nil, nil
+}
+
+func (r *tokenRecorder) GetTopAddressesByTxCount(_ context.Context, limit int, _, _ uint64) ([]port.AddressActivityStats, error) {
+	r.note("topAddressesByTxCount", limit)
+	return nil, nil
+}
+
+func (r *tokenRecorder) GetRecentSetCodeAuthorizations(_ context.Context, limit int) ([]*port.SetCodeAuthorizationRecord, error) {
+	r.note("recentSetCodeTransactions", limit/2) // the resolver reads twice the limit
+	return nil, nil
+}
+
+func (r *tokenRecorder) Search(_ context.Context, _ string, _ []string, limit int) ([]port.SearchResult, error) {
+	r.note("search", limit)
+	return nil, nil
+}
+
+func (r *tokenRecorder) GetBlocksByTimeRange(_ context.Context, _, _ uint64, page port.Page) ([]*model.Block, string, error) {
+	r.note("blocksByTimeRange", page.Limit)
+	return nil, "", nil
+}
+
+func (r *tokenRecorder) GetBalanceHistory(_ context.Context, _ common.Address, _, _ uint64, page port.Page) ([]port.BalanceSnapshot, string, error) {
+	r.note("balanceHistory", page.Limit)
+	return nil, "", nil
 }
 
 func (r *tokenRecorder) GetReorgs(_ context.Context, page port.Page) ([]*port.Reorg, string, error) {
