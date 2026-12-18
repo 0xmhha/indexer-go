@@ -156,3 +156,20 @@ func TestSearchTokensClampsTheLimit(t *testing.T) {
 		})
 	}
 }
+
+// TestSearchClampsTheLimit: the search field passes its limit to the store
+// like searchTokens does, so it needs the same bounds.
+func TestSearchClampsTheLimit(t *testing.T) {
+	for limit, want := range map[int]int{
+		0:       constants.DefaultPaginationLimit,
+		-3:      constants.DefaultPaginationLimit,
+		1000000: constants.DefaultMaxPaginationLimit,
+		7:       7,
+	} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			h, rec := tokenHandler(t)
+			run(t, h, fmt.Sprintf(`{ search(query: "x", limit: %d) { type } }`, limit))
+			require.Equal(t, []int{want}, rec.seen["search"])
+		})
+	}
+}

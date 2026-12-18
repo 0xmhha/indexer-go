@@ -220,7 +220,7 @@ api:
   #   요청이 변수를 보내지 않으면 그 값으로 계산한다. 숫자를 문자열로 보낸 변수("1000")도
   #   실행기와 같게 정수로 읽는다. limit를 주지 않으면 비용이 이전보다
   #   커지므로, 행이 적으면 limit를 명시한다. 프래그먼트는 연산마다 이름별로 한 번만 계산한다.
-  # - 목록 limit: tokens, tokenHolders, searchTokens는 limit 0 이하를 기본 행 수(20, 20, 10)로 읽고
+  # - 목록 limit: tokens, tokenHolders, searchTokens, search는 limit 0 이하를 기본 행 수(20, 20, 10, 10)로 읽고
   #   100을 넘으면 100으로 자른다. 이전에는 0 이하가 저장소 전체를 읽었다. offset이 음수이면 0으로 읽는다.
   # - /graphql 본문 1 MiB: 넘으면 HTTP 413, extensions.code: REQUEST_TOO_LARGE.
   # - /api(Etherscan 호환) POST 본문 2 MiB: 넘으면 HTTP 413과 status "0" 응답.

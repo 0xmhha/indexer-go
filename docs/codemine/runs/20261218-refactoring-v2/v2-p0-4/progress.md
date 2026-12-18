@@ -398,4 +398,4 @@ main으로 rebase했고 충돌은 없었다. 새 동시성 코드는 없다(필�
 - R3-M2: 인트로스펙션 별칭 증폭(기존 결함). 리스트 필드에 스키마 타입 수 배수를 매기거나 `__schema` 한 번만 허용하는 방법이 후보다.
 - R3-M3: `offset` 상한. 사용자 결정(D16)이 필요하다.
 - 앞선 후속: R2-m4(IPv6 /64), 첫 검토 M3(클라이언트별 필터 상한, D15), `eth_getFilterChanges` 범위 상한.
-- `search`의 limit 상한 없음(위).
+- (처리됨) `search`의 limit 상한 없음: `fix: clamp search result limit`로 100에서 자른다. RED: `TestSearchClampsTheLimit/1000000 expected: []int{100} actual: []int{1000000}`. 0 이하는 기본 10이다. 다른 경로 `internal/api/indexing/search.go`는 limit을 1~256으로 이미 검사한다. JSON-RPC, REST에는 `search` 경로가 없다.
