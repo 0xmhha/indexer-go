@@ -10,11 +10,11 @@ import (
 
 	"github.com/0xmhha/indexer-go/execwire"
 	format "github.com/0xmhha/indexer-go/execwire/checkpoint"
-	"github.com/0xmhha/indexer-go/execwire/nativecfg"
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/nativepreflight"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/x/stablenet/consensus"
+	"github.com/0xmhha/indexer-go/x/stablenet/nativecfg"
 	"gopkg.in/yaml.v3"
 )
 

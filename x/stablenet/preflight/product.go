@@ -5,12 +5,12 @@ package preflight
 import (
 	"github.com/0xmhha/indexer-go/execwire"
 	"github.com/0xmhha/indexer-go/execwire/configfile"
-	"github.com/0xmhha/indexer-go/execwire/nativecfg"
 	"github.com/0xmhha/indexer-go/internal/nativepreflight"
 	stateproof "github.com/0xmhha/indexer-go/pkg/chainfeed/evmstate/proof"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/x/stablenet"
 	"github.com/0xmhha/indexer-go/x/stablenet/consensus"
+	"github.com/0xmhha/indexer-go/x/stablenet/nativecfg"
 )
 
 func Product() nativepreflight.Product {

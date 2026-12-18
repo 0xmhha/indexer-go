@@ -213,6 +213,8 @@ class DiagnosticDockerTests(unittest.TestCase):
             content = path.read_text()
             self.assertIn("COPY execwire/", content, "local replace module is missing from the build stage")
             self.assertLess(content.index("COPY execwire/"), content.index("RUN go mod download"), "local replace module must exist before module resolution")
+            self.assertIn("COPY x/stablenet/nativecfg/", content, "local replace module is missing from the build stage")
+            self.assertLess(content.index("COPY x/stablenet/nativecfg/"), content.index("RUN go mod download"), "local replace module must exist before module resolution")
         ignore = (HERE / "Dockerfile.draft.dockerignore").read_text().splitlines()
         self.assertIn("**", ignore)
         self.assertIn("!execwire/**", ignore)

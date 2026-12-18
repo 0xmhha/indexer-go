@@ -2,7 +2,7 @@ package nodebackend
 
 import (
 	"context"
-	"github.com/0xmhha/indexer-go/execwire/nativecfg"
+	"github.com/0xmhha/indexer-go/x/stablenet/nativecfg"
 	"sync"
 	"time"
 

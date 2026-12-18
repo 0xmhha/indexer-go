@@ -6,6 +6,7 @@ toolchain go1.26.8
 
 require (
 	github.com/0xmhha/indexer-go/execwire v0.0.0
+	github.com/0xmhha/indexer-go/x/stablenet/nativecfg v0.0.0
 	github.com/ethereum/go-ethereum v1.10.26
 	github.com/holiman/uint256 v1.3.2
 	go.uber.org/goleak v1.3.0
@@ -90,5 +91,7 @@ require (
 )
 
 replace github.com/0xmhha/indexer-go/execwire => ../../../execwire
+
+replace github.com/0xmhha/indexer-go/x/stablenet/nativecfg => ../nativecfg
 
 replace github.com/ethereum/go-ethereum => github.com/stable-net/go-stablenet v1.0.1-0.20261013052903-4d17eea018c8

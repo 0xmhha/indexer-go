@@ -43,6 +43,8 @@ SHA-256 protects transport identity. The consumer must separately verify EVM blo
 
 `Conn` allows one reader and one writer concurrently. Waiting for a direction gate and blocked socket I/O are cancellable. Deadline callbacks finish before the next operation starts. Cancellation before any bytes leaves the stream reusable; any error after a partial frame closes the connection. The owner closes and joins its session workers. `Close` also releases blocked operations.
 
+The StableNet executor file schema (`nativecfg`) lives in the separate standard-library-only module `x/stablenet/nativecfg`; this module has no chain-specific package.
+
 ## Check
 
 Use the repository's Go 1.26.8 toolchain:

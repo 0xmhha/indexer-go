@@ -58,7 +58,7 @@ jobs:
       run: |
         want=$(sed -n 's/^toolchain go//p' go.mod)
         [ "$want" = "$GO_VERSION" ] || { echo "go.mod toolchain go$want, CI GO_VERSION $GO_VERSION"; exit 1; }
-        for m in execwire/go.mod x/stablenet/executor/go.mod examples/*/go.mod; do
+        for m in execwire/go.mod x/stablenet/nativecfg/go.mod x/stablenet/executor/go.mod examples/*/go.mod; do
           [ "$(sed -n 's/^toolchain go//p' "$m")" = "$want" ] || { echo "$m toolchain differs from go.mod"; exit 1; }
         done
       if: needs.scope.outputs.code == 'true'
@@ -75,6 +75,12 @@ jobs:
       if: needs.scope.outputs.code == 'true'
     - name: Wire module vet and lint
       working-directory: execwire
+      run: |
+        go vet ./...
+        "$(go env GOPATH)/bin/golangci-lint" run ./...
+      if: needs.scope.outputs.code == 'true'
+    - name: StableNet native config module vet and lint
+      working-directory: x/stablenet/nativecfg
       run: |
         go vet ./...
         "$(go env GOPATH)/bin/golangci-lint" run ./...
@@ -154,6 +160,7 @@ jobs:
       if: needs.scope.outputs.full == 'true'
     - name: StableNet replay and spool contracts and concurrency
       run: |
+        make test-nativecfg-stablenet
         make test-executor-stablenet
         cd x/stablenet/executor
         GOMAXPROCS=1 go test -race -count=200 -timeout=5m -run '^(TestCancelLogger|TestReplayCancellationDuringEVM|TestReplayBeaconPreludeCancellation|TestNativeStateProofExport)' ./...

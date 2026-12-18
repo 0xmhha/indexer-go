@@ -33,6 +33,7 @@ require golang.org/x/net v0.44.0 // indirect
 require (
 	cel.dev/expr v0.25.1 // indirect
 	github.com/0xmhha/indexer-go/execwire v0.0.0
+	github.com/0xmhha/indexer-go/x/stablenet/nativecfg v0.0.0
 	github.com/DataDog/zstd v1.4.5 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/StackExchange/wmi v1.2.1 // indirect
@@ -109,3 +110,5 @@ require (
 // Client-specific features are handled at the adapter layer (pkg/adapters/)
 
 replace github.com/0xmhha/indexer-go/execwire => ./execwire
+
+replace github.com/0xmhha/indexer-go/x/stablenet/nativecfg => ./x/stablenet/nativecfg
