@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -14,19 +15,25 @@ import (
 )
 
 // validateCase breaks one rule of a valid configuration. The cases are listed
-// in the order Validate checks them, so TestValidateCheckOrder can pin that
-// order: when a case and the next one are both broken, the first message wins.
+// in the order Validate checks them. Cases named "execution ..." run on top of
+// execSetup, "chain ..." and "role multichain" on top of multiSetup (setupFor).
+// A case breaks only its own field, so TestValidateCheckOrder can apply two
+// cases at once and see which message Validate reports first.
 //
-// Cases whose breaks cannot coexist with the next case (multichain mode
-// drops the RPC endpoint rule, the database driver is one switch) are listed
-// in unpaired.
+// want is the exact message. Where the text depends on map order or on
+// another package, want is empty and matchers[name] accepts the message.
 type validateCase struct {
 	name   string
 	break_ func(c *Config)
 	want   string
 }
 
-var unpaired = map[string]bool{"rpc endpoint": true, "pebble cache": true, "postgres dsn": true}
+var matchers = map[string]func(msg string) bool{
+	"api key duplicate": func(msg string) bool {
+		return msg == `api.keys: "alice" and "bob" have the same key` || msg == `api.keys: "bob" and "alice" have the same key`
+	},
+	"api key scope name": func(msg string) bool { return strings.HasPrefix(msg, `api.key_scopes: "alice": `) },
+}
 
 func validBase() *Config {
 	c := NewConfig()
@@ -35,37 +42,50 @@ func validBase() *Config {
 	return c
 }
 
-// execBroken starts from a valid execution-source configuration and applies
-// one break.
-func execBroken(change func(c *Config)) func(c *Config) {
-	return func(c *Config) {
-		f := executionConfigFixture()
-		c.RPC.RateLimit = f.RPC.RateLimit
-		c.Database.Driver = f.Database.Driver
-		c.Database.Postgres = f.Database.Postgres
-		c.Indexer.StatePrefetch = true
-		c.Indexer.Finality = "head"
-		c.Indexer.Confirmations = 0
-		c.Source.Execution = f.Source.Execution
-		change(c)
+const testIngressModule = "test.config-native"
+
+func init() {
+	ingress.Register(testIngressModule, ingress.Module{Profile: "evm", Validate: func(ingress.Config) error { return nil },
+		Prepare: func(context.Context, ingress.Config, ingress.Dependencies) (ingress.Program, error) { return nil, nil }})
+}
+
+// execSetup makes the execution source valid without an ingress section.
+func execSetup(c *Config) {
+	f := executionConfigFixture()
+	c.RPC.RateLimit = f.RPC.RateLimit
+	c.Database.Driver = f.Database.Driver
+	c.Database.Postgres = f.Database.Postgres
+	c.Indexer.StatePrefetch = true
+	c.Indexer.Finality = "head"
+	c.Indexer.Confirmations = 0
+	c.Source.Execution = f.Source.Execution
+}
+
+// multiSetup enables multichain mode with two valid chains. Chain cases break
+// the last one, so a case that also needs an earlier chain (a duplicate id)
+// still shares one chain with the other breaks.
+func multiSetup(c *Config) {
+	c.MultiChain.Enabled = true
+	c.MultiChain.Chains = []ChainConfig{
+		{ID: "c1", RPCEndpoint: "http://127.0.0.1:1"},
+		{ID: "c2", RPCEndpoint: "http://127.0.0.1:2"},
 	}
 }
 
-func multiChain(ch ChainConfig) func(c *Config) {
-	return func(c *Config) {
-		c.MultiChain.Enabled = true
-		c.MultiChain.Chains = []ChainConfig{ch}
+func setupFor(name string) func(c *Config) {
+	switch {
+	case strings.HasPrefix(name, "execution "):
+		return execSetup
+	case strings.HasPrefix(name, "chain "), name == "role multichain":
+		return multiSetup
 	}
+	return func(*Config) {}
 }
 
-func okChain() ChainConfig {
-	return ChainConfig{ID: "c1", RPCEndpoint: "http://127.0.0.1:1"}
-}
+func execBroken(change func(c *Config)) func(c *Config) { return change }
 
 func chainWith(change func(ch *ChainConfig)) func(c *Config) {
-	ch := okChain()
-	change(&ch)
-	return multiChain(ch)
+	return func(c *Config) { change(&c.MultiChain.Chains[len(c.MultiChain.Chains)-1]) }
 }
 
 func yes() *bool { v := true; return &v }
@@ -96,6 +116,10 @@ var validateCases = []validateCase{
 		"source.execution supports head canonical publication; finality/confirmations must not be silently ignored"},
 	{"execution ingress", execBroken(func(c *Config) { c.Source.Execution.Ingress = &ingress.Config{} }),
 		"source.execution.ingress: ingress: unsupported module \"\""},
+	{"execution ingress start", execBroken(func(c *Config) {
+		c.Source.Execution.Ingress = &ingress.Config{Module: testIngressModule, Window: "native-raw", Native: ingress.NativeConfig{Executable: "/app/import", DataDir: "/runtime/native/node"}}
+		c.Indexer.StartHeight = c.Source.Execution.AnchorHeight + 2
+	}), "source.execution.ingress start_height must equal the original anchor height + 1"},
 
 	// window storage and operations
 	{"window storage", func(c *Config) { c.WindowStorage = window.Layout{Volumes: map[string]window.VolumeSpec{"v": {}}} },
@@ -114,23 +138,20 @@ var validateCases = []validateCase{
 
 	// validateMultiChain
 	{"chain queue limits", chainWith(func(ch *ChainConfig) { n := -1; ch.QueueBlocks = &n }),
-		"multichain.chains[0]: invalid acquisition queue limits"},
+		"multichain.chains[1]: invalid acquisition queue limits"},
 	{"chain acquisition queue", chainWith(func(ch *ChainConfig) { ch.AcquisitionQueue = yes() }),
-		"multichain.chains[0]: acquisition_queue requires state_prefetch"},
+		"multichain.chains[1]: acquisition_queue requires state_prefetch"},
 	{"chain node feed", chainWith(func(ch *ChainConfig) { ch.NodeFeedSocket = "relative.sock" }),
-		"multichain.chains[0]: node_feed_socket requires an absolute path, full mode, acquisition_queue and state_prefetch"},
+		"multichain.chains[1]: node_feed_socket requires an absolute path, full mode, acquisition_queue and state_prefetch"},
 	{"chain id", chainWith(func(ch *ChainConfig) { ch.ID = "bad/id" }),
-		`multichain.chains[0]: invalid id "bad/id": use letters, digits, '.', '_' and '-', starting with a letter or digit`},
-	{"chain duplicate", func(c *Config) {
-		c.MultiChain.Enabled = true
-		c.MultiChain.Chains = []ChainConfig{okChain(), okChain()}
-	}, `multichain.chains[1]: duplicate id "c1"`},
+		`multichain.chains[1]: invalid id "bad/id": use letters, digits, '.', '_' and '-', starting with a letter or digit`},
+	{"chain duplicate", chainWith(func(ch *ChainConfig) { ch.ID = "c1" }), `multichain.chains[1]: duplicate id "c1"`},
 	{"chain rpc", chainWith(func(ch *ChainConfig) { ch.RPCEndpoint = "ftp://rpc.test" }),
-		`multichain.chains[0] (c1): rpc_endpoint "ftp://rpc.test" is not an HTTP(S) URL`},
+		`multichain.chains[1] (c2): rpc_endpoint "ftp://rpc.test" is not an HTTP(S) URL`},
 	{"chain ws", chainWith(func(ch *ChainConfig) { ch.WSEndpoint = "http://ws.test" }),
-		`multichain.chains[0] (c1): ws_endpoint "http://ws.test" is not a WebSocket URL`},
+		`multichain.chains[1] (c2): ws_endpoint "http://ws.test" is not a WebSocket URL`},
 	{"chain fallback", chainWith(func(ch *ChainConfig) { ch.FallbackEndpoints = []string{"ftp://fb.test"} }),
-		`multichain.chains[0] (c1): fallback_endpoints: "ftp://fb.test" is not an HTTP(S) URL`},
+		`multichain.chains[1] (c2): fallback_endpoints: "ftp://fb.test" is not an HTTP(S) URL`},
 
 	// rpc
 	{"rpc rate", func(c *Config) { c.RPC.RateLimit = -1 }, "rpc.rate_limit must not be negative"},
@@ -172,14 +193,14 @@ var validateCases = []validateCase{
 		`api.keys: the key of "alice" is shorter than 24 characters`},
 	{"api key duplicate", func(c *Config) {
 		c.API.Keys = map[string]string{"alice": strings.Repeat("k", 24), "bob": strings.Repeat("k", 24)}
-	}, ""}, // map order decides which label is named; checked separately
+	}, ""},
 	{"api key auth", func(c *Config) { c.API.EnableKeyAuth = true }, "api.enable_api_key_auth needs api.keys"},
 	{"api key scope label", func(c *Config) { c.API.KeyScopes = map[string][]string{"ghost": {"read"}} },
 		`api.key_scopes: "ghost" has no key in api.keys`},
 	{"api key scope name", func(c *Config) {
 		c.API.Keys = map[string]string{"alice": strings.Repeat("k", 24)}
 		c.API.KeyScopes = map[string][]string{"alice": {"nonsense"}}
-	}, ""}, // text comes from middleware.ParseScopes; checked separately
+	}, ""},
 	{"api proxies", func(c *Config) { c.API.TrustedProxies = []string{"not-an-ip"} },
 		`api.trusted_proxies: "not-an-ip" is neither an IP address nor a CIDR range`},
 	{"api rate limit", func(c *Config) { c.API.RateLimit.Burst = 0 },
@@ -228,70 +249,145 @@ var validateCases = []validateCase{
 		"node.role api needs database.driver postgres: the indexing process holds a Pebble database alone"},
 	{"role invalid", func(c *Config) { c.Node.Role = "worker" },
 		`invalid node role "worker", must be one of: all, ingest, api`},
-	{"role multichain", func(c *Config) {
-		multiChain(okChain())(c)
-		c.Node.Role = RoleIngest
-	}, "node.role ingest is not supported in multi-chain mode yet; use all"},
+	{"role multichain", func(c *Config) { c.Node.Role = RoleIngest },
+		"node.role ingest is not supported in multi-chain mode yet; use all"},
 }
 
 func TestValidateBaseIsValid(t *testing.T) {
 	require.NoError(t, validBase().Validate())
 	require.NoError(t, executionConfigFixture().Validate())
+	c := validBase()
+	execSetup(c)
+	require.NoError(t, c.Validate())
+	c = validBase()
+	multiSetup(c)
+	require.NoError(t, c.Validate())
+}
+
+// validateWith applies the setups of the cases, then the breaks of breaks in
+// the order given (a later break wins where two set the same field), and
+// returns Validate's error.
+func validateWith(cases []validateCase, breaks ...validateCase) (*Config, error) {
+	c := validBase()
+	for _, tc := range cases {
+		setupFor(tc.name)(c)
+	}
+	for _, tc := range breaks {
+		tc.break_(c)
+	}
+	return c, c.Validate()
+}
+
+// accepts reports whether msg is the message the case expects.
+func (tc validateCase) accepts(msg string) bool {
+	if tc.want != "" {
+		return msg == tc.want
+	}
+	return matchers[tc.name](msg)
 }
 
 // TestValidateMessages pins the exact error text of every Validate path.
 func TestValidateMessages(t *testing.T) {
 	for _, tc := range validateCases {
-		if tc.want == "" {
-			continue
-		}
 		t.Run(tc.name, func(t *testing.T) {
-			c := validBase()
-			tc.break_(c)
-			err := c.Validate()
+			_, err := validateWith([]validateCase{tc}, tc)
 			require.Error(t, err)
-			require.Equal(t, tc.want, err.Error())
+			require.True(t, tc.accepts(err.Error()), "unexpected message: %s", err)
 		})
 	}
 }
 
-// TestValidateMessagesComputed covers the paths whose text depends on map
-// order or on another package.
-func TestValidateMessagesComputed(t *testing.T) {
-	c := validBase()
-	c.API.Keys = map[string]string{"alice": strings.Repeat("k", 24), "bob": strings.Repeat("k", 24)}
-	err := c.Validate()
-	require.Error(t, err)
-	require.Contains(t, []string{
-		`api.keys: "alice" and "bob" have the same key`,
-		`api.keys: "bob" and "alice" have the same key`,
-	}, err.Error())
-
-	c = validBase()
-	c.API.Keys = map[string]string{"alice": strings.Repeat("k", 24)}
-	c.API.KeyScopes = map[string][]string{"alice": {"nonsense"}}
-	err = c.Validate()
-	require.Error(t, err)
-	require.True(t, strings.HasPrefix(err.Error(), `api.key_scopes: "alice": `), err.Error())
+// pairExclusions lists the neighbouring cases whose breaks cannot both be
+// present, with the reason. TestValidateCheckOrder requires every listed pair
+// to be really unpairable (a reason starting with "semantic:" is a judgement
+// the test cannot measure) and every other pair to be effective.
+var pairExclusions = map[string]string{
+	"rpc endpoint|chain queue limits":           "multichain mode drops the RPC endpoint requirement",
+	"chain id|chain duplicate":                  "an id that fails the pattern is never recorded, so it cannot also repeat",
+	"confirmations|finality":                    "both break indexer.finality",
+	"atomic block|profile source":               "both report the same message",
+	"pebble cache|postgres dsn":                 "one switch on database.driver",
+	"postgres dsn|postgres conns":               "one switch on database.driver",
+	"postgres conns|driver":                     "one switch on database.driver",
+	"api key label|api key short":               "both break api.keys",
+	"api key short|api key duplicate":           "both break api.keys",
+	"api key duplicate|api key auth":            "semantic: the auth rule needs api.keys empty, which the duplicate break fills",
+	"api key scope label|api key scope name":    "both break api.key_scopes",
+	"role api pebble|role invalid":              "both break node.role",
+	"role invalid|role multichain":              "both break node.role",
+	"execution ingress|execution ingress start": "both break the ingress section; the start height rule needs a valid one",
 }
 
-// TestValidateCheckOrder pins the order of the checks: with a case and the
-// one after it both broken, Validate reports the earlier case.
+// pairProblem returns why two neighbouring cases cannot pin their order, or
+// an empty string when both errors are present at once.
+func pairProblem(t *testing.T, first, second validateCase) string {
+	t.Helper()
+	both := []validateCase{first, second}
+	if _, err := validateWith(both, first); err == nil || !first.accepts(err.Error()) {
+		return "the first break is not reported next to the second case's setup"
+	}
+	if _, err := validateWith(both, second); err == nil || !second.accepts(err.Error()) {
+		return "the second break is not reported next to the first case's setup"
+	}
+	if first.want != "" && first.want == second.want {
+		return "both report the same message"
+	}
+	// Breaks that write the same field overwrite each other.
+	base, _ := validateWith(both)
+	touched := func(tc validateCase) map[string]bool {
+		c := validBase()
+		for _, o := range both {
+			setupFor(o.name)(c)
+		}
+		tc.break_(c)
+		paths := map[string]bool{}
+		for _, line := range changedPaths(flattenConfig(t, base), flattenConfig(t, c)) {
+			path, _, _ := strings.Cut(line, ": ")
+			paths[path] = true
+		}
+		return paths
+	}
+	secondPaths := touched(second)
+	for path := range touched(first) {
+		if secondPaths[path] {
+			return "both break " + path
+		}
+	}
+	// The first break goes last, so the first message must still win.
+	_, err := validateWith(both, second, first)
+	if err == nil || !first.accepts(err.Error()) {
+		return "the first message is not reported when both are broken"
+	}
+	return ""
+}
+
+// TestValidateCheckOrder pins the order of the checks. For each pair of
+// neighbouring cases both breaks are applied and Validate must report the
+// earlier case.
 func TestValidateCheckOrder(t *testing.T) {
+	effective := 0
 	for i := 0; i+1 < len(validateCases); i++ {
 		first, second := validateCases[i], validateCases[i+1]
-		if first.want == "" || unpaired[first.name] {
+		key := first.name + "|" + second.name
+		problem := pairProblem(t, first, second)
+		if reason, excluded := pairExclusions[key]; excluded {
+			if !strings.HasPrefix(reason, "semantic:") {
+				require.NotEmpty(t, problem, "%s is excluded (%s) but both errors can now be present; remove the exclusion", key, reason)
+			}
 			continue
 		}
-		t.Run(first.name+" before "+second.name, func(t *testing.T) {
-			c := validBase()
-			second.break_(c)
-			first.break_(c)
-			err := c.Validate()
-			require.Error(t, err)
-			require.Equal(t, first.want, err.Error())
-		})
+		effective++
+		require.Empty(t, problem, "%s: fix the fixtures or list the pair in pairExclusions", key)
 	}
+	for key := range pairExclusions {
+		found := false
+		for i := 0; i+1 < len(validateCases); i++ {
+			found = found || validateCases[i].name+"|"+validateCases[i+1].name == key
+		}
+		require.True(t, found, "pairExclusions names %s, which is not a neighbouring pair", key)
+	}
+	t.Logf("effective pairs: %d of %d", effective, len(validateCases)-1)
+	require.Equal(t, len(validateCases)-1-len(pairExclusions), effective)
 }
 
 var stateProofEmpty = stateproof.Selection{}
