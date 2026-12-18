@@ -15,10 +15,10 @@ import (
 // allowedDirectPoolUses lists, per file, how many times code outside
 // Pool4Coordinator's own methods reads the pool field. These are the
 // execution-part transactions and the capture and reorg paths that begin
-// their own transaction; the number may only go down. A new direct use has
-// to be a deliberate change to this table.
+// their own transaction. The test requires the counts to match exactly, so
+// a new direct use, or one removed, has to be a deliberate change to this
+// table.
 var allowedDirectPoolUses = map[string]int{
-	"assembly.go":               1,
 	"capacity.go":               2,
 	"capture.go":                2,
 	"exec_bootstrap.go":         1,
@@ -48,8 +48,7 @@ func TestRepositoriesDoNotTouchPool(t *testing.T) {
 	got := map[string]int{}
 	fset := token.NewFileSet()
 	for _, name := range files {
-		// query_reader.go holds the API reservation, part of the coordinator.
-		if strings.HasSuffix(name, "_test.go") || name == "query_reader.go" {
+		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
 		src, err := os.ReadFile(name)
@@ -58,7 +57,7 @@ func TestRepositoriesDoNotTouchPool(t *testing.T) {
 		require.NoError(t, err)
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || receiverIsCoordinator(fn) {
+			if !ok || fn.Body == nil || ownsPool(fn) {
 				continue
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -72,14 +71,23 @@ func TestRepositoriesDoNotTouchPool(t *testing.T) {
 	require.Equal(t, allowedDirectPoolUses, got)
 }
 
-func receiverIsCoordinator(fn *ast.FuncDecl) bool {
+// poolOwnerTypes are the receiver types allowed to use the pool field: the
+// coordinator and the API's reserved query connection, which borrows from
+// the coordinator's pool (query_reader.go).
+var poolOwnerTypes = map[string]bool{
+	"Pool4Coordinator":    true,
+	"reservedQueryReader": true,
+	"queryReaderLease":    true,
+}
+
+func ownsPool(fn *ast.FuncDecl) bool {
 	if fn.Recv == nil || len(fn.Recv.List) != 1 {
 		return false
 	}
-	star, ok := fn.Recv.List[0].Type.(*ast.StarExpr)
-	if !ok {
-		return false
+	typ := fn.Recv.List[0].Type
+	if star, ok := typ.(*ast.StarExpr); ok {
+		typ = star.X
 	}
-	id, ok := star.X.(*ast.Ident)
-	return ok && id.Name == "Pool4Coordinator"
+	id, ok := typ.(*ast.Ident)
+	return ok && poolOwnerTypes[id.Name]
 }

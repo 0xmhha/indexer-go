@@ -144,7 +144,7 @@ var schemaTables = map[string]bool{"schema_migrations": true, "undo_by_height": 
 // keyspaces registered with pkg/storage). With all, the preserved tables
 // (but the schema version) and every kv row go too, as clearing a Pebble
 // data folder does. It returns the tables cleared.
-func (s *Store) ClearChainData(ctx context.Context, kvPrefixes []string, all bool) ([]string, error) {
+func (s *Pool4Coordinator) ClearChainData(ctx context.Context, kvPrefixes []string, all bool) ([]string, error) {
 	if err := s.write(); err != nil {
 		return nil, err
 	}
