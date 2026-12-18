@@ -263,7 +263,21 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pongWait:        s.keepAliveWait(),
 		connID:          newConnID(),
 	}
-	if e := s.subscriptionEngine(); e != nil {
+	e := s.subscriptionEngine()
+	if e == nil && s.isClosed() {
+		// Close ended while this connection upgraded: nothing will close it
+		// later, so refuse it now. closed never goes back to false, so a nil
+		// engine with closed set cannot be a later Close's leftover; an
+		// engine closed after it was returned fails the connection itself
+		// (Engine.Connect).
+		cancel()
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseGoingAway, "server shutting down"),
+			time.Now().Add(time.Second))
+		_ = conn.Close()
+		return
+	}
+	if e != nil {
 		client.stream = e.Connect()
 	}
 
