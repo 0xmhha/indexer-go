@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"mime"
@@ -370,7 +371,15 @@ const (
 
 // sendMail sends the email via SMTP. The session ends at the earlier of
 // ctx's deadline and smtpSessionTimeout, and when ctx is cancelled.
-func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte) error {
+func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte) (err error) {
+	// When ctx ended, the connection was closed under the read or write
+	// that was blocked (context.AfterFunc below), and that call reports a
+	// closed connection: say that ctx ended.
+	defer func() {
+		if err != nil && ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+			err = fmt.Errorf("%w: %w", ctx.Err(), err)
+		}
+	}()
 	addr := fmt.Sprintf("%s:%d", h.config.SMTPHost, h.config.SMTPPort)
 	host := h.config.SMTPHost
 	tlsConfig := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
@@ -396,7 +405,6 @@ func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte
 	defer cancelDial()
 	netDialer := &net.Dialer{Timeout: dialLimit}
 	var conn net.Conn
-	var err error
 	if h.config.UseTLS {
 		conn, err = (&tls.Dialer{NetDialer: netDialer, Config: tlsConfig}).DialContext(dialCtx, "tcp", addr)
 	} else {
