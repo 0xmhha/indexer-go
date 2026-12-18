@@ -65,13 +65,13 @@
 
 ## V2-P1-f AST 경계 게이트
 
-- [ ] `coupling_test.go`의 검사 함수를 분리하고 위반 픽스처 테스트를 쓴다(확장 전 코드에서 놓치는 것을 확인).
-- [ ] `chainNeutral`에 `execution`, `nodefeed`, `stream`, `declared`, `../execwire`를 더한다.
-- [ ] 식별자 정규식을 단어 경계로 확장하고 한도 파일을 갱신한다. 운영 코드 변경 0임을 확인한다.
-- [ ] `scripts/check_ast_boundaries.py`와 기준선 파일, 스크립트 테스트를 쓴다.
-- [ ] 순환 import 0건과 컨텍스트 DAG 규칙을 구현한다. 미구현 규칙은 `--list`에 표시한다.
-- [ ] `.github/workflows/ci.yml`에 단계 하나, `Makefile`에 `check-ast`를 더한다. 소요 시간을 측정해 기록한다.
-- [ ] `ci_scope.py`가 새 스크립트 변경을 코드 변경으로 분류하는지 확인한다.
+- [x] `coupling_test.go`의 검사 함수를 분리하고 위반 픽스처 테스트를 쓴다(확장 전 코드에서 놓치는 것을 확인).
+- [x] `chainNeutral`에 `execution`, `nodefeed`, `stream`, `declared`, `../execwire`를 더한다.
+- [x] 식별자 정규식을 단어 경계로 확장하고 한도 파일을 갱신한다. 운영 코드 변경 0임을 확인한다.
+- [x] `scripts/check_ast_boundaries.py`와 기준선 파일, 스크립트 테스트를 쓴다.
+- [x] 순환 import 0건과 컨텍스트 DAG 규칙을 구현한다. 미구현 규칙은 `--list`에 표시한다.
+- [x] `.github/workflows/ci.yml`에 단계 하나, `Makefile`에 `check-ast`를 더한다. 소요 시간을 측정해 기록한다.
+- [x] `ci_scope.py`가 새 스크립트 변경을 코드 변경으로 분류하는지 확인한다.
 
 ## V2-P1-g App 분해
 
