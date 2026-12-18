@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"strings"
 	"testing"
@@ -176,4 +177,26 @@ func BenchmarkExpressionEvaluate(b *testing.B) {
 			b.Fatal(ok, err)
 		}
 	}
+}
+
+func compileDistinct(t *testing.T, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		_, err := compileExpressions(exprSetting(fmt.Sprintf("event.fee == %du", i), ""))
+		require.NoError(t, err)
+	}
+}
+
+func TestExpressionCacheIsBounded(t *testing.T) {
+	compileDistinct(t, maxExpressionCache+200)
+	assert.LessOrEqual(t, expressionCacheLen(), maxExpressionCache)
+}
+
+func TestExpressionCacheReusesCompiledProgram(t *testing.T) {
+	st := exprSetting(`event.fee == 424242u`, `{"fee": event.fee}`)
+	a, err := compileExpressions(st)
+	require.NoError(t, err)
+	b, err := compileExpressions(st)
+	require.NoError(t, err)
+	assert.Same(t, a, b)
 }
