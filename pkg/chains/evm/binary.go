@@ -26,6 +26,10 @@ var _ chains.BinaryProfile = (*Profile)(nil)
 // cannot decode (an unknown transaction type).
 var ErrUnsupportedBinary = errors.New("evm: unsupported in binary decoding")
 
+// ErrPreByzantiumReceipt is chains.ErrPreByzantiumReceipt; the generic EVM
+// decoders return it for receipts that carry a post-state root.
+var ErrPreByzantiumReceipt = chains.ErrPreByzantiumReceipt
+
 // BinaryTxDecoder decodes the canonical encoding (type byte followed by the
 // payload) of a chain-specific transaction type, recovering its sender.
 type BinaryTxDecoder func(enc []byte) (*model.Transaction, error)

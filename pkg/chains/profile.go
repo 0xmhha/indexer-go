@@ -6,12 +6,19 @@ package chains
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
+
+// ErrPreByzantiumReceipt means a receipt carries a 32-byte post-state root
+// instead of a status (a block before Byzantium). The model has no field for
+// the root, so the receipt cannot be stored without a wrong Status. Ingest
+// stops at that block; it is not skipped and retrying cannot fix it.
+var ErrPreByzantiumReceipt = errors.New("chains: pre-Byzantium receipt (post-state root instead of status)")
 
 // NodeInfo is what detection knows about a node.
 type NodeInfo struct {
