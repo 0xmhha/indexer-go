@@ -190,15 +190,25 @@ func (c *costWalker) pageSize(field *ast.Field, def *graphql.FieldDefinition) in
 		switch arg.Name.Value {
 		case "limit", "first":
 			if n, ok := c.intValue(arg.Value); ok {
-				return callRangePageSize(field, clampPage(n))
+				return callRangePageSize(field, c.explicitPage(n, field, def))
 			}
 		case "pagination":
 			if n, ok := c.objectField(arg.Value, "limit"); ok {
-				return callRangePageSize(field, clampPage(n))
+				return callRangePageSize(field, c.explicitPage(n, field, def))
 			}
 		}
 	}
 	return callRangePageSize(field, defaultPageSize(field.Name.Value, def))
+}
+
+// explicitPage is the page size of a limit n the request gives. Resolvers read
+// a limit of 0 or less as "not given" (or, for the token lists, as "all"), so
+// it costs the field's default page, never 1 row.
+func (c *costWalker) explicitPage(n int, field *ast.Field, def *graphql.FieldDefinition) int {
+	if n <= 0 {
+		return defaultPageSize(field.Name.Value, def)
+	}
+	return clampPage(n)
 }
 
 // defaultListMultiplier is the page size of a field that omits its limit:

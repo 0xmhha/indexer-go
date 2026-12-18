@@ -306,3 +306,47 @@ func TestHandlerRejectsOmittedLimitAliasFlood(t *testing.T) {
 	out := limitResponse(t, h, jsonRequest(t, query, nil))
 	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
 }
+
+// zeroLimitFlood is 100 aliases of the same page field, each with the given
+// pagination argument; the selection is chosen so that the default page size
+// pushes the total over the limit while a page of 1 row stays under it.
+func zeroLimitFlood(field, args, selection string) string {
+	var b strings.Builder
+	b.WriteString("{")
+	for i := 0; i < 100; i++ {
+		fmt.Fprintf(&b, " a%d: %s%s { %s }", i, field, args, selection)
+	}
+	b.WriteString(" }")
+	return b.String()
+}
+
+// TestQueryCostNonPositiveLimitCostsTheDefaultPage: resolvers read a limit of
+// 0 or less as "not given" (or as "all"), so the cost may not read it as 1 row.
+func TestQueryCostNonPositiveLimitCostsTheDefaultPage(t *testing.T) {
+	h := newTestHandler(t)
+	_, omitted := schemaCost(t, h, `{ blocks { nodes { number } } }`, nil)
+	for name, q := range map[string]string{
+		"pagination limit 0":  `{ blocks(pagination: {limit: 0}) { nodes { number } } }`,
+		"pagination limit -5": `{ blocks(pagination: {limit: -5}) { nodes { number } } }`,
+	} {
+		_, c := schemaCost(t, h, q, nil)
+		assert.Equal(t, omitted, c, name)
+	}
+	_, reorgs := schemaCost(t, h, `{ reorgs { height } }`, nil)
+	_, reorgsZero := schemaCost(t, h, `{ reorgs(limit: 0) { height } }`, nil)
+	assert.Equal(t, reorgs, reorgsZero, "limit argument 0")
+	_, viaVariable := schemaCost(t, h, `query($p: PaginationInput) { blocks(pagination: $p) { nodes { number } } }`,
+		map[string]interface{}{"p": map[string]interface{}{"limit": float64(0)}})
+	assert.Equal(t, omitted, viaVariable, "limit 0 through a variable")
+	// A limit of 1 is still 1.
+	_, one := schemaCost(t, h, `{ blocks(pagination: {limit: 1}) { nodes { number } } }`, nil)
+	assert.Equal(t, 1+1*2, one)
+}
+
+func TestHandlerRejectsZeroLimitAliasFlood(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 15, MaxComplexity: 5000}
+	query := zeroLimitFlood("transactions", "(pagination: {limit: 0})", "nodes { hash from to value gas nonce }")
+	out := limitResponse(t, h, jsonRequest(t, query, nil))
+	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
+}
