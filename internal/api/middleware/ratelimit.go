@@ -121,6 +121,12 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	return rl.getLimiter(ip).Allow()
 }
 
+// AllowN takes n tokens of the given IP at once, or none: it reports false
+// when the IP's bucket holds fewer than n (always, when n exceeds the burst).
+func (rl *RateLimiter) AllowN(ip string, n int) bool {
+	return rl.getLimiter(ip).AllowN(time.Now(), n)
+}
+
 // RateLimit returns a rate limiting middleware over a new limiter, whose
 // cleanup goroutine runs for the life of the process; a server that stops
 // creates the limiter itself and stops it (RateLimiter.Middleware, Stop).
@@ -146,7 +152,10 @@ func rateLimitWith(limiter *RateLimiter, logger *zap.Logger) func(http.Handler) 
 				return
 			}
 
-			next.ServeHTTP(w, r)
+			// A handler that does the work of several requests in one (a
+			// JSON-RPC batch) takes the tokens of the rest through the charger.
+			charge := Charger(func(n int) bool { return limiter.AllowN(ip, n) })
+			next.ServeHTTP(w, r.WithContext(WithCharger(r.Context(), charge)))
 		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"go.uber.org/zap"
@@ -127,9 +128,22 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 	}
 
 	ctx := r.Context()
+
+	// The rate limiter took one token for the request; the other items cost
+	// one each. Run none of them when the bucket cannot pay, rather than a
+	// prefix of the batch.
+	if !middleware.ChargeFrom(ctx)(len(batch) - 1) {
+		s.writeBatchRateLimited(w)
+		return
+	}
+
 	responses := make(BatchResponse, 0, len(batch))
 
 	for _, req := range batch {
+		if ctx.Err() != nil {
+			// The client left: stop working and write nothing.
+			return
+		}
 		// Validate JSON-RPC version
 		if req.JSONRPC != "2.0" {
 			responses = append(responses, *NewErrorResponse(req.ID, NewError(InvalidRequest, "invalid jsonrpc version", nil)))
@@ -157,6 +171,17 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(responses); err != nil {
 		s.logger.Error("failed to encode batch response", zap.Error(err))
+	}
+}
+
+// writeBatchRateLimited answers a batch the caller's rate limit cannot pay for.
+func (s *Server) writeBatchRateLimited(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", "1")
+	w.WriteHeader(http.StatusTooManyRequests)
+	resp := NewErrorResponse(nil, NewError(RateLimited, "rate limit exceeded: a batch costs one request per item", nil))
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
+		s.logger.Error("failed to encode rate limit response", zap.Error(err))
 	}
 }
 
