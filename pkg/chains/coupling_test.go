@@ -97,3 +97,75 @@ func TestOnlyProductsImportChains(t *testing.T) {
 		}
 	}
 }
+
+// TestCapabilitiesStayChainNeutral: a capability (pkg/chains/capabilities/*)
+// is shared by chain profiles, so it names no chain. It may use the engine's
+// neutral packages (pkg/chains, pkg/chains/evm, pkg/core) but imports no
+// x/<chain> code, no other profile's package and no application wiring.
+// Profiles import capabilities; chain-neutral packages never do
+// (TestChainNeutralPackagesDoNotImportProfiles covers that direction for the
+// directories it lists, and the check below for every package outside
+// pkg/chains and x).
+func TestCapabilitiesStayChainNeutral(t *testing.T) {
+	const (
+		module       = "github.com/0xmhha/indexer-go/"
+		capabilities = module + "pkg/chains/capabilities/"
+	)
+	forbidden := []string{module + "x/", module + "pkg/app", module + "cmd/", module + "internal/multichain"}
+	fset := token.NewFileSet()
+	repo := filepath.Join("..", "..")
+
+	root := filepath.Join(repo, "pkg", "chains", "capabilities")
+	found := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		found++
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imp := range f.Imports {
+			p, _ := strconv.Unquote(imp.Path.Value)
+			for _, bad := range forbidden {
+				if strings.HasPrefix(p, bad) {
+					t.Errorf("%s imports %s: a capability is chain-neutral", path, p)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found == 0 {
+		t.Fatal("no capability sources found")
+	}
+
+	for _, dir := range []string{"pkg", "internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(repo, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			rel, _ := filepath.Rel(repo, path)
+			rel = filepath.ToSlash(rel)
+			if strings.HasPrefix(rel, "pkg/chains/") || strings.Contains(rel, "/testdata/") {
+				return nil
+			}
+			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, imp := range f.Imports {
+				if p, _ := strconv.Unquote(imp.Path.Value); strings.HasPrefix(p, capabilities) {
+					t.Errorf("%s imports capability %s: only chain profiles link capabilities", rel, p)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
