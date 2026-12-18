@@ -1,7 +1,7 @@
 // Package aa holds the account abstraction features: aa.eip7702 (SetCode
 // authorizations), aa.erc4337 (UserOperations, bundlers, paymasters) and
-// aa.erc7579 (smart account modules). The processors themselves are still
-// in pkg/fetch; these features attach them to the block pipeline.
+// aa.erc7579 (smart account modules). The processors themselves are in
+// pkg/features/aa; these features attach them to the block pipeline.
 package aa
 
 import (
@@ -13,7 +13,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/userop"
 	"github.com/0xmhha/indexer-go/pkg/feature"
-	"github.com/0xmhha/indexer-go/pkg/fetch"
+	aaproc "github.com/0xmhha/indexer-go/pkg/features/aa"
 )
 
 // Feature names.
@@ -38,15 +38,15 @@ func (eip7702) DefaultOn() bool    { return true }
 
 func (eip7702) Register(r feature.Registrar) error {
 	d := r.Deps()
-	s, ok := d.Storage.(fetch.SetCodeIndexer)
+	s, ok := d.Storage.(aaproc.SetCodeIndexer)
 	if !ok {
 		return fmt.Errorf("storage does not support SetCode authorizations")
 	}
 	log := logger(d)
-	p := fetch.NewSetCodeProcessor(log, s)
+	p := aaproc.NewSetCodeProcessor(log, s)
 	r.OnBlock(feature.BlockHandlerFunc(func(ctx context.Context, b *feature.Block) error {
 		for _, t := range b.Transactions() {
-			if !fetch.IsSetCodeTransaction(t.Tx) {
+			if !aaproc.IsSetCodeTransaction(t.Tx) {
 				continue
 			}
 			if err := p.ProcessSetCodeTransactionAt(ctx, t.Tx, t.Receipt, b.Model.Number, b.Model.Hash, b.Model.Time, uint64(t.Index)); err != nil {
@@ -109,7 +109,7 @@ func (erc4337) DefaultOn() bool    { return true }
 
 func (erc4337) Register(r feature.Registrar) error {
 	d := r.Deps()
-	s, ok := d.Storage.(fetch.UserOpIndexer)
+	s, ok := d.Storage.(aaproc.UserOpIndexer)
 	if !ok {
 		return fmt.Errorf("storage does not support UserOperations")
 	}
@@ -122,13 +122,13 @@ func (erc4337) Register(r feature.Registrar) error {
 		return err
 	}
 	log := logger(d)
-	p := fetch.NewUserOpProcessor(log, s)
+	p := aaproc.NewUserOpProcessor(log, s)
 	p.SetEntryPoints(eps)
 	r.OnBlock(feature.BlockHandlerFunc(func(ctx context.Context, b *feature.Block) error {
 		txs := b.Transactions()
-		bundles := make([]fetch.UserOpBundle, 0, len(txs))
+		bundles := make([]aaproc.UserOpBundle, 0, len(txs))
 		for _, t := range txs {
-			bundles = append(bundles, fetch.UserOpBundle{Sender: t.Tx.From, Receipt: t.Receipt})
+			bundles = append(bundles, aaproc.UserOpBundle{Sender: t.Tx.From, Receipt: t.Receipt})
 		}
 		return p.ProcessUserOps(ctx, b.Model.Number, b.Model.Hash, b.Model.Time, bundles)
 	}))
@@ -143,12 +143,12 @@ func (erc7579) DefaultOn() bool    { return true }
 
 func (erc7579) Register(r feature.Registrar) error {
 	d := r.Deps()
-	s, ok := d.Storage.(fetch.ModuleIndexer)
+	s, ok := d.Storage.(aaproc.ModuleIndexer)
 	if !ok {
 		return fmt.Errorf("storage does not support ERC-7579 modules")
 	}
 	log := logger(d)
-	p := fetch.NewModuleProcessor(log, s)
+	p := aaproc.NewModuleProcessor(log, s)
 	r.OnBlock(feature.BlockHandlerFunc(func(ctx context.Context, b *feature.Block) error {
 		return p.ProcessModuleEventsFromBlock(ctx, b.Model, b.Receipts)
 	}))

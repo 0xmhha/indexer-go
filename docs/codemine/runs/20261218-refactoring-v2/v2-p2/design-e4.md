@@ -355,6 +355,8 @@ E4-2~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 
 ### E4 뒤 별도 PR: aa 프로세서를 `pkg/features/aa`로 옮긴다 (D14)
 
+상태(2026-12-18): 구현했다. 결과는 `progress-d14.md`에 있다. 아래는 설계 당시의 계획이다. 구현은 `buildReceiptMap`과 `getTransactionSender`도 함께 옮겼다(프로세서만 쓰는 도우미라서).
+
 E4-4까지 끝난 뒤에 한다. 순수 이동이다. 로직과 시그니처를 바꾸지 않는다.
 
 - 대상: `pkg/fetch`의 `setcode.go`, `userop.go`, `module.go`와 그 테스트, D12가 공개로 남긴 도우미.

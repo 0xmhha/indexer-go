@@ -15,7 +15,6 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/chains"
-	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
@@ -410,30 +409,6 @@ func (f *Fetcher) Run(ctx context.Context) error {
 		// Update next height
 		nextHeight = batchEnd + 1
 	}
-}
-
-// ============================================================================
-// Shared Helpers
-// ============================================================================
-
-// buildReceiptMap creates a map for O(1) receipt lookup by transaction hash
-// This avoids O(n²) complexity when matching transactions to receipts
-func buildReceiptMap(receipts []*model.Receipt) map[common.Hash]*model.Receipt {
-	receiptMap := make(map[common.Hash]*model.Receipt, len(receipts))
-	for _, receipt := range receipts {
-		if receipt != nil {
-			receiptMap[receipt.TxHash] = receipt
-		}
-	}
-	return receiptMap
-}
-
-// getTransactionSender returns the transaction's model From, the sender the
-// chain profile recovered. Profiles fail decoding when recovery fails, so From
-// is set for every decoded block; it is the zero address only when From was
-// left unset. A nil transaction is not supported.
-func getTransactionSender(tx *model.Transaction) common.Address {
-	return tx.From
 }
 
 // pollInterval is the wait between head checks once caught up.
