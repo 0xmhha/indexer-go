@@ -38,6 +38,8 @@ const (
 	FilterNotFound = -32000 // Custom error code for filter not found
 	Unauthorized   = -32001 // A method that needs an API key was called without one
 	Forbidden      = -32002 // The API key lacks the scope the method needs
+	RateLimited    = -32005 // A batch asked for more work than the caller's rate limit allows
+	LimitExceeded  = -32060 // A query asks for more blocks, rows or filters than the server allows
 )
 
 // NewError creates a new JSON-RPC error

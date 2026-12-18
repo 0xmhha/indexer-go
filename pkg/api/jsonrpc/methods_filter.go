@@ -346,13 +346,9 @@ func (h *Handler) ethGetFilterLogs(ctx context.Context, params json.RawMessage) 
 	}
 
 	// Get all logs matching the filter (not just changes)
-	logs, err := h.storage.GetLogs(ctx, filter.LogFilter)
-	if err != nil {
-		h.logger.Error("failed to get filter logs",
-			zap.String("filterID", filterID),
-			zap.Error(err),
-		)
-		return nil, NewError(InternalError, "failed to get logs", err.Error())
+	logs, rpcErr := h.getLogsBounded(ctx, filter.LogFilter)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
 
 	// Convert logs to JSON format with decode setting from filter

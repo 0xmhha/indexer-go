@@ -138,10 +138,9 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	}
 
 	// Get logs from storage
-	logs, err := h.storage.GetLogs(ctx, filter)
-	if err != nil {
-		h.logger.Error("failed to get logs", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get logs", err.Error())
+	logs, rpcErr := h.getLogsBounded(ctx, filter)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
 
 	// Check if decoding is requested
@@ -157,6 +156,66 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	}
 
 	return result, nil
+}
+
+const (
+	// maxLogsBlockRange is the most blocks one eth_getLogs or
+	// eth_getFilterLogs range may span.
+	maxLogsBlockRange = 10000
+	// maxLogsRows is the most logs one of those calls may return.
+	maxLogsRows = 10000
+	// logsChunkBlocks is the block span of one storage read: the range is
+	// read in pieces so a call over the row limit stops early instead of
+	// loading every log of the range.
+	logsChunkBlocks = 1000
+)
+
+// getLogsBounded reads the logs of filter in pieces of logsChunkBlocks blocks,
+// in ascending block order, as one call over the whole range would return
+// them. It refuses a range over maxLogsBlockRange blocks and stops once more
+// than maxLogsRows logs have been read (LimitExceeded). An inverted range
+// (from > to) is passed to storage as it is.
+func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
+	from, to := filter.FromBlock, filter.ToBlock
+	if from > to {
+		return h.readLogs(ctx, filter)
+	}
+	if to-from >= maxLogsBlockRange {
+		return nil, NewError(LimitExceeded, fmt.Sprintf("query exceeds max block range %d", maxLogsBlockRange), nil)
+	}
+	var logs []*model.Log
+	for start := from; ; {
+		if err := ctx.Err(); err != nil {
+			return nil, NewError(InternalError, "request canceled", err.Error())
+		}
+		end := to
+		if to-start >= logsChunkBlocks {
+			end = start + logsChunkBlocks - 1
+		}
+		chunk := *filter
+		chunk.FromBlock, chunk.ToBlock = start, end
+		part, rpcErr := h.readLogs(ctx, &chunk)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		logs = append(logs, part...)
+		if len(logs) > maxLogsRows {
+			return nil, NewError(LimitExceeded, fmt.Sprintf("query returned more than %d results", maxLogsRows), nil)
+		}
+		if end == to {
+			return logs, nil
+		}
+		start = end + 1
+	}
+}
+
+func (h *Handler) readLogs(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
+	logs, err := h.storage.GetLogs(ctx, filter)
+	if err != nil {
+		h.logger.Error("failed to get logs", zap.Error(err))
+		return nil, NewError(InternalError, "failed to get logs", err.Error())
+	}
+	return logs, nil
 }
 
 // parseBlockNumber parses a block number parameter
