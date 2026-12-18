@@ -393,6 +393,11 @@ verifier:
   allow_metadata_variance: false        # 메타데이터 차이 허용
 ```
 
+- 바이트코드 비교는 정확 일치만 인정한다. `allow_metadata_variance: true`여도 메타데이터 해시와 불변 변수 위치만 다를 수 있고, 그 밖의 차이는 모두 불일치다. 예전의 93% 유사도 판정은 없어졌다.
+- `auto_download`는 solc를 받을 때 같은 플랫폼 디렉터리의 `list.json`에 적힌 SHA-256과 바이너리를 대조한다. 해시가 다르거나 크기가 128 MiB를 넘거나 목록에 없는 버전이면 설치하지 않는다. 설치는 임시 파일을 거쳐 한 번에 바꾸므로 중간에 끊겨도 실행 파일이 남지 않는다. 목록과 바이너리가 같은 출처이므로 출처 자체가 침해된 경우는 막지 못한다.
+- `max_compilation_time`은 호출자가 마감을 주지 않아도 항상 적용된다. `evmVersion`은 알려진 이름만 받는다.
+- Etherscan 호환 `verifysourcecode`는 대기 중인 작업을 256개, 동시 컴파일을 2개로 제한한다. 넘으면 HTTP 429를 돌려준다. 끝난 작업은 1시간 뒤 사라진다.
+
 ### EventBus
 
 ```yaml
