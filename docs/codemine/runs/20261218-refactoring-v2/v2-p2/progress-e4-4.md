@@ -15,7 +15,7 @@
 
 ## RED
 
-`pkg/feature`에 `TestFeatureBlockHasNoGethView`를 먼저 썼다(reflect로 `Block`, `TxWithReceipt` 필드의 이름과 패키지 경로를 본다). 옛 코드에서 실패했다.
+`pkg/feature`에 `TestBlockCarriesNoGethView`를 먼저 썼다(reflect로 `Block`, `TxWithReceipt` 필드의 이름과 패키지 경로를 본다). 옛 코드에서 실패했다.
 
 ```
 --- FAIL: TestFeatureBlockHasNoGethView
@@ -43,9 +43,15 @@ FAIL	github.com/0xmhha/indexer-go/pkg/feature
 | `go build ./...`, `go vet ./...` | 통과 |
 | `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
 | `go test -count=1 ./pkg/fetch/... ./pkg/feature/... ./internal/features/... ./pkg/chains/... ./x/... ./pkg/features/...` | 통과 |
-| `go test -count=1 ./pkg/app -run 'TestGolden\|TestNativeBalances\|TestSchemaSnapshot\|TestMethodsStayServed\|EntryPoints\|TestIndexIsDeterministic\|TestPostgresMatchesPebble'` | 통과 |
+| `go test -count=1 ./pkg/app -run 'TestGolden\|TestNativeBalances\|TestSchemaSnapshot\|TestMethodsStayServed\|EntryPoints\|TestIndexIsDeterministic\|TestPostgresMatchesPebble'` | 통과. 단 `TestPostgresMatchesPebble`은 `INDEXER_TEST_POSTGRES`가 없어 건너뛰었다 |
 | `make test-examples` | 통과 |
 
 ## 골든
 
 `internal/features/aa/testdata/handle_block.golden`과 `pkg/app/testdata/**`는 바뀌지 않았다(`-update` 안 씀).
+
+## 리뷰 반영
+
+- F1: `TestBlockCarriesNoGethView`(옛 이름 `TestFeatureBlockHasNoGethView`)가 필드 타입을 재귀로 돈다. 포인터, 슬라이스, 배열, 맵(키와 값), 채널, 함수 인자와 반환, 중첩 구조체를 따라가고 방문 집합으로 순환을 막는다. `core/types` 패키지의 타입만 실패로 본다. 임시 필드로 확인했다. `map[common.Hash]*types.Receipt`는 옛 테스트를 통과하고 새 테스트에서 `[types.Receipt types.Bloom types.Log]`로 실패한다. `common.Hash` 필드는 새 테스트를 통과한다. 임시 필드는 지웠다.
+- F2: 위 검증 표에서 `TestPostgresMatchesPebble`을 건너뛴 것으로 바로잡았다. 설계 문서의 선행 조건은 e3가 #295로 머지된 것으로 고쳤다. PostgreSQL 비교는 돌리지 않았다.
+- F6: `pair_test.go` 주석의 오타를 고쳤다.

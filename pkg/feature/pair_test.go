@@ -32,7 +32,7 @@ func TestTransactionsPairByHash(t *testing.T) {
 }
 
 // Two transactions with the same hash both pair with the receipt of that
-// hash that comes last,.
+// hash that comes last.
 func TestTransactionsDuplicateHashPairWithLastReceipt(t *testing.T) {
 	h := common.Hash{7}
 	b := &feature.Block{
