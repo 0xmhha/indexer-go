@@ -212,6 +212,27 @@ api:
   #   복잡도(약 2,200)를 받아들인다. 페이지 안에 다시 페이지를 묻는 쿼리
   #   (blocks 100개마다 트랜잭션 100개 등)는 거절된다.
 
+  # 요청 크기와 호출 상한(고정값, 설정으로 바꾸지 않는다):
+  # - 복잡도: limit를 생략하거나 0 이하로 준 페이지 필드는 그 리졸버가 돌려주는 기본
+  #   행 수로 계산한다(대부분 10, tokens·tokenHolders·reorgs 20, dynamicContractEvents 100).
+  #   limit를 주지 않으면 비용이 이전보다 커지므로, 행이 적으면 limit를 명시한다.
+  #   프래그먼트는 이름마다 한 번만 계산한다.
+  # - /graphql 본문 1 MiB: 넘으면 HTTP 413, extensions.code: REQUEST_TOO_LARGE.
+  # - /api(Etherscan 호환) POST 본문 2 MiB: 넘으면 HTTP 413과 status "0" 응답.
+  # - JSON-RPC 본문 2 MiB, 배치 100개. 배치는 항목마다 rate_limit 토큰을 쓴다(첫 항목은
+  #   요청이 이미 썼다). 토큰이 모자라면 아무 항목도 실행하지 않고 HTTP 429, Retry-After: 1,
+  #   JSON-RPC 오류 -32005로 답한다. 클라이언트가 끊으면 남은 항목은 실행하지 않는다.
+  # - eth_getLogs, eth_getFilterLogs: 한 번에 최대 10,000블록, 최대 10,000행.
+  #   넘으면 JSON-RPC 오류 -32060(LimitExceeded). toBlock이 0이거나 earliest여도 최신 높이까지로
+  #   계산한다. 그래서 체인이 10,000블록을 넘으면 fromBlock 없이 보낸 요청(0부터 최신까지)은
+  #   실패하므로 범위를 지정해야 한다.
+  # - JSON-RPC 필터(eth_newFilter 등): 서버 전체에서 활성 필터 4,096개. 넘으면 -32060.
+  #   필터 ID는 128비트 난수(0x + 32자리 hex)다.
+  # - rate_limit이 기억하는 클라이언트 주소는 65,536개다. 넘으면 가장 오래 쓰지 않은
+  #   주소부터 잊고, 그 주소가 돌아오면 새 버스트를 받는다.
+  # - 알림 CEL 표현식 캐시: 4,096개(가장 오래 쓰지 않은 것부터 버린다).
+  # - /v1/subscriptions/stream: 클라이언트가 보내는 메시지는 4 KiB까지. 넘으면 서버가 close 1009로 닫는다.
+
   # 구독 엔진(refactoring plan R3-3): 이벤트 버스에는 엔진 하나만 구독하고, 엔진이
   # 구독 종류(newBlock, logs 등)마다 이벤트를 한 번 직렬화해 조건이 맞는 연결에 같은
   # 바이트를 넣는다. 연결마다 대기열은 eventbus.subscriber_buffer_size개까지이고, 넘치면

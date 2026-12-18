@@ -96,6 +96,23 @@ curl -s http://127.0.0.1:8080/rpc \
 
 프로젝트 메서드 이름과 Ethereum 호환 메서드 일부를 제공한다. 모든 Ethereum RPC가 구현돼 있다고 가정하지 않는다. 예를 들어 현재 목록에는 `getLatestHeight`, `getBlock`, `getTxResult`, `getTxReceipt`, `eth_getLogs`, filter 메서드가 있고 `eth_subscribe`는 없다. 인자·반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다.
 
+### 요청 상한과 오류 코드
+
+값은 고정이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
+
+| 상한 | 값 | 넘었을 때 |
+| --- | --- | --- |
+| `/graphql` 본문 | 1 MiB | HTTP 413, `extensions.code: REQUEST_TOO_LARGE` |
+| GraphQL 깊이·복잡도 | `max_depth` 15, `max_complexity` 5000 | `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX` (HTTP 200) |
+| `/api` POST 본문 | 2 MiB | HTTP 413, Etherscan 형식 `status: "0"` |
+| JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |
+| JSON-RPC 배치 속도 | 항목마다 토큰 1개 | HTTP 429, `Retry-After: 1`, `-32005` |
+| `eth_getLogs`, `eth_getFilterLogs` | 10,000블록, 10,000행 | `-32060` |
+| 활성 필터 | 4,096개 | `-32060` |
+| 알림 스트림 클라이언트 메시지 | 4 KiB | close 1009 |
+
+`eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다.
+
 ## 5. WebSocket·구독·알림
 
 색인 이벤트 구독은 `/graphql/ws`를 사용한다. `graphql-transport-ws` 프로토콜을 사용할 수 있으며 연결은 `connection_init` 뒤 `subscribe`로 구독한다. 예를 들면 다음 GraphQL 문서다.
