@@ -133,7 +133,7 @@
 
 ## 5. wemixheader 설계 절 대조
 
-대조 소스: `~/Work/github/chain/go-wemix`(`d49aebda8`), `~/Work/github/chain/go-wbft`(`65663d65f`). 읽기만 했다.
+대조 소스: `go-wemix`(`d49aebda8`), `go-wbft`(`65663d65f`) 로컬 체크아웃. 읽기만 했다.
 
 | 주장(plan.md 201-219줄) | 결과 | 근거 |
 | --- | --- | --- |

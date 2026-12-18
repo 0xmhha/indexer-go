@@ -12,7 +12,7 @@
 - 작업 트리: `.claude/worktrees/agent-a11efac82bf7f999c`, 브랜치 `refactor/evm-profile-hooks`.
 - 로컬 main `50fc3bf` 위로 rebase했다. 충돌은 없었다. 검증한 HEAD는 `325af74`다(이 문서 커밋 전).
 - Go 명령은 샌드박스 밖에서 실행했다. 샌드박스 안에서는 Go 캐시에 쓸 수 없다.
-- 로그는 `$TMPDIR/v2-p2-d-*.log`에 있다(`$TMPDIR` = `/var/folders/hg/.../T/`).
+- 로그는 검증한 호스트의 `$TMPDIR/v2-p2-d-*.log`에 있다.
 
 ---
 
