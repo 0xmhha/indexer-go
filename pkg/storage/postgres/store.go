@@ -80,6 +80,13 @@ type Store struct {
 	genesisTried  map[common.Address]bool
 }
 
+// newStore assembles a Store around an already opened pool. It neither
+// migrates nor reads the database, so tests can attach a store to a pool
+// they configured themselves.
+func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
+	return &Store{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
+}
+
 // Open connects to the database, creates the schema when missing, and
 // brings it to the current version unless the store is read-only.
 func Open(ctx context.Context, opts Options) (*Store, error) {
@@ -112,7 +119,7 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("postgres: connect: %w", err)
 	}
-	s := &Store{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
+	s := newStore(pool, schema, opts)
 	if opts.ReadOnly {
 		if err := s.checkVersion(ctx); err != nil {
 			pool.Close()
