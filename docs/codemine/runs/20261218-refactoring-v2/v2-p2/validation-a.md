@@ -63,3 +63,12 @@ ok  	github.com/0xmhha/indexer-go/pkg/app	1.858s
 - `make test-chain CHAIN=arc`, `make test-examples`: 이번 지시 목록에 없다. 구현자 기록에는 통과로 적혀 있으나 다시 확인하지 않았다.
 - `-race -count=200`: `TestRegisterOnce`가 반복 실행에서 실패하므로 지금은 의미가 없다. 테스트를 고친 뒤 돌려야 한다.
 - 전체 `make test-ci-short` 재실행.
+
+## 리뷰 뒤 수정
+
+- `TestRegisterOnce`는 이제 실패한 `Register` 전후의 레지스트리 상태를 비교한다. 레지스트리가 프로세스 전역이라 `-count=2`의 두 번째 실행이 첫 실행의 등록을 보기 때문이다.
+- `TestRegisterConcurrent`를 더했다. 같은 옵션으로 동시에 8번 등록하면 모두 같은 인스턴스를 받는다.
+- `go test -count=2 ./pkg/chains/capabilities/feedelegation`: ok.
+- `GOMAXPROCS=1 go test -race -count=200 -run '^(TestRegisterOnce|TestRegisterConcurrent)$'`: ok (1.7초).
+- 기본 GOMAXPROCS로 같은 명령: ok (1.2초).
+- `go test -count=1 ./pkg/chains/... ./x/stablenet/...`: 실패 없음. `make lint`: 0 issues.
