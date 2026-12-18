@@ -1,6 +1,6 @@
 # V2-P2-e4 E4-0 진행 기록
 
-브랜치는 `test/aa-feature-golden`이다. 기준 main은 `875939b`이고, 첫 커밋은 설계 문서(`design-e4.md`)를 cherry-pick한 것이다. 이 단계는 테스트만 더한다. 운영 코드는 바꾸지 않았다.
+브랜치는 `test/aa-feature-golden`이다. 처음에는 `875939b` 위에 설계 문서를 cherry-pick해 시작했다. 설계 문서가 main(#280)에 들어가 rebase 때 그 커밋은 빠졌고, 아래 커밋 해시는 rebase 전 값이다. 이 단계는 테스트만 더한다. 운영 코드는 바꾸지 않았다.
 
 ## 1. 새 테스트가 고정하는 것
 
@@ -76,3 +76,7 @@
 - 설계는 골든 값을 16진수로 적으라고 했다. 이 골든은 값이 JSON이면 JSON 그대로, 아니면 16진수로 적고 키는 `%q`로 적는다. 사람이 리뷰할 수 있게 한 것이다.
 - PostgreSQL에서는 건너뛴다. 이 패키지에는 PostgreSQL 테스트 DB 도우미가 없다. `INDEXER_TEST_DRIVER=postgres`이면 이유를 적고 `Skip`한다. 저장소 동치는 `pkg/app`의 `TestPostgresMatchesPebble`이 본다.
 - 기능 쪽 `updateStats`의 맵 순회가 값에 영향을 주지 않는다는 설계의 판단을 `-count=3`으로 확인했다. 세 번 모두 같은 골든을 만들었다.
+
+## 리뷰 뒤 보강
+
+- 블록에 없는 영수증에 v0.7 EntryPoint의 `UserOperationEvent`를 더했다(리뷰 F1). 골든은 바뀌지 않는다. UserOperation이 쌍이 아닌 영수증까지 읽는 회귀를 이제 골든이 잡는다.

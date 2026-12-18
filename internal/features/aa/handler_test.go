@@ -238,7 +238,13 @@ func buildScenario(t *testing.T) *scenario {
 	}
 	orphanTx := &model.Transaction{Hash: common.Hash{0xee, 0xee}}
 	receipts = append(receipts, receipt(orphanTx, 99, model.ReceiptStatusSuccessful,
-		moduleLog(orphanTx, 99, account2, module.ModuleInstalledSig, concat(word(3), addrWord(module4)))))
+		moduleLog(orphanTx, 99, account2, module.ModuleInstalledSig, concat(word(3), addrWord(module4))),
+		// A UserOperation in a receipt whose transaction is not in the block:
+		// it must not be indexed, like the module log above.
+		mkLog(orphanTx, 99, entryPoint, func() []common.Hash {
+			ts, _ := userOpEvent(common.Hash{0x04, 0x44}, smartAccount2, common.Address{}, 2, 1, 1, 1)
+			return ts
+		}(), concat(word(2), word(1), word(7), word(6)))))
 
 	extra := make([]byte, 97)
 	for i := range extra {
