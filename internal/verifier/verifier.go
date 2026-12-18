@@ -391,10 +391,11 @@ func validSolcMetadata(b []byte) bool {
 		if i >= len(b) {
 			return false
 		}
-		switch head := b[i]; {
-		case head == cborTrue || head == cborFalse:
+		head := b[i]
+		switch head {
+		case cborTrue, cborFalse:
 			i++
-		case head == cborBytesLen1:
+		case cborBytesLen1:
 			if i+1 >= len(b) {
 				return false
 			}
