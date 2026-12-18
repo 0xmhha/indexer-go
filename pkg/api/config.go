@@ -50,7 +50,10 @@ type Config struct {
 	// client address may hold (must be positive).
 	JSONRPCMaxFiltersPerClient int
 	// MaxOffset is the largest list offset GraphQL, JSON-RPC and REST
-	// accept (0: no limit).
+	// accept. 0 means constants.DefaultMaxOffset, so a Config that leaves
+	// it out (or a wiring line that drops it) still has the cap; a negative
+	// value turns the cap off. The user setting api.max_offset must be
+	// positive (internal/config).
 	MaxOffset int
 
 	// MaxHeaderBytes is the maximum size of request headers
@@ -207,9 +210,6 @@ func (c *Config) Validate() error {
 	if c.JSONRPCMaxFiltersPerClient <= 0 {
 		return errors.New("JSON-RPC max filters per client must be positive")
 	}
-	if c.MaxOffset < 0 {
-		return errors.New("max offset cannot be negative")
-	}
 	if _, err := apimiddleware.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return err
 	}
@@ -241,4 +241,18 @@ func (c *Config) keyScopes() (map[string][]apimiddleware.Scope, error) {
 		out[label] = scopes
 	}
 	return out, nil
+}
+
+// maxOffset returns the offset cap the servers enforce: MaxOffset, the
+// default when it is 0, or 0 (no cap, as the handlers read it) when it is
+// negative.
+func (c *Config) maxOffset() int {
+	switch {
+	case c.MaxOffset == 0:
+		return constants.DefaultMaxOffset
+	case c.MaxOffset < 0:
+		return 0
+	default:
+		return c.MaxOffset
+	}
 }
