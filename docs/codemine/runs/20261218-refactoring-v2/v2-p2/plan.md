@@ -85,7 +85,7 @@ Phase 2는 행위 보존 리팩토링이다. 저장 형식과 외부 출력을 �
 1. `pkg/chains/capabilities/feedelegation`을 만든다. 담을 것: `TxType = 0x16`, 데이터 타입, 확장 코덱, JSON·바이너리 디코더, `recoverAddress`. 확장 키 문자열은 `"stablenet.fee_delegation"` 그대로 둔다(저장 형식이다. 이름 변경은 마이그레이션이 필요하므로 이 Phase 밖이다).
 2. 옵션 주입: `Option`을 받는 `New(opts ...Option)`. 옵션은 둘이다.
    - `WithInvalidFeePayerPolicy(AcceptAndMark | Reject)`. StableNet은 `AcceptAndMark`. 기본값을 두지 않는다. 옵션 없이 만들면 오류를 돌려 조용한 기본 동작을 막는다.
-   - 유효 가스 가격 규칙은 capability가 상수로 가지지 않고, `NoBaseFeeRule`(`GasFeeCap` 규칙, `min(tip, cap)` 규칙) 두 값을 노출한다. StableNet은 현재 코드와 같은 `GasFeeCap` 규칙을 고른다(§6의 불일치는 따로 판단한다).
+   - 유효 가스 가격 규칙은 capability가 상수로 가지지 않고, `NoBaseFeeRule`(`GasFeeCap` 규칙, `min(tip, cap)` 규칙) 두 값을 노출한다. StableNet은 현재 코드와 같은 `GasFeeCap` 규칙을 고른다(결정 D10, 2026-12-18: 유지).
 3. 단일 등록: 패키지 수준 `Register()`가 `sync.Once`로 `chains.RegisterFeeDelegation`을 한 번만 호출한다. 스킴 이름은 `feedelegation`이다(`chains` 레지스트리의 인메모리 이름이며 저장되지 않는다. 저장되는 것은 확장 키뿐이다). 옵션은 첫 등록에서 고정하고, 다른 옵션으로 다시 부르면 오류를 돌려준다.
 4. `x/stablenet`은 얇은 연결로 바꾼다. `FeeDelegationTxType`, `FeeDelegation`, `FeeDelegationOf`, `FeePayerOf`, `DecodeFeeDelegationTx`, `DecodeFeeDelegationTxBinary`, `InvalidFeePayerSignatures`는 같은 이름으로 `x/stablenet`에 남기고 capability를 가리키는 별칭이나 래퍼로 만든다. 위 참조 파일 수정을 0건으로 유지해 P3A와 P1-g의 테스트 충돌을 피한다.
 5. `x/stablenet/feedelegation/`(`meta.go`, `stats.go`: 기능 저장소)와 PostgreSQL 확장 마이그레이션·API 등록은 이 Phase 밖이다(Phase 3B 이후).
@@ -402,7 +402,7 @@ WEMIX 헤더(`go-wemix/core/types/block.go:71-102`, `go-wbft/core/types/block.go
 - **D7**: `store.go` 통합(P2-f2)을 하는가. 추천은 하지 않는다.
 - **D8**: `nativecfg` 이동 방식(P2-g). 추천은 이동하지 않고 예외로 문서화한다.
 - **D9**: pre-Byzantium 영수증과 블롭 가스 가격을 Phase 3B 이후로 옮기는가. 추천은 옮긴다.
-- **D10**: StableNet 유효 가스 가격 `BaseFee == nil` 규칙의 불일치를 어떻게 하는가.
+- **D10**: StableNet 유효 가스 가격 `BaseFee == nil` 규칙의 불일치를 어떻게 하는가. (결정됨, 2026-12-18: `GasFeeCap` 규칙 유지. README 사용자 결정 기록 참고.)
 - 이 Phase에서 제외한 설계서 항목: `blob_supply` Prague/Fulu, `BytecodeSize`(P0-5), 와이어 형식이 다른 `0x16`의 프로필 범위 이관.
 
 ## 9. 완료 정의

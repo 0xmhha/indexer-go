@@ -16,21 +16,24 @@
 | --- | --- | --- | --- |
 | V2-P0-1 | 안전망 보강(goleak 8패키지, 전체 옵션 스키마 스냅샷, astgraph 기준선) | [v2-p0-1](v2-p0-1/plan.md) | READY |
 | V2-P0-2 | Verifier/Compiler 보안 | [v2-p0-2](v2-p0-2/plan.md) | DONE (#272, `5a986be`) |
-| V2-P0-3 | 인증·RBAC·SMTP·SSRF·로그 마스킹 | [v2-p0-3](v2-p0-3/plan.md) | REVIEW (PR 전 `/security-review` 여부 사용자 결정 대기) |
-| V2-P0-4 | GraphQL·JSON-RPC·WS DoS 가드 | [v2-p0-4](v2-p0-4/plan.md) | REVIEW |
+| V2-P0-3 | 인증·RBAC·SMTP·SSRF·로그 마스킹 | [v2-p0-3](v2-p0-3/plan.md) | DONE (#289, `4f6a6e4`) |
+| V2-P0-4 | GraphQL·JSON-RPC·WS DoS 가드 | [v2-p0-4](v2-p0-4/plan.md) | DONE (#293, `e2d565e`) |
 | V2-P0-5 | 수집 무결성·데이터 정합성 (커밋먼트 검증 제외) | [v2-p0-5](v2-p0-5/plan.md) | DONE (#271, `d4b08d0`) |
 | V2-P0-6 | 동시성·종료·설정 버그 | [v2-p0-6](v2-p0-6/plan.md) | DONE (#273, `50fc3bf`) |
+| V2-P0-7 | JSON-RPC 필터의 클라이언트별 상한(결정 D15) | v2-p0-7 (작성 중) | IMPL |
 | V2-P1 | 데드코드 제거, App/Config 분해, AST 경계 게이트 | [v2-p1](v2-p1/plan.md) | a/b DONE (#278, `b9eba47`) |
-| V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`); DONE a (#275, `875939b`); IMPL c, e1, f2a, g, h2; DESIGN e4 |
-| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | REVIEW (0~2) |
+| V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`); DESIGN e4 (결정 D11~D14 반영, e4-2부터 구현) |
+| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | 0~2 DONE (#284, `5bc0e5d`) |
 | V2-P3B | PostgreSQL 정규화, `pkg/query` (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
-| V2-FU | 후속: 실패 상태 경합(R1), 저장 디코더 길이 검사, solc 취소 뒤 설치(DONE #277, `5e7d2cf`) | 이 README의 후속 목록 | IMPL (R1, 디코더) |
+| V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`) | 이 README의 후속 목록 | DONE |
 | V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | 아직 없음 | HOLD (리팩토링 뒤 사용자 방향으로 설계) |
 | V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
+
+문서 PR #280(`docs: record refactoring v2 decisions and e4 design`, `2858a5b`)이 결정 기록과 e4 설계를 머지했다. 위 표는 2026-12-18 기준 main `e2d565e`까지 반영했다.
 
 상태 값: SPEC(문서 작성) → READY(문서 머지, 구현 가능) → IMPL(구현 중) → REVIEW(검토·검증 중) → DONE(PR 머지). DOC는 이번 차수에 구현하지 않는 문서다.
 
@@ -101,17 +104,23 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-18 V2-P2 D8: `execwire/nativecfg`를 표준 라이브러리 전용 새 모듈 `x/stablenet/nativecfg`로 옮긴다(후보 B). 루트와 실행기 모듈이 `replace`로 쓰고, `Makefile`과 CI에 모듈별 build, vet, lint, test 단계를 더한다. `execwire`는 예외 없이 체인 중립으로 남는다.
 - 2026-12-18 V2-P2 D9: 비잔티움 이전 영수증(32바이트 상태 루트)은 틀린 `Status`로 저장하지 않고 명확한 오류로 멈춘다(후보 C, V2-P2-h2 축소판). `PostState` 모델 필드와 블롭 가스 가격은 Phase 3B 계약 변경에서 함께 설계한다. 대상 체인은 제네시스부터 비잔티움이라 동작이 바뀌지 않는다.
 - 2026-12-18 정정: V2-P0-3 결정 때 "P0-2가 이미 검증된 컨트랙트 덮어쓰기를 막는다"고 설명했으나, P0-2 계획과 구현에 그 항목이 빠져 있었다(P0-2 review D0). P0-2 브랜치에 덮어쓰기 방지, 같은 주소 중복 잡 거부, 메타데이터 꼬리 검사를 넣은 뒤에만 머지한다.
+- 2026-12-18 V2-P2 D10 (정정): 기본 수수료가 없을 때 StableNet `0x16`의 유효 가스 가격은 `GasFeeCap`으로 둔다(규칙 `NoBaseFeeGasFeeCap`). 수수료 위임 코드에 nil 방어를 더한다(#288). 앞서 고른 B안(`min` 규칙)은 되돌린다. 근거로 든 코드가 실행 경로가 아니었기 때문이다. go-stablenet의 Anzeon 영수증은 `baseFee`가 nil이면 `msg.GasPrice`, 곧 `GasFeeCap`을 쓴다.
+- 2026-12-18 V2-P2 D11 (A): SetCode 인가의 정본은 모델의 `AuthList`다. `Raw`를 다시 디코드하지 않는다.
+- 2026-12-18 V2-P2 D12 (B): `pkg/fetch`에서 운영 호출처가 없는 geth 타입 도우미 열한 개(비공개 둘 포함)를 모델 타입으로 바꾸고 공개로 남긴다. E4-1은 없앤다. 변환은 E4-2에서 한다. 블록 해시는 모델에서 가져온다. 배치 도우미는 경고 후 계속하는 동작을 유지하고 문서에 적는다.
+- 2026-12-18 V2-P2 D13 (A): `feature.Block`의 geth 뷰 필드는 E4 마지막 단계(E4-4)에서 지운다. e3 머지 뒤에 한다.
+- 2026-12-18 V2-P2 D14 (D): E4가 끝난 뒤 별도 순수 이동 PR로 aa 프로세서를 `pkg/fetch`에서 새 공개 패키지 `pkg/features/aa`로 옮긴다. `internal`로 옮기지 않으므로 D12가 공개로 남긴 도우미를 밖에서 계속 가져다 쓸 수 있다.
+- 2026-12-18 V2-P0-4 D15 (A): JSON-RPC 필터에 클라이언트 주소별 상한을 둔다. 값은 설정으로 바꿀 수 있고 전역 상한 4096과 함께 적용한다. 주소는 속도 제한기와 같은 기준(`trusted_proxies`)으로 정한다. 필터 하나의 크기도 막는다. 토픽은 go-ethereum v1.16.5처럼 4칸 x 칸당 1000값이고, 주소 개수 상한을 더한다. 구현은 V2-P0-7이다.
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
-- `pkg/storage/encoder.go:198,224` `DecodeBalanceSnapshot`의 길이 `int` 변환 오버플로 패닉 경로 (P0-5 review).
+- (처리됨, #285 `e0920fc`) `pkg/storage/encoder.go:198,224` `DecodeBalanceSnapshot`의 길이 `int` 변환 오버플로 패닉 경로 (P0-5 review).
 - `/api`(etherscan) 요청 본문 상한 없음. P0-4의 본문 크기 항목에 포함한다 (P0-2 review).
 - `compiler.auto_download`가 켜져 있으면 공개 검증 요청으로 목록의 모든 solc 버전을 받게 할 수 있다 (P0-2 review).
 - etherscan 경로가 폼의 `evmversion`을 무시한다 (P0-2 review).
 - V2-P0-2 재검토 권장: 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. 메타데이터 블롭은 두 쪽 길이가 같을 때만 떼고 키 중복과 키별 값 형태를 검사한다.
 - V2-P6 연결 조건: GraphQL 검증 경로를 연결할 때 etherscan과 같은 대기 잡 집합이나 조건부 저장 포트를 써야 같은 주소의 동시 검증이 서로 덮어쓰지 않는다.
 - V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
-- V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.
+- (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준
 
