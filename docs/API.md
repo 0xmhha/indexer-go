@@ -58,7 +58,7 @@ query TransactionByHash($hash: String!) {
 
 ### Pagination
 
-`PaginationInput`은 `limit`, `offset`, `after`를 제공한다. Cursor가 지원되는 목록에서는 반환된 `pageInfo.endCursor`를 다음 `after`로 보낸다. Cursor는 불투명한 값이며 클라이언트가 새로 만들지 않는다. 각 목록의 필터·순서·범위 제한은 해당 resolver와 [설정](CONFIG.md)을 확인한다.
+`PaginationInput`은 `limit`, `offset`, `after`를 제공한다. Cursor가 지원되는 목록에서는 반환된 `pageInfo.endCursor`를 다음 `after`로 보낸다. `offset`은 `api.max_offset`(기본 10,000)까지만 받는다. 넘으면 저장소를 읽기 전에 거절하므로 깊은 페이지는 `after`로 읽는다. Cursor는 불투명한 값이며 클라이언트가 새로 만들지 않는다. 각 목록의 필터·순서·범위 제한은 해당 resolver와 [설정](CONFIG.md)을 확인한다.
 
 ```graphql
 query AddressTransactions($address: String!, $after: String) {
@@ -98,12 +98,13 @@ curl -s http://127.0.0.1:8080/rpc \
 
 ### 요청 상한과 오류 코드
 
-GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`)는 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
+GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
 
 | 상한 | 값 | 넘었을 때 |
 | --- | --- | --- |
 | `/graphql` 본문 | 1 MiB | HTTP 413, `extensions.code: REQUEST_TOO_LARGE` |
 | GraphQL 깊이·복잡도 | `max_depth` 15, `max_complexity` 5000 | `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX` (HTTP 200) |
+| 목록 `offset` | `api.max_offset` 10,000 (GraphQL, JSON-RPC, REST) | GraphQL `OFFSET_TOO_LARGE` (HTTP 200), JSON-RPC `-32602`(`data.code: OFFSET_TOO_LARGE`), REST HTTP 400 |
 | `/api` POST 본문 | 2 MiB | HTTP 413, Etherscan 형식 `status: "0"` |
 | JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |
 | JSON-RPC 배치 속도 | 항목마다 토큰 1개 | HTTP 429, `Retry-After: 1`, `-32005` |

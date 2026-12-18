@@ -951,6 +951,7 @@ func (a *App) initAPIServer() error {
 		DeclaredOnly:         a.config.DeclaredMode(),
 		GraphQLMaxDepth:      a.config.API.GraphQL.MaxDepth,
 		GraphQLMaxComplexity: a.config.API.GraphQL.MaxComplexity,
+		MaxOffset:            a.config.API.MaxOffset,
 
 		JSONRPCMaxFiltersPerClient: a.config.API.JSONRPC.MaxFiltersPerClient,
 		MaxHeaderBytes:             constants.DefaultMaxHeaderBytes,

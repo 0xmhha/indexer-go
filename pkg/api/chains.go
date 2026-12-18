@@ -237,6 +237,8 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 	if outbox != nil {
 		sub.SetOutbox(outbox)
 	}
+	restHandler := rest.NewHandler(gql)
+	restHandler.SetMaxOffset(cr.limits.MaxOffset)
 	h := &chainHandlers{
 		store:       store,
 		queryReader: lease,
@@ -244,10 +246,11 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 		sub:         sub.Handler(),
 		subServer:   sub,
 		rpc:         jsonrpc.NewServer(store, logger),
-		rest:        rest.NewHandler(gql),
+		rest:        restHandler,
 		routes:      map[string]http.Handler{},
 	}
 	h.rpc.SetMaxFiltersPerClient(cr.maxFiltersPerClient)
+	h.rpc.SetMaxOffset(cr.limits.MaxOffset)
 	if notifier != nil {
 		h.rpc.SetNotificationService(notifier)
 	}

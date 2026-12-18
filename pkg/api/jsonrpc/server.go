@@ -217,3 +217,8 @@ func (s *Server) HandleMethodDirect(ctx context.Context, method string, params j
 func (s *Server) SetNotificationService(service notifications.Service) {
 	s.handler.SetNotificationService(service)
 }
+
+// SetMaxOffset sets the largest list offset a request may give (api.max_offset;
+// 0: no limit). A request over it is answered with -32602 before the store is
+// read. Call it before the server serves requests.
+func (s *Server) SetMaxOffset(n int) { s.handler.maxOffset = n }

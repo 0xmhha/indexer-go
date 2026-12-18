@@ -241,3 +241,51 @@ func TestWaitingRequestLeaves(t *testing.T) {
 	close(exec.release)
 	assert.JSONEq(t, `{"data":{"run":1}}`, <-second)
 }
+
+// TestOffsetOverCap: an offset above the cap is a 400 before the document
+// runs; the cap itself and a cursor are served.
+func TestOffsetOverCap(t *testing.T) {
+	exec := &fakeExecutor{result: &graphql.Result{Data: map[string]interface{}{"x": 1}}}
+	h := NewHandler(exec)
+	h.SetMaxOffset(10000)
+
+	for _, target := range []string{
+		"/v1/blocks?offset=10001",
+		"/v1/transactions?offset=2000000000",
+		"/v1/addresses/" + addr + "/transactions?offset=10001",
+	} {
+		exec.document = ""
+		rec := serve(h, "GET", target, nil)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, target)
+		assert.Contains(t, rec.Body.String(), "offset", target)
+		assert.Contains(t, rec.Body.String(), "10000", target)
+		assert.Empty(t, exec.document, "the document did not run: "+target)
+	}
+	for _, target := range []string{
+		"/v1/blocks?offset=10000",
+		"/v1/blocks",
+		"/v1/addresses/" + addr + "/transactions?after=deep-cursor",
+	} {
+		rec := serve(h, "GET", target, nil)
+		assert.Equal(t, http.StatusOK, rec.Code, target)
+	}
+}
+
+// TestOffsetMessageNamesWhatThePathSupports: only the paths that take after
+// suggest it; the others suggest a block range.
+func TestOffsetMessageNamesWhatThePathSupports(t *testing.T) {
+	exec := &fakeExecutor{result: &graphql.Result{Data: map[string]interface{}{"x": 1}}}
+	h := NewHandler(exec)
+	h.SetMaxOffset(10000)
+
+	body := serve(h, "GET", "/v1/blocks?offset=10001", nil).Body.String()
+	assert.NotContains(t, body, "after")
+	assert.Contains(t, body, "numberFrom")
+
+	body = serve(h, "GET", "/v1/transactions?offset=10001", nil).Body.String()
+	assert.NotContains(t, body, "after")
+	assert.Contains(t, body, "blockNumberFrom")
+
+	body = serve(h, "GET", "/v1/addresses/"+addr+"/transactions?offset=10001", nil).Body.String()
+	assert.Contains(t, body, "after")
+}

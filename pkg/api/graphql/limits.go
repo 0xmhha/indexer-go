@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/graphql-go/graphql/language/ast"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
 // Limits bound what one GraphQL request may ask for; a request over a
@@ -19,9 +21,11 @@ type Limits struct {
 	MaxDepth int
 	// MaxComplexity is the highest complexity allowed (see QueryCost).
 	MaxComplexity int
+	// MaxOffset is the largest list offset allowed (api.max_offset).
+	MaxOffset int
 }
 
-func (l Limits) enabled() bool { return l.MaxDepth > 0 || l.MaxComplexity > 0 }
+func (l Limits) enabled() bool { return l.MaxDepth > 0 || l.MaxComplexity > 0 || l.MaxOffset > 0 }
 
 // maxListMultiplier caps the page size QueryCost reads from an argument.
 const maxListMultiplier = 1000
@@ -415,7 +419,13 @@ func (h *Handler) checkDocumentLimits(doc *ast.Document, variables map[string]in
 			Message:    fmt.Sprintf("query complexity %d exceeds the limit %d", complexity, h.limits.MaxComplexity),
 			Extensions: map[string]interface{}{"code": "QUERY_TOO_COMPLEX", "complexity": complexity, "limit": h.limits.MaxComplexity},
 		}
-	default:
-		return nil
 	}
+	var tooLarge *port.OffsetTooLargeError
+	if err := checkDocumentOffset(doc, variables, h.limits.MaxOffset); errors.As(err, &tooLarge) {
+		return &limitError{
+			Message:    tooLarge.Error(),
+			Extensions: map[string]interface{}{"code": "OFFSET_TOO_LARGE", "offset": tooLarge.Given(), "limit": tooLarge.Max},
+		}
+	}
+	return nil
 }
