@@ -27,8 +27,8 @@ func preByzantiumReceipt() *types.Receipt {
 func TestPreByzantiumBinaryReceiptFails(t *testing.T) {
 	enc, err := rlp.EncodeToBytes(preByzantiumReceipt())
 	require.NoError(t, err)
-	r, err := defaultBinaryReceiptDecoder(enc)
-	require.ErrorIs(t, err, ErrPreByzantiumReceipt, "got Status=%d", r.Status)
+	_, err = defaultBinaryReceiptDecoder(enc)
+	require.ErrorIs(t, err, ErrPreByzantiumReceipt)
 }
 
 // TestPreByzantiumDeriveReceiptsFails runs the same receipt through the
@@ -37,8 +37,8 @@ func TestPreByzantiumDeriveReceiptsFails(t *testing.T) {
 	list, err := rlp.EncodeToBytes([]*types.Receipt{preByzantiumReceipt()})
 	require.NoError(t, err)
 	b := &model.Block{Number: 7, Transactions: []*model.Transaction{{Type: types.LegacyTxType}}}
-	rs, err := New("test").DeriveReceipts(b, list)
-	require.ErrorIs(t, err, ErrPreByzantiumReceipt, "got %d receipts", len(rs))
+	_, err = New("test").DeriveReceipts(b, list)
+	require.ErrorIs(t, err, ErrPreByzantiumReceipt)
 	require.ErrorContains(t, err, "block 7 receipt 0")
 }
 
@@ -68,8 +68,8 @@ func TestPreByzantiumJSONReceiptFails(t *testing.T) {
 		"transactionIndex":"0x0","blockNumber":"0x1",
 		"blockHash":"0x3300000000000000000000000000000000000000000000000000000000000000",
 		"type":"0x0"}]`)
-	rs, err := New("test").DecodeReceipts(raw)
-	require.ErrorIs(t, err, ErrPreByzantiumReceipt, "got %d receipts", len(rs))
+	_, err := New("test").DecodeReceipts(raw)
+	require.ErrorIs(t, err, ErrPreByzantiumReceipt)
 	require.ErrorContains(t, err, "receipt 0")
 }
 

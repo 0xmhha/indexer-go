@@ -48,7 +48,7 @@ func TestPreByzantiumEraReceiptFails(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { require.NoError(t, s.Close()) }()
 
-	_, rs, err := s.BlockWithReceipts(context.Background(), n)
-	require.ErrorIs(t, err, chains.ErrPreByzantiumReceipt, "got %d receipts", len(rs))
+	_, _, err = s.BlockWithReceipts(context.Background(), n)
+	require.ErrorIs(t, err, chains.ErrPreByzantiumReceipt)
 	require.NotErrorIs(t, err, source.ErrInconsistentReceipts)
 }

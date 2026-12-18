@@ -2,10 +2,12 @@ package evm
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
 
@@ -157,18 +159,36 @@ func (p *Profile) defaultBodyDecoder(b *model.Block, header, body []byte) error 
 	return nil
 }
 
-// defaultReceiptDecoder reads go-ethereum's receipt JSON.
+// postStateLength is the size of the state root a pre-Byzantium receipt
+// carries in place of a status.
+const postStateLength = common.HashLength
+
+// defaultReceiptDecoder reads go-ethereum's receipt JSON. A receipt with a
+// post-state root and no status (a block before Byzantium) fails with
+// ErrPreByzantiumReceipt; reading it would store Status 0.
 func defaultReceiptDecoder(raw json.RawMessage) (*model.Receipt, error) {
 	var r types.Receipt
 	if err := r.UnmarshalJSON(raw); err != nil {
 		return nil, err
 	}
+	var fields struct {
+		Status *hexutil.Uint64 `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	if fields.Status == nil {
+		if len(r.PostState) > 0 {
+			return nil, fmt.Errorf("%w: root %#x", ErrPreByzantiumReceipt, r.PostState)
+		}
+		return nil, errors.New("receipt has neither status nor root")
+	}
 	return gethconv.ReceiptFromGeth(&r), nil
 }
 
-// defaultBinaryReceiptDecoder reads the upstream consensus receipt: a
-// one-byte status of 1 is success; any other post-state (pre-Byzantium state
-// root) counts as failed, as before the hook existed.
+// defaultBinaryReceiptDecoder reads the upstream consensus receipt. The first
+// field is a status (one byte 0x01 for success, empty for failure) or, before
+// Byzantium, a 32-byte state root, which fails with ErrPreByzantiumReceipt.
 func defaultBinaryReceiptDecoder(enc []byte) (*model.Receipt, error) {
 	var dec receiptRLP
 	if err := rlp.DecodeBytes(enc, &dec); err != nil {
@@ -179,8 +199,15 @@ func defaultBinaryReceiptDecoder(enc []byte) (*model.Receipt, error) {
 		Bloom:             dec.Bloom.Bytes(),
 		Logs:              make([]*model.Log, 0, len(dec.Logs)),
 	}
-	if len(dec.PostStateOrStatus) == 1 && dec.PostStateOrStatus[0] == 1 {
+	switch {
+	case len(dec.PostStateOrStatus) == postStateLength:
+		return nil, fmt.Errorf("%w: root %#x", ErrPreByzantiumReceipt, dec.PostStateOrStatus)
+	case len(dec.PostStateOrStatus) == 0:
+		r.Status = types.ReceiptStatusFailed
+	case len(dec.PostStateOrStatus) == 1 && dec.PostStateOrStatus[0] == 1:
 		r.Status = types.ReceiptStatusSuccessful
+	default:
+		return nil, fmt.Errorf("receipt status field is %d bytes, want 0, 1 or %d", len(dec.PostStateOrStatus), postStateLength)
 	}
 	for _, l := range dec.Logs {
 		r.Logs = append(r.Logs, &model.Log{Address: l.Address, Topics: l.Topics, Data: l.Data})
