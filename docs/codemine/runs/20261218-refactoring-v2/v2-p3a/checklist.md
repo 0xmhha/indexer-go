@@ -69,11 +69,11 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-7 TokenRepo, AddressRepo (PG)
 
-- [ ] `tokens.go`(14)를 `*TokenRepo`로.
-- [ ] `address.go`, `historical.go`(38)와 `PrefetchBalances`, genesis 도우미를 `*AddressRepo`로.
-- [ ] `executionBalance`, `executionBalanceHistory` 호출을 소비 쪽 인터페이스로 바꾼다. 퍼사드를 import하지 않는다.
-- [ ] `TestGenesisLookup`, `TestTokenMetadataFetched`, `TestTransactionCount`, `TestPrefetchBalances`가 통과한다.
-- [ ] 5.3 게이트 통과.
+- [x] `tokens.go`(14)를 `*TokenRepo`로.
+- [x] `address.go`, `historical.go`(38)와 `PrefetchBalances`, genesis 도우미를 `*AddressRepo`로.
+- [x] `executionBalance`, `executionBalanceHistory` 호출을 소비 쪽 인터페이스로 바꾼다. 퍼사드를 import하지 않는다.
+- [x] `TestGenesisLookup`, `TestTokenMetadataFetched`, `TestTransactionCount`, `TestPrefetchBalances`가 통과한다.
+- [x] 5.3 게이트 통과.
 
 ## P3A-8 TxReceiptLogRepo, BlockRepo (PG)
 
