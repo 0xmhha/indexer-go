@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -439,6 +440,17 @@ type SubscribersResponse struct {
 // handleSubscribers handles the subscribers endpoint
 func (s *Server) handleSubscribers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+
+	// Subscriber details are operational data: ops_admin only.
+	if err := apimiddleware.RequireScope(r.Context(), apimiddleware.ScopeOpsAdmin); err != nil {
+		status, msg := http.StatusForbidden, "the ops_admin scope is required (api.key_scopes)"
+		if errors.Is(err, apimiddleware.ErrNoAPIKey) {
+			status, msg = http.StatusUnauthorized, "an API key is required"
+		}
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+		return
+	}
 
 	// Check if EventBus is configured
 	if s.eventBus == nil {

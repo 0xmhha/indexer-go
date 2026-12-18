@@ -71,6 +71,10 @@ func (h *subscriptionStreams) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		writeStreamError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "an API key (api.keys) is required")
 		return
 	}
+	if err := apimiddleware.RequireScope(r.Context(), apimiddleware.ScopeNotifyWrite); err != nil {
+		writeStreamError(w, http.StatusForbidden, "FORBIDDEN", "the notify_write scope is required (api.key_scopes)")
+		return
+	}
 	if !h.begin() {
 		writeStreamError(w, http.StatusServiceUnavailable, "STREAM_REFUSED", "the server is stopping")
 		return
