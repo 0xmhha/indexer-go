@@ -12,7 +12,17 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
+)
+
+const (
+	// defaultSolcBaseURL is the official solc binary host.
+	defaultSolcBaseURL = "https://binaries.soliditylang.org"
+	// solcDownloadTimeout bounds one HTTP request of a download.
+	solcDownloadTimeout = 120 * time.Second
+	// solcListFile is the build index published beside the binaries.
+	solcListFile = "list.json"
 )
 
 // versionRegex validates solc version strings (e.g., "0.8.20", "0.8.20+commit.a1b2c3d4")
@@ -47,6 +57,17 @@ var allowedEVMVersions = map[string]struct{}{
 // SolcCompiler implements the Compiler interface using solc binary
 type SolcCompiler struct {
 	config *Config
+
+	// downloadBaseURL overrides defaultSolcBaseURL; tests point it at a local server.
+	downloadBaseURL string
+	// downloadClient overrides the default download HTTP client.
+	downloadClient *http.Client
+	// maxBinaryBytes overrides maxSolcBinaryBytes when positive.
+	maxBinaryBytes int64
+	// maxListBytes overrides maxSolcListBytes when positive.
+	maxListBytes int64
+	// downloadMu serializes downloads so concurrent callers of one version fetch it once.
+	downloadMu sync.Mutex
 }
 
 // NewSolcCompiler creates a new Solidity compiler instance
@@ -514,7 +535,7 @@ func (s *SolcCompiler) DownloadVersion(ctx context.Context, version string) erro
 
 	// Build download URL
 	// Using solc-bin repository: https://binaries.soliditylang.org/
-	baseURL := "https://binaries.soliditylang.org"
+	baseURL := s.baseURL()
 	var downloadURL string
 
 	switch platform {
@@ -532,8 +553,7 @@ func (s *SolcCompiler) DownloadVersion(ctx context.Context, version string) erro
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
-	httpClient := &http.Client{Timeout: 120 * time.Second}
-	resp, err := httpClient.Do(req)
+	resp, err := s.httpClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to download compiler: %w", err)
 	}
@@ -560,6 +580,22 @@ func (s *SolcCompiler) DownloadVersion(ctx context.Context, version string) erro
 	}
 
 	return nil
+}
+
+// baseURL returns the download host, honoring the test override.
+func (s *SolcCompiler) baseURL() string {
+	if s.downloadBaseURL != "" {
+		return strings.TrimRight(s.downloadBaseURL, "/")
+	}
+	return defaultSolcBaseURL
+}
+
+// httpClient returns the download client, honoring the test override.
+func (s *SolcCompiler) httpClient() *http.Client {
+	if s.downloadClient != nil {
+		return s.downloadClient
+	}
+	return &http.Client{Timeout: solcDownloadTimeout}
 }
 
 // Close releases compiler resources
