@@ -112,7 +112,7 @@ func (s *Store) SaveSetCodeAuthorizations(ctx context.Context, records []*port.S
 			if err != nil {
 				return fmt.Errorf("marshal setcode authorization: %w", err)
 			}
-			if _, err := q.Exec(ctx, `INSERT INTO setcode_authorizations
+			if err := queueExec(ctx, q, `INSERT INTO setcode_authorizations
 				(tx_hash, auth_index, block_number, tx_index, target, authority, data) VALUES ($1, $2, $3, $4, $5, $6, $7)
 				ON CONFLICT (tx_hash, auth_index) DO UPDATE SET block_number = EXCLUDED.block_number,
 					tx_index = EXCLUDED.tx_index, target = EXCLUDED.target, authority = EXCLUDED.authority, data = EXCLUDED.data`,
