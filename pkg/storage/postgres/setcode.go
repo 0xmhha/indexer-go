@@ -22,38 +22,38 @@ var (
 // ========== Authorizations ==========
 
 // GetSetCodeAuthorization implements port.SetCodeIndexReader.
-func (s *Store) GetSetCodeAuthorization(ctx context.Context, txHash common.Hash, authIndex int) (*port.SetCodeAuthorizationRecord, error) {
+func (s *AARepo) GetSetCodeAuthorization(ctx context.Context, txHash common.Hash, authIndex int) (*port.SetCodeAuthorizationRecord, error) {
 	return getJSON[port.SetCodeAuthorizationRecord](ctx, s.q(ctx),
 		"SELECT data FROM setcode_authorizations WHERE tx_hash = $1 AND auth_index = $2", txHash.Bytes(), authIndex)
 }
 
 // GetSetCodeAuthorizationsByTx implements port.SetCodeIndexReader: in
 // authorization list order.
-func (s *Store) GetSetCodeAuthorizationsByTx(ctx context.Context, txHash common.Hash) ([]*port.SetCodeAuthorizationRecord, error) {
+func (s *AARepo) GetSetCodeAuthorizationsByTx(ctx context.Context, txHash common.Hash) ([]*port.SetCodeAuthorizationRecord, error) {
 	return queryJSON[port.SetCodeAuthorizationRecord](ctx, s.q(ctx),
 		"SELECT data FROM setcode_authorizations WHERE tx_hash = $1 ORDER BY auth_index", txHash.Bytes())
 }
 
 // GetSetCodeAuthorizationsByBlock implements port.SetCodeIndexReader: by
 // transaction index, then authorization index.
-func (s *Store) GetSetCodeAuthorizationsByBlock(ctx context.Context, blockNumber uint64) ([]*port.SetCodeAuthorizationRecord, error) {
+func (s *AARepo) GetSetCodeAuthorizationsByBlock(ctx context.Context, blockNumber uint64) ([]*port.SetCodeAuthorizationRecord, error) {
 	return queryJSON[port.SetCodeAuthorizationRecord](ctx, s.q(ctx),
 		"SELECT data FROM setcode_authorizations WHERE block_number = $1 ORDER BY tx_index, auth_index", i64(blockNumber))
 }
 
 // GetSetCodeAuthorizationsByTarget implements port.SetCodeIndexReader.
-func (s *Store) GetSetCodeAuthorizationsByTarget(ctx context.Context, target common.Address, page port.Page) ([]*port.SetCodeAuthorizationRecord, string, error) {
+func (s *AARepo) GetSetCodeAuthorizationsByTarget(ctx context.Context, target common.Address, page port.Page) ([]*port.SetCodeAuthorizationRecord, string, error) {
 	return s.setCodePage(ctx, "setcode-target:"+target.Hex(), "target", target, page)
 }
 
 // GetSetCodeAuthorizationsByAuthority implements port.SetCodeIndexReader.
-func (s *Store) GetSetCodeAuthorizationsByAuthority(ctx context.Context, authority common.Address, page port.Page) ([]*port.SetCodeAuthorizationRecord, string, error) {
+func (s *AARepo) GetSetCodeAuthorizationsByAuthority(ctx context.Context, authority common.Address, page port.Page) ([]*port.SetCodeAuthorizationRecord, string, error) {
 	return s.setCodePage(ctx, "setcode-authority:"+authority.Hex(), "authority", authority, page)
 }
 
 // setCodePage reads one page of the authorizations whose column (target or
 // authority) is addr, newest first.
-func (s *Store) setCodePage(ctx context.Context, list, column string, addr common.Address, page port.Page) ([]*port.SetCodeAuthorizationRecord, string, error) {
+func (s *AARepo) setCodePage(ctx context.Context, list, column string, addr common.Address, page port.Page) ([]*port.SetCodeAuthorizationRecord, string, error) {
 	return listQuery[*port.SetCodeAuthorizationRecord]{
 		list: list,
 		sql:  "SELECT data FROM setcode_authorizations WHERE " + column + " = $1",
@@ -67,23 +67,23 @@ func (s *Store) setCodePage(ctx context.Context, list, column string, addr commo
 }
 
 // GetSetCodeAuthorizationsCountByTarget implements port.SetCodeIndexReader.
-func (s *Store) GetSetCodeAuthorizationsCountByTarget(ctx context.Context, target common.Address) (int, error) {
+func (s *AARepo) GetSetCodeAuthorizationsCountByTarget(ctx context.Context, target common.Address) (int, error) {
 	return s.count(ctx, "SELECT count(*) FROM setcode_authorizations WHERE target = $1", target.Bytes())
 }
 
 // GetSetCodeAuthorizationsCountByAuthority implements port.SetCodeIndexReader.
-func (s *Store) GetSetCodeAuthorizationsCountByAuthority(ctx context.Context, authority common.Address) (int, error) {
+func (s *AARepo) GetSetCodeAuthorizationsCountByAuthority(ctx context.Context, authority common.Address) (int, error) {
 	return s.count(ctx, "SELECT count(*) FROM setcode_authorizations WHERE authority = $1", authority.Bytes())
 }
 
 // GetSetCodeTransactionCount implements port.SetCodeIndexReader: each
 // transaction once, however many authorizations it carries.
-func (s *Store) GetSetCodeTransactionCount(ctx context.Context) (int, error) {
+func (s *AARepo) GetSetCodeTransactionCount(ctx context.Context) (int, error) {
 	return s.count(ctx, "SELECT count(DISTINCT tx_hash) FROM setcode_authorizations")
 }
 
 // GetRecentSetCodeAuthorizations implements port.SetCodeIndexReader.
-func (s *Store) GetRecentSetCodeAuthorizations(ctx context.Context, limit int) ([]*port.SetCodeAuthorizationRecord, error) {
+func (s *AARepo) GetRecentSetCodeAuthorizations(ctx context.Context, limit int) ([]*port.SetCodeAuthorizationRecord, error) {
 	return queryJSON[port.SetCodeAuthorizationRecord](ctx, s.q(ctx),
 		"SELECT data FROM setcode_authorizations ORDER BY block_number DESC, tx_index DESC, auth_index DESC LIMIT $1", recentLimit(limit))
 }
@@ -97,12 +97,12 @@ func (s *Pool4Coordinator) count(ctx context.Context, sql string, args ...any) (
 
 // SaveSetCodeAuthorization implements port.SetCodeIndexWriter: writing an
 // authorization again replaces it.
-func (s *Store) SaveSetCodeAuthorization(ctx context.Context, record *port.SetCodeAuthorizationRecord) error {
+func (s *AARepo) SaveSetCodeAuthorization(ctx context.Context, record *port.SetCodeAuthorizationRecord) error {
 	return s.SaveSetCodeAuthorizations(ctx, []*port.SetCodeAuthorizationRecord{record})
 }
 
 // SaveSetCodeAuthorizations implements port.SetCodeIndexWriter.
-func (s *Store) SaveSetCodeAuthorizations(ctx context.Context, records []*port.SetCodeAuthorizationRecord) error {
+func (s *AARepo) SaveSetCodeAuthorizations(ctx context.Context, records []*port.SetCodeAuthorizationRecord) error {
 	if len(records) == 0 {
 		return s.write()
 	}
@@ -127,7 +127,7 @@ func (s *Store) SaveSetCodeAuthorizations(ctx context.Context, records []*port.S
 // ========== Delegation state and statistics ==========
 
 // GetAddressDelegationState implements port.SetCodeIndexReader.
-func (s *Store) GetAddressDelegationState(ctx context.Context, address common.Address) (*port.AddressDelegationState, error) {
+func (s *AARepo) GetAddressDelegationState(ctx context.Context, address common.Address) (*port.AddressDelegationState, error) {
 	st, err := getJSON[port.AddressDelegationState](ctx, s.q(ctx), "SELECT data FROM setcode_delegations WHERE address = $1", address.Bytes())
 	if errors.Is(err, port.ErrNotFound) {
 		return &port.AddressDelegationState{Address: address}, nil
@@ -137,7 +137,7 @@ func (s *Store) GetAddressDelegationState(ctx context.Context, address common.Ad
 
 // UpdateAddressDelegationState implements port.SetCodeIndexWriter. Like the
 // Pebble store it fills a zero UpdatedAt with the current time.
-func (s *Store) UpdateAddressDelegationState(ctx context.Context, state *port.AddressDelegationState) error {
+func (s *AARepo) UpdateAddressDelegationState(ctx context.Context, state *port.AddressDelegationState) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (s *Store) UpdateAddressDelegationState(ctx context.Context, state *port.Ad
 
 // GetAddressSetCodeStats implements port.SetCodeIndexReader.
 // CurrentDelegation follows the address's delegation state.
-func (s *Store) GetAddressSetCodeStats(ctx context.Context, address common.Address) (*port.AddressSetCodeStats, error) {
+func (s *AARepo) GetAddressSetCodeStats(ctx context.Context, address common.Address) (*port.AddressSetCodeStats, error) {
 	stats := &port.AddressSetCodeStats{Address: address}
 	var block, at int64
 	err := s.q(ctx).QueryRow(ctx, `SELECT as_target_count, as_authority_count, last_activity_block, last_activity_time
@@ -181,7 +181,7 @@ func (s *Store) GetAddressSetCodeStats(ctx context.Context, address common.Addre
 // IncrementSetCodeStats implements port.SetCodeIndexWriter. The activity
 // time is the block's time when the block is stored (reindexing gives the
 // same stats), the current time otherwise.
-func (s *Store) IncrementSetCodeStats(ctx context.Context, address common.Address, asTarget, asAuthority bool, blockNumber uint64) error {
+func (s *AARepo) IncrementSetCodeStats(ctx context.Context, address common.Address, asTarget, asAuthority bool, blockNumber uint64) error {
 	return s.inTx(ctx, func(q querier) error {
 		at := time.Now().UnixNano()
 		var blockTime int64

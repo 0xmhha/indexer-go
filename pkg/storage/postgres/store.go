@@ -60,6 +60,8 @@ type Store struct {
 	*DexAggRepo
 	*KVRepo
 	*CaptureRepo
+	*AARepo
+	*ContractRepo
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -100,7 +102,8 @@ type Pool4Coordinator struct {
 func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	c := &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
 	return &Store{Pool4Coordinator: c, DexAggRepo: &DexAggRepo{Pool4Coordinator: c},
-		KVRepo: &KVRepo{Pool4Coordinator: c}, CaptureRepo: &CaptureRepo{Pool4Coordinator: c}}
+		KVRepo: &KVRepo{Pool4Coordinator: c}, CaptureRepo: &CaptureRepo{Pool4Coordinator: c},
+		AARepo: &AARepo{Pool4Coordinator: c}, ContractRepo: &ContractRepo{Pool4Coordinator: c}}
 }
 
 // Open connects to the database, creates the schema when missing, and
