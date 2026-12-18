@@ -185,8 +185,9 @@ func Defaults() []string {
 	return out
 }
 
-// TxWithReceipt is one transaction of a block with its receipt, in both
-// views.
+// TxWithReceipt is one transaction of a block with its receipt. Tx and
+// Receipt are the model. GethTx and GethReceipt are set only when the block
+// carries the go-ethereum view.
 type TxWithReceipt struct {
 	Index       int
 	Tx          *model.Transaction
@@ -196,7 +197,9 @@ type TxWithReceipt struct {
 }
 
 // Transactions pairs each transaction with its receipt by the chain's
-// transaction hash. Transactions without a receipt are left out.
+// transaction hash. Transactions without a receipt are left out. The pairs
+// come from the model alone; the go-ethereum values are added when the
+// block has the view.
 func (b *Block) Transactions() []TxWithReceipt {
 	if b.txs == nil {
 		b.txs = b.pairTransactions()
@@ -216,13 +219,14 @@ func (b *Block) pairTransactions() []TxWithReceipt {
 	out := make([]TxWithReceipt, 0, len(b.Model.Transactions))
 	for i, tx := range b.Model.Transactions {
 		ri, ok := byHash[tx.Hash]
-		if !ok || i >= len(gethTxs) || ri >= len(b.GethReceipts) {
+		if !ok {
 			continue
 		}
-		out = append(out, TxWithReceipt{
-			Index: i, Tx: tx, Receipt: b.Receipts[ri],
-			GethTx: gethTxs[i], GethReceipt: b.GethReceipts[ri],
-		})
+		pair := TxWithReceipt{Index: i, Tx: tx, Receipt: b.Receipts[ri]}
+		if i < len(gethTxs) && ri < len(b.GethReceipts) {
+			pair.GethTx, pair.GethReceipt = gethTxs[i], b.GethReceipts[ri]
+		}
+		out = append(out, pair)
 	}
 	return out
 }
