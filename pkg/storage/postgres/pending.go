@@ -215,3 +215,16 @@ func (t *blockTx) queueDirtyBalances() {
 	}
 	t.dirty = nil
 }
+
+// queueExec runs a write whose result is not read inside inTx's fn: queued
+// with the block transaction's other writes, or executed in the method's own
+// transaction when no block transaction is bound. A queued write that
+// fails fails the next statement or the commit, not this call.
+func queueExec(ctx context.Context, q querier, sql string, args ...any) error {
+	if p, ok := q.(pendingTx); ok {
+		p.t.queue(sql, args...)
+		return nil
+	}
+	_, err := q.Exec(ctx, sql, args...)
+	return err
+}
