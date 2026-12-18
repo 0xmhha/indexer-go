@@ -99,12 +99,24 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 
 	idx, err := ci.factory(runCtx, ci.Config)
 	if err != nil {
-		cancel()
-		if ci.stopRequested() {
+		err = NewChainError(ci.Config.ID, ErrSourceInitFailed, err)
+		ci.statusMu.Lock()
+		if runCtx.Err() != nil || ci.status != StatusStarting || ci.starting != starting {
+			// The start was cancelled or taken over while the factory ran:
+			// the failure belongs to a start nobody waits for. Same rule as
+			// for a factory that succeeds late.
+			if ci.status == StatusStarting && ci.starting == starting {
+				ci.setStatusLocked(StatusStopped)
+			}
+			ci.statusMu.Unlock()
+			cancel()
 			return ci.finishStoppedStart(nil)
 		}
-		err = NewChainError(ci.Config.ID, ErrSourceInitFailed, err)
-		ci.fail(err)
+		// Decide and record under one lock, so a Stop cannot slip in between.
+		ci.setErrorLocked(err)
+		ci.statusMu.Unlock()
+		cancel()
+		ci.notifyFailure(err)
 		return err
 	}
 
@@ -136,13 +148,6 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	ci.logger.Info("chain instance started successfully")
 
 	return nil
-}
-
-// stopRequested reports whether a Stop is in progress.
-func (ci *ChainInstance) stopRequested() bool {
-	ci.statusMu.RLock()
-	defer ci.statusMu.RUnlock()
-	return ci.status == StatusStopping
 }
 
 // finishStoppedStart ends a start that a Stop cancelled: it closes idx (nil
@@ -429,8 +434,22 @@ func (ci *ChainInstance) setStatusLocked(status ChainStatus) {
 }
 
 // fail records err and asks the failure policy whether a restart may follow.
+// A chain that Stop has claimed or finished keeps its status: the failure is
+// dropped and the policy is not asked, so nothing restarts a stopped chain.
 func (ci *ChainInstance) fail(err error) {
-	ci.setError(err)
+	ci.statusMu.Lock()
+	if ci.status == StatusStopping || ci.status == StatusStopped {
+		ci.statusMu.Unlock()
+		return
+	}
+	ci.setErrorLocked(err)
+	ci.statusMu.Unlock()
+	ci.notifyFailure(err)
+}
+
+// notifyFailure asks the failure policy, without holding the status lock,
+// whether err forbids an automatic restart.
+func (ci *ChainInstance) notifyFailure(err error) {
 	if ci.onFailure == nil || !ci.onFailure(ci.Config.ID, err) {
 		return
 	}
@@ -451,6 +470,11 @@ func (ci *ChainInstance) RestartSuppressed() bool {
 func (ci *ChainInstance) setError(err error) {
 	ci.statusMu.Lock()
 	defer ci.statusMu.Unlock()
+	ci.setErrorLocked(err)
+}
+
+// setErrorLocked sets the error state (must hold lock).
+func (ci *ChainInstance) setErrorLocked(err error) {
 	ci.lastError = err
 	now := time.Now()
 	ci.lastErrorAt = &now
