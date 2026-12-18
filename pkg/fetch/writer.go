@@ -43,8 +43,13 @@ type writer struct {
 	cmds    chan writerCmd
 	stopped chan struct{}
 
-	mu     sync.Mutex // guards closed and sending on cmds
+	mu     sync.Mutex // guards closed; never held while sending on cmds
 	closed bool
+	// senders counts the do calls that passed the closed check and may still
+	// send on cmds. close waits for them before closing the channel, so no
+	// send happens on a closed channel and no do waits while holding mu.
+	senders   sync.WaitGroup
+	closeOnce sync.Once
 }
 
 // inWriterKey marks contexts of commands running on the writer, so a command
@@ -92,13 +97,18 @@ func (w *writer) do(ctx context.Context, name string, fn func(ctx context.Contex
 		w.mu.Unlock()
 		return ErrWriterClosed
 	}
+	w.senders.Add(1) // under mu, so close's Wait sees every sender that passed the check
+	w.mu.Unlock()
+
+	// Send outside mu: a full queue delays only this caller, not close or
+	// other callers, which get ErrWriterClosed as soon as close begins.
 	select {
 	case w.cmds <- writerCmd{name: name, ctx: ctx, run: fn, reply: reply}:
+		w.senders.Done()
 	case <-ctx.Done():
-		w.mu.Unlock()
+		w.senders.Done()
 		return ctx.Err()
 	}
-	w.mu.Unlock()
 	return <-reply
 }
 
@@ -106,11 +116,14 @@ func (w *writer) do(ctx context.Context, name string, fn func(ctx context.Contex
 // writer to exit.
 func (w *writer) close() {
 	w.mu.Lock()
-	if !w.closed {
-		w.closed = true
-		close(w.cmds)
-	}
+	w.closed = true
 	w.mu.Unlock()
+	// The loop keeps draining, so senders waiting for room finish. The
+	// channel is closed once, by this owner, after the last sender.
+	w.closeOnce.Do(func() {
+		w.senders.Wait()
+		close(w.cmds)
+	})
 	<-w.stopped
 }
 
