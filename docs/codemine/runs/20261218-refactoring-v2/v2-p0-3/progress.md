@@ -55,3 +55,26 @@
 - etherscan `verifysourcecode`와 GraphQL `verifyContract`의 스코프(사용자 결정으로 공개 유지).
 - `docs/FRONTEND_MIGRATION.md` 갱신: 읽기 API는 바뀌지 않아 영향이 없다고 보았다(문서에 ABI, 등록, `/subscribers` 언급 없음을 grep으로 확인).
 - `/security-review`는 돌리지 않았다. 인증·권한과 외부 송신 코드가 바뀌었으므로 MR 전에 필요하다.
+
+## 리뷰 후 수정
+
+리뷰(`review.md`)의 B1, M1, M2, m1, m2, m6을 고쳤다. 먼저 `git rebase main`(2858a5b)을 했고 충돌은 없었다. 로그는 `$TMPDIR/v2-p0-3-fix-*.log`에 있다.
+
+| 항목 | 커밋 | RED (수정 전 실제 실패) | GREEN |
+| --- | --- | --- | --- |
+| B1 엔드포인트별 Basic auth | `fix: send basic auth per rpc endpoint` | `TestPrimaryUserinfoSendsBasicAuth` expected `Basic YWxpY2U6ZmFrZS1wYXNz` actual 빈 값. `TestFallbackUsesItsOwnCredentials` 두 노드 모두 빈 값. `TestUserinfoStaysOutOfErrorsAndLogs`는 `ftp://alice:fake-pass@host/...` 엔드포인트 오류 문구에 `fake-pass`, `key_123` 포함 | `pkg/rpcpool` ok. 새 시험 4개 `-race -count=200`을 `GOMAXPROCS=1`과 기본값으로 통과 |
+| M1 `::/96`, `fec0::/10` | `fix: block ipv4-compatible and site-local ipv6 destinations` | `TestBlockedIPv4CompatibleAndSiteLocal` 5개 주소 expected true actual false. 등록 시험과 dial 시험(`TestDeliveryClientRefusesIPv4CompatibleAndSiteLocalAtDial`)도 실패 | `internal/notifications` ok |
+| M2 CORS를 인증보다 먼저 | `fix: answer cors preflight before api key auth` | `TestCORSPreflightIsAnsweredBeforeAPIKeyAuth` OPTIONS가 expected 200 actual 401, `Access-Control-Allow-Origin` 빈 값 | `pkg/api` ok. 키 없는 POST는 401이고 그 응답에도 CORS 헤더가 붙는다 |
+| m1 오류 문구의 URL | `fix: redact node urls in errors` | `TestValidationErrorsDoNotEchoURLSecrets` ws_endpoint, fallback_endpoints 오류에 `fake-pass` 포함 | `internal/config` ok. `app.go`의 chain id 오류, 설정 검증 오류 5곳, `rpcpool.New` 오류를 `urlredact.URL`로 바꿨다 |
+| m2 SMTP 타임아웃 시험 | `test: inject smtp timeout` | 핸들러에 `dialTimeout`, `sessionTimeout` 필드를 넣고 시험을 먼저 바꾸자 `handler timeouts` tls와 plain이 `sendMail did not return within its limit`으로 실패(필드를 아직 쓰지 않은 상태) | 시험 한 번이 0.1초 한도로 돈다. 오류가 마감 초과(`context.DeadlineExceeded` 또는 `net.Error.Timeout()`)인지 확인한다 |
+| m2 후속 | `fix: report context expiry in smtp errors` | 새 시험으로 `-race -count=200 GOMAXPROCS=1`을 돌리자 200회 중 45회 실패: `context deadline/plain`에서 `use of closed network connection`이 올라왔다. 컨텍스트 취소가 연결을 닫는 경쟁이었다 | 컨텍스트가 끝났으면 오류에 `ctx.Err()`를 감싼다. 같은 명령이 `GOMAXPROCS=1`과 기본값 모두 통과(약 82초) |
+| m6 문서 | `docs: describe api key scopes` | (문서) | 항목이 있으면 기본값을 대신한다, 스트림은 `notify_write` 없으면 403, `registerContract`는 `admin_abi`이고 현재 `pkg/app`이 연결하지 않는다는 점, CORS 사전 요청 순서를 `docs/CONFIG.md`에 적었다 |
+
+### 리뷰 후에도 남긴 것
+
+- m3, m4, m5, m8은 후속으로 남긴다.
+  - m5: `internal/config`가 스코프 이름 검사를 `internal/api/middleware`에 기대는 의존 방향. 스코프 타입을 작은 패키지로 떼는 일이다.
+  - m8: 시작 로그 시험이 `logStartupInfo`만 본다. `initClient`, `initRPCProxy`, `followHeads`, `heads.go`의 로그 변경 시험이 없다.
+  - m3과 m4는 `review.md`의 해당 항목을 따른다.
+- m7(`fec0::/10`)은 M1에 함께 넣어 고쳤다.
+- `rpcpool`은 호출자가 직접 붙인 `Authorization` 헤더를 지우지 않는다. 엔드포인트에 사용자 정보가 있을 때만 그 정보로 덮어쓴다.
