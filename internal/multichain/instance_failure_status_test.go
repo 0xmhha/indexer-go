@@ -142,3 +142,54 @@ func TestRunFailureDuringStopKeepsStopping(t *testing.T) {
 	require.Equal(t, StatusStopped, ci.Status())
 	requireNoFailureRecorded(t, ci, &policyCalls)
 }
+
+// TestStaleRunFailureKeepsNewStart: a run of an old generation passes its
+// context check, Stop gives up on it and a new Start reaches Syncing; only then
+// does the old run record its failure. The failure belongs to the old
+// generation and must neither touch the new start's status nor reach the
+// failure policy.
+func TestStaleRunFailureKeepsNewStart(t *testing.T) {
+	old := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(), gate: make(chan struct{})}
+	next := newLifecycleIndexer()
+	var calls atomic.Int32
+	factory := func(context.Context, *ChainConfig) (Indexer, error) {
+		if calls.Add(1) == 1 {
+			return old, nil
+		}
+		return next, nil
+	}
+	var ci *ChainInstance
+	inHook, release, oldDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var holdOnce, doneOnce sync.Once
+	hook := zap.Hooks(func(e zapcore.Entry) error {
+		switch e.Message {
+		case "indexer error":
+			// The old run passed its context check and is about to record.
+			holdOnce.Do(func() { close(inHook); <-release })
+		case "indexer stopped":
+			doneOnce.Do(func() { close(oldDone) })
+		}
+		return nil
+	})
+	ci = NewChainInstance(testChainConfig("stale-run"), factory, zap.New(discardCore(), hook))
+	var policyCalls atomic.Int32
+	ci.onFailure = func(string, error) bool { policyCalls.Add(1); return true }
+
+	require.NoError(t, ci.Start(t.Context()))
+	close(old.gate)
+	<-inHook
+	require.NoError(t, ci.Stop(cancelledContext()))
+	require.Equal(t, StatusStopped, ci.Status())
+	require.NoError(t, ci.Start(t.Context()))
+	require.Equal(t, StatusSyncing, ci.Status())
+
+	close(release)
+	<-oldDone // the old run has handled its failure
+
+	require.Equal(t, StatusSyncing, ci.Status(), "the old run's failure replaced the new start's status")
+	requireNoFailureRecorded(t, ci, &policyCalls)
+
+	stopCtx, cancel := context.WithTimeout(t.Context(), lifecycleWithin)
+	defer cancel()
+	require.NoError(t, ci.Stop(stopCtx))
+}
