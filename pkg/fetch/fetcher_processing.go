@@ -13,14 +13,6 @@ import (
 // Block Processing Internal Methods
 // ============================================================================
 
-// processBlockMetadata processes WBFT metadata, address indexing, balance tracking, and genesis initialization
-func (f *Fetcher) processBlockMetadata(ctx context.Context, fb *fetchedBlock) error {
-	// Address indexing, balances, token metadata and the other per-block
-	// indexes are features (pkg/features); they run after the core data is
-	// stored.
-	return nil
-}
-
 // storeReceiptsSequential stores receipts, indexes their logs and parses
 // system contract events one receipt at a time.
 func (f *Fetcher) storeReceiptsSequential(ctx context.Context, fb *fetchedBlock) error {
