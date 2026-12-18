@@ -116,6 +116,8 @@ func literalValue(v ast.Value) (interface{}, bool) {
 			return nil, false
 		}
 		return n, true
+	case *ast.StringValue:
+		return x.Value, true // read like a variable sent as a string
 	case *ast.ObjectValue:
 		m := make(map[string]interface{}, len(x.Fields))
 		for _, f := range x.Fields {
@@ -360,24 +362,22 @@ func (c *costWalker) intValue(v ast.Value) (int, bool) {
 	return 0, false
 }
 
-// number reads a JSON number of the request's variables.
+// number reads a variable value as the executor does: graphql.Int.ParseValue
+// accepts a number, a numeric string ("1000", "1e3") and a bool, and the
+// resolver then reads that integer. A value it refuses (the executor refuses it
+// too) is not read. A value over maxListMultiplier is cut to it.
 func number(v interface{}) (int, bool) {
-	switch n := v.(type) {
-	case float64:
-		if n > maxListMultiplier {
-			return maxListMultiplier, true
-		}
-		return int(n), true
-	case int:
-		return n, true
-	case json.Number:
-		i, err := n.Int64()
-		if err != nil || i > maxListMultiplier {
-			return maxListMultiplier, true
-		}
-		return int(i), true
+	if n, ok := v.(json.Number); ok {
+		v = n.String()
 	}
-	return 0, false
+	n, ok := graphql.Int.ParseValue(v).(int)
+	if !ok {
+		if f, isFloat := v.(float64); isFloat && f > maxListMultiplier {
+			return maxListMultiplier, true // beyond Int; the executor refuses it, and the cost stays high
+		}
+		return 0, false
+	}
+	return min(n, maxListMultiplier), true
 }
 
 func saturatingAdd(a, b int) int {

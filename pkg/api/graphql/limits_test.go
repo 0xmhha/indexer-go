@@ -526,3 +526,70 @@ func TestHandlerRejectsVariableDefaultAliasFlood(t *testing.T) {
 	out := limitResponse(t, h, jsonRequest(t, query, nil))
 	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
 }
+
+// TestQueryCostReadsNumbersLikeTheExecutor: graphql-go's Int accepts a number
+// sent as a string ("1000"), a bool and "1e3", and the resolver then reads the
+// integer. The cost must read the same value, or a string bypasses it.
+func TestQueryCostReadsNumbersLikeTheExecutor(t *testing.T) {
+	h := newTestHandler(t)
+	cases := []struct {
+		name, query, field string
+		num, str           map[string]interface{}
+	}{
+		{"reorgs limit", `query($l: Int) { reorgs(limit: $l) { depth } }`, "l", nil, nil},
+		{"searchTokens limit", `query($l: Int) { searchTokens(query: "u", limit: $l) { address } }`, "l", nil, nil},
+		{"tokens pagination", `query($p: PaginationInput) { tokens(pagination: $p) { nodes { address } } }`, "p", nil, nil},
+		{"transactions pagination", `query($p: PaginationInput) { transactions(pagination: $p) { nodes { hash from to value gas nonce } } }`, "p", nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wrap := func(v interface{}) map[string]interface{} {
+				if tc.field == "p" {
+					return map[string]interface{}{"p": map[string]interface{}{"limit": v}}
+				}
+				return map[string]interface{}{"l": v}
+			}
+			_, numeric := schemaCost(t, h, tc.query, wrap(float64(100)))
+			for _, s := range []interface{}{"100", "1e2"} {
+				_, got := schemaCost(t, h, tc.query, wrap(s))
+				assert.Equal(t, numeric, got, "limit %q", s)
+			}
+			_, big := schemaCost(t, h, tc.query, wrap(float64(1000)))
+			_, bigStr := schemaCost(t, h, tc.query, wrap("1000"))
+			assert.Equal(t, big, bigStr, "limit \"1000\"")
+		})
+	}
+}
+
+func TestQueryCostReadsStringDefaultInObject(t *testing.T) {
+	h := newTestHandler(t)
+	q := func(def string) string {
+		return `query Q($p: PaginationInput = {limit: ` + def + `}) { transactions(pagination: $p) { nodes { hash from to value gas nonce } } }`
+	}
+	_, num := schemaCost(t, h, q("100"), nil)
+	_, str := schemaCost(t, h, q(`"100"`), nil)
+	assert.Equal(t, num, str)
+}
+
+func TestHandlerRejectsStringLimitAliasFlood(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 15, MaxComplexity: 5000}
+	var b strings.Builder
+	b.WriteString("query Q($p: PaginationInput) {")
+	for i := 0; i < 70; i++ {
+		fmt.Fprintf(&b, " a%d: transactions(pagination: $p) { nodes { hash from to value gas nonce } }", i)
+	}
+	b.WriteString(" }")
+	vars := map[string]interface{}{"p": map[string]interface{}{"limit": "100"}}
+	out := limitResponse(t, h, jsonRequest(t, b.String(), vars))
+	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
+
+	var c strings.Builder
+	c.WriteString("query($l: Int) {")
+	for i := 0; i < 100; i++ {
+		fmt.Fprintf(&c, " a%d: reorgs(limit: $l) { depth }", i)
+	}
+	c.WriteString(" }")
+	out = limitResponse(t, h, jsonRequest(t, c.String(), map[string]interface{}{"l": "1000"}))
+	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
+}
