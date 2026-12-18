@@ -40,10 +40,13 @@ type ChainInstance struct {
 	rpcCalls            atomic.Uint64
 	rpcErrors           atomic.Uint64
 
-	// Control
+	// Control. cancelFunc and starting are guarded by statusMu.
 	cancelFunc context.CancelFunc
-	runningWg  sync.WaitGroup
-	logger     *zap.Logger
+	// starting is open while Start builds the indexer; Start, its owner,
+	// closes it.
+	starting  chan struct{}
+	runningWg sync.WaitGroup
+	logger    *zap.Logger
 }
 
 // NewChainInstance creates a new chain instance with the given configuration.
@@ -58,6 +61,10 @@ func NewChainInstance(cfg *ChainConfig, factory IndexerFactory, logger *zap.Logg
 }
 
 // Start initializes and starts the chain instance.
+//
+// A Stop that arrives while the factory still builds the indexer cancels the
+// start: Start closes what the factory built, leaves the chain stopped and
+// returns ErrChainStopped.
 func (ci *ChainInstance) Start(ctx context.Context) error {
 	ci.statusMu.Lock()
 	if ci.status != StatusRegistered && ci.status != StatusStopped && ci.status != StatusError {
@@ -67,16 +74,20 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	ci.setStatusLocked(StatusStarting)
 	// An explicit start is the operator's decision to retry.
 	ci.restartSuppressed = false
-	ci.statusMu.Unlock()
-
 	if ci.factory == nil {
+		ci.statusMu.Unlock()
 		ci.fail(ErrIndexerRequired)
 		return ErrIndexerRequired
 	}
 
-	// Create instance-specific context
+	// Create instance-specific context. Stop reads cancelFunc and starting
+	// under the same lock that moves the status out of Starting.
 	runCtx, cancel := context.WithCancel(ctx)
 	ci.cancelFunc = cancel
+	starting := make(chan struct{})
+	ci.starting = starting
+	ci.statusMu.Unlock()
+	defer close(starting) // the owner closes it: Stop only waits on it
 
 	ci.logger.Info("starting chain instance",
 		zap.String("rpc", ci.Config.RPCEndpoint),
@@ -86,24 +97,53 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	idx, err := ci.factory(runCtx, ci.Config)
 	if err != nil {
 		cancel()
+		if ci.stopRequested() {
+			return ci.finishStoppedStart(nil)
+		}
 		err = NewChainError(ci.Config.ID, ErrSourceInitFailed, err)
 		ci.fail(err)
 		return err
 	}
-	now := time.Now()
+
 	ci.statusMu.Lock()
+	if ci.status == StatusStopping {
+		// Stop arrived while the factory ran; it owns the status change.
+		ci.statusMu.Unlock()
+		cancel()
+		return ci.finishStoppedStart(idx)
+	}
+	now := time.Now()
 	ci.Indexer = idx
 	ci.startedAt = &now
 	ci.setStatusLocked(StatusSyncing)
+	// Add before the lock is released so Stop's Wait sees the goroutine.
+	ci.runningWg.Add(1)
 	ci.statusMu.Unlock()
 
 	// Index in the background
-	ci.runningWg.Add(1)
 	go ci.run(runCtx, idx)
 
 	ci.logger.Info("chain instance started successfully")
 
 	return nil
+}
+
+// stopRequested reports whether a Stop is in progress.
+func (ci *ChainInstance) stopRequested() bool {
+	ci.statusMu.RLock()
+	defer ci.statusMu.RUnlock()
+	return ci.status == StatusStopping
+}
+
+// finishStoppedStart ends a start that a Stop cancelled: it closes idx (nil
+// when the factory built none) and leaves the chain stopped.
+func (ci *ChainInstance) finishStoppedStart(idx Indexer) error {
+	if idx != nil {
+		idx.Close()
+	}
+	ci.setStatus(StatusStopped)
+	ci.logger.Info("chain instance stopped while starting")
+	return ErrChainStopped
 }
 
 // Stop gracefully stops the chain instance.
@@ -114,13 +154,25 @@ func (ci *ChainInstance) Stop(ctx context.Context) error {
 		return nil
 	}
 	ci.setStatusLocked(StatusStopping)
+	cancel, starting := ci.cancelFunc, ci.starting
 	ci.statusMu.Unlock()
 
 	ci.logger.Info("stopping chain instance")
 
 	// Cancel the context to signal all goroutines
-	if ci.cancelFunc != nil {
-		ci.cancelFunc()
+	if cancel != nil {
+		cancel()
+	}
+
+	// A start in progress notices the stop when its factory returns and
+	// closes what the factory built; wait for it before joining the run.
+	if starting != nil {
+		select {
+		case <-starting:
+		case <-ctx.Done():
+			ci.logger.Warn("chain instance stop timed out waiting for its start to end")
+			return nil
+		}
 	}
 
 	// Wait for goroutines to finish with timeout
@@ -296,8 +348,16 @@ func (ci *ChainInstance) run(ctx context.Context, idx Indexer) {
 		sub := bus.Subscribe(subID,
 			[]events.EventType{events.EventTypeBlock, events.EventTypeTransaction, events.EventTypeLog},
 			nil, 100)
-		defer bus.Unsubscribe(subID)
-		go ci.trackMetrics(ctx, sub)
+		// The tracker reads the indexer's heights: join it before run
+		// returns, so Stop closes the indexer only after it has ended.
+		trackCtx, stopTracker := context.WithCancel(ctx)
+		var tracker sync.WaitGroup
+		tracker.Go(func() { ci.trackMetrics(trackCtx, sub) })
+		defer func() {
+			stopTracker()
+			tracker.Wait()
+			bus.Unsubscribe(subID)
+		}()
 	}
 
 	if err := idx.Run(ctx); err != nil && ctx.Err() == nil {
