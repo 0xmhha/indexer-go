@@ -29,10 +29,10 @@ func (s *Schema) resolveSearch(params graphql.ResolveParams) (interface{}, error
 		}
 	}
 
-	// Extract limit (default: 10)
+	// Extract limit (default: 10, at most constants.DefaultMaxPaginationLimit)
 	limit := constants.DefaultPaginationLimit
 	if limitArg, ok := params.Args["limit"].(int); ok && limitArg > 0 {
-		limit = limitArg
+		limit = min(limitArg, constants.DefaultMaxPaginationLimit)
 	}
 
 	searchReader := s.storage

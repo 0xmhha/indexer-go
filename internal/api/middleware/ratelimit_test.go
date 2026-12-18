@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -72,12 +73,11 @@ func TestRateLimiter_Cleanup(t *testing.T) {
 	}
 
 	// Manually age the entries past the TTL
-	limiter.mu.Lock()
 	staleTime := time.Now().Add(-limiter.cleanupTTL - time.Minute)
-	for _, entry := range limiter.limiters {
+	for _, ip := range []string{"10.0.0.1", "10.0.0.2", "10.0.0.3"} {
+		entry, _ := limiter.limiters.Get(ip)
 		entry.lastAccess.Store(staleTime.UnixNano())
 	}
-	limiter.mu.Unlock()
 
 	// Cleanup should now remove stale entries
 	limiter.CleanupLimiters()
@@ -217,5 +217,42 @@ func TestRateLimitMiddleware_GenerousDefaults(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("request %d: expected 200 with generous limits, got %d", i+1, rec.Code)
 		}
+	}
+}
+
+func TestLimiterMapIsBounded(t *testing.T) {
+	limiter := NewRateLimiter(10, 10, zap.NewNop())
+	defer limiter.Stop()
+	for i := 0; i < 100_000; i++ {
+		limiter.Allow(fmt.Sprintf("2001:db8::%x:%x", i>>16, i&0xffff))
+	}
+	if n := limiter.LimiterCount(); n > maxLimiters {
+		t.Fatalf("limiter count %d exceeds the bound %d", n, maxLimiters)
+	}
+	if got := limiter.Evictions(); got != uint64(100_000-maxLimiters) {
+		t.Fatalf("evictions = %d, want %d", got, 100_000-maxLimiters)
+	}
+}
+
+func TestLimiterKeepsRecentAddresses(t *testing.T) {
+	limiter := NewRateLimiter(0.001, 3, zap.NewNop()) // refills too slowly to matter
+	defer limiter.Stop()
+	for i := 0; i < 3; i++ {
+		if !limiter.Allow("198.51.100.1") {
+			t.Fatalf("request %d of the burst refused", i)
+		}
+	}
+	// Other addresses fill the map to its bound while the first stays in use.
+	for i := 0; i < maxLimiters-1; i++ {
+		limiter.Allow(fmt.Sprintf("10.%d.%d.%d", i>>16, (i>>8)&0xff, i&0xff))
+		if i%1000 == 0 {
+			limiter.Allow("198.51.100.1") // refused, but it counts as use
+		}
+	}
+	for i := 0; i < 10; i++ {
+		limiter.Allow(fmt.Sprintf("203.0.113.%d", i)) // pushes the oldest out
+	}
+	if limiter.Allow("198.51.100.1") {
+		t.Fatal("a recently used address got a fresh burst back")
 	}
 }

@@ -2,6 +2,8 @@ package graphql
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -13,16 +15,29 @@ import (
 	graphqlhandler "github.com/graphql-go/handler"
 )
 
+// maxRequestBodyBytes caps a request body (1 MiB). A larger body is refused
+// with HTTP 413 and the GraphQL error code REQUEST_TOO_LARGE before it is read
+// to the end.
+const maxRequestBodyBytes = 1 << 20
+
 // SchemaBuilder installs schema fields, not graphql-go executor extensions.
 // Use the library's parser, full validator and cancellable executor directly,
 // sharing one request-local AST. REST's fixed-document Execute path is unchanged.
 func (h *Handler) serveRequest(w http.ResponseWriter, r *http.Request) {
 	finish := requestPhase(r.Context(), "request_prepare")
-	opts, err := requestOptions(r, h.limits.enabled())
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	}
+	opts, err := requestOptions(r)
 	finishRequestPhase(finish)
 	if err != nil {
 		finish = requestPhase(r.Context(), "response")
-		http.Error(w, "failed to read the request", http.StatusBadRequest)
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeRequestTooLarge(w, tooLarge.Limit)
+		} else {
+			http.Error(w, "failed to read the request", http.StatusBadRequest)
+		}
 		finishRequestPhase(finish)
 		return
 	}
@@ -64,6 +79,16 @@ func (h *Handler) serveRequest(w http.ResponseWriter, r *http.Request) {
 	h.writeResult(w, r, result)
 }
 
+// writeRequestTooLarge answers a body over maxRequestBodyBytes.
+func writeRequestTooLarge(w http.ResponseWriter, limit int64) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusRequestEntityTooLarge)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"errors": []*limitError{{
+		Message:    fmt.Sprintf("request body exceeds the limit of %d bytes", limit),
+		Extensions: map[string]interface{}{"code": "REQUEST_TOO_LARGE", "limit": limit},
+	}}})
+}
+
 func (h *Handler) writeResult(w http.ResponseWriter, r *http.Request, result *graphql.Result) {
 	finish := requestPhase(r.Context(), "response")
 	defer finishRequestPhase(finish)
@@ -85,8 +110,10 @@ func (h *Handler) writeResult(w http.ResponseWriter, r *http.Request, result *gr
 // decoding, called exactly once. The old enabled-limit path returned HTTP400
 // for body read failures, even when URL options took precedence. Track/drain
 // unused bytes to preserve that rule without copying/replaying the body.
-func requestOptions(r *http.Request, checkReadError bool) (*graphqlhandler.RequestOptions, error) {
-	if !checkReadError || r.Body == nil {
+// The check applies whether or not complexity limits are on, so the body size
+// limit cannot be skipped.
+func requestOptions(r *http.Request) (*graphqlhandler.RequestOptions, error) {
+	if r.Body == nil {
 		return graphqlhandler.NewRequestOptions(r), nil
 	}
 	body := &requestBody{ReadCloser: r.Body}

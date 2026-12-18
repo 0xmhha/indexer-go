@@ -9,12 +9,18 @@ import (
 
 	"go.uber.org/zap"
 	"golang.org/x/time/rate"
+
+	"github.com/0xmhha/indexer-go/internal/lru"
 )
+
+// maxLimiters is the most client addresses a RateLimiter tracks. Beyond it the
+// address unused longest is dropped and gets a new limiter (a full burst)
+// when it returns.
+const maxLimiters = 1 << 16
 
 // RateLimiter provides IP-based rate limiting with automatic cleanup
 type RateLimiter struct {
-	limiters   map[string]*limiterEntry
-	mu         sync.RWMutex
+	limiters   *lru.Cache[string, *limiterEntry]
 	rate       rate.Limit
 	burst      int
 	logger     *zap.Logger
@@ -28,15 +34,19 @@ type RateLimiter struct {
 // limiterEntry wraps a rate.Limiter with last-access tracking
 type limiterEntry struct {
 	limiter *rate.Limiter
-	// lastAccess is UnixNano. It is updated on every request without the
-	// map lock, so it must be atomic.
+	// lastAccess is UnixNano of the last request of the address; the cleanup
+	// reads it while requests update it.
 	lastAccess atomic.Int64
 }
 
 // NewRateLimiter creates a new rate limiter with automatic cleanup
 func NewRateLimiter(ratePerSecond float64, burst int, logger *zap.Logger) *RateLimiter {
+	cache, err := lru.New[string, *limiterEntry](maxLimiters)
+	if err != nil {
+		panic(err) // maxLimiters is a positive constant
+	}
 	rl := &RateLimiter{
-		limiters:   make(map[string]*limiterEntry, 256),
+		limiters:   cache,
 		rate:       rate.Limit(ratePerSecond),
 		burst:      burst,
 		logger:     logger,
@@ -75,50 +85,41 @@ func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 	return rateLimitWith(rl, rl.logger)
 }
 
-// cleanupStaleLimiters removes limiters that haven't been accessed within the TTL
+// cleanupStaleLimiters removes limiters that haven't been accessed within the TTL.
+// The least recently used end of the cache holds them, so it stops at the first
+// limiter still in use.
 func (rl *RateLimiter) cleanupStaleLimiters() {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	cutoff := time.Now().Add(-rl.cleanupTTL)
-	for ip, entry := range rl.limiters {
-		if time.Unix(0, entry.lastAccess.Load()).Before(cutoff) {
-			delete(rl.limiters, ip)
-		}
-	}
+	cutoff := time.Now().Add(-rl.cleanupTTL).UnixNano()
+	rl.limiters.RemoveOldestWhile(func(_ string, e *limiterEntry) bool {
+		return e.lastAccess.Load() < cutoff
+	})
 }
 
-// getLimiter returns the rate limiter for a given IP
+// getLimiter returns the rate limiter for a given IP. The cache bounds the
+// number of addresses: the one unused longest is dropped for a new one.
 func (rl *RateLimiter) getLimiter(ip string) *rate.Limiter {
-	rl.mu.RLock()
-	entry, exists := rl.limiters[ip]
-	rl.mu.RUnlock()
-
-	if exists {
-		entry.lastAccess.Store(time.Now().UnixNano())
+	now := time.Now().UnixNano()
+	if entry, ok := rl.limiters.Get(ip); ok {
+		entry.lastAccess.Store(now)
 		return entry.limiter
 	}
-
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-
-	// Double-check after acquiring write lock
-	entry, exists = rl.limiters[ip]
-	if exists {
-		entry.lastAccess.Store(time.Now().UnixNano())
-		return entry.limiter
-	}
-
-	limiter := rate.NewLimiter(rl.rate, rl.burst)
-	entry = &limiterEntry{limiter: limiter}
-	entry.lastAccess.Store(time.Now().UnixNano())
-	rl.limiters[ip] = entry
-
-	return limiter
+	fresh := &limiterEntry{limiter: rate.NewLimiter(rl.rate, rl.burst)}
+	fresh.lastAccess.Store(now)
+	// Another request of the same address may have added its limiter since
+	// the Get: keep the first, so one address never has two buckets.
+	entry, _ := rl.limiters.GetOrAdd(ip, fresh)
+	return entry.limiter
 }
 
 // Allow checks if a request from the given IP is allowed
 func (rl *RateLimiter) Allow(ip string) bool {
 	return rl.getLimiter(ip).Allow()
+}
+
+// AllowN takes n tokens of the given IP at once, or none: it reports false
+// when the IP's bucket holds fewer than n (always, when n exceeds the burst).
+func (rl *RateLimiter) AllowN(ip string, n int) bool {
+	return rl.getLimiter(ip).AllowN(time.Now(), n)
 }
 
 // RateLimit returns a rate limiting middleware over a new limiter, whose
@@ -146,7 +147,10 @@ func rateLimitWith(limiter *RateLimiter, logger *zap.Logger) func(http.Handler) 
 				return
 			}
 
-			next.ServeHTTP(w, r)
+			// A handler that does the work of several requests in one (a
+			// JSON-RPC batch) takes the tokens of the rest through the charger.
+			charge := Charger(func(n int) bool { return limiter.AllowN(ip, n) })
+			next.ServeHTTP(w, r.WithContext(WithCharger(r.Context(), charge)))
 		})
 	}
 }
@@ -157,11 +161,7 @@ func (rl *RateLimiter) CleanupLimiters() {
 }
 
 // LimiterCount returns the number of active limiters
-func (rl *RateLimiter) LimiterCount() int {
-	rl.mu.RLock()
-	defer rl.mu.RUnlock()
-	return len(rl.limiters)
-}
+func (rl *RateLimiter) LimiterCount() int { return rl.limiters.Len() }
 
 // extractClientIP returns the client address of the request: the peer of
 // the connection, which ClientIP replaces with the forwarded client when
@@ -174,3 +174,6 @@ func extractClientIP(r *http.Request) string {
 	}
 	return host
 }
+
+// Evictions returns how many addresses were dropped for the size bound.
+func (rl *RateLimiter) Evictions() uint64 { return rl.limiters.Evictions() }

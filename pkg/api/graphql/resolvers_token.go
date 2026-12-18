@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
@@ -77,9 +78,9 @@ func (s *Schema) resolveSearchTokens(p graphql.ResolveParams) (interface{}, erro
 		return []interface{}{}, nil
 	}
 
-	limit := 10
-	if l, ok := p.Args["limit"].(int); ok {
-		limit = l
+	limit := constants.DefaultPaginationLimit
+	if l, ok := p.Args["limit"].(int); ok && l > 0 {
+		limit = min(l, constants.DefaultMaxPaginationLimit)
 	}
 
 	ctx := p.Context
@@ -297,15 +298,17 @@ func mapTokenHolderStats(stats *port.TokenHolderStats) map[string]interface{} {
 	}
 }
 
-// parseTokenPagination reads the pagination argument of the token lists:
-// limit defaults to 20 and is passed on as given (0 lists every item).
+// parseTokenPagination reads the pagination argument of the token lists. A
+// limit of 0 or less is not given, and one over constants.DefaultMaxPaginationLimit
+// is cut to it: the stores read every item for a limit of 0 or less. A negative
+// offset is not given.
 func parseTokenPagination(p graphql.ResolveParams) PaginationParams {
-	params := PaginationParams{Limit: 20}
+	params := PaginationParams{Limit: tokenListDefaultLimit}
 	if pagination, ok := p.Args["pagination"].(map[string]interface{}); ok {
-		if l, ok := pagination["limit"].(int); ok {
-			params.Limit = l
+		if l, ok := pagination["limit"].(int); ok && l > 0 {
+			params.Limit = min(l, constants.DefaultMaxPaginationLimit)
 		}
-		if o, ok := pagination["offset"].(int); ok {
+		if o, ok := pagination["offset"].(int); ok && o >= 0 {
 			params.Offset = o
 		}
 		if a, ok := pagination["after"].(string); ok {

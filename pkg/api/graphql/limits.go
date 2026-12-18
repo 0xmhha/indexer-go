@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/language/ast"
+
+	"github.com/0xmhha/indexer-go/internal/constants"
 )
 
 // Limits bound what one GraphQL request may ask for; a request over a
@@ -33,7 +36,27 @@ const maxListMultiplier = 1000
 // for 100 blocks with 3 fields each costs 1 + 100 * 3 = 301. variables
 // gives the values of page sizes passed as variables.
 func QueryCost(doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
-	c := costWalker{fragments: map[string]*ast.FragmentDefinition{}, active: map[string]bool{}, variables: variables}
+	return queryCost(nil, doc, variables)
+}
+
+// QueryCostForSchema is QueryCost for a document that runs against schema.
+// It also knows which fields take a page: a page field that omits its limit
+// is charged the page size its resolver returns by default (pageDefaults,
+// else constants.DefaultPaginationLimit), as QueryCost charges 1 row for it.
+// A field the schema cannot type (undefined, or below one) keeps a
+// multiplier of 1.
+func QueryCostForSchema(schema *graphql.Schema, doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
+	return queryCost(schema, doc, variables)
+}
+
+func queryCost(schema *graphql.Schema, doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
+	c := costWalker{
+		schema:    schema,
+		fragments: map[string]*ast.FragmentDefinition{},
+		active:    map[string]bool{},
+		memo:      map[string]fragmentCost{},
+		variables: variables,
+	}
 	for _, def := range doc.Definitions {
 		if f, ok := def.(*ast.FragmentDefinition); ok && f.Name != nil {
 			c.fragments[f.Name.Value] = f
@@ -41,20 +64,123 @@ func QueryCost(doc *ast.Document, variables map[string]interface{}) (depth, comp
 	}
 	for _, def := range doc.Definitions {
 		if op, ok := def.(*ast.OperationDefinition); ok {
-			d, n := c.selections(op.SelectionSet)
+			// A variable the request omits (or sends as null) takes the default
+			// of its definition, as the executor applies it. The defaults differ
+			// per operation, so fragment costs are not shared between operations.
+			c.variables = withVariableDefaults(variables, op.VariableDefinitions)
+			clear(c.memo)
+			d, n := c.selections(op.SelectionSet, c.rootType(op.Operation))
 			depth, complexity = max(depth, d), max(complexity, n)
 		}
 	}
 	return depth, complexity
 }
 
+// withVariableDefaults returns variables with the default value of each
+// definition whose variable the request leaves out or sends as null. Only
+// integers and objects are read, the shapes a page size takes. The request's
+// own map is not changed.
+func withVariableDefaults(variables map[string]interface{}, defs []*ast.VariableDefinition) map[string]interface{} {
+	out, copied := variables, false
+	for _, d := range defs {
+		if d.Variable == nil || d.Variable.Name == nil || d.DefaultValue == nil {
+			continue
+		}
+		name := d.Variable.Name.Value
+		if v, given := variables[name]; given && v != nil {
+			continue
+		}
+		v, ok := literalValue(d.DefaultValue)
+		if !ok {
+			continue
+		}
+		if !copied {
+			out = make(map[string]interface{}, len(variables)+len(defs))
+			for k, v := range variables {
+				out[k] = v
+			}
+			copied = true
+		}
+		out[name] = v
+	}
+	return out
+}
+
+// literalValue converts a literal AST value to the Go value the variable would
+// carry in a request: float64 for integers, a map for objects.
+func literalValue(v ast.Value) (interface{}, bool) {
+	switch x := v.(type) {
+	case *ast.IntValue:
+		var n float64
+		if _, err := fmt.Sscan(x.Value, &n); err != nil {
+			return nil, false
+		}
+		return n, true
+	case *ast.StringValue:
+		return x.Value, true // read like a variable sent as a string
+	case *ast.ObjectValue:
+		m := make(map[string]interface{}, len(x.Fields))
+		for _, f := range x.Fields {
+			if f.Name == nil {
+				continue
+			}
+			if fv, ok := literalValue(f.Value); ok {
+				m[f.Name.Value] = fv
+			}
+		}
+		return m, true
+	}
+	return nil, false
+}
+
+// fragmentCost is the cost of one fragment's selections. It does not depend
+// on where the fragment is spread: the page multiplier of the enclosing field
+// is applied by the caller.
+type fragmentCost struct{ depth, complexity int }
+
 type costWalker struct {
+	schema    *graphql.Schema // nil: no field is typed, no default page applies
 	fragments map[string]*ast.FragmentDefinition
-	active    map[string]bool // fragments being expanded (cycles are left to validation)
+	active    map[string]bool         // fragments being expanded
+	memo      map[string]fragmentCost // finished fragments, so a shared fragment is walked once
+	cyclic    bool                    // a cycle was met; validation refuses the document
 	variables map[string]interface{}
 }
 
-func (c *costWalker) selections(set *ast.SelectionSet) (depth, complexity int) {
+// rootType returns the schema's root object of an operation, or nil.
+func (c *costWalker) rootType(op string) graphql.Type {
+	if c.schema == nil {
+		return nil
+	}
+	var root *graphql.Object
+	switch op {
+	case ast.OperationTypeMutation:
+		root = c.schema.MutationType()
+	case ast.OperationTypeSubscription:
+		root = c.schema.SubscriptionType()
+	default:
+		root = c.schema.QueryType()
+	}
+	if root == nil {
+		return nil // a nil *graphql.Object must not become a non-nil Type
+	}
+	return root
+}
+
+// fieldDefinition returns the definition of the field name selected on
+// parent, or nil when parent is unknown or has no such field.
+func fieldDefinition(parent graphql.Type, name string) *graphql.FieldDefinition {
+	switch t := graphql.GetNamed(parent).(type) {
+	case *graphql.Object:
+		return t.Fields()[name]
+	case *graphql.Interface:
+		return t.Fields()[name]
+	}
+	return nil
+}
+
+// selections costs set, whose fields are selected on parent (nil: unknown).
+func (c *costWalker) selections(set *ast.SelectionSet, parent graphql.Type) (depth, complexity int) {
 	if set == nil {
 		return 0, 0
 	}
@@ -62,20 +188,39 @@ func (c *costWalker) selections(set *ast.SelectionSet) (depth, complexity int) {
 		var d, n int
 		switch s := sel.(type) {
 		case *ast.Field:
-			d, n = c.selections(s.SelectionSet)
+			def := fieldDefinition(parent, s.Name.Value)
+			var child graphql.Type
+			if def != nil {
+				child = def.Type
+			}
+			d, n = c.selections(s.SelectionSet, child)
 			d++
-			n = saturatingAdd(1, saturatingMul(c.pageSize(s), n))
+			n = saturatingAdd(1, saturatingMul(c.pageSize(s, def), n))
 		case *ast.InlineFragment:
-			d, n = c.selections(s.SelectionSet)
+			d, n = c.selections(s.SelectionSet, c.conditionType(s.TypeCondition, parent))
 		case *ast.FragmentSpread:
 			name := s.Name.Value
 			f, ok := c.fragments[name]
-			if !ok || c.active[name] {
+			if !ok || c.cyclic {
 				continue
 			}
+			if c.active[name] {
+				// Cycles are left to validation. Stop expanding so a
+				// cyclic document cannot be walked exponentially.
+				c.cyclic = true
+				continue
+			}
+			if m, done := c.memo[name]; done {
+				d, n = m.depth, m.complexity
+				break
+			}
 			c.active[name] = true
-			d, n = c.selections(f.SelectionSet)
+			d, n = c.selections(f.SelectionSet, c.conditionType(f.TypeCondition, nil))
 			delete(c.active, name)
+			if !c.cyclic {
+				// A result cut short by a cycle is not the fragment's cost.
+				c.memo[name] = fragmentCost{d, n}
+			}
 		}
 		depth = max(depth, d)
 		complexity = saturatingAdd(complexity, n)
@@ -83,22 +228,95 @@ func (c *costWalker) selections(set *ast.SelectionSet) (depth, complexity int) {
 	return depth, complexity
 }
 
+// conditionType returns the type named by a type condition, else fallback
+// (an inline fragment without a condition keeps its parent). A name the
+// schema does not know yields nil: nothing below it can be typed.
+func (c *costWalker) conditionType(cond *ast.Named, fallback graphql.Type) graphql.Type {
+	if cond == nil || cond.Name == nil {
+		return fallback
+	}
+	if c.schema == nil {
+		return nil
+	}
+	if t := c.schema.Type(cond.Name.Value); t != nil {
+		return t
+	}
+	return nil
+}
+
 // pageSize returns how many rows field asks for: the limit of its
-// pagination argument, or its limit or first argument; 1 without one.
-func (c *costWalker) pageSize(field *ast.Field) int {
+// pagination argument, or its limit or first argument. Without one it is the
+// resolver's default page when def declares such an argument, else 1.
+func (c *costWalker) pageSize(field *ast.Field, def *graphql.FieldDefinition) int {
 	for _, arg := range field.Arguments {
 		switch arg.Name.Value {
 		case "limit", "first":
 			if n, ok := c.intValue(arg.Value); ok {
-				return callRangePageSize(field, clampPage(n))
+				return callRangePageSize(field, c.explicitPage(n, field, def))
 			}
 		case "pagination":
 			if n, ok := c.objectField(arg.Value, "limit"); ok {
-				return callRangePageSize(field, clampPage(n))
+				return callRangePageSize(field, c.explicitPage(n, field, def))
 			}
 		}
 	}
-	return callRangePageSize(field, 1)
+	return callRangePageSize(field, defaultPageSize(field.Name.Value, def))
+}
+
+// explicitPage is the page size of a limit n the request gives. Resolvers read
+// a limit of 0 or less as "not given" (or, for the token lists, as "all"), so
+// it costs the field's default page, never 1 row.
+func (c *costWalker) explicitPage(n int, field *ast.Field, def *graphql.FieldDefinition) int {
+	if n <= 0 {
+		return defaultPageSize(field.Name.Value, def)
+	}
+	return clampPage(n)
+}
+
+// defaultListMultiplier is the page size of a field that omits its limit:
+// what parsePaginationParams and the limit resolvers return by default.
+const defaultListMultiplier = constants.DefaultPaginationLimit
+
+// pageDefaults lists fields whose resolver default differs from
+// defaultListMultiplier (field name -> rows). Each entry names its source.
+var pageDefaults = map[string]int{
+	"tokens":                tokenListDefaultLimit,
+	"tokenHolders":          tokenListDefaultLimit,
+	"reorgs":                reorgsDefaultLimit,
+	"dynamicContractEvents": dynamicContractEventsDefaultLimit,
+}
+
+// Page defaults of resolvers that do not use parsePaginationParams. The
+// resolvers and pageDefaults share these, so one cannot change without the other
+// (TestPageDefaultsMatchResolvers).
+const (
+	// tokenListDefaultLimit: parseTokenPagination (resolvers_token.go), used by tokens and tokenHolders.
+	tokenListDefaultLimit = 20
+	// reorgsDefaultLimit: resolveReorgs (resolvers_reorg.go).
+	reorgsDefaultLimit = 20
+	// dynamicContractEventsDefaultLimit: resolveDynamicContractEvents (resolvers_dynamic_contract.go).
+	dynamicContractEventsDefaultLimit = 100
+)
+
+// defaultPageSize returns the rows an omitted limit returns for a field, or 1
+// when the field takes no page argument or is untyped (def == nil).
+func defaultPageSize(name string, def *graphql.FieldDefinition) int {
+	if def == nil {
+		return 1
+	}
+	for _, a := range def.Args {
+		switch a.PrivateName {
+		case "limit", "first", "pagination":
+			if n, ok := a.DefaultValue.(int); ok && n > 0 {
+				return clampPage(n) // the schema states the default itself
+			}
+			if n, ok := pageDefaults[name]; ok {
+				return n
+			}
+			return defaultListMultiplier
+		}
+	}
+	return 1
 }
 
 // Range responses include up to 128 coverage entries independently of the
@@ -144,24 +362,22 @@ func (c *costWalker) intValue(v ast.Value) (int, bool) {
 	return 0, false
 }
 
-// number reads a JSON number of the request's variables.
+// number reads a variable value as the executor does: graphql.Int.ParseValue
+// accepts a number, a numeric string ("1000", "1e3") and a bool, and the
+// resolver then reads that integer. A value it refuses (the executor refuses it
+// too) is not read. A value over maxListMultiplier is cut to it.
 func number(v interface{}) (int, bool) {
-	switch n := v.(type) {
-	case float64:
-		if n > maxListMultiplier {
-			return maxListMultiplier, true
-		}
-		return int(n), true
-	case int:
-		return n, true
-	case json.Number:
-		i, err := n.Int64()
-		if err != nil || i > maxListMultiplier {
-			return maxListMultiplier, true
-		}
-		return int(i), true
+	if n, ok := v.(json.Number); ok {
+		v = n.String()
 	}
-	return 0, false
+	n, ok := graphql.Int.ParseValue(v).(int)
+	if !ok {
+		if f, isFloat := v.(float64); isFloat && f > maxListMultiplier {
+			return maxListMultiplier, true // beyond Int; the executor refuses it, and the cost stays high
+		}
+		return 0, false
+	}
+	return min(n, maxListMultiplier), true
 }
 
 func saturatingAdd(a, b int) int {
@@ -187,7 +403,7 @@ type limitError struct {
 // checkDocumentLimits reuses the exact document and variables subsequently
 // passed to standard validation/execution. It never rereads or reparses input.
 func (h *Handler) checkDocumentLimits(doc *ast.Document, variables map[string]interface{}) *limitError {
-	depth, complexity := QueryCost(doc, variables)
+	depth, complexity := QueryCostForSchema(&h.schema.schema, doc, variables)
 	switch {
 	case h.limits.MaxDepth > 0 && depth > h.limits.MaxDepth:
 		return &limitError{

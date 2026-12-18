@@ -23,6 +23,10 @@ const (
 	streamWriteWait = 10 * time.Second
 	streamPongWait  = 60 * time.Second
 	streamPing      = 30 * time.Second
+	// streamReadLimit is the largest message a client may send (4 KiB). The
+	// server reads and drops client messages, so none needs to be large.
+	// Control frames are at most 125 bytes and are not affected.
+	streamReadLimit = 4 << 10
 	// streamSlowClose is the close reason of a connection that fell more
 	// than its buffer behind (close code 1008, as for GraphQL
 	// subscriptions).
@@ -95,6 +99,7 @@ func (h *subscriptionStreams) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		return // the upgrader answered the request
 	}
 	defer func() { _ = conn.Close() }()
+	conn.SetReadLimit(streamReadLimit)
 	if !h.track(conn) {
 		// The server began stopping while this connection was being set
 		// up (close could not reach it): end it the same way.

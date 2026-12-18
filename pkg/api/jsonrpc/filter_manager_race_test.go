@@ -20,7 +20,7 @@ const filterRaceRounds = 200
 func TestGetFilterReturnsSnapshot(t *testing.T) {
 	fm := NewFilterManager(t.Context(), time.Minute)
 	t.Cleanup(fm.Close)
-	id := fm.NewFilter(LogFilterType, &port.LogFilter{}, 5, false)
+	id := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{}, 5, false)
 
 	first, ok := fm.GetFilter(id)
 	require.True(t, ok)
@@ -38,7 +38,7 @@ func TestGetFilterReturnsSnapshot(t *testing.T) {
 func TestConcurrentPollAndSetPollPointHasNoRace(t *testing.T) {
 	fm := NewFilterManager(t.Context(), time.Minute)
 	t.Cleanup(fm.Close)
-	id := fm.NewFilter(LogFilterType, &port.LogFilter{}, 0, false)
+	id := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{}, 0, false)
 	db, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })

@@ -7,7 +7,6 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	gethtypes "github.com/ethereum/go-ethereum/core/types"
@@ -18,6 +17,7 @@ import (
 	"github.com/google/cel-go/common/types/traits"
 	"github.com/google/cel-go/interpreter"
 
+	"github.com/0xmhha/indexer-go/internal/lru"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
 
@@ -65,8 +65,23 @@ type expressions struct {
 	args map[string]abi.Type
 }
 
-// expressionCache holds compiled expressions by their sources.
-var expressionCache sync.Map // expressionKey -> *expressions
+// maxExpressionCache is the most compiled expressions kept. Creating settings
+// and dry-running expressions both compile, so the number of distinct sources
+// is not bounded by anything else.
+const maxExpressionCache = 4096
+
+// expressionCache holds compiled expressions by their sources, the least
+// recently used dropped over maxExpressionCache. Two requests may compile the
+// same source at once: the results are equal and the last Add wins.
+var expressionCache = newExpressionCache()
+
+func newExpressionCache() *lru.Cache[expressionKey, *expressions] {
+	c, err := lru.New[expressionKey, *expressions](maxExpressionCache)
+	if err != nil {
+		panic(err) // maxExpressionCache is a positive constant
+	}
+	return c
+}
 
 type expressionKey struct{ event, condition, payload string }
 
@@ -201,8 +216,8 @@ func compileExpressions(st *NotificationSetting) (*expressions, error) {
 	if st.Filter != nil {
 		key.event = st.Filter.Event
 	}
-	if x, ok := expressionCache.Load(key); ok {
-		return x.(*expressions), nil
+	if x, ok := expressionCache.Get(key); ok {
+		return x, nil
 	}
 	x := &expressions{args: map[string]abi.Type{}}
 	if key.event != "" {
@@ -228,7 +243,7 @@ func compileExpressions(st *NotificationSetting) (*expressions, error) {
 			return nil, err
 		}
 	}
-	expressionCache.Store(key, x)
+	expressionCache.Add(key, x)
 	return x, nil
 }
 

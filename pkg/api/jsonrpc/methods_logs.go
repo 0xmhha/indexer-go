@@ -3,6 +3,7 @@ package jsonrpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
@@ -54,6 +55,11 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 			return nil, NewError(InternalError, "failed to get block", err.Error())
 		}
 		blockNum := block.Number
+		if blockNum == 0 {
+			// The genesis block has no logs. A range of block 0 would not say so:
+			// the stores read a ToBlock of 0 as "up to latest".
+			return []interface{}{}, nil
+		}
 		filter.FromBlock = blockNum
 		filter.ToBlock = blockNum
 	} else {
@@ -138,10 +144,13 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	}
 
 	// Get logs from storage
-	logs, err := h.storage.GetLogs(ctx, filter)
-	if err != nil {
-		h.logger.Error("failed to get logs", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get logs", err.Error())
+	logs, rpcErr := h.getLogsBounded(ctx, filter)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	if filterParam.BlockHash != nil {
+		// The stores filter by number; keep only the requested block's logs.
+		logs = logsOfBlock(logs, common.HexToHash(*filterParam.BlockHash))
 	}
 
 	// Check if decoding is requested
@@ -157,6 +166,102 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	}
 
 	return result, nil
+}
+
+const (
+	// maxLogsBlockRange is the most blocks one eth_getLogs or
+	// eth_getFilterLogs range may span.
+	maxLogsBlockRange = 10000
+	// maxLogsRows is the most logs one of those calls may return.
+	maxLogsRows = 10000
+	// logsChunkBlocks is the block span of one storage read: the range is
+	// read in pieces so a call over the row limit stops early instead of
+	// loading every log of the range.
+	logsChunkBlocks = 1000
+)
+
+// getLogsBounded reads the logs of filter in pieces of logsChunkBlocks blocks,
+// in ascending block order, as one call over the whole range would return
+// them. A ToBlock of 0 is open-ended for the stores (port.LogFilter: up to the
+// latest block), so it is bounded as the latest indexed height. It refuses a
+// range over maxLogsBlockRange blocks before reading anything and stops once
+// more than maxLogsRows logs have been read (LimitExceeded). The upper bound is
+// fixed once, here, and every read names its own range, so a head that moves
+// during the call widens nothing. An empty chain returns no logs without a read,
+// and an inverted range is an error (InvalidBlockRange), as go-ethereum answers it.
+func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
+	from, to := filter.FromBlock, filter.ToBlock
+	if to == 0 {
+		latest, err := h.storage.GetLatestHeight(ctx)
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
+			h.logger.Error("failed to get latest height", zap.Error(err))
+			return nil, NewError(InternalError, "failed to get latest height", err.Error())
+		}
+		to = latest
+	}
+	if to == 0 {
+		// Nothing is indexed. It is not read: a ToBlock of 0 would be read as
+		// "up to latest" if the head moved meanwhile.
+		return nil, nil
+	}
+	if from > to {
+		return nil, errInvalidBlockRange()
+	}
+	if to-from >= maxLogsBlockRange {
+		return nil, NewError(LimitExceeded, fmt.Sprintf("query exceeds max block range %d", maxLogsBlockRange), nil)
+	}
+	var logs []*model.Log
+	for start := from; ; {
+		if err := ctx.Err(); err != nil {
+			return nil, NewError(InternalError, "request canceled", err.Error())
+		}
+		end := to
+		if to-start >= logsChunkBlocks {
+			end = start + logsChunkBlocks - 1
+		}
+		chunk := *filter
+		chunk.FromBlock, chunk.ToBlock = start, end
+		part, rpcErr := h.readLogs(ctx, &chunk)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		logs = append(logs, part...)
+		if len(logs) > maxLogsRows {
+			return nil, rowLimitError()
+		}
+		if end == to {
+			return logs, nil
+		}
+		start = end + 1
+	}
+}
+
+// logsOfBlock returns the logs of logs that belong to the block with hash.
+func logsOfBlock(logs []*model.Log, hash common.Hash) []*model.Log {
+	kept := make([]*model.Log, 0, len(logs))
+	for _, l := range logs {
+		if l != nil && l.BlockHash == hash {
+			kept = append(kept, l)
+		}
+	}
+	return kept
+}
+
+func errInvalidBlockRange() *Error {
+	return NewError(InvalidBlockRange, "invalid block range params", nil)
+}
+
+func rowLimitError() *Error {
+	return NewError(LimitExceeded, fmt.Sprintf("query returned more than %d results", maxLogsRows), nil)
+}
+
+func (h *Handler) readLogs(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
+	logs, err := h.storage.GetLogs(ctx, filter)
+	if err != nil {
+		h.logger.Error("failed to get logs", zap.Error(err))
+		return nil, NewError(InternalError, "failed to get logs", err.Error())
+	}
+	return logs, nil
 }
 
 // parseBlockNumber parses a block number parameter

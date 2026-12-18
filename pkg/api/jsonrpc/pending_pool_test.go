@@ -199,7 +199,7 @@ func TestFilterManagerWithPendingPool(t *testing.T) {
 	}
 
 	t.Run("create pending tx filter", func(t *testing.T) {
-		filterID := fm.NewFilter(PendingTxFilterType, nil, 0, false)
+		filterID := mustNewFilter(t, fm, PendingTxFilterType, nil, 0, false)
 		assert.NotEmpty(t, filterID)
 
 		filter, exists := fm.GetFilter(filterID)
@@ -209,7 +209,7 @@ func TestFilterManagerWithPendingPool(t *testing.T) {
 	})
 
 	t.Run("get pending transactions since last poll", func(t *testing.T) {
-		filterID := fm.NewFilter(PendingTxFilterType, nil, 0, false)
+		filterID := mustNewFilter(t, fm, PendingTxFilterType, nil, 0, false)
 
 		// First poll should return empty (filter created with current index)
 		hashes, err := fm.GetPendingTransactionsSinceLastPoll(context.Background(), nil, filterID)
@@ -234,7 +234,7 @@ func TestFilterManagerWithPendingPool(t *testing.T) {
 	})
 
 	t.Run("non-pending filter returns nil", func(t *testing.T) {
-		filterID := fm.NewFilter(BlockFilterType, nil, 0, false)
+		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
 		hashes, err := fm.GetPendingTransactionsSinceLastPoll(context.Background(), nil, filterID)
 		require.NoError(t, err)
 		assert.Nil(t, hashes)
@@ -245,7 +245,7 @@ func TestFilterManagerWithoutPendingPool(t *testing.T) {
 	fm := NewFilterManager(context.Background(), 5*time.Minute)
 	defer fm.Close()
 
-	filterID := fm.NewFilter(PendingTxFilterType, nil, 0, false)
+	filterID := mustNewFilter(t, fm, PendingTxFilterType, nil, 0, false)
 
 	hashes, err := fm.GetPendingTransactionsSinceLastPoll(context.Background(), nil, filterID)
 	require.NoError(t, err)

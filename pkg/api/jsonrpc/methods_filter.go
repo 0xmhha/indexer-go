@@ -3,6 +3,7 @@ package jsonrpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -66,6 +67,12 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 			return nil, NewError(InternalError, "failed to get latest height", err.Error())
 		}
 		filter.ToBlock = latestHeight
+	}
+
+	// An explicit range that ends before it starts is refused, as go-ethereum
+	// does (a ToBlock of 0 is open-ended).
+	if filterParam.FromBlock != nil && filterParam.ToBlock != nil && filter.ToBlock != 0 && filter.FromBlock > filter.ToBlock {
+		return nil, errInvalidBlockRange()
 	}
 
 	// Parse address filter
@@ -133,7 +140,10 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 	}
 
 	// Create filter
-	filterID := h.filterManager.NewFilter(LogFilterType, filter, latestHeight, decode)
+	filterID, rpcErr := h.newFilter(LogFilterType, filter, latestHeight, decode)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
 	h.advanceFilter(ctx, filterID, latestHeight)
 
 	h.logger.Debug("created new log filter",
@@ -159,7 +169,10 @@ func (h *Handler) ethNewBlockFilter(ctx context.Context, params json.RawMessage)
 	}
 
 	// Create block filter (decode=false since block filters don't return logs)
-	filterID := h.filterManager.NewFilter(BlockFilterType, nil, latestHeight, false)
+	filterID, rpcErr := h.newFilter(BlockFilterType, nil, latestHeight, false)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
 	h.advanceFilter(ctx, filterID, latestHeight)
 
 	h.logger.Debug("created new block filter",
@@ -181,7 +194,10 @@ func (h *Handler) ethNewPendingTransactionFilter(ctx context.Context, params jso
 	}
 
 	// Create pending transaction filter (decode=false since tx filters don't return logs)
-	filterID := h.filterManager.NewFilter(PendingTxFilterType, nil, latestHeight, false)
+	filterID, rpcErr := h.newFilter(PendingTxFilterType, nil, latestHeight, false)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
 
 	h.logger.Debug("created new pending transaction filter",
 		zap.String("id", filterID),
@@ -346,13 +362,9 @@ func (h *Handler) ethGetFilterLogs(ctx context.Context, params json.RawMessage) 
 	}
 
 	// Get all logs matching the filter (not just changes)
-	logs, err := h.storage.GetLogs(ctx, filter.LogFilter)
-	if err != nil {
-		h.logger.Error("failed to get filter logs",
-			zap.String("filterID", filterID),
-			zap.Error(err),
-		)
-		return nil, NewError(InternalError, "failed to get logs", err.Error())
+	logs, rpcErr := h.getLogsBounded(ctx, filter.LogFilter)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
 
 	// Convert logs to JSON format with decode setting from filter
@@ -379,4 +391,17 @@ func (h *Handler) advanceFilter(ctx context.Context, id string, height uint64) {
 		hash = b.Hash
 	}
 	h.filterManager.SetPollPoint(id, height, hash)
+}
+
+// newFilter creates a filter, turning the manager's errors into JSON-RPC errors.
+func (h *Handler) newFilter(t FilterType, lf *port.LogFilter, lastBlock uint64, decode bool) (string, *Error) {
+	id, err := h.filterManager.NewFilter(t, lf, lastBlock, decode)
+	if errors.Is(err, ErrTooManyFilters) {
+		return "", NewError(LimitExceeded, "too many active filters", nil)
+	}
+	if err != nil {
+		h.logger.Error("failed to create filter", zap.Error(err))
+		return "", NewError(InternalError, "failed to create filter", nil)
+	}
+	return id, nil
 }

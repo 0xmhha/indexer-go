@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -91,4 +93,66 @@ func apiKeyLabel(label string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(apimiddleware.WithAPIKeyLabel(r.Context(), label)))
 	})
+}
+
+// TestStreamClosesOnOversizedClientFrame: a client message over the read
+// limit ends the connection (close code 1009) and releases the stream.
+func TestStreamClosesOnOversizedClientFrame(t *testing.T) {
+	baseline := goleak.IgnoreCurrent()
+	streams := notifications.NewStreams(1)
+	h := newSubscriptionStreams(streams, func(*http.Request) bool { return true }, zap.NewNop())
+	web := httptest.NewServer(apiKeyLabel("alice", h))
+	url := "ws" + strings.TrimPrefix(web.URL, "http")
+	conn, _, err := gws.DefaultDialer.Dial(url, nil)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return streams.Connected("alice") == 1 }, 5*time.Second, 5*time.Millisecond)
+
+	// The server may close while the client is still writing, so the write
+	// can fail with a broken pipe; the read then fails with a reset instead of
+	// the 1009 close frame. Either way the connection ended, not timed out.
+	_ = conn.WriteMessage(gws.TextMessage, []byte(strings.Repeat("a", 64<<10)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+	_, _, err = conn.ReadMessage()
+	require.Error(t, err)
+	var netErr net.Error
+	require.False(t, errors.As(err, &netErr) && netErr.Timeout(), "the server did not close the connection: %v", err)
+	require.Eventually(t, func() bool { return streams.Connected("alice") == 0 }, 5*time.Second, 5*time.Millisecond,
+		"the server released the stream")
+	_ = conn.Close()
+	web.Close()
+	h.close()
+	goleak.VerifyNone(t, baseline)
+}
+
+// TestStreamKeepsConnectionForPings: small client messages and ping/pong do not
+// end a connection.
+func TestStreamKeepsConnectionForPings(t *testing.T) {
+	streams := notifications.NewStreams(1)
+	h := newSubscriptionStreams(streams, func(*http.Request) bool { return true }, zap.NewNop())
+	web := httptest.NewServer(apiKeyLabel("alice", h))
+	defer web.Close()
+	defer h.close()
+	url := "ws" + strings.TrimPrefix(web.URL, "http")
+	conn, _, err := gws.DefaultDialer.Dial(url, nil)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	require.Eventually(t, func() bool { return streams.Connected("alice") == 1 }, 5*time.Second, 5*time.Millisecond)
+
+	ponged := make(chan struct{}, 1)
+	conn.SetPongHandler(func(string) error { ponged <- struct{}{}; return nil })
+	go func() { // the client reads so its pong handler runs
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+	require.NoError(t, conn.WriteMessage(gws.TextMessage, []byte(strings.Repeat("a", streamReadLimit))))
+	require.NoError(t, conn.WriteControl(gws.PingMessage, []byte("hi"), time.Now().Add(time.Second)))
+	select {
+	case <-ponged:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no pong")
+	}
+	require.Equal(t, 1, streams.Connected("alice"))
 }

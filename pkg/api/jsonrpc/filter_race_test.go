@@ -63,7 +63,7 @@ func TestFilterPollRecordsTheTipItRead(t *testing.T) {
 	store := &tipSwapStore{PebbleStorage: db, t: t}
 	fm := NewFilterManager(ctx, time.Minute)
 	defer fm.Close()
-	id := fm.NewFilter(LogFilterType, &port.LogFilter{}, 0, false)
+	id := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{}, 0, false)
 
 	_, height, hash, err := fm.GetLogsSinceLastPoll(ctx, store, id)
 	require.NoError(t, err)
