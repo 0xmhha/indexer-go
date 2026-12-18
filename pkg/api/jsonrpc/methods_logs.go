@@ -143,6 +143,10 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 		}
 	}
 
+	if rpcErr := validateLogFilterSize(filter); rpcErr != nil {
+		return nil, rpcErr
+	}
+
 	// Get logs from storage
 	logs, rpcErr := h.getLogsBounded(ctx, filter)
 	if rpcErr != nil {

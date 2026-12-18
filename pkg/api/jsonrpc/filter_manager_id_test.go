@@ -22,6 +22,7 @@ func newTestFilterManager(t *testing.T) *FilterManager {
 
 func TestFilterIDsDoNotCollideBeyond256(t *testing.T) {
 	fm := newTestFilterManager(t)
+	fm.SetMaxFiltersPerClient(maxFilters) // one bucket holds them all here
 	ids := map[string]bool{}
 	for i := 0; i < 1000; i++ {
 		ids[mustNewFilter(t, fm, BlockFilterType, nil, 0, false)] = true
@@ -89,6 +90,7 @@ func TestFilterIDCollisionRetriesOnce(t *testing.T) {
 
 func TestFilterCapRejectsExcess(t *testing.T) {
 	fm := newTestFilterManager(t)
+	fm.SetMaxFiltersPerClient(maxFilters) // the global cap, not the per-client one
 	var first string
 	for i := 0; i < maxFilters; i++ {
 		id := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
@@ -109,6 +111,7 @@ func TestFilterCapRejectsExcess(t *testing.T) {
 func TestEthNewFilterAtCapReturnsLimitExceeded(t *testing.T) {
 	s, _ := newLogLimitServer(0)
 	defer s.Close()
+	s.SetMaxFiltersPerClient(maxFilters)
 	for i := 0; i < maxFilters; i++ {
 		mustNewFilter(t, s.handler.filterManager, BlockFilterType, nil, 0, false)
 	}

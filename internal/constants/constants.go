@@ -38,6 +38,11 @@ const (
 	// DefaultRateLimitBurst is the default rate limit burst size
 	DefaultRateLimitBurst = 200
 
+	// DefaultJSONRPCMaxFiltersPerClient is the default number of active
+	// JSON-RPC filters (eth_newFilter and the like) one client address may
+	// hold (api.jsonrpc.max_filters_per_client).
+	DefaultJSONRPCMaxFiltersPerClient = 64
+
 	// DefaultGraphQLMaxDepth is the default deepest field nesting of a
 	// GraphQL request (the introspection query of GraphQL tools is 13 deep)
 	DefaultGraphQLMaxDepth = 15

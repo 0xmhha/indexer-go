@@ -26,6 +26,9 @@ func NewServer(store port.QueryStore, logger *zap.Logger) *Server {
 	}
 }
 
+// SetMaxFiltersPerClient sets how many filters one client may hold.
+func (s *Server) SetMaxFiltersPerClient(n int) { s.handler.filterManager.SetMaxFiltersPerClient(n) }
+
 // Close stops the server's background work (the filter manager's cleanup).
 func (s *Server) Close() { s.handler.Close() }
 
