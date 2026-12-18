@@ -63,9 +63,9 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-6 AARepo, ContractRepo (PG)
 
-- [ ] `userop.go`, `setcode.go`, `module.go`(53)를 `*AARepo`로.
-- [ ] `contracts.go`(13)를 `*ContractRepo`로. `count` 호출은 Coordinator 도우미.
-- [ ] 5.3 게이트 통과. 특히 `porttest` UserOp, SetCode, ModuleIndex, ABI, Verification, Search.
+- [x] `userop.go`, `setcode.go`, `module.go`(53)를 `*AARepo`로.
+- [x] `contracts.go`(13)를 `*ContractRepo`로. `count` 호출은 Coordinator 도우미.
+- [x] 5.3 게이트 통과. 특히 `porttest` UserOp, SetCode, ModuleIndex, ABI, Verification, Search.
 
 ## P3A-7 TokenRepo, AddressRepo (PG)
 

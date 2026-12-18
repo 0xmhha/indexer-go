@@ -17,14 +17,14 @@ var (
 )
 
 // GetInstalledModule implements port.ModuleIndexReader.
-func (s *Store) GetInstalledModule(ctx context.Context, account, module common.Address) (*port.InstalledModule, error) {
+func (s *AARepo) GetInstalledModule(ctx context.Context, account, module common.Address) (*port.InstalledModule, error) {
 	return getJSON[port.InstalledModule](ctx, s.q(ctx),
 		"SELECT data FROM installed_modules WHERE account = $1 AND module = $2", account.Bytes(), module.Bytes())
 }
 
 // GetModulesByAccount implements port.ModuleIndexReader: installs of the
 // same block by module address, descending.
-func (s *Store) GetModulesByAccount(ctx context.Context, account common.Address, page port.Page) ([]*port.InstalledModule, string, error) {
+func (s *AARepo) GetModulesByAccount(ctx context.Context, account common.Address, page port.Page) ([]*port.InstalledModule, string, error) {
 	return listQuery[*port.InstalledModule]{
 		list: "modules-account:" + account.Hex(),
 		sql:  "SELECT data FROM installed_modules WHERE account = $1",
@@ -39,7 +39,7 @@ func (s *Store) GetModulesByAccount(ctx context.Context, account common.Address,
 
 // GetModulesByType implements port.ModuleIndexReader: installs of the same
 // block by account, then module address, descending.
-func (s *Store) GetModulesByType(ctx context.Context, moduleType port.ModuleType, page port.Page) ([]*port.InstalledModule, string, error) {
+func (s *AARepo) GetModulesByType(ctx context.Context, moduleType port.ModuleType, page port.Page) ([]*port.InstalledModule, string, error) {
 	return listQuery[*port.InstalledModule]{
 		list: "modules-type:" + moduleType.String(),
 		sql:  "SELECT data FROM installed_modules WHERE module_type = $1",
@@ -53,7 +53,7 @@ func (s *Store) GetModulesByType(ctx context.Context, moduleType port.ModuleType
 }
 
 // GetModuleStats implements port.ModuleIndexReader.
-func (s *Store) GetModuleStats(ctx context.Context, module common.Address) (*port.ModuleStats, error) {
+func (s *AARepo) GetModuleStats(ctx context.Context, module common.Address) (*port.ModuleStats, error) {
 	st, err := getJSON[port.ModuleStats](ctx, s.q(ctx), "SELECT data FROM module_stats WHERE module = $1", module.Bytes())
 	if errors.Is(err, port.ErrNotFound) {
 		return &port.ModuleStats{Module: module}, nil
@@ -63,7 +63,7 @@ func (s *Store) GetModuleStats(ctx context.Context, module common.Address) (*por
 
 // GetAccountModules implements port.ModuleIndexReader: each group in module
 // address order.
-func (s *Store) GetAccountModules(ctx context.Context, account common.Address) (*port.AccountModules, error) {
+func (s *AARepo) GetAccountModules(ctx context.Context, account common.Address) (*port.AccountModules, error) {
 	records, err := queryJSON[port.InstalledModule](ctx, s.q(ctx),
 		"SELECT data FROM installed_modules WHERE account = $1 ORDER BY module", account.Bytes())
 	if err != nil {
@@ -92,19 +92,19 @@ func (s *Store) GetAccountModules(ctx context.Context, account common.Address) (
 }
 
 // GetRecentModuleEvents implements port.ModuleIndexReader.
-func (s *Store) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
+func (s *AARepo) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
 	return queryJSON[port.InstalledModule](ctx, s.q(ctx),
 		"SELECT data FROM installed_modules ORDER BY installed_at DESC, account DESC, module DESC LIMIT $1", recentLimit(limit))
 }
 
 // GetModuleEventCount implements port.ModuleIndexReader.
-func (s *Store) GetModuleEventCount(ctx context.Context) (int, error) {
+func (s *AARepo) GetModuleEventCount(ctx context.Context) (int, error) {
 	return s.count(ctx, "SELECT count(*) FROM installed_modules")
 }
 
 // ListModuleStats implements port.ModuleIndexReader: in module address
 // order.
-func (s *Store) ListModuleStats(ctx context.Context, page port.Page) ([]*port.ModuleStats, string, error) {
+func (s *AARepo) ListModuleStats(ctx context.Context, page port.Page) ([]*port.ModuleStats, string, error) {
 	return listQuery[*port.ModuleStats]{
 		list: "module-stats",
 		sql:  "SELECT data FROM module_stats WHERE true",
@@ -118,7 +118,7 @@ func (s *Store) ListModuleStats(ctx context.Context, page port.Page) ([]*port.Mo
 
 // SaveInstalledModule implements port.ModuleIndexWriter: a reinstall
 // replaces the account's record of the module.
-func (s *Store) SaveInstalledModule(ctx context.Context, record *port.InstalledModule) error {
+func (s *AARepo) SaveInstalledModule(ctx context.Context, record *port.InstalledModule) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func (s *Store) SaveInstalledModule(ctx context.Context, record *port.InstalledM
 
 // RemoveModule implements port.ModuleIndexWriter: the record stays, marked
 // inactive with the block and transaction of the removal.
-func (s *Store) RemoveModule(ctx context.Context, account, module common.Address, blockNumber uint64, txHash common.Hash) error {
+func (s *AARepo) RemoveModule(ctx context.Context, account, module common.Address, blockNumber uint64, txHash common.Hash) error {
 	return s.inTx(ctx, func(q querier) error {
 		record, err := getJSON[port.InstalledModule](ctx, q,
 			"SELECT data FROM installed_modules WHERE account = $1 AND module = $2 FOR UPDATE", account.Bytes(), module.Bytes())
@@ -158,7 +158,7 @@ func (s *Store) RemoveModule(ctx context.Context, account, module common.Address
 
 // UpdateModuleStats implements port.ModuleIndexWriter: the given totals
 // replace the stored ones.
-func (s *Store) UpdateModuleStats(ctx context.Context, stats *port.ModuleStats) error {
+func (s *AARepo) UpdateModuleStats(ctx context.Context, stats *port.ModuleStats) error {
 	if err := s.write(); err != nil {
 		return err
 	}

@@ -25,7 +25,7 @@ var (
 // ========== ABIs ==========
 
 // GetABI implements port.ABIReader.
-func (s *Store) GetABI(ctx context.Context, address common.Address) ([]byte, error) {
+func (s *ContractRepo) GetABI(ctx context.Context, address common.Address) ([]byte, error) {
 	var abi []byte
 	if err := s.q(ctx).QueryRow(ctx, "SELECT abi FROM abis WHERE address = $1", address.Bytes()).Scan(&abi); err != nil {
 		return nil, notFound(err)
@@ -34,12 +34,12 @@ func (s *Store) GetABI(ctx context.Context, address common.Address) ([]byte, err
 }
 
 // HasABI implements port.ABIReader.
-func (s *Store) HasABI(ctx context.Context, address common.Address) (bool, error) {
+func (s *ContractRepo) HasABI(ctx context.Context, address common.Address) (bool, error) {
 	return s.exists(ctx, "SELECT EXISTS (SELECT 1 FROM abis WHERE address = $1)", address.Bytes())
 }
 
 // ListABIs implements port.ABIReader: in address order.
-func (s *Store) ListABIs(ctx context.Context) ([]common.Address, error) {
+func (s *ContractRepo) ListABIs(ctx context.Context) ([]common.Address, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT address FROM abis ORDER BY address")
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func scanAddress(row pgx.CollectableRow) (common.Address, error) {
 }
 
 // SetABI implements port.ABIWriter.
-func (s *Store) SetABI(ctx context.Context, address common.Address, abiJSON []byte) error {
+func (s *ContractRepo) SetABI(ctx context.Context, address common.Address, abiJSON []byte) error {
 	if len(abiJSON) == 0 {
 		return fmt.Errorf("ABI JSON cannot be empty")
 	}
@@ -68,7 +68,7 @@ func (s *Store) SetABI(ctx context.Context, address common.Address, abiJSON []by
 }
 
 // DeleteABI implements port.ABIWriter.
-func (s *Store) DeleteABI(ctx context.Context, address common.Address) error {
+func (s *ContractRepo) DeleteABI(ctx context.Context, address common.Address) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -83,13 +83,13 @@ func (s *Store) DeleteABI(ctx context.Context, address common.Address) error {
 const defaultVerifiedContractsLimit = 100
 
 // GetContractVerification implements port.ContractVerificationReader.
-func (s *Store) GetContractVerification(ctx context.Context, address common.Address) (*port.ContractVerification, error) {
+func (s *ContractRepo) GetContractVerification(ctx context.Context, address common.Address) (*port.ContractVerification, error) {
 	return getJSON[port.ContractVerification](ctx, s.q(ctx),
 		"SELECT data FROM contract_verifications WHERE address = $1", address.Bytes())
 }
 
 // IsContractVerified implements port.ContractVerificationReader.
-func (s *Store) IsContractVerified(ctx context.Context, address common.Address) (bool, error) {
+func (s *ContractRepo) IsContractVerified(ctx context.Context, address common.Address) (bool, error) {
 	var ok bool
 	err := s.q(ctx).QueryRow(ctx, "SELECT is_verified FROM contract_verifications WHERE address = $1", address.Bytes()).Scan(&ok)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -100,7 +100,7 @@ func (s *Store) IsContractVerified(ctx context.Context, address common.Address) 
 
 // ListVerifiedContracts implements port.ContractVerificationReader: by
 // verification time (seconds), then address.
-func (s *Store) ListVerifiedContracts(ctx context.Context, page port.Page) ([]common.Address, string, error) {
+func (s *ContractRepo) ListVerifiedContracts(ctx context.Context, page port.Page) ([]common.Address, string, error) {
 	if page.Limit <= 0 {
 		page.Limit = defaultVerifiedContractsLimit
 	}
@@ -135,13 +135,13 @@ func (s *Store) ListVerifiedContracts(ctx context.Context, page port.Page) ([]co
 }
 
 // CountVerifiedContracts implements port.ContractVerificationReader.
-func (s *Store) CountVerifiedContracts(ctx context.Context) (int, error) {
+func (s *ContractRepo) CountVerifiedContracts(ctx context.Context) (int, error) {
 	return s.count(ctx, "SELECT count(*) FROM contract_verifications WHERE is_verified")
 }
 
 // SetContractVerification implements port.ContractVerificationWriter: a
 // record replaces the address's earlier one.
-func (s *Store) SetContractVerification(ctx context.Context, v *port.ContractVerification) error {
+func (s *ContractRepo) SetContractVerification(ctx context.Context, v *port.ContractVerification) error {
 	if v == nil {
 		return fmt.Errorf("verification cannot be nil")
 	}
@@ -159,7 +159,7 @@ func (s *Store) SetContractVerification(ctx context.Context, v *port.ContractVer
 }
 
 // DeleteContractVerification implements port.ContractVerificationWriter.
-func (s *Store) DeleteContractVerification(ctx context.Context, address common.Address) error {
+func (s *ContractRepo) DeleteContractVerification(ctx context.Context, address common.Address) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -176,6 +176,13 @@ func (s *Store) Search(ctx context.Context, query string, resultTypes []string, 
 
 // CountAddressTransactions returns the number of transactions in an
 // address's transaction index (port.SearchSource).
-func (s *Store) CountAddressTransactions(ctx context.Context, address common.Address) (int, error) {
+func (s *ContractRepo) CountAddressTransactions(ctx context.Context, address common.Address) (int, error) {
 	return s.count(ctx, "SELECT count(*) FROM address_transactions WHERE address = $1", address.Bytes())
+}
+
+// ContractRepo serves contract ABIs, verification records, search and
+// address counts. It shares the coordinator's pool and transaction helpers
+// and holds no state of its own.
+type ContractRepo struct {
+	*Pool4Coordinator
 }
