@@ -55,9 +55,7 @@ func (h *WebhookHandler) VerifyDestination(ctx context.Context, setting *Notific
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Indexer-Webhook/1.0")
 	req.Header.Set("X-Event-Type", "url_verification")
-	for key, value := range setting.Destination.WebhookHeaders {
-		req.Header.Set(key, value)
-	}
+	applyCustomHeaders(req, setting.Destination.WebhookHeaders, h.config.SignatureHeader, h.logger)
 	if setting.Destination.WebhookSecret != "" {
 		header := h.config.SignatureHeader
 		if header == "" {
