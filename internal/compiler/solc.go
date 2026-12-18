@@ -18,6 +18,11 @@ import (
 // versionRegex validates solc version strings (e.g., "0.8.20", "0.8.20+commit.a1b2c3d4")
 var versionRegex = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\+commit\.[0-9a-fA-F]+)?$`)
 
+// solcWaitDelay bounds how long Wait lingers on solc's output pipes after the
+// process was killed by a deadline, so a grandchild holding a pipe cannot
+// delay the timeout error.
+const solcWaitDelay = time.Second
+
 // allowedEVMVersions lists the --evm-version values solc accepts. A value
 // outside this set is refused before solc runs so a request cannot place an
 // arbitrary string into solc's option parsing. solc rejects versions it does
@@ -100,9 +105,7 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 	args := s.buildSolcArgs(opts, sourceFile)
 
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
-	if cancel != nil {
-		defer cancel()
-	}
+	defer cancel()
 
 	output, err := s.executeSolcCommand(compileCtx, solcPath, args)
 	if err != nil {
@@ -132,13 +135,12 @@ func (s *SolcCompiler) isStandardJsonInput(sourceCode string) bool {
 // compileWithStandardJson compiles using Standard JSON Input format
 func (s *SolcCompiler) compileWithStandardJson(ctx context.Context, solcPath string, opts *CompilationOptions) (*CompilationResult, error) {
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
-	if cancel != nil {
-		defer cancel()
-	}
+	defer cancel()
 
 	// Execute solc with --standard-json flag
 	cmd := exec.CommandContext(compileCtx, solcPath, "--standard-json")
 	cmd.Stdin = strings.NewReader(opts.SourceCode)
+	cmd.WaitDelay = solcWaitDelay
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -373,18 +375,23 @@ func (s *SolcCompiler) buildSolcArgs(opts *CompilationOptions, sourceFile string
 	return args
 }
 
-// createCompilationContext creates a context with timeout for compilation
+// createCompilationContext creates the context a solc run uses. opts.Timeout,
+// when set, is the parent, and MaxCompilationTime is always applied on top so
+// a caller context without a deadline cannot lift the limit; the earlier
+// deadline wins. The caller must call the returned cancel function.
 func (s *SolcCompiler) createCompilationContext(ctx context.Context, opts *CompilationOptions) (context.Context, context.CancelFunc) {
+	parent := ctx
 	if opts.Timeout != nil {
-		return opts.Timeout, nil
+		parent = opts.Timeout
 	}
 
-	return context.WithTimeout(ctx, time.Duration(s.config.MaxCompilationTime)*time.Second)
+	return context.WithTimeout(parent, time.Duration(s.config.MaxCompilationTime)*time.Second)
 }
 
 // executeSolcCommand executes the solc command and returns the output
 func (s *SolcCompiler) executeSolcCommand(ctx context.Context, solcPath string, args []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, solcPath, args...)
+	cmd.WaitDelay = solcWaitDelay
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
