@@ -19,7 +19,7 @@ go build -o build/stablenet-execution-preflight ./x/stablenet/cmd/execution-pref
 | Input | Arc native | StableNet native |
 | --- | --- | --- |
 | `--app` | Production App YAML (`internal/config.Config`) with exclusive `source.execution` | Same production App schema |
-| `--native` | JSON of production `collector.Config`/`collector.Options` | Actual executor JSON (`execwire/nativecfg.Config`, aliased by `nodebackend.Config`) |
+| `--native` | JSON of production `collector.Config`/`collector.Options` | Actual executor JSON (`x/stablenet/nativecfg.Config`, aliased by `nodebackend.Config`) |
 | `--retention` | Required production `nativeops.Config` JSON | Refused: retention uses the executor's same config |
 | `--checkpoint` | Separate bounded JSON `execwire/checkpoint.Manifest` metadata | Same metadata, with StableNet header codec when `Header` is present |
 | `--declaration` | Supplemental `nativepreflight.Declaration` JSON, profile `arc-native` | Same schema, profile `stablenet-native` |

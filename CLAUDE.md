@@ -55,6 +55,7 @@ x/                              Chain-specific code, linked only by the binaries
     features/                   stablenet.wbft, stablenet.fee_delegation, stablenet.system_contracts
     bundle/                     Blank-imports all of the above
     cmd/indexer-stablenet/      The StableNet binary (cli.WithChain: refuses other chains)
+    nativecfg/                  Standard-library-only module (own go.mod, `replace` from the root and executor modules): the executor file schema shared by preflight and the executor; execwire stays chain-neutral
   arc/                          Arc profile (USDC-native accounting, blob capability)
     feed/                       Arc source.feed and shared explicit ETH/68 transport (package arcfeed)
     ingress/                    Opt-in arc.native App-owned raw/writer/replay/reorg/maintenance; N6 owned integration qualified; operating inputs HOLD
