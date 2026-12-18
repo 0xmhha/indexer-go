@@ -8,10 +8,8 @@ import (
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
-	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
@@ -67,15 +65,6 @@ type Transfer struct {
 	ERC721   bool
 	Value    *big.Int // ERC-20
 	TokenID  *big.Int // ERC-721
-}
-
-// ReadTransfer reads a go-ethereum log as ReadModelTransfer does. It exists
-// for callers that still hold go-ethereum logs.
-func ReadTransfer(log *types.Log, excluded *common.Address) (Transfer, bool) {
-	if log == nil {
-		return Transfer{}, false
-	}
-	return ReadModelTransfer(gethconv.LogFromGeth(log), excluded)
 }
 
 // ReadModelTransfer reads a log as token.transfers does; false when the log

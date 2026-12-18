@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -17,15 +17,15 @@ func TestReadTransfer(t *testing.T) {
 	from, to := common.BytesToHash(common.HexToAddress("0xa").Bytes()), common.BytesToHash(common.HexToAddress("0xb").Bytes())
 	value := common.LeftPadBytes(big.NewInt(5).Bytes(), 32)
 
-	tr, ok := ReadTransfer(&types.Log{Address: token, Topics: []common.Hash{topic, from, to}, Data: value}, &native)
+	tr, ok := ReadModelTransfer(&model.Log{Address: token, Topics: []common.Hash{topic, from, to}, Data: value}, &native)
 	assert.True(t, ok)
 	assert.Equal(t, Transfer{Token: token, From: common.HexToAddress("0xa"), To: common.HexToAddress("0xb"), Value: big.NewInt(5)}, tr)
-	tr, ok = ReadTransfer(&types.Log{Address: token, Topics: []common.Hash{topic, from, to, common.BigToHash(big.NewInt(7))}}, &native)
+	tr, ok = ReadModelTransfer(&model.Log{Address: token, Topics: []common.Hash{topic, from, to, common.BigToHash(big.NewInt(7))}}, &native)
 	assert.True(t, ok)
 	assert.True(t, tr.ERC721)
 	assert.Equal(t, "7", tr.TokenID.String())
 
-	for name, log := range map[string]*types.Log{
+	for name, log := range map[string]*model.Log{
 		"native coin":   {Address: native, Topics: []common.Hash{topic, from, to}, Data: value},
 		"short data":    {Address: token, Topics: []common.Hash{topic, from, to}},
 		"two topics":    {Address: token, Topics: []common.Hash{topic, from}, Data: value},
@@ -33,9 +33,9 @@ func TestReadTransfer(t *testing.T) {
 		"another event": {Address: token, Topics: []common.Hash{from, from, to}, Data: value},
 		"no topics":     {Address: token},
 	} {
-		_, ok := ReadTransfer(log, &native)
+		_, ok := ReadModelTransfer(log, &native)
 		assert.False(t, ok, name)
 	}
-	_, ok = ReadTransfer(&types.Log{Address: native, Topics: []common.Hash{topic, from, to}, Data: value}, nil)
+	_, ok = ReadModelTransfer(&model.Log{Address: native, Topics: []common.Hash{topic, from, to}, Data: value}, nil)
 	assert.True(t, ok, "a chain without a native coin contract")
 }
