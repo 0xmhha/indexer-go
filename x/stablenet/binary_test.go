@@ -150,3 +150,26 @@ func TestAnzeonEffectiveGasPrice(t *testing.T) {
 	capped := &model.Block{BaseFee: big.NewInt(95), Extra: block.Extra}
 	require.Equal(t, big.NewInt(100), stablenet.EffectiveGasPrice(capped, tx, plain), "fee cap")
 }
+
+// TestFeeDelegationNoBaseFeeUsesMinTipFeeCap pins the go-stablenet rule: a
+// fee delegation transaction in a block without a base fee pays
+// min(tip cap, fee cap), as a base fee of zero gives. Other types keep their
+// gas price.
+func TestFeeDelegationNoBaseFeeUsesMinTipFeeCap(t *testing.T) {
+	plain := &model.Receipt{}
+	block := &model.Block{} // nil BaseFee: a chain that has not activated London
+	for _, c := range []struct {
+		name string
+		tx   *model.Transaction
+		want int64
+	}{
+		{"tip below fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(3), GasFeeCap: big.NewInt(100)}, 3},
+		{"tip equals fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(100), GasFeeCap: big.NewInt(100)}, 100},
+		{"tip above fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(50), GasTipCap: big.NewInt(80), GasFeeCap: big.NewInt(50)}, 50},
+		{"other type keeps its gas price", &model.Transaction{Type: 2, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(3), GasFeeCap: big.NewInt(100)}, 100},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, big.NewInt(c.want), stablenet.EffectiveGasPrice(block, c.tx, plain))
+		})
+	}
+}
