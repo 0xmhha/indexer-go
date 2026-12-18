@@ -77,3 +77,22 @@ TestRunStopsOnPreByzantiumReceipt/acquisition: Run kept retrying the block
 | `make test-ci-short` | 0 |
 
 `x/arc/ingress`가 첫 실행에서 `context deadline exceeded`로 실패했다(`TestMaintenanceRecoversEachDurableBoundaryWithoutRestartingRaw`). 이 패키지는 `pkg/chains`와 `pkg/chains/evm`을 import하지만 실패한 코드는 유지보수 경로이고 영수증 디코딩과 무관하다. 패키지 전체를 다시 돌리자 다른 테스트 두 개가 같은 방식으로 실패했다. `TestMaintenance` 전체를 단독으로 돌리면 이 브랜치와 기반 브랜치 모두 통과했다(각각 약 50초, 101초). 호스트 부하로 보는 것이 맞지만 부하 때문이라는 점은 확인하지 못했고 시간 초과가 원인이라는 것만 로그로 확인했다. 이후 `make test-ci-short`는 전체가 통과했다.
+
+## 6. 리뷰 반영 (rebase 이후)
+
+이 문서의 커밋 해시는 `main`(`b29b71f`)으로 rebase하기 전 것이다. rebase 뒤 해시는 `git log fix/pre-byzantium-receipts`로 본다.
+
+반영한 것:
+
+- L9: `TestPreByzantiumDeriveReceiptsFails` 픽스처 거래에 `GasPrice`, `GasFeeCap`, `GasTipCap`을 줬다. `GasPrice`만으로는 모델이 `GasFeeCap`을 읽어 패닉하므로 셋 다 필요했다. 수정 전 코드(수정 커밋 두 개의 프로덕션 파일만 되돌린 임시 worktree)에서 이제 세 테스트가 모두 단언에서 실패한다.
+- L2: 1바이트 상태 값 오류가 `receipt status byte 0x00, want empty or 0x01`로 값을 밝힌다.
+- L5: 1바이트 `0x00`, 2바이트, 31바이트, 33바이트 상태와 JSON `root: null`(+`status`, 없이), `root: "0x"`, 둘 다 없음 테스트를 더했다. `Run` 테스트는 live와 acquisition 모두에서 `requireIndexed(0, 2)`로 실패 높이 아래 커밋을 확인한다.
+- M1, D1: 센티널 주석, `plan.md`의 D9 기록, `checklist.md`의 h2 항목, `docs/CHAIN_CUSTOMIZATION.md`에 반영했다.
+
+후속으로 남긴 것(리뷰 번호는 `review-h2.md` 10장):
+
+- L3: JSON에서 `status`가 없고 `root`가 32바이트가 아니어도 센티널로 분류한다. 바이너리는 정확히 32바이트만 센티널이다.
+- L4: JSON 디코더가 영수증마다 두 번 파싱한다. `Status == 1`이면 두 번째 파싱을 건너뛸 수 있다. 측정하지 않았다.
+- L6: 같은 로그 문구가 `fetcher.go`와 `acquisition.go`에 두 번 있다.
+- L7: 멀티체인 자동 재시작이 30초마다 같은 블록을 다시 시도한다. `opsguard.Classify`나 `FailurePolicy`가 센티널을 영구 오류로 다뤄야 한다.
+- L8: 갭 복구가 센티널을 3라운드 재시도한다.

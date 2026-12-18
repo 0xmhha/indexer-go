@@ -18,6 +18,11 @@ import (
 // instead of a status (a block before Byzantium). The model has no field for
 // the root, so the receipt cannot be stored without a wrong Status. Ingest
 // stops at that block; it is not skipped and retrying cannot fix it.
+//
+// The check is part of decoding receipts (DecodeReceipts, DeriveReceipts), so
+// readers that never use a receipt's status stop too: declared mode reading
+// era1 archives, and the execution state and blob providers. Chains that
+// start at Byzantium (StableNet, Arc, WEMIX, go-wbft) are not affected.
 var ErrPreByzantiumReceipt = errors.New("chains: pre-Byzantium receipt (post-state root instead of status)")
 
 // NodeInfo is what detection knows about a node.
