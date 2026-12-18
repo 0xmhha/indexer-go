@@ -46,6 +46,10 @@ type Config struct {
 	GraphQLMaxDepth      int
 	GraphQLMaxComplexity int
 
+	// JSONRPCMaxFiltersPerClient is how many active JSON-RPC filters one
+	// client address may hold (must be positive).
+	JSONRPCMaxFiltersPerClient int
+
 	// MaxHeaderBytes is the maximum size of request headers
 	MaxHeaderBytes int
 
@@ -131,31 +135,32 @@ type Config struct {
 // DefaultConfig returns a default API server configuration
 func DefaultConfig() *Config {
 	return &Config{
-		Host:                     constants.DefaultAPIHost,
-		Port:                     constants.DefaultAPIPort,
-		ReadTimeout:              constants.DefaultReadTimeout,
-		WriteTimeout:             constants.DefaultWriteTimeout,
-		IdleTimeout:              constants.DefaultIdleTimeout,
-		EnableCORS:               true,
-		AllowedOrigins:           []string{"*"},
-		MaxHeaderBytes:           constants.DefaultMaxHeaderBytes,
-		EnableGraphQL:            true,
-		EnableJSONRPC:            true,
-		EnableWebSocket:          true,
-		EnableREST:               true,
-		RESTPath:                 constants.DefaultRESTPath,
-		EnableWebSocketKeepAlive: false, // Disabled by default
-		GraphQLPath:              constants.DefaultGraphQLPath,
-		GraphQLPlaygroundPath:    constants.DefaultGraphQLPlaygroundPath,
-		JSONRPCPath:              constants.DefaultJSONRPCPath,
-		WebSocketPath:            constants.DefaultWebSocketPath,
-		ShutdownTimeout:          constants.DefaultShutdownTimeout,
-		EnableRateLimit:          true,
-		RateLimitPerSecond:       constants.DefaultRateLimitPerSecond,
-		RateLimitBurst:           constants.DefaultRateLimitBurst,
-		GraphQLMaxDepth:          constants.DefaultGraphQLMaxDepth,
-		GraphQLMaxComplexity:     constants.DefaultGraphQLMaxComplexity,
-		EnableAPIKeyAuth:         false, // Disabled by default for development
+		Host:                       constants.DefaultAPIHost,
+		Port:                       constants.DefaultAPIPort,
+		ReadTimeout:                constants.DefaultReadTimeout,
+		WriteTimeout:               constants.DefaultWriteTimeout,
+		IdleTimeout:                constants.DefaultIdleTimeout,
+		EnableCORS:                 true,
+		AllowedOrigins:             []string{"*"},
+		MaxHeaderBytes:             constants.DefaultMaxHeaderBytes,
+		EnableGraphQL:              true,
+		EnableJSONRPC:              true,
+		EnableWebSocket:            true,
+		EnableREST:                 true,
+		RESTPath:                   constants.DefaultRESTPath,
+		EnableWebSocketKeepAlive:   false, // Disabled by default
+		GraphQLPath:                constants.DefaultGraphQLPath,
+		GraphQLPlaygroundPath:      constants.DefaultGraphQLPlaygroundPath,
+		JSONRPCPath:                constants.DefaultJSONRPCPath,
+		WebSocketPath:              constants.DefaultWebSocketPath,
+		ShutdownTimeout:            constants.DefaultShutdownTimeout,
+		EnableRateLimit:            true,
+		RateLimitPerSecond:         constants.DefaultRateLimitPerSecond,
+		RateLimitBurst:             constants.DefaultRateLimitBurst,
+		GraphQLMaxDepth:            constants.DefaultGraphQLMaxDepth,
+		GraphQLMaxComplexity:       constants.DefaultGraphQLMaxComplexity,
+		JSONRPCMaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
+		EnableAPIKeyAuth:           false, // Disabled by default for development
 	}
 }
 
@@ -194,6 +199,9 @@ func (c *Config) Validate() error {
 	}
 	if c.GraphQLMaxDepth < 0 || c.GraphQLMaxComplexity < 0 {
 		return errors.New("GraphQL depth and complexity limits cannot be negative")
+	}
+	if c.JSONRPCMaxFiltersPerClient <= 0 {
+		return errors.New("JSON-RPC max filters per client must be positive")
 	}
 	if _, err := apimiddleware.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return err

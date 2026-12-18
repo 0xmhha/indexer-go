@@ -56,6 +56,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "valid config",
 			config: &Config{
+				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
 				RPC: RPCConfig{
 					Endpoint: "http://localhost:8545",
 					Timeout:  30 * time.Second,
@@ -114,6 +115,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "invalid worker count",
 			config: &Config{
+				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
 				RPC: RPCConfig{
 					Endpoint: "http://localhost:8545",
 					Timeout:  30 * time.Second,
@@ -136,6 +138,7 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "invalid chunk size",
 			config: &Config{
+				API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
 				RPC: RPCConfig{
 					Endpoint: "http://localhost:8545",
 					Timeout:  30 * time.Second,
@@ -976,7 +979,7 @@ func TestNodeFeedRequiresQueuedFullStateIngest(t *testing.T) {
 }
 
 func TestAPIKeyAuthRequiresKeys(t *testing.T) {
-	cfg := &APIConfig{EnableKeyAuth: true}
+	cfg := &APIConfig{EnableKeyAuth: true, JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 1}}
 	require.Error(t, cfg.validate())
 	cfg.Keys = map[string]string{"web": strings.Repeat("k", minAPIKeyLength)}
 	require.NoError(t, cfg.validate())
@@ -999,7 +1002,7 @@ func TestKeyScopesValidation(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := (&APIConfig{Keys: tc.keys, KeyScopes: tc.scopes}).validate()
+			err := (&APIConfig{Keys: tc.keys, KeyScopes: tc.scopes, JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 1}}).validate()
 			if tc.wantErr {
 				require.Error(t, err)
 			} else {
@@ -1029,5 +1032,46 @@ func TestValidationErrorsDoNotEchoURLSecrets(t *testing.T) {
 			}
 			require.Contains(t, err.Error(), name)
 		})
+	}
+}
+
+// TestAPIJSONRPCFilterCap: api.jsonrpc.max_filters_per_client defaults to 64,
+// comes from YAML or the environment, and must be positive.
+func TestAPIJSONRPCFilterCap(t *testing.T) {
+	cfg := NewConfig()
+	if cfg.API.JSONRPC.MaxFiltersPerClient != 64 {
+		t.Errorf("default cap = %d, want 64", cfg.API.JSONRPC.MaxFiltersPerClient)
+	}
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("api:\n  jsonrpc:\n    max_filters_per_client: 8\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.LoadFromFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.API.JSONRPC.MaxFiltersPerClient != 8 {
+		t.Errorf("yaml cap = %d, want 8", cfg.API.JSONRPC.MaxFiltersPerClient)
+	}
+
+	t.Setenv("INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT", "16")
+	if err := cfg.LoadFromEnv(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.API.JSONRPC.MaxFiltersPerClient != 16 {
+		t.Errorf("env cap = %d, want 16", cfg.API.JSONRPC.MaxFiltersPerClient)
+	}
+
+	t.Setenv("INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT", "many")
+	if err := cfg.LoadFromEnv(); err == nil {
+		t.Error("a non-numeric cap was accepted")
+	}
+
+	for _, n := range []int{0, -1} {
+		bad := *NewConfig()
+		bad.API.JSONRPC.MaxFiltersPerClient = n
+		if err := bad.API.validate(); err == nil {
+			t.Errorf("cap %d was accepted", n)
+		}
 	}
 }
