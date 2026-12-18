@@ -1,5 +1,40 @@
 # D10 진행 기록: 기본 수수료 없는 블록의 StableNet 수수료 대납 가스 가격
 
+## 결정 변경 (2026-12-18, 맨 앞에 둔다)
+
+결정이 B(min 규칙)에서 A(`GasFeeCap` 규칙 유지, nil 가드 유지)로 바뀌었다. 아래 "결정"과 "RED 출력"은 처음 구현의 기록이고, 현재 규칙이 아니다.
+
+이유는 리뷰 H1이다(`review-d10.md`). min 규칙은 노드가 실행하는 규칙이 아니다. go-stablenet 4d17eea018c8 기준이다.
+
+- 0x16의 `gasPrice()`는 `GasFeeCap`이다(`core/types/tx_fee_delegation.go:124`).
+- 메시지 가격은 `baseFee != nil`일 때만 덮어쓴다(`core/state_transition.go:177`, `:190-192`).
+- Anzeon 영수증은 `msg.GasPrice`를 쓴다(`core/state_processor.go:157-158`).
+- `DeriveFields`의 Anzeon 분기는 `baseFee == nil`이면 `GasPrice()`를 쓴다(`core/types/receipt.go:406-409`).
+- `effectiveGasPrice`(min)는 비 Anzeon 분기에서만 쓴다(`receipt.go:396-397`).
+
+바뀐 것은 다음과 같다.
+
+- `x/stablenet/feedelegation.go`는 `NoBaseFeeGasFeeCap`으로 되돌렸고 주석에 이유와 위치를 적었다.
+- nil 가드와 경계 테스트는 그대로 둔다.
+- `TestFeeDelegationNoBaseFeeUsesMinTipFeeCap`을 `TestFeeDelegationNoBaseFeeUsesFeeCap`으로 바꿨다. 모든 케이스가 `GasFeeCap`을 기대한다.
+- L1: 등록된 프로필 경로(`profile.go:39`, `DeriveReceipts`, `pkg/chains/evm/binary.go:197`)로 0x16을 base fee 없는 블록에서 확인하는 `TestFeeDelegationNoBaseFeeReceiptsThroughProfile`을 추가했다. 라이브 벡터 블록 33을 쓰고 모델의 tip과 fee cap만 바꾼다.
+- 설계 문서의 틀린 전제를 정정했다(`docs/analysis/refactoring-v2-design.md`, `v2-p2/plan.md`의 두 곳).
+
+변이 검사: 규칙을 `NoBaseFeeMinTipFeeCap`으로 잠시 바꾸면 `TestFeeDelegationNoBaseFeeUsesFeeCap/tip_below_fee_cap`과 `TestFeeDelegationNoBaseFeeReceiptsThroughProfile`이 실패한다. 되돌리면 통과한다.
+
+게이트 정정: 앞서 쓴 `-run TestBalance`는 일치하는 테스트가 없었다. 실제 이름은 `TestNativeBalances*`다. 그래서 앞의 "5개 통과"는 `TestBalance`와 무관하다. 이번에는 `TestNativeBalances`로 다시 돌렸다.
+
+| 게이트 | 결과 |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `go test -count=1 ./pkg/chains/... ./x/stablenet/...` | 통과 |
+| `go test ./pkg/app -run 'TestGolden\|TestSchemaSnapshot\|TestMethodsStayServed\|TestNativeBalances'` | 통과 (8개, `TestNativeBalancesMatchChainStableNet` 포함) |
+
+golden과 balance 기댓값은 바뀌지 않았다.
+
+---
+
 `decisions/` 폴더가 없어 `v2-p2/`에 쓴다. 브랜치는 `fix/stablenet-no-base-fee-tip`이다.
 
 ## 결정

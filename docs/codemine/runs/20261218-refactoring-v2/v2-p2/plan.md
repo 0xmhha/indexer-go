@@ -69,7 +69,7 @@ Phase 2는 행위 보존 리팩토링이다. 저장 형식과 외부 출력을 �
 - 프로필 연결은 `x/stablenet/profile.go:36-39`다: `WithTxDecoder(FeeDelegationTxType, DecodeFeeDelegationTx)`, `WithBinaryTxDecoder(..., DecodeFeeDelegationTxBinary)`, `WithEffectiveGasPrice(EffectiveGasPrice)`.
 - StableNet v1.0.0의 invalid feePayer 예외는 `feeDelegationTx`가 서명이 맞지 않거나 feePayer가 없을 때 거부하지 않고 `Invalid=true`로 표시해 받아들이는 동작이다(`feedelegation.go:206-275`의 `fd.Invalid` 분기와 `invalidFeePayers.Add(1)`).
 - `x/stablenet`의 이 심볼들을 참조하는 파일이 많다: `pkg/app/execution_consensus_test.go`, `pkg/app/live_identity_test.go`, `pkg/source/rpc/rpc_test.go`, `pkg/storage/fee_delegation_paths_test.go`, `pkg/storage/pebble_model_test.go`, `pkg/storage/postgres/exec_consensus_test.go`, `x/stablenet/consensus/independent.go`, `x/stablenet/features/wbft/wbft.go`, `x/stablenet/stablenet_test.go`(27곳), `x/stablenet/binary_test.go`(11곳) 등.
-- 유효 가스 가격은 영수증 단계 함수이고 디코더가 아니다. `x/stablenet/anzeon.go:50-60` `EffectiveGasPrice`는 `BaseFee == nil`이면 `tx.GasPrice`(= `GasFeeCap`, `feedelegation.go`의 `GasPrice: inner.GasFeeCap` 줄)를 돌려준다. 두 체인의 소스는 다르게 한다. `go-wbft`의 `effectiveGasPrice`는 `baseFee == nil`이면 `GasFeeCap`(`go-wbft/core/types/tx_fee_delegation.go:133-139`), `go-stablenet`은 `baseFee`를 0으로 놓고 `min(tipCap, feeCap)`을 돌려준다(`go-stablenet/core/types/tx_fee_delegation.go:133-141`). 현재 인덱서 코드는 `go-wbft` 규칙과 같고 `go-stablenet`의 실제 규칙과 다르다. `BaseFee == nil`인 블록이 실재하는지는 확인하지 못했다. 이 문서는 현재 동작을 그대로 보존하고, 이 불일치는 §6 "발견한 문제"에 기록한다.
+- 유효 가스 가격은 영수증 단계 함수이고 디코더가 아니다. `x/stablenet/anzeon.go:50-60` `EffectiveGasPrice`는 `BaseFee == nil`이면 `tx.GasPrice`(= `GasFeeCap`, `feedelegation.go`의 `GasPrice: inner.GasFeeCap` 줄)를 돌려준다. 정정(2026-12-18): 소스의 `effectiveGasPrice`는 `go-wbft`가 `GasFeeCap`(`go-wbft/core/types/tx_fee_delegation.go:133-139`), `go-stablenet`이 `min(tipCap, feeCap)`(`go-stablenet/core/types/tx_fee_delegation.go:133-141`)이다. 그러나 StableNet 노드(4d17eea018c8)의 Anzeon 영수증은 `baseFee == nil`일 때 `GasPrice()`, 곧 `GasFeeCap`을 쓴다(`core/state_transition.go:177`, `:190-192`, `core/state_processor.go:157-158`, `core/types/receipt.go:406-409`). `min` 규칙은 비 Anzeon 분기만 쓴다(`receipt.go:396-397`). 현재 인덱서 코드는 노드와 같다. 이 문서는 현재 동작을 그대로 보존한다.
 
 **RED(문제를 재현하는 테스트, 먼저 쓴다)**
 
@@ -351,7 +351,7 @@ WEMIX 헤더(`go-wemix/core/types/block.go:71-102`, `go-wbft/core/types/block.go
 
 ## 6. 발견한 문제(이 문서를 쓰며 확인한 사실)
 
-- **유효 가스 가격 불일치**: 현재 `x/stablenet/anzeon.go:50-60`는 `BaseFee == nil`이면 `GasFeeCap`을 돌려주는데 이는 `go-wbft`의 규칙이다. `go-stablenet`은 baseFee를 0으로 놓고 `min(tipCap, feeCap)`을 돌려준다(`go-stablenet/core/types/tx_fee_delegation.go:133-141`). `BaseFee == nil`인 StableNet 블록이 실재하면 영수증의 유효 가스 가격이 다를 수 있다. 실재 여부는 확인하지 못했다. P2-a는 현행 동작을 보존한다. 판단은 사용자 결정으로 올린다(결정 D10).
+- **유효 가스 가격 불일치(정정, 2026-12-18)**: 처음에는 `x/stablenet/anzeon.go`의 `BaseFee == nil` 분기(`GasFeeCap`)가 `go-stablenet`의 `min(tipCap, feeCap)`(`go-stablenet/core/types/tx_fee_delegation.go:133-141`)과 다르다고 적었다. 노드를 다시 읽으니 틀린 전제였다. Anzeon 영수증은 `baseFee == nil`이면 `GasPrice()`(= `GasFeeCap`)를 쓰고(`core/types/receipt.go:406-409`), `min` 규칙은 비 Anzeon 분기만 쓴다(`receipt.go:396-397`). 결정 D10은 `GasFeeCap` 규칙 유지로 끝났다.
 - **`execwire/nativecfg` 이동 불가**: 두 모듈이 함께 쓴다(§2, D8).
 - **`blob_supply` Cancun 제한은 의도된 보안 결정**(P2에서 제외).
 - **`b.Geth` 제거의 실제 범위**: 기능 소비자 4곳 외에 이벤트 생성이 같은 뷰를 쓴다(D6).
