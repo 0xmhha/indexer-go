@@ -113,6 +113,13 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`)와 속도 �
 
 `eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 
+JSON-RPC 인증 오류 코드는 다음과 같다.
+
+| 코드 | 뜻 |
+| --- | --- |
+| `-32001` | API key가 필요한 메서드를 key 없이 호출했다. |
+| `-32002` | API key에 그 메서드가 요구하는 스코프가 없다(Forbidden). |
+
 ## 5. WebSocket·구독·알림
 
 색인 이벤트 구독은 `/graphql/ws`를 사용한다. `graphql-transport-ws` 프로토콜을 사용할 수 있으며 연결은 `connection_init` 뒤 `subscribe`로 구독한다. 예를 들면 다음 GraphQL 문서다.
