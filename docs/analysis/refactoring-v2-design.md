@@ -130,7 +130,7 @@ flowchart TD
 
 - 세 저장소 모두 `FeeDelegateDynamicFeeTx{SenderTx DynamicFeeTx; FeePayer *common.Address; FV, FR, FS *big.Int}`로 필드 순서가 같다(`go-wemix core/types/feedelegate_dynamic_fee_tx.go:25-31`, `go-wbft`/`go-stablenet core/types/tx_fee_delegation.go:27-33`).
 - fee payer 서명 해시는 세 저장소 모두 `prefixedRlpHash(0x16, [[chainId, nonce, tipCap, feeCap, gas, to, value, data, accessList, V, R, S], feePayer])`다(`go-wemix transaction_signing.go:282-302`, `go-wbft`/`go-stablenet tx_fee_delegation.go:159-179`).
-- 유일한 차이는 `effectiveGasPrice`다(`tx_fee_delegation.go:135`). `baseFee == nil`이면 `go-wbft`는 `GasFeeCap`을 반환하고, `go-stablenet`은 `baseFee`를 0으로 두고 tip을 계산한다. 디코더가 아니라 체인별 가스 회계의 차이다.
+- `effectiveGasPrice`(`tx_fee_delegation.go:135`)는 `baseFee == nil`일 때 `go-wbft`가 `GasFeeCap`, `go-stablenet`이 `min(tipCap, feeCap)`을 돌려준다. 그러나 2026-12-18에 정정한다. StableNet 노드(4d17eea018c8)는 Anzeon 영수증에서 이 함수를 쓰지 않는다. 메시지 가격은 `baseFee == nil`이면 `gasPrice()`, 곧 `GasFeeCap`이다(`core/types/tx_fee_delegation.go:124`, `core/state_transition.go:177`, `:190-192`, `core/state_processor.go:157-158`, `core/types/receipt.go:406-409`). `min` 규칙은 비 Anzeon 분기에서만 쓰인다(`receipt.go:396-397`). 그래서 두 체인의 결과는 같고, 인덱서의 `GasFeeCap` 규칙이 맞다.
 
 ### 2.2 요구사항 대비 현행 갭(Gap) 매트릭스
 

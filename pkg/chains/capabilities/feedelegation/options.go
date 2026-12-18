@@ -91,13 +91,35 @@ func resolve(opts []Option) (config, error) {
 
 // NoBaseFeeGasPrice returns the effective gas price of tx in a block without
 // a base fee, under the configured rule. Transactions of other types keep
-// their own gas price.
+// their own gas price. The result is a new value.
+//
+// It returns nil, "unknown", when the field the rule needs is nil: the gas
+// price of another type, or the fee cap of a fee delegation transaction.
+// Callers store a nil effective gas price as absent, never as zero. A nil tip
+// cap under NoBaseFeeMinTipFeeCap falls back to the fee cap, as the tip then
+// cannot lower the price.
+//
+// Neither case is reachable from this package's decoders: the JSON decoder
+// rejects a 0x16 object without maxPriorityFeePerGas or maxFeePerGas, the
+// RLP decoder always allocates its integers, and geth-typed transactions
+// carry all three fields. Only opaque transactions (evm.DecodeOpaque) can
+// lack them, and they never reach the binary receipt path that calls this.
+// The guards keep a hand-built or future model value from panicking.
 func (c *Capability) NoBaseFeeGasPrice(tx *model.Transaction) *big.Int {
 	if tx.Type != TxType {
-		return new(big.Int).Set(tx.GasPrice)
+		return cloneBig(tx.GasPrice)
 	}
-	if c.cfg.rule == NoBaseFeeMinTipFeeCap && tx.GasTipCap.Cmp(tx.GasFeeCap) < 0 {
+	if c.cfg.rule == NoBaseFeeMinTipFeeCap && tx.GasTipCap != nil && tx.GasFeeCap != nil &&
+		tx.GasTipCap.Cmp(tx.GasFeeCap) < 0 {
 		return new(big.Int).Set(tx.GasTipCap)
 	}
-	return new(big.Int).Set(tx.GasFeeCap)
+	return cloneBig(tx.GasFeeCap)
+}
+
+// cloneBig returns a copy of v, or nil for nil.
+func cloneBig(v *big.Int) *big.Int {
+	if v == nil {
+		return nil
+	}
+	return new(big.Int).Set(v)
 }
