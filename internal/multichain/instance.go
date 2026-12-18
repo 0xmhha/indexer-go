@@ -79,7 +79,7 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	ci.restartSuppressed = false
 	if ci.factory == nil {
 		ci.statusMu.Unlock()
-		ci.fail(ErrIndexerRequired)
+		ci.fail(context.Background(), ErrIndexerRequired)
 		return ErrIndexerRequired
 	}
 
@@ -378,7 +378,7 @@ func (ci *ChainInstance) run(ctx context.Context, idx Indexer) {
 
 	if err := idx.Run(ctx); err != nil && ctx.Err() == nil {
 		ci.logger.Error("indexer error", zap.Error(err))
-		ci.fail(err)
+		ci.fail(ctx, err)
 	}
 	ci.logger.Info("indexer stopped")
 }
@@ -434,11 +434,14 @@ func (ci *ChainInstance) setStatusLocked(status ChainStatus) {
 }
 
 // fail records err and asks the failure policy whether a restart may follow.
-// A chain that Stop has claimed or finished keeps its status: the failure is
-// dropped and the policy is not asked, so nothing restarts a stopped chain.
-func (ci *ChainInstance) fail(err error) {
+// ctx is the context of the run that failed. A chain that Stop has claimed or
+// finished keeps its status, and so does a chain whose failing run was already
+// cancelled: Stop cancels a run before it writes Stopped, so a cancelled run
+// belongs to an old generation and a newer start may own the status by now.
+// Such failures are dropped and the policy is not asked.
+func (ci *ChainInstance) fail(ctx context.Context, err error) {
 	ci.statusMu.Lock()
-	if ci.status == StatusStopping || ci.status == StatusStopped {
+	if ctx.Err() != nil || ci.status == StatusStopping || ci.status == StatusStopped {
 		ci.statusMu.Unlock()
 		return
 	}
