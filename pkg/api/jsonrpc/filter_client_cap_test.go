@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -74,16 +75,18 @@ func TestManagerCapsFiltersPerClient(t *testing.T) {
 }
 
 func TestManagerExpiryReturnsClientSlot(t *testing.T) {
-	fm := NewFilterManager(context.Background(), 10*time.Millisecond)
-	t.Cleanup(fm.Close)
+	fm := newTestFilterManager(t)
 	fm.SetMaxFiltersPerClient(1)
 
-	_, err := fm.NewFilterForClient("192.0.2.1", BlockFilterType, nil, 0, false)
+	id, err := fm.NewFilterForClient("192.0.2.1", BlockFilterType, nil, 0, false)
 	require.NoError(t, err)
 	_, err = fm.NewFilterForClient("192.0.2.1", BlockFilterType, nil, 0, false)
 	require.ErrorIs(t, err, ErrTooManyClientFilters)
 
-	time.Sleep(30 * time.Millisecond)
+	// Age the filter past the manager's timeout instead of waiting for it.
+	fm.mu.Lock()
+	fm.filters[id].LastPollAt = time.Now().Add(-2 * fm.timeout)
+	fm.mu.Unlock()
 	fm.cleanup()
 	_, err = fm.NewFilterForClient("192.0.2.1", BlockFilterType, nil, 0, false)
 	require.NoError(t, err, "an expired filter returns the slot")
@@ -225,8 +228,8 @@ func TestLogFilterSizeCaps(t *testing.T) {
 // once: no client ever holds more than its cap and the counts return to zero.
 func TestClientCapConcurrent(t *testing.T) {
 	fm := newTestFilterManager(t)
-	const clients, cap = 4, 3
-	fm.SetMaxFiltersPerClient(cap)
+	const clients, limit = 4, 3
+	fm.SetMaxFiltersPerClient(limit)
 
 	var wg sync.WaitGroup
 	for c := 0; c < clients; c++ {
@@ -234,14 +237,14 @@ func TestClientCapConcurrent(t *testing.T) {
 		go func(client string) {
 			defer wg.Done()
 			var ids []string
-			for i := 0; i < 2*cap; i++ {
+			for i := 0; i < 2*limit; i++ {
 				id, err := fm.NewFilterForClient(client, BlockFilterType, nil, 0, false)
 				if err == nil {
 					ids = append(ids, id)
 				}
 			}
-			if len(ids) != cap {
-				t.Errorf("%s holds %d filters, want %d", client, len(ids), cap)
+			if len(ids) != limit {
+				t.Errorf("%s holds %d filters, want %d", client, len(ids), limit)
 			}
 			for _, id := range ids {
 				fm.RemoveFilter(id)
@@ -252,4 +255,74 @@ func TestClientCapConcurrent(t *testing.T) {
 	assert.Equal(t, 0, fm.FilterCount())
 	_, err := fm.NewFilterForClient("192.0.2.1", BlockFilterType, nil, 0, false)
 	assert.NoError(t, err)
+}
+
+// TestClientCapSameClientCreateRemoveExpire: 16 goroutines of one client
+// create filters and remove them, some twice, while expiry sweeps run and
+// age filters out. The client never holds more than its cap, and when all
+// is done both the filter map and the per-client counts are empty.
+func TestClientCapSameClientCreateRemoveExpire(t *testing.T) {
+	fm := newTestFilterManager(t)
+	const workers, rounds, limit = 16, 200, 4
+	fm.SetMaxFiltersPerClient(limit)
+	const client = "192.0.2.1"
+
+	held := func() int {
+		fm.mu.RLock()
+		defer fm.mu.RUnlock()
+		return fm.perClient[client]
+	}
+
+	stop := make(chan struct{})
+	var sweeper sync.WaitGroup
+	sweeper.Add(1)
+	go func() {
+		defer sweeper.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			// Age every filter past the timeout, then sweep.
+			fm.mu.Lock()
+			for _, f := range fm.filters {
+				f.LastPollAt = time.Now().Add(-2 * fm.timeout)
+			}
+			fm.mu.Unlock()
+			fm.cleanup()
+		}
+	}()
+
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < rounds; i++ {
+				id, err := fm.NewFilterForClient(client, BlockFilterType, nil, 0, false)
+				if err != nil {
+					if !errors.Is(err, ErrTooManyClientFilters) {
+						t.Errorf("unexpected error: %v", err)
+					}
+					continue
+				}
+				if n := held(); n > limit {
+					t.Errorf("client holds %d filters, cap %d", n, limit)
+				}
+				fm.RemoveFilter(id)
+				if w%2 == 0 {
+					fm.RemoveFilter(id) // a second remove must not change the counts
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	close(stop)
+	sweeper.Wait()
+
+	fm.mu.RLock()
+	defer fm.mu.RUnlock()
+	assert.Empty(t, fm.filters)
+	assert.Empty(t, fm.perClient)
 }
