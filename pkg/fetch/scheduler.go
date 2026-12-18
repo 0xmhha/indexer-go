@@ -2,12 +2,15 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/pkg/chains"
 )
 
 // indexRange indexes blocks start..end in height order through the one
@@ -177,6 +180,12 @@ func (f *Fetcher) fetchJob(ctx context.Context, height uint64) *jobResult {
 		}
 		if ctx.Err() != nil {
 			return &jobResult{height: height, err: ctx.Err()}
+		}
+		if errors.Is(err, chains.ErrPreByzantiumReceipt) {
+			// The same receipt comes back on every read. Stop at this block;
+			// the owner of the pipeline logs the error once.
+			f.metrics.RecordRequest(time.Since(start), true, false)
+			return &jobResult{height: height, err: err}
 		}
 		lastErr = err
 		f.logger.Error("Failed to fetch block",
