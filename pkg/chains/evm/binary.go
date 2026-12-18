@@ -120,7 +120,7 @@ func txEncodings(list []byte) ([][]byte, error) {
 }
 
 func (p *Profile) decodeTxBinary(enc []byte) (*model.Transaction, error) {
-	if enc[0] < 0x7f {
+	if enc[0] <= 0x7f {
 		if d, ok := p.binaryTxDecoders[enc[0]]; ok {
 			return d(enc)
 		}
