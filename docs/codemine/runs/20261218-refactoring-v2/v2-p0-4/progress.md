@@ -287,3 +287,61 @@ M3(클라이언트별 필터 상한, 사용자 결정 필요), m1, m2, m3, m5, m
 - `go build ./...`, `go vet ./...`: 통과. `make lint`: 0 issues(첫 실행의 staticcheck QF1008 2건은 시험 파일의 불필요한 필드 선택자라 고쳤다).
 - `go test ./internal/lru/... ./internal/api/... ./pkg/api/... ./internal/notifications/...`: 통과. `pkg/app` 스냅샷 4개 통과.
 - `make test-ci-short`: 1차 EXIT=2. `x/arc/ingress`만 `context deadline exceeded`로 실패했다(`TestMaintenance*`, 호스트 부하 시간 초과로 판단). 단독 재실행은 ok 31s. 루트 모듈이 실패해 make가 `execwire`와 `x/stablenet/executor` 단계를 건너뛰었으므로 두 모듈을 따로 돌려 통과를 확인했다. 전체를 한 번에 돌린 EXIT=0 결과는 없다.
+
+## 18. 재검토(review-2) 후 수정
+
+main으로 rebase했고 충돌은 없었다. 새 동시성 코드는 없다(필터 관리자, 제한기는 건드리지 않았다).
+
+### R2-M1 토큰 목록과 `searchTokens`의 limit
+
+- RED(수정 전):
+
+```
+--- FAIL: TestTokenListsClampTheLimit  tokens, tokenHolders 모두
+    limit 0:       expected: 20  actual: 0
+    limit -1:      expected: 20  actual: -1
+    limit 1000000: expected: 100 actual: 1000000
+--- FAIL: TestTokenListsIgnoreNegativeOffset
+--- FAIL: TestSearchTokensClampsTheLimit  0 -> []int{0}, -3 -> []int{-3}, 1000000 -> []int{1000000} (기대 10, 10, 100)
+```
+
+- 수정: `limit > 0`일 때만 받고 `constants.DefaultMaxPaginationLimit`(100)으로 자른다. `offset`은 0 이상일 때만 받는다. `searchTokens`는 기본 `constants.DefaultPaginationLimit`(10). 새 리터럴은 없다.
+- GREEN: `go test ./pkg/api/graphql` 통과. 기록하는 저장소(`tokenRecorder`)가 받은 `port.Page.Limit`을 본다.
+
+### R2-M2 변수 기본값
+
+- RED:
+
+```
+--- FAIL: TestQueryCostUsesVariableDefaults   expected: 701 actual: 71 (생략), 701 vs 71 (null), 51 vs 21 (스칼라 기본값 reorgs)
+--- FAIL: TestHandlerRejectsVariableDefaultAliasFlood   expected: "QUERY_TOO_COMPLEX" actual: ""
+```
+
+- 수정: 연산마다 `VariableDefinitions`의 기본값(정수, 객체)을 요청이 보내지 않았거나 null인 변수에 채운다(요청의 맵은 바꾸지 않는다). 기본값이 연산마다 다르므로 fragment 메모를 연산마다 비운다.
+
+### R2-m2, R2-m1 로그 조회
+
+- RED:
+
+```
+--- FAIL: TestGetLogsGenesisBlockHashReturnsNothing   Expected nil, but got -32060 (최신 높이 50,000 목)
+--- FAIL: TestGetLogsBlockHashKeepsOnlyThatBlock      포크 블록 로그가 섞여 나옴
+--- FAIL: TestGetLogsInvertedRangeReadsNothing        읽은 범위 [[32 16]], [[50001 0]]
+--- FAIL: TestGetLogsEmptyChainReadsNothing           읽은 범위 [[0 0]]
+```
+
+- 수정: 블록 번호가 0이면 빈 목록(제네시스에는 로그가 없다). 결과를 요청한 `blockHash`의 로그만 남긴다. 최신 높이를 한 번 정한 뒤 `to == 0`(색인된 블록이 없다)이거나 `from > to`이면 저장소를 읽지 않고 빈 결과다. 역순 범위를 빈 결과로 바꾼 것은 동작 변경이다. 실제 저장소는 이전에 오류(-32603)를 냈다.
+- 기존 `TestGetLogsInvertedRangeIsRowBounded`는 실서버에 없는 경로를 시험했으므로 지웠다. 행 상한은 `TestGetLogsRejectsRowsOverLimit`이 계속 본다.
+- 가정(확인 안 함): 저장소가 돌려주는 로그의 `BlockHash`가 채워져 있다. 비어 있으면 `blockHash` 조회가 빈 결과가 된다.
+
+### R2-m3 시험 강화
+
+`TestPageDefaultsMatchResolvers`를 고쳤다. 스키마 `Query`의 페이지 필드 전부가 `pageFields` 표에 있어야 하고(없으면 실패), `tokens`·`tokenHolders`·`searchTokens`·`reorgs`는 기록 저장소로 limit 생략과 limit 0을 실행해 받은 `Page.Limit`을 `defaultPageSize`와 비교한다. 시험 쪽 nit(`tokenHolders`의 `tokenAddress` 인자, `holder` 필드)도 고쳤다.
+변이 RED(임시로 고치고 되돌림): `resolveReorgs`의 기본값을 50으로 바꾸면 `expected: 20 actual: 50`, 표에서 `topMiners`를 빼면 `page field "topMiners" is not in pageFields`.
+한계: `dynamicContractEvents`는 서비스 구성이 무거워 상수 공유만 확인한다. 나머지 `generic` 필드는 `parsePaginationParams` 기본값 하나와 스키마 정의로 확인하고 필드별 관측은 하지 않았다. 확장(dex 등) 필드는 이 시험 스키마에 없다.
+
+### 후속으로 남김
+
+- R2-m4: 속도 제한기의 IPv6 /64 묶기(키 의미가 바뀌는 계약 변경).
+- 첫 검토 M3: 클라이언트별 필터 상한(결정 D15 대기).
+- `eth_getFilterChanges` 범위·행 상한(첫 검토 m5).
