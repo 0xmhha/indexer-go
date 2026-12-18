@@ -11,10 +11,39 @@ import (
 // LoadFromEnv loads configuration from environment variables
 // Environment variables take precedence over file configuration
 func (c *Config) LoadFromEnv() error {
+	for _, load := range []func() error{
+		c.loadRPCEnv,
+		c.loadFinalityEnv,
+		c.loadOutboxEnv,
+		c.loadPollEnv,
+		c.loadNodeSourceEnv,
+		c.loadDatabaseEnv,
+		c.loadLogEnv,
+		c.loadIndexerEnv,
+		c.loadAPIEnv,
+		c.loadSystemContractsEnv,
+		c.loadNotificationsEnv,
+		c.loadEventBusEnv,
+		c.loadNodeEnv,
+	} {
+		if err := load(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadRPCEnv reads the variables of the RPC endpoint.
+func (c *Config) loadRPCEnv() error {
 	// RPC configuration
 	if endpoint := os.Getenv("INDEXER_RPC_ENDPOINT"); endpoint != "" {
 		c.RPC.Endpoint = endpoint
 	}
+	return nil
+}
+
+// loadFinalityEnv reads the variables of finality, mode and orphan retention.
+func (c *Config) loadFinalityEnv() error {
 	if v := os.Getenv("INDEXER_FINALITY"); v != "" {
 		c.Indexer.Finality = v
 	}
@@ -35,6 +64,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.Indexer.OrphanRetention = n
 	}
+	return nil
+}
+
+// loadOutboxEnv reads the variables of the event bus outbox.
+func (c *Config) loadOutboxEnv() error {
 	if v := os.Getenv("INDEXER_EVENTBUS_OUTBOX"); v != "" {
 		on, err := strconv.ParseBool(v)
 		if err != nil {
@@ -49,6 +83,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.EventBus.OutboxRetention = n
 	}
+	return nil
+}
+
+// loadPollEnv reads the variables of the head polling interval.
+func (c *Config) loadPollEnv() error {
 	if v := os.Getenv("INDEXER_POLL_INTERVAL"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {
@@ -56,6 +95,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.Indexer.PollInterval = d
 	}
+	return nil
+}
+
+// loadNodeSourceEnv reads the variables of the node connection and block sources.
+func (c *Config) loadNodeSourceEnv() error {
 	if v := os.Getenv("INDEXER_RPC_FALLBACK_ENDPOINTS"); v != "" {
 		c.RPC.FallbackEndpoints = splitList(v)
 	}
@@ -82,7 +126,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.RPC.Timeout = duration
 	}
+	return nil
+}
 
+// loadDatabaseEnv reads the variables of the database.
+func (c *Config) loadDatabaseEnv() error {
 	// Database configuration
 	if path := os.Getenv("INDEXER_DB_PATH"); path != "" {
 		c.Database.Path = path
@@ -117,7 +165,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.Database.Postgres.MaxConns = int32(val)
 	}
+	return nil
+}
 
+// loadLogEnv reads the variables of logging.
+func (c *Config) loadLogEnv() error {
 	// Log configuration
 	if level := os.Getenv("INDEXER_LOG_LEVEL"); level != "" {
 		c.Log.Level = level
@@ -125,7 +177,11 @@ func (c *Config) LoadFromEnv() error {
 	if format := os.Getenv("INDEXER_LOG_FORMAT"); format != "" {
 		c.Log.Format = format
 	}
+	return nil
+}
 
+// loadIndexerEnv reads the variables of the ingest pipeline and features.
+func (c *Config) loadIndexerEnv() error {
 	// Indexer configuration
 	if workers := os.Getenv("INDEXER_WORKERS"); workers != "" {
 		val, err := strconv.Atoi(workers)
@@ -179,7 +235,11 @@ func (c *Config) LoadFromEnv() error {
 			c.Features[name] = fc
 		}
 	}
+	return nil
+}
 
+// loadAPIEnv reads the variables of the API.
+func (c *Config) loadAPIEnv() error {
 	// API configuration
 	if enabled := os.Getenv("INDEXER_API_ENABLED"); enabled != "" {
 		val, err := strconv.ParseBool(enabled)
@@ -332,7 +392,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.API.MaxOffset = val
 	}
+	return nil
+}
 
+// loadSystemContractsEnv reads the variables of the system contracts.
+func (c *Config) loadSystemContractsEnv() error {
 	// System contracts configuration
 	if enabled := os.Getenv("INDEXER_SYSTEM_CONTRACTS_ENABLED"); enabled != "" {
 		val, err := strconv.ParseBool(enabled)
@@ -351,7 +415,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.SystemContracts.IncludeAbstracts = val
 	}
+	return nil
+}
 
+// loadNotificationsEnv reads the variables of notifications.
+func (c *Config) loadNotificationsEnv() error {
 	// Notifications configuration
 	if enabled := os.Getenv("INDEXER_NOTIFICATIONS_ENABLED"); enabled != "" {
 		val, err := strconv.ParseBool(enabled)
@@ -400,7 +468,11 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.Notifications.Slack.Enabled = val
 	}
+	return nil
+}
 
+// loadEventBusEnv reads the variables of the event bus.
+func (c *Config) loadEventBusEnv() error {
 	// EventBus configuration
 	if ebType := os.Getenv("INDEXER_EVENTBUS_TYPE"); ebType != "" {
 		c.EventBus.Type = ebType
@@ -427,7 +499,11 @@ func (c *Config) LoadFromEnv() error {
 		c.EventBus.HistorySize = val
 	}
 	c.legacyEventBusEnv = legacyEventBusEnv()
+	return nil
+}
 
+// loadNodeEnv reads the variables of the node.
+func (c *Config) loadNodeEnv() error {
 	// Node configuration
 	if nodeID := os.Getenv("INDEXER_NODE_ID"); nodeID != "" {
 		c.Node.ID = nodeID
@@ -442,7 +518,6 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.Node.Priority = val
 	}
-
 	return nil
 }
 
