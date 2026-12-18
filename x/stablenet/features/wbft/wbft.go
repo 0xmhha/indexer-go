@@ -77,7 +77,7 @@ func (h *handler) publish(ev events.Event) bool {
 // A header that is not WBFT (for example genesis on some networks) is
 // logged and skipped.
 func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
-	wbftExtra, err := consensus.ParseWBFTExtra(b.Geth.Header())
+	wbftExtra, err := consensus.ParseWBFTExtraBytes(b.Model.Extra, b.Model.Number, b.Model.Time, b.Model.Hash)
 	if err != nil {
 		h.logger.Warn("Failed to parse WBFT extra",
 			zap.Uint64("height", b.Model.Number),
@@ -86,9 +86,6 @@ func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
 		)
 		return nil
 	}
-	// The go-ethereum view recomputes the hash with the Ethereum rule; WBFT
-	// blocks are identified by the hash the chain reports (D16).
-	wbftExtra.BlockHash = b.Model.Hash
 
 	// The validator set of the parent (for its canonical seals in this
 	// block) and of this block.

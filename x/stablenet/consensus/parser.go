@@ -32,26 +32,32 @@ func ParseWBFTExtra(header *types.Header) (*WBFTBlockExtra, error) {
 	if header == nil {
 		return nil, fmt.Errorf("header cannot be nil")
 	}
+	return ParseWBFTExtraBytes(header.Extra, header.Number.Uint64(), header.Time, header.Hash())
+}
 
-	if len(header.Extra) == 0 {
+// ParseWBFTExtraBytes parses the WBFT extra data of the block with the given
+// number, timestamp and hash. It reads only those header fields, so callers
+// holding the chain-neutral model need no go-ethereum header.
+func ParseWBFTExtraBytes(extraData []byte, number, time uint64, hash common.Hash) (*WBFTBlockExtra, error) {
+	if len(extraData) == 0 {
 		return nil, fmt.Errorf("header extra data is empty")
 	}
 
 	// Decode RLP
 	wbftExtraRLP := new(WBFTExtraRLP)
-	if err := rlp.DecodeBytes(header.Extra, wbftExtraRLP); err != nil {
+	if err := rlp.DecodeBytes(extraData, wbftExtraRLP); err != nil {
 		return nil, fmt.Errorf("failed to decode WBFT extra: %w", err)
 	}
 
 	// Convert to WBFTBlockExtra
 	extra := &WBFTBlockExtra{
-		BlockNumber:  header.Number.Uint64(),
-		BlockHash:    header.Hash(),
+		BlockNumber:  number,
+		BlockHash:    hash,
 		RandaoReveal: wbftExtraRLP.RandaoReveal,
 		PrevRound:    wbftExtraRLP.PrevRound,
 		Round:        wbftExtraRLP.Round,
 		GasTip:       wbftExtraRLP.GasTip,
-		Timestamp:    header.Time,
+		Timestamp:    time,
 	}
 
 	// Convert PrevPreparedSeal
@@ -91,7 +97,7 @@ func ParseWBFTExtra(header *types.Header) (*WBFTBlockExtra, error) {
 		// Calculate epoch number based on block number
 		// The chain stores EpochInfo at epoch boundary blocks (e.g., block 10, 20, 30 with epoch length 10)
 		// The EpochInfo at block N contains information for epoch N/epochLength
-		blockNumber := header.Number.Uint64()
+		blockNumber := number
 		epochNumber := blockNumber / constants.DefaultEpochLength
 
 		epochInfo := &EpochInfo{

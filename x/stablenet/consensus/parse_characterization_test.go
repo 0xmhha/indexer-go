@@ -109,3 +109,15 @@ func TestParseWBFTExtraCharacterization(t *testing.T) {
 		require.Equal(t, parseCharWant[c.name], parseCharSummary(c), c.name)
 	}
 }
+
+// TestParseWBFTExtraBytesMatchesHeader pins that the model-fed parser gives
+// the header parser's result for every characterization case, errors included.
+func TestParseWBFTExtraBytesMatchesHeader(t *testing.T) {
+	for _, c := range parseCharCases(t) {
+		h := &types.Header{Number: big.NewInt(25), Time: 77, Extra: c.extra}
+		want, wantErr := ParseWBFTExtra(h)
+		got, gotErr := ParseWBFTExtraBytes(c.extra, 25, 77, h.Hash())
+		require.Equal(t, wantErr, gotErr, c.name)
+		require.Equal(t, want, got, c.name)
+	}
+}
