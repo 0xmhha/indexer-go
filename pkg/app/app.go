@@ -1204,94 +1204,151 @@ func (a *App) followHeads(ctx context.Context) {
 	}
 }
 
+// releaseStep is one named step of releasing the App's resources.
+type releaseStep struct {
+	name string
+	do   func(ctx context.Context)
+}
+
+// Names of the release steps, in the order releaseSteps runs them.
+const (
+	stepExecutionFeed = "execution_feed"
+	stepManagedFeed   = "managed_feed"
+	stepNotifications = "notifications"
+	stepAPIServer     = "api_server"
+	stepRPCProxy      = "rpc_proxy"
+	stepVerifier      = "contract_verifier"
+	stepMultichain    = "multichain"
+	stepOrderBook     = "orderbook"
+	stepOperations    = "operations"
+	stepDetach        = "detach"
+	stepFetcher       = "fetcher"
+	stepEventBus      = "eventbus"
+	stepStorage       = "storage"
+	stepNodeFeed      = "node_feed"
+	stepClient        = "client"
+	stepRPCArchive    = "rpc_archive"
+	stepEraSource     = "era_source"
+)
+
+// releaseSteps returns the steps that release the App's resources, in the
+// order Shutdown and closeAfterFailedStart run them. A step whose resource
+// was never opened does nothing, so a failed start runs the same list.
+//
+// The fetcher is joined (writer and outbox relay) before the event bus
+// stops, so no producer enqueues after the bus begins shutdown; storage
+// closes after both.
+func (a *App) releaseSteps() []releaseStep {
+	return []releaseStep{
+		{stepExecutionFeed, func(context.Context) {
+			if a.executionFeed != nil {
+				a.executionFeed.Stop()
+			}
+		}},
+		{stepManagedFeed, func(context.Context) {
+			if a.managedFeed != nil {
+				a.managedFeed.Stop()
+			}
+		}},
+		{stepNotifications, func(ctx context.Context) {
+			if a.notificationService != nil {
+				if err := a.notificationService.Stop(ctx); err != nil {
+					a.logger.Error("Failed to stop notification service gracefully", zap.Error(err))
+				}
+				a.logger.Info("Notification service stopped")
+			}
+		}},
+		{stepAPIServer, func(ctx context.Context) {
+			if a.apiServer != nil {
+				if err := a.apiServer.Stop(ctx); err != nil {
+					a.logger.Error("Failed to stop API server gracefully", zap.Error(err))
+				}
+			}
+		}},
+		{stepRPCProxy, func(context.Context) {
+			if a.rpcProxy != nil {
+				if err := a.rpcProxy.Stop(); err != nil {
+					a.logger.Error("Failed to stop RPC Proxy gracefully", zap.Error(err))
+				}
+				a.logger.Info("RPC Proxy stopped")
+			}
+		}},
+		{stepVerifier, func(context.Context) {
+			if a.contractVerifier != nil {
+				if err := a.contractVerifier.Close(); err != nil {
+					a.logger.Error("Failed to close contract verifier", zap.Error(err))
+				}
+				a.logger.Info("Contract verifier stopped")
+			}
+		}},
+		{stepMultichain, func(ctx context.Context) {
+			if a.multichainManager != nil {
+				if err := a.multichainManager.Stop(ctx); err != nil {
+					a.logger.Error("Failed to stop multi-chain manager gracefully", zap.Error(err))
+				}
+				a.logger.Info("Multi-chain manager stopped")
+			}
+		}},
+		{stepOrderBook, func(context.Context) { a.closeOrderBook() }},
+		{stepOperations, func(context.Context) { a.closeOperations() }},
+		{stepDetach, func(context.Context) {
+			records.Detach(a.storage)
+			fetch.DetachProgress(a.storage)
+		}},
+		{stepFetcher, func(context.Context) {
+			if a.fetcher != nil {
+				a.fetcher.Close()
+			}
+		}},
+		{stepEventBus, func(context.Context) {
+			if a.eventBus != nil {
+				a.eventBus.Stop()
+			}
+		}},
+		{stepStorage, func(context.Context) {
+			if a.storage == nil {
+				return
+			}
+			// Read the final height before closing.
+			finalHeight, err := a.storage.GetLatestHeight(context.Background())
+			if err == nil {
+				a.logger.Info("Final statistics", zap.Uint64("latest_height", finalHeight))
+			} else if !errors.Is(err, port.ErrNotFound) {
+				a.logger.Warn("Failed to read final indexed height", zap.Error(err))
+			}
+			if err := a.storage.Close(); err != nil {
+				a.logger.Error("Failed to close storage", zap.Error(err))
+			}
+		}},
+		{stepNodeFeed, func(context.Context) {
+			if a.nodeFeed != nil {
+				a.nodeFeed.Close()
+			}
+		}},
+		{stepClient, func(context.Context) {
+			if a.client != nil {
+				a.client.Close()
+			}
+		}},
+		{stepRPCArchive, func(context.Context) { a.stopRPCArchive() }},
+		{stepEraSource, func(context.Context) { a.closeEraSource() }},
+	}
+}
+
+// runReleaseSteps runs releaseSteps in order under a context bounded by
+// timeout.
+func (a *App) runReleaseSteps(timeout time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	for _, step := range a.releaseSteps() {
+		step.do(ctx)
+	}
+}
+
 // Shutdown gracefully shuts down all application components
 func (a *App) Shutdown() {
 	a.logger.Info("Shutting down application components...")
-	if a.executionFeed != nil {
-		a.executionFeed.Stop()
-	}
-	if a.managedFeed != nil {
-		a.managedFeed.Stop()
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	// Stop notification service
-	if a.notificationService != nil {
-		if err := a.notificationService.Stop(shutdownCtx); err != nil {
-			a.logger.Error("Failed to stop notification service gracefully", zap.Error(err))
-		}
-		a.logger.Info("Notification service stopped")
-	}
-
-	// Stop API server
-	if a.apiServer != nil {
-		if err := a.apiServer.Stop(shutdownCtx); err != nil {
-			a.logger.Error("Failed to stop API server gracefully", zap.Error(err))
-		}
-	}
-
-	// Stop RPC Proxy
-	if a.rpcProxy != nil {
-		if err := a.rpcProxy.Stop(); err != nil {
-			a.logger.Error("Failed to stop RPC Proxy gracefully", zap.Error(err))
-		}
-		a.logger.Info("RPC Proxy stopped")
-	}
-
-	// Close Contract Verifier
-	if a.contractVerifier != nil {
-		if err := a.contractVerifier.Close(); err != nil {
-			a.logger.Error("Failed to close contract verifier", zap.Error(err))
-		}
-		a.logger.Info("Contract verifier stopped")
-	}
-
-	// Stop multi-chain manager if running
-	if a.multichainManager != nil {
-		if err := a.multichainManager.Stop(shutdownCtx); err != nil {
-			a.logger.Error("Failed to stop multi-chain manager gracefully", zap.Error(err))
-		}
-		a.logger.Info("Multi-chain manager stopped")
-	}
-
-	a.closeOrderBook()
-	a.closeOperations()
-	records.Detach(a.storage)
-	fetch.DetachProgress(a.storage)
-
-	// Join the writer and outbox relay before the bus drains its accepted
-	// events. No producer may enqueue after the bus begins shutdown.
-	if a.fetcher != nil {
-		a.fetcher.Close()
-	}
-	if a.eventBus != nil {
-		a.eventBus.Stop()
-	}
-
-	// Close storage, after reading the final height
-	if a.storage != nil {
-		finalHeight, err := a.storage.GetLatestHeight(context.Background())
-		if err == nil {
-			a.logger.Info("Final statistics", zap.Uint64("latest_height", finalHeight))
-		} else if !errors.Is(err, port.ErrNotFound) {
-			a.logger.Warn("Failed to read final indexed height", zap.Error(err))
-		}
-		if err := a.storage.Close(); err != nil {
-			a.logger.Error("Failed to close storage", zap.Error(err))
-		}
-	}
-
-	// Close client (single-chain mode only)
-	if a.nodeFeed != nil {
-		a.nodeFeed.Close()
-	}
-	if a.client != nil {
-		a.client.Close()
-	}
-	a.stopRPCArchive()
-	a.closeEraSource()
+	a.runReleaseSteps(constants.DefaultShutdownTimeout)
 
 	// Log final statistics
 	if a.multichainManager != nil {
@@ -1463,37 +1520,13 @@ func (a *App) featureOverrides() map[string]bool {
 	return overrides
 }
 
-// closeAfterFailedStart releases the resources NewApp opened before failing.
+// failedStartReleaseTimeout bounds closeAfterFailedStart's release steps.
+const failedStartReleaseTimeout = 10 * time.Second
+
+// closeAfterFailedStart releases the resources NewApp opened before failing,
+// in the order Shutdown releases them.
 func (a *App) closeAfterFailedStart() {
-	if a.executionFeed != nil {
-		a.executionFeed.Stop()
-	}
-	if a.managedFeed != nil {
-		a.managedFeed.Stop()
-	}
-	a.closeOrderBook()
-	a.closeOperations()
-	records.Detach(a.storage)
-	fetch.DetachProgress(a.storage)
-	if a.eventBus != nil {
-		a.eventBus.Stop()
-	}
-	if a.fetcher != nil {
-		a.fetcher.Close()
-	}
-	if a.storage != nil {
-		if err := a.storage.Close(); err != nil {
-			a.logger.Error("Failed to close storage after failed start", zap.Error(err))
-		}
-	}
-	if a.nodeFeed != nil {
-		a.nodeFeed.Close()
-	}
-	if a.client != nil {
-		a.client.Close()
-	}
-	a.stopRPCArchive()
-	a.closeEraSource()
+	a.runReleaseSteps(failedStartReleaseTimeout)
 }
 
 // closeEraSource closes the era1 archives.

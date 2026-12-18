@@ -69,6 +69,7 @@ type chainHandlers struct {
 	queryReader port.QueryReaderLease
 	graphql     *graphql.Handler
 	sub         http.Handler
+	subServer   *graphql.SubscriptionServer // owns sub's engine; stop closes it
 	rpc         *jsonrpc.Server
 	rest        http.Handler
 	routes      map[string]http.Handler // registered routes by method and pattern
@@ -86,6 +87,9 @@ func (h *chainHandlers) streamHandler() http.Handler {
 
 // stop ends the handlers' background work and stream connections.
 func (h *chainHandlers) stop() {
+	if h.subServer != nil {
+		h.subServer.Close()
+	}
 	if h.queryReader != nil {
 		h.queryReader.Close()
 	}
@@ -232,6 +236,7 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 		queryReader: lease,
 		graphql:     gql,
 		sub:         sub.Handler(),
+		subServer:   sub,
 		rpc:         jsonrpc.NewServer(store, logger),
 		rest:        rest.NewHandler(gql),
 		routes:      map[string]http.Handler{},

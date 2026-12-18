@@ -128,7 +128,7 @@ func (c *cli) config(cmd *cobra.Command, withLocal bool) (*config.Config, error)
 
 func newLogger(l config.LogConfig) (*zap.Logger, error) {
 	if l.Format == "json" || l.Format == "production" {
-		return logger.NewProduction()
+		return logger.NewProductionWithLevel(l.Level)
 	}
 	return logger.NewWithConfig(&logger.Config{Level: l.Level, Encoding: "console", Development: true})
 }

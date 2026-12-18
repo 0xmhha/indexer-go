@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -59,4 +60,48 @@ func TestUnsupportedSettings(t *testing.T) {
 	cfg.Resilience.Enabled = true
 	cfg.AccountAbstraction.EntryPointAddresses = []string{"0x01"}
 	require.Len(t, cfg.UnsupportedSettings(), 4)
+}
+
+// multiChainIgnoredNames are the top-level settings multichain mode ignores.
+var multiChainIgnoredNames = []string{
+	"rpc.endpoint",
+	"rpc.fallback_endpoints",
+	"rpc.ws_endpoint",
+	"rpc.record_dir",
+	"source.era_dir",
+	"source.node_feed_socket",
+	"verifier.enabled",
+}
+
+func multiChainConfigWithIgnoredSettings() *Config {
+	cfg := NewConfig()
+	cfg.MultiChain.Enabled = true
+	cfg.MultiChain.Chains = []ChainConfig{{ID: "a"}}
+	cfg.RPC.Endpoint = "http://127.0.0.1:1"
+	cfg.RPC.FallbackEndpoints = []string{"http://127.0.0.1:2"}
+	cfg.RPC.WSEndpoint = "ws://127.0.0.1:3"
+	cfg.RPC.RecordDir = "/tmp/record"
+	cfg.Source.EraDir = "/tmp/era"
+	cfg.Source.NodeFeedSocket = "/tmp/feed.sock"
+	cfg.Verifier.Enabled = true
+	return cfg
+}
+
+func TestUnsupportedSettingsNamesNodeFeedSocketInMultiChain(t *testing.T) {
+	cfg := NewConfig()
+	cfg.MultiChain.Enabled = true
+	cfg.MultiChain.Chains = []ChainConfig{{ID: "a"}}
+	cfg.Source.NodeFeedSocket = "/tmp/feed.sock"
+
+	warnings := cfg.UnsupportedSettings()
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0], "source.node_feed_socket")
+}
+
+func TestUnsupportedSettingsListsEveryIgnoredMultiChainSetting(t *testing.T) {
+	warnings := multiChainConfigWithIgnoredSettings().UnsupportedSettings()
+	require.Len(t, warnings, len(multiChainIgnoredNames))
+	for i, name := range multiChainIgnoredNames {
+		require.True(t, strings.HasPrefix(warnings[i], name+" "), "warning %d: %q", i, warnings[i])
+	}
 }

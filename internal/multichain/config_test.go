@@ -420,3 +420,23 @@ func containsSubstring(s, substr string) bool {
 	}
 	return false
 }
+
+func TestManagerConfigValidateAppliesChainDefaults(t *testing.T) {
+	cfg := &ManagerConfig{
+		Enabled: true,
+		Chains: []ChainConfig{{
+			ID:          "test",
+			Name:        "Test",
+			RPCEndpoint: "http://127.0.0.1:1",
+			ChainID:     1,
+		}},
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	got := cfg.Chains[0]
+	if got.Workers != 4 || got.BatchSize != 100 || got.RPCTimeout != 30*time.Second || got.AdapterType != chains.DetectName {
+		t.Fatalf("defaults not kept on the configured chain: workers=%d batch=%d timeout=%v adapter=%q",
+			got.Workers, got.BatchSize, got.RPCTimeout, got.AdapterType)
+	}
+}

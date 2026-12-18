@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/config"
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 )
@@ -82,19 +84,40 @@ func Start(ctx context.Context, cfg *config.Config, log *zap.Logger, opts StartO
 	if err != nil {
 		return fmt.Errorf("failed to create application: %w", err)
 	}
-	defer a.Shutdown()
+	return runUntilDone(ctx, a.Run, a.Shutdown, log, constants.DefaultShutdownTimeout)
+}
 
-	errc := make(chan error, 1)
-	go func() { errc <- a.Run(ctx) }()
-	// A stop request returns at once, as the process always has: Shutdown
-	// then closes what Run still holds.
+// runUntilDone runs run until it returns or ctx ends, then calls shutdown
+// exactly once.
+//
+// After ctx ends it waits up to grace for run to return, so shutdown does
+// not close what run still uses. A run that outlives grace is reported and
+// shutdown proceeds. A run error other than context.Canceled that ends run
+// before ctx does is returned; one that follows a stop request is logged.
+func runUntilDone(ctx context.Context, run func(context.Context) error, shutdown func(), log *zap.Logger, grace time.Duration) error {
+	defer shutdown()
+
+	errc := make(chan error, 1) // buffered: run's goroutine never blocks after we give up
+	go func() { errc <- run(ctx) }()
+
 	select {
-	case <-ctx.Done():
-		log.Info("Received shutdown signal", zap.Error(context.Cause(ctx)))
 	case err := <-errc:
 		if err != nil && !errors.Is(err, context.Canceled) {
 			log.Error("Application stopped with error", zap.Error(err))
 			return err
+		}
+	case <-ctx.Done():
+		log.Info("Received shutdown signal", zap.Error(context.Cause(ctx)))
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case err := <-errc:
+			// A stop request is a normal exit, as it has always been.
+			if err != nil && !errors.Is(err, context.Canceled) {
+				log.Warn("Application returned an error while stopping", zap.Error(err))
+			}
+		case <-timer.C:
+			log.Warn("Run did not return within the grace period; shutting down anyway", zap.Duration("grace", grace))
 		}
 	}
 	log.Info("Shutting down gracefully...")

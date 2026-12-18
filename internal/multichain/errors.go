@@ -12,6 +12,9 @@ var (
 	ErrChainAlreadyExists  = errors.New("chain already exists")
 	ErrChainAlreadyRunning = errors.New("chain is already running")
 	ErrChainNotRunning     = errors.New("chain is not running")
+	// ErrChainStopped is returned by Start when a Stop arrived while the
+	// chain was still starting. The chain is stopped; this is not a failure.
+	ErrChainStopped = errors.New("chain was stopped while starting")
 
 	// Initialization errors
 	ErrClientInitFailed  = errors.New("failed to initialize client")

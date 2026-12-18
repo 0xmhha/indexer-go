@@ -101,7 +101,9 @@ func (c *ManagerConfig) Validate() error {
 
 	// Check for duplicate chain IDs
 	seenIDs := make(map[string]bool)
-	for i, chain := range c.Chains {
+	for i := range c.Chains {
+		// Index, not range value: Validate fills defaults in place.
+		chain := &c.Chains[i]
 		if err := chain.Validate(); err != nil {
 			return fmt.Errorf("chain[%d] (%s): %w", i, chain.ID, err)
 		}

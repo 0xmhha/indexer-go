@@ -23,7 +23,13 @@ const (
 	PendingTxFilterType
 )
 
-// Filter represents an active filter
+// Filter represents an active filter.
+//
+// The FilterManager owns the filters it holds. GetFilter returns a shallow
+// copy: changing the copy does not change the stored filter, which only
+// SetPollPoint, UpdateLastPollBlock and UpdateLastPendingTxIndex update
+// (under the manager's lock). LogFilter is shared with the stored filter, so
+// it must not change after NewFilter.
 type Filter struct {
 	// ID is the unique filter identifier
 	ID string
@@ -129,16 +135,20 @@ func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFil
 	return id
 }
 
-// GetFilter retrieves a filter by ID and updates last poll time
+// GetFilter returns a snapshot of the filter with the given ID and records
+// that it was polled now. The snapshot is a shallow copy taken under the
+// lock, so callers read it without racing with the poll-point updates.
 func (fm *FilterManager) GetFilter(id string) (*Filter, bool) {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
 	filter, exists := fm.filters[id]
-	if exists {
-		filter.LastPollAt = time.Now()
+	if !exists {
+		return nil, false
 	}
-	return filter, exists
+	filter.LastPollAt = time.Now()
+	snapshot := *filter
+	return &snapshot, true
 }
 
 // UpdateLastPollBlock updates the last polled block for a filter
