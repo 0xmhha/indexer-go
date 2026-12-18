@@ -1,14 +1,17 @@
-# Chain-specific identifiers and strings per package outside x/<chain>/ and pkg/chains/<profile>/ (TestChainIdentifierLimits).
-cmd/indexer 3
+# Chain-specific identifiers and strings per package outside x/<chain>/, pkg/chains/<profile>/ and examples/chainprofile/ (TestChainIdentifierLimits).
+cmd/indexer 4
 internal/config 12
 internal/constants 3
+internal/features/address 1
+internal/features/token 1
+internal/storage/history 3
 pkg/api/graphql 20
 pkg/api/jsonrpc 7
 pkg/app 1
 pkg/chains 15
+pkg/core/gethconv 4
+pkg/core/model 6
 pkg/core/port 3
 pkg/core/port/porttest 4
+pkg/execution 1
 pkg/feature 2
-internal/features/address 1
-internal/features/token 1
-internal/storage/history 3
