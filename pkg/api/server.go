@@ -158,7 +158,7 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 
 // graphqlLimits are the bounds of GraphQL requests.
 func (s *Server) graphqlLimits() graphql.Limits {
-	return graphql.Limits{MaxDepth: s.config.GraphQLMaxDepth, MaxComplexity: s.config.GraphQLMaxComplexity}
+	return graphql.Limits{MaxDepth: s.config.GraphQLMaxDepth, MaxComplexity: s.config.GraphQLMaxComplexity, MaxOffset: s.config.MaxOffset}
 }
 
 // streamOutbox returns the change stream's outbox of store when the server
