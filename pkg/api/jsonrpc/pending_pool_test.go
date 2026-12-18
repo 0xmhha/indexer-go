@@ -190,7 +190,6 @@ func TestFilterManagerWithPendingPool(t *testing.T) {
 	defer pool.Close()
 
 	fm := NewFilterManagerWithPendingPool(context.Background(), 5*time.Minute, pool)
-	t.Cleanup(fm.Close)
 	defer fm.Close()
 
 	// Add some pending transactions
@@ -244,7 +243,6 @@ func TestFilterManagerWithPendingPool(t *testing.T) {
 
 func TestFilterManagerWithoutPendingPool(t *testing.T) {
 	fm := NewFilterManager(context.Background(), 5*time.Minute)
-	t.Cleanup(fm.Close)
 	defer fm.Close()
 
 	filterID := mustNewFilter(t, fm, PendingTxFilterType, nil, 0, false)

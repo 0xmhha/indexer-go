@@ -933,7 +933,6 @@ func TestMethodNotFound(t *testing.T) {
 func TestFilterManager(t *testing.T) {
 	t.Run("NewFilter_Types", func(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
-		t.Cleanup(fm.Close)
 		defer fm.Close()
 
 		logID := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{FromBlock: 0, ToBlock: 100}, 0, false)
@@ -952,7 +951,6 @@ func TestFilterManager(t *testing.T) {
 
 	t.Run("GetFilter", func(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
-		t.Cleanup(fm.Close)
 		defer fm.Close()
 
 		filterID := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{FromBlock: 10, ToBlock: 20}, 10, true)
@@ -968,7 +966,6 @@ func TestFilterManager(t *testing.T) {
 
 	t.Run("RemoveFilter", func(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
-		t.Cleanup(fm.Close)
 		defer fm.Close()
 
 		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
@@ -982,7 +979,6 @@ func TestFilterManager(t *testing.T) {
 
 	t.Run("UpdateLastPollBlock", func(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
-		t.Cleanup(fm.Close)
 		defer fm.Close()
 
 		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 50, false)
