@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	_ port.KV                = (*Store)(nil)
-	_ port.FeatureStateStore = (*Store)(nil)
+	_ port.KV                = (*KVRepo)(nil)
+	_ port.FeatureStateStore = (*KVRepo)(nil)
 )
 
 // The kv table keeps the data of port.KV owners (chain packages,
@@ -26,7 +26,7 @@ var (
 const kvBatch = 256
 
 // Put implements port.KVStore.
-func (s *Store) Put(ctx context.Context, key, value []byte) error {
+func (s *KVRepo) Put(ctx context.Context, key, value []byte) error {
 	if err := s.writeKey(key); err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (s *Store) Put(ctx context.Context, key, value []byte) error {
 }
 
 // Get implements port.KVStore.
-func (s *Store) Get(ctx context.Context, key []byte) ([]byte, error) {
+func (s *KVRepo) Get(ctx context.Context, key []byte) ([]byte, error) {
 	var v []byte
 	if err := s.q(ctx).QueryRow(ctx, "SELECT value FROM kv WHERE key = $1", key).Scan(&v); err != nil {
 		return nil, notFound(err)
@@ -48,7 +48,7 @@ func (s *Store) Get(ctx context.Context, key []byte) ([]byte, error) {
 }
 
 // Delete implements port.KVStore.
-func (s *Store) Delete(ctx context.Context, key []byte) error {
+func (s *KVRepo) Delete(ctx context.Context, key []byte) error {
 	if err := s.writeKey(key); err != nil {
 		return err
 	}
@@ -57,17 +57,17 @@ func (s *Store) Delete(ctx context.Context, key []byte) error {
 }
 
 // Has implements port.KVStore.
-func (s *Store) Has(ctx context.Context, key []byte) (bool, error) {
+func (s *KVRepo) Has(ctx context.Context, key []byte) (bool, error) {
 	return s.exists(ctx, "SELECT EXISTS (SELECT 1 FROM kv WHERE key = $1)", key)
 }
 
 // Iterate implements port.KVStore.
-func (s *Store) Iterate(ctx context.Context, prefix []byte, fn func(key, value []byte) bool) error {
+func (s *KVRepo) Iterate(ctx context.Context, prefix []byte, fn func(key, value []byte) bool) error {
 	return s.Scan(ctx, prefix, prefixEnd(prefix), false, fn)
 }
 
 // Scan implements port.KV.
-func (s *Store) Scan(ctx context.Context, lower, upper []byte, reverse bool, fn func(key, value []byte) bool) error {
+func (s *KVRepo) Scan(ctx context.Context, lower, upper []byte, reverse bool, fn func(key, value []byte) bool) error {
 	c := &kvCursor{s: s, ctx: ctx, lower: lower, upper: upper}
 	var ok bool
 	if reverse {
@@ -84,7 +84,7 @@ func (s *Store) Scan(ctx context.Context, lower, upper []byte, reverse bool, fn 
 }
 
 // NewCursor implements port.KV.
-func (s *Store) NewCursor(ctx context.Context, lower, upper []byte) (port.Cursor, error) {
+func (s *KVRepo) NewCursor(ctx context.Context, lower, upper []byte) (port.Cursor, error) {
 	return &kvCursor{s: s, ctx: ctx, lower: lower, upper: upper}, nil
 }
 
@@ -106,7 +106,7 @@ type kvPair struct{ key, value []byte }
 // kvCursor reads [lower, upper) in batches, forward or backward from the
 // current key.
 type kvCursor struct {
-	s            *Store
+	s            *KVRepo
 	ctx          context.Context
 	lower, upper []byte
 	buf          []kvPair // in key order
@@ -212,7 +212,7 @@ func (c *kvCursor) Error() error  { return c.err }
 func (c *kvCursor) Close() error  { c.buf = nil; return nil }
 
 // FeatureStates implements port.FeatureStateStore.
-func (s *Store) FeatureStates(ctx context.Context) (map[string]port.FeatureState, error) {
+func (s *KVRepo) FeatureStates(ctx context.Context) (map[string]port.FeatureState, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT name, state FROM feature_states")
 	if err != nil {
 		return nil, err
@@ -237,7 +237,7 @@ func (s *Store) FeatureStates(ctx context.Context) (map[string]port.FeatureState
 }
 
 // SetFeatureState implements port.FeatureStateStore.
-func (s *Store) SetFeatureState(ctx context.Context, name string, st port.FeatureState) error {
+func (s *KVRepo) SetFeatureState(ctx context.Context, name string, st port.FeatureState) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -250,4 +250,10 @@ func (s *Store) SetFeatureState(ctx context.Context, name string, st port.Featur
 	err = s.execLater(ctx, `INSERT INTO feature_states (name, state) VALUES ($1, $2)
 		ON CONFLICT (name) DO UPDATE SET state = EXCLUDED.state`, name, string(data))
 	return err
+}
+
+// KVRepo serves the key-value store and feature state. It shares the
+// coordinator's pool and transaction helpers and holds no state of its own.
+type KVRepo struct {
+	*Pool4Coordinator
 }
