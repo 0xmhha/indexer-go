@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"github.com/0xmhha/indexer-go/execwire"
 	"github.com/0xmhha/indexer-go/execwire/configfile"
-	"github.com/0xmhha/indexer-go/execwire/nativecfg"
+	"github.com/0xmhha/indexer-go/x/stablenet/nativecfg"
 	"github.com/0xmhha/indexer-go/x/stablenet/executor/exporter"
 	"github.com/0xmhha/indexer-go/x/stablenet/executor/nodestore"
 	"github.com/0xmhha/indexer-go/x/stablenet/executor/spool"
