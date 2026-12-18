@@ -242,3 +242,45 @@ func TestStopJoinsMetricsTracker(t *testing.T) {
 	require.EqualValues(t, 1, idx.closes.Load())
 	require.EqualValues(t, 0, idx.afterClose.Load(), "heights were read after Close")
 }
+
+// TestCallerCancelDuringStartWithoutStopLeavesStopped: when the caller's
+// context ends while the factory runs and nobody calls Stop, the chain does
+// not stay in Starting. The indexer the factory built is closed once and a
+// later Start succeeds.
+func TestCallerCancelDuringStartWithoutStopLeavesStopped(t *testing.T) {
+	first, second := newLifecycleIndexer(), newLifecycleIndexer()
+	var calls atomic.Int32
+	entered, release := make(chan struct{}), make(chan struct{})
+	factory := func(context.Context, *ChainConfig) (Indexer, error) {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-release
+			return first, nil
+		}
+		return second, nil
+	}
+	ci := NewChainInstance(testChainConfig("caller-cancel"), factory, zap.NewNop())
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	startErr := make(chan error, 1)
+	go func() { startErr <- ci.Start(ctx) }()
+	<-entered
+	require.Equal(t, StatusStarting, ci.Status())
+
+	cancel() // the caller's context ends; Stop is never called
+	close(release)
+
+	require.ErrorIs(t, <-startErr, ErrChainStopped)
+	require.Equal(t, StatusStopped, ci.Status(), "the chain stayed in Starting")
+	require.Nil(t, ci.runningIndexer())
+	require.EqualValues(t, 1, first.closes.Load(), "the indexer the factory built is closed once")
+	require.EqualValues(t, 0, first.runs.Load())
+
+	require.NoError(t, ci.Start(t.Context()))
+	require.Equal(t, StatusSyncing, ci.Status())
+	stopCtx, stopCancel := context.WithTimeout(t.Context(), lifecycleWithin)
+	defer stopCancel()
+	require.NoError(t, ci.Stop(stopCtx))
+	require.EqualValues(t, 1, second.closes.Load())
+}
