@@ -46,6 +46,16 @@ type copyOwner struct{ PermitDigest execwire.Hash }
 type hooks struct {
 	phase func(string) error
 	free  func(string) (uint64, error)
+	// syncDir replaces the directory flush; tests record which directories
+	// a durable step flushes.
+	syncDir func(string) error
+}
+
+func (h hooks) sync(path string) error {
+	if h.syncDir != nil {
+		return h.syncDir(path)
+	}
+	return syncDir(path)
 }
 
 func (h hooks) at(name string) error {
@@ -408,6 +418,10 @@ func verifyCandidate(ctx context.Context, o Options, path string, p retention.Pe
 }
 
 func Release(ctx context.Context, o Options, p retention.Permit, r retention.Receipt, release retention.Release) error {
+	return releaseRetention(ctx, o, p, r, release, hooks{})
+}
+
+func releaseRetention(ctx context.Context, o Options, p retention.Permit, r retention.Receipt, release retention.Release, h hooks) error {
 	if e := ctx.Err(); e != nil {
 		return e
 	}
@@ -449,7 +463,8 @@ func Release(ctx context.Context, o Options, p retention.Permit, r retention.Rec
 	if e = os.Remove(marker); e != nil {
 		return e
 	}
-	return syncDir(o.DataDir)
+	// The marker lives in the parent of DataDir, so its removal is flushed there.
+	return h.sync(filepath.Dir(marker))
 }
 
 // AcquireRun excludes an offline compactor throughout native node ownership.
