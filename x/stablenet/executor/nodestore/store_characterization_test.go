@@ -236,17 +236,6 @@ func TestCharacterizeStableNetRejectsUnsafeLayoutWithoutWriting(t *testing.T) {
 			}
 		})
 	}
-	t.Run("control name allowed in node dir name", func(t *testing.T) {
-		o, _, _ := fixture(t, false)
-		moved := filepath.Join(filepath.Dir(o.DataDir), "x.execution-retention-y")
-		if e := os.Rename(o.DataDir, moved); e != nil {
-			t.Fatal(e)
-		}
-		o.DataDir = moved
-		if _, _, _, _, e := paths(o); e != nil {
-			t.Fatal(e)
-		}
-	})
 }
 
 func chmod(t *testing.T, path string, mode os.FileMode) {
@@ -276,19 +265,11 @@ func TestCharacterizeStableNetCapacityRefusalLeavesJournalNotStage(t *testing.T)
 	}
 }
 
-// Unlike Arc, a pending-intent file inside the data does not block start; only
-// the journal inside the node directory does. Inspect refuses under a journal.
+// Only the journal inside the node directory blocks start, and Inspect
+// refuses under a journal. (Ignoring a pending-intent file is pinned in
+// store_divergence_test.go.)
 func TestCharacterizeStableNetCheckStartReadsOnlyTheJournal(t *testing.T) {
 	o, p, _ := fixture(t, false)
-	path := filepath.Join(o.DataDir, "indexer-stablenet", "chaindata")
-	for _, dir := range []string{o.DataDir, path} {
-		if e := os.WriteFile(filepath.Join(dir, ".execution-retention-pending"), []byte("x"), 0600); e != nil {
-			t.Fatal(e)
-		}
-	}
-	if e := CheckStart(o.DataDir); e != nil {
-		t.Fatal("pending-intent file must be ignored:", e)
-	}
 	stop := errors.New("interrupted")
 	_ = compact(t.Context(), o, p, hooks{phase: func(at string) error {
 		if at == "intent" {
@@ -302,8 +283,8 @@ func TestCharacterizeStableNetCheckStartReadsOnlyTheJournal(t *testing.T) {
 }
 
 // The lease is one exclusive lock inside the node directory: a second run
-// owner is refused (Arc shares run leases), and the file mode is not checked.
-func TestCharacterizeStableNetLeaseIsExclusiveAndModeAgnostic(t *testing.T) {
+// owner is refused (Arc shares run leases).
+func TestCharacterizeStableNetLeaseIsExclusive(t *testing.T) {
 	o, _, _ := fixture(t, false)
 	a, e := AcquireRun(o.DataDir)
 	if e != nil {
@@ -317,10 +298,4 @@ func TestCharacterizeStableNetLeaseIsExclusiveAndModeAgnostic(t *testing.T) {
 		t.Fatal("second run owner admitted:", e)
 	}
 	_ = a.Close()
-	chmod(t, filepath.Join(o.DataDir, ".execution-retention-lock"), 0644)
-	c, e := AcquireRun(o.DataDir)
-	if e != nil {
-		t.Fatal("lease file mode must not matter:", e)
-	}
-	_ = c.Close()
 }

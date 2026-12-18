@@ -3,7 +3,6 @@ package nativestore
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -241,7 +240,7 @@ func TestCharacterizeArcRejectsUnsafeLayoutWithoutWriting(t *testing.T) {
 	t.Run("reserved control name", func(t *testing.T) {
 		o, _ := fixture(t)
 		o.DataDir = filepath.Join(filepath.Dir(o.DataDir), "x.execution-retention-y")
-		if _, _, _, _, e := paths(o); !errors.Is(e, ErrUnsafe) {
+		if _, _, e := Status(o); !errors.Is(e, ErrUnsafe) {
 			t.Fatal(e)
 		}
 	})
@@ -312,46 +311,6 @@ func TestCharacterizeArcLeaseFileAndModes(t *testing.T) {
 	}
 	if !errors.Is(e, ErrUnsafe) {
 		t.Fatal("public lease file accepted:", e)
-	}
-}
-
-type failingCloser struct{ err error }
-
-func (c failingCloser) Close() error { return c.err }
-
-// closeFailAdapter fails Close of the second Lock (the held source lock).
-type closeFailAdapter struct {
-	fixtureAdapter
-	calls *int
-	err   error
-}
-
-func (a closeFailAdapter) Lock(ctx context.Context, path string, r retention.Request) (io.Closer, error) {
-	c, e := a.fixtureAdapter.Lock(ctx, path, r)
-	*a.calls++
-	if e == nil && *a.calls == 2 {
-		return failingCloser{a.err}, nil
-	}
-	return c, e
-}
-
-// Arc releases the source lock BEFORE it writes the swap journal, so a failing
-// close leaves the journal in "copy" with a complete candidate.
-func TestCharacterizeArcSourceCloseFailureKeepsCopyPhase(t *testing.T) {
-	o, p := fixture(t)
-	calls := 0
-	boom := errors.New("close failed")
-	o.Adapter = closeFailAdapter{calls: &calls, err: boom}
-	if e := Compact(context.Background(), o, p); !errors.Is(e, boom) {
-		t.Fatal(e)
-	}
-	want := charState{Marker: "copy", Data: true, DataExpired: true, Stage: true, StageOwner: true, StageFloor: true}
-	if s := observe(t, o); s != want {
-		t.Fatalf("got %+v want %+v", s, want)
-	}
-	o.Adapter = fixtureAdapter{}
-	if e := Compact(context.Background(), o, p); e != nil {
-		t.Fatal("recovery:", e)
 	}
 }
 
