@@ -4,22 +4,33 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/cockroachdb/pebble"
+	"github.com/cockroachdb/pebble/vfs"
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
+// diskHealthSlowThreshold is how long a filesystem operation may take before
+// Pebble reports a slow disk. It matches the threshold Pebble's own default
+// filesystem wrapper uses (Options.WithFSDefaults).
+const diskHealthSlowThreshold = 5 * time.Second
+
 // PebbleStorage implements Storage interface using PebbleDB
 type PebbleStorage struct {
-	db     *pebble.DB
-	config *Config
-	logger *zap.Logger
-	closed atomic.Bool
+	db *pebble.DB
+	// fsCloser stops the disk health checking filesystem the database runs
+	// on. NewPebbleStorage creates the wrapper, so Pebble does not release it.
+	fsCloser io.Closer
+	config   *Config
+	logger   *zap.Logger
+	closed   atomic.Bool
 
 	// writeMu serializes block transactions (single writer). See BeginBlock.
 	writeMu sync.Mutex
@@ -78,29 +89,48 @@ func NewPebbleStorage(cfg *Config) (*PebbleStorage, error) {
 		opts.ReadOnly = true
 	}
 
+	// Wrap the filesystem here, as Pebble's WithFSDefaults would, so a failed
+	// Open can stop the health checker's goroutine: Pebble releases its own
+	// wrapper only in DB.Close, and a failed Open returns no DB. With FS set,
+	// Pebble's EnsureDefaults installs no wrapper of its own. Open fills the
+	// listener's defaults in place, so the callback sees them when it runs.
+	if opts.EventListener == nil {
+		opts.EventListener = &pebble.EventListener{}
+	}
+	listener := opts.EventListener
+	fs, fsCloser := vfs.WithDiskHealthChecks(vfs.Default, diskHealthSlowThreshold,
+		func(info vfs.DiskSlowInfo) {
+			if listener.DiskSlow != nil {
+				listener.DiskSlow(info)
+			}
+		})
+	opts.FS = fs
+
 	// Open database
 	db, err := pebble.Open(cfg.Path, opts)
 	if err != nil {
+		_ = fsCloser.Close()
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
 	logger := zap.NewNop() // Use nop logger by default
 
 	storage := &PebbleStorage{
-		db:      db,
-		config:  cfg,
-		logger:  logger,
-		addrSeq: make(map[seqKey]uint64),
+		db:       db,
+		fsCloser: fsCloser,
+		config:   cfg,
+		logger:   logger,
+		addrSeq:  make(map[seqKey]uint64),
 	}
 
 	if err := storage.checkSchema(); err != nil {
-		_ = db.Close()
+		_ = storage.Close()
 		return nil, err
 	}
 
 	// Load transaction count into cache
 	if err := storage.loadTransactionCount(); err != nil {
-		_ = db.Close()
+		_ = storage.Close()
 		return nil, fmt.Errorf("failed to load transaction count: %w", err)
 	}
 
@@ -170,10 +200,15 @@ func (s *PebbleStorage) Close() error {
 		return nil // Already closed
 	}
 
+	var err error
 	if s.db != nil {
-		return s.db.Close()
+		err = s.db.Close()
 	}
-	return nil
+	// The filesystem outlives the DB's last file operation, so stop it last.
+	if s.fsCloser != nil {
+		err = errors.Join(err, s.fsCloser.Close())
+	}
+	return err
 }
 
 // DeleteByPrefix deletes all keys with the given prefix
