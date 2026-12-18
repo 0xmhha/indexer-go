@@ -345,3 +345,57 @@ main으로 rebase했고 충돌은 없었다. 새 동시성 코드는 없다(필�
 - R2-m4: 속도 제한기의 IPv6 /64 묶기(키 의미가 바뀌는 계약 변경).
 - 첫 검토 M3: 클라이언트별 필터 상한(결정 D15 대기).
 - `eth_getFilterChanges` 범위·행 상한(첫 검토 m5).
+
+## 19. 3차 검토(review-3) 후 수정
+
+### R3-M1 문자열 숫자 변수
+
+- RED(수정 전):
+
+```
+--- FAIL: TestQueryCostReadsNumbersLikeTheExecutor
+    reorgs limit:         "100", "1e2" expected 101 actual 21; "1000" expected 1001 actual 21
+    searchTokens limit:   "100", "1e2" expected 101 actual 11; "1000" expected 1001 actual 11
+    tokens pagination:    "100", "1e2" expected 201 actual 41; "1000" expected 2001 actual 41
+    transactions pagination 같은 모양
+--- FAIL: TestQueryCostReadsStringDefaultInObject, TestHandlerRejectsStringLimitAliasFlood
+```
+
+- 수정: `number`가 `graphql.Int.ParseValue`로 실행기와 같게 읽고 `maxListMultiplier`로 자른다(`json.Number`는 문자열로 바꿔 넘긴다). 변수 기본값 리터럴의 문자열도 같은 경로로 읽는다.
+- 실행기가 거절하는 값(" 100" 같은 공백 포함 문자열)은 읽지 않는다. 그 요청은 실행되지 않는다.
+- GREEN: `go test ./pkg/api/graphql` 통과.
+
+### R3-m1 역순 범위
+
+- RED:
+
+```
+--- FAIL: TestGetLogsInvertedRangeIsAnError   Expected value not to be nil. (from after to, from above latest)
+--- FAIL: TestNewFilterInvertedRangeIsAnError Expected value not to be nil.
+```
+
+- 수정: 해석한 범위가 `from > to`이면 저장소를 읽지 않고 `-32000`, `"invalid block range params"`(`InvalidBlockRange`, 값은 `FilterNotFound`와 같다). `eth_newFilter`는 `fromBlock`과 `toBlock`을 둘 다 주고 `toBlock`이 0이 아닐 때 역순이면 같은 오류로 거절한다. 색인된 블록이 없으면(`to == 0`) 빈 결과를 유지한다.
+- 이전 라운드 문서의 "빈 결과" 서술을 모두 바꿨다.
+
+### R3-n1 generic 필드 관측
+
+- `topMiners`, `topAddressesByGasUsed`, `topAddressesByTxCount`, `recentSetCodeTransactions`, `search`, `blocksByTimeRange`, `balanceHistory`를 기록 저장소로 limit 생략과 limit 0에서 관측한다. 나머지 `generic` 필드는 같은 `parsePaginationParams`를 쓴다는 것에 기댄다(필드별 관측은 하지 않았다).
+- 변이 RED(임시로 `resolveTopMiners`의 기본값을 50으로 바꾸고 되돌림):
+
+```
+--- FAIL: TestPageDefaultsMatchResolvers/topMiners   expected: 10 actual: 50  (limit 생략, limit 0 둘 다)
+```
+
+- `Subscription` 페이지 필드(`newPendingTransactions`)는 "구독이라 limit이 라이브 스트림 상한이고 저장소 페이지가 아니다"는 이유와 함께 `notApplicable` 표에 명시했다. 새 구독 페이지 필드가 생기면 시험이 실패한다.
+- 발견(고치지 않음): `search`의 limit은 100 상한이 없다(`resolvers_search.go`).
+
+### R3-n2 문서
+
+`executionCalls`는 기본 50행이지만 비용은 최소 128행이라고 썼다. "연산마다" 프래그먼트 계산, `searchTokens`에는 `after`, `offset`이 없다는 점을 고쳤다.
+
+### 후속으로 남김
+
+- R3-M2: 인트로스펙션 별칭 증폭(기존 결함). 리스트 필드에 스키마 타입 수 배수를 매기거나 `__schema` 한 번만 허용하는 방법이 후보다.
+- R3-M3: `offset` 상한. 사용자 결정(D16)이 필요하다.
+- 앞선 후속: R2-m4(IPv6 /64), 첫 검토 M3(클라이언트별 필터 상한, D15), `eth_getFilterChanges` 범위 상한.
+- `search`의 limit 상한 없음(위).
