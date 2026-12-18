@@ -352,18 +352,126 @@ func TestHandlerRejectsZeroLimitAliasFlood(t *testing.T) {
 	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
 }
 
-// TestPageDefaultsMatchResolvers: each pageDefaults entry equals the default
-// its resolver applies, so a change of a resolver default breaks this test.
-func TestPageDefaultsMatchResolvers(t *testing.T) {
-	assert.Equal(t, defaultListMultiplier, parsePaginationParams(graphql.ResolveParams{}, 0).Limit, "general pagination default")
-	assert.Equal(t, tokenListDefaultLimit, parseTokenPagination(graphql.ResolveParams{}).Limit)
-	want := map[string]int{
-		"tokens":                tokenListDefaultLimit,
-		"tokenHolders":          tokenListDefaultLimit,
-		"reorgs":                reorgsDefaultLimit,
-		"dynamicContractEvents": dynamicContractEventsDefaultLimit,
+// pageFieldSource says how a page field's default is known to the test.
+type pageFieldSource int
+
+const (
+	// observed: the field is run without a limit against a recording store and
+	// the page the store receives is compared with defaultPageSize.
+	observed pageFieldSource = iota
+	// generic: the resolver reads its page with parsePaginationParams (or a
+	// limit that defaults to constants.DefaultPaginationLimit), whose default is
+	// compared with defaultListMultiplier once.
+	generic
+	// declared: the schema argument carries the default (DefaultValue).
+	declared
+	// shared: the resolver uses the same constant as pageDefaults and needs a
+	// service the test schema does not have, so nothing is observed.
+	shared
+)
+
+// pageFields lists every page field of the Query type with how its default is
+// checked. A new page field fails TestPageDefaultsMatchResolvers until it is
+// listed here.
+var pageFields = map[string]pageFieldSource{
+	"tokens": observed, "tokenHolders": observed, "searchTokens": observed, "reorgs": observed,
+	"dynamicContractEvents": shared,
+	"executionCalls":        declared,
+	"balanceHistory":        generic, "blocks": generic, "blocksByTimeRange": generic, "bundlers": generic,
+	"contracts": generic, "contractsByCreator": generic,
+	"erc20TransfersByAddress": generic, "erc20TransfersByToken": generic,
+	"erc721TransfersByAddress": generic, "erc721TransfersByToken": generic,
+	"factories": generic, "installedModules": generic, "internalTransactionsByAddress": generic,
+	"listModuleStats": generic, "logs": generic, "nftsByOwner": generic, "paymasters": generic,
+	"recentSetCodeTransactions": generic, "search": generic,
+	"setCodeAuthorizationsByAuthority": generic, "setCodeAuthorizationsByTarget": generic,
+	"smartAccounts": generic, "topAddressesByGasUsed": generic, "topAddressesByTxCount": generic,
+	"topMiners": generic, "transactions": generic, "transactionsByAddress": generic,
+	"transactionsByAddressFiltered": generic, "userOperations": generic, "userOperationsBySender": generic,
+}
+
+// observedPage runs field with the given limit argument text ("" omits it) and
+// returns the page limit the store received.
+func observedPage(t *testing.T, field, limit string) int {
+	t.Helper()
+	h, rec := tokenHandler(t)
+	pagination, arg := "", ""
+	if limit != "" {
+		pagination, arg = "(pagination: {limit: "+limit+"})", "limit: "+limit
 	}
-	assert.Equal(t, want, pageDefaults, "every field with its own default is listed, with the resolver's value")
+	switch field {
+	case "tokens":
+		run(t, h, `{ tokens`+pagination+` { nodes { address } } }`)
+	case "tokenHolders":
+		pg := ""
+		if limit != "" {
+			pg = ", pagination: {limit: " + limit + "}"
+		}
+		run(t, h, `{ tokenHolders(token: "0x01"`+pg+`) { nodes { holderAddress } } }`)
+	case "searchTokens":
+		a := ""
+		if arg != "" {
+			a = ", " + arg
+		}
+		run(t, h, `{ searchTokens(query: "usd"`+a+`) { address } }`)
+		require.Len(t, rec.limits, 1)
+		return rec.limits[0]
+	case "reorgs":
+		a := ""
+		if arg != "" {
+			a = "(" + arg + ")"
+		}
+		run(t, h, `{ reorgs`+a+` { depth } }`)
+		require.Len(t, rec.reorgPages, 1)
+		return rec.reorgPages[0].Limit
+	default:
+		t.Fatalf("no recorder for %s", field)
+	}
+	require.Len(t, rec.pages, 1)
+	return rec.pages[0].Limit
+}
+
+// TestPageDefaultsMatchResolvers compares what each resolver does with what the
+// cost assumes. A resolver whose default changes, or a new page field, fails it.
+func TestPageDefaultsMatchResolvers(t *testing.T) {
+	h := newTestHandler(t)
+
+	// Every page field of the schema is listed.
+	var inSchema []string
+	for name, f := range h.schema.schema.QueryType().Fields() {
+		for _, a := range f.Args {
+			if a.PrivateName == "limit" || a.PrivateName == "first" || a.PrivateName == "pagination" {
+				inSchema = append(inSchema, name)
+				break
+			}
+		}
+	}
+	for _, name := range inSchema {
+		_, ok := pageFields[name]
+		assert.True(t, ok, "page field %q is not in pageFields: check its resolver's default and list it", name)
+	}
+
+	assert.Equal(t, defaultListMultiplier, parsePaginationParams(graphql.ResolveParams{}, 0).Limit, "parsePaginationParams default")
+
+	for name, kind := range pageFields {
+		t.Run(name, func(t *testing.T) {
+			def := h.schema.schema.QueryType().Fields()[name]
+			switch kind {
+			case observed:
+				want := defaultPageSize(name, def)
+				assert.Equal(t, want, observedPage(t, name, ""), "rows the resolver asks the store for, without a limit")
+				assert.Equal(t, want, observedPage(t, name, "0"), "rows it asks for with a limit of 0, which the cost reads as the default")
+			case generic:
+				require.NotNil(t, def, "a generic field is in the schema")
+				assert.Equal(t, defaultListMultiplier, defaultPageSize(name, def))
+			case declared:
+				require.NotNil(t, def)
+				assert.NotEqual(t, defaultListMultiplier, defaultPageSize(name, def), "the schema's own default is used")
+			case shared:
+				assert.Equal(t, dynamicContractEventsDefaultLimit, pageDefaults[name])
+			}
+		})
+	}
 }
 
 func TestQueryCostTokenListsUseTheirDefault(t *testing.T) {

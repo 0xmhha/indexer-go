@@ -18,8 +18,15 @@ import (
 type tokenRecorder struct {
 	port.QueryStore
 	port.TokenHolderIndexReader // satisfies the holder assertion; the methods used are overridden below
+	port.OrphanReader           // satisfies the reorg assertion; GetReorgs is overridden below
 	pages                       []port.Page
 	limits                      []int
+	reorgPages                  []port.Page
+}
+
+func (r *tokenRecorder) GetReorgs(_ context.Context, page port.Page) ([]*port.Reorg, string, error) {
+	r.reorgPages = append(r.reorgPages, page)
+	return nil, "", nil
 }
 
 func (r *tokenRecorder) ListTokensByStandard(_ context.Context, _ port.TokenStandard, page port.Page) ([]*port.TokenMetadata, string, error) {
