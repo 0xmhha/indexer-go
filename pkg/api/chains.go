@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"sync"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/api/rest"
 	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/internal/notifications"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -286,11 +286,13 @@ func (cr *chainRoutes) list(w http.ResponseWriter, _ *http.Request) {
 // redactURL returns the scheme and host (with port) of a node URL, "" when
 // it has none.
 func redactURL(raw string) string {
-	u, err := url.Parse(raw)
-	if raw == "" || err != nil || u.Host == "" {
+	if raw == "" {
 		return ""
 	}
-	return u.Scheme + "://" + u.Host
+	if r := urlredact.URL(raw); r != urlredact.Placeholder {
+		return r
+	}
+	return ""
 }
 
 func writeJSONError(w http.ResponseWriter, status int, msg string) {
