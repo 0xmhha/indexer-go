@@ -17,8 +17,6 @@ require (
 	github.com/holiman/uint256 v1.3.2
 	github.com/jackc/pgx/v5 v5.7.5
 	github.com/prometheus/client_golang v1.15.0
-	github.com/redis/go-redis/v9 v9.17.3
-	github.com/segmentio/kafka-go v0.4.50
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.11.1
