@@ -63,6 +63,7 @@ func TestRunStopsOnPreByzantiumReceipt(t *testing.T) {
 			select {
 			case err := <-done:
 				require.ErrorIs(t, err, chains.ErrPreByzantiumReceipt)
+				h.requireIndexed(t, 0, 2) // every block below the failing height is committed
 			case <-time.After(3 * time.Second):
 				cancel()
 				<-done

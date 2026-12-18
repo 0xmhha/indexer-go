@@ -96,3 +96,52 @@ func zeros(n int) string {
 	}
 	return string(b)
 }
+
+// TestBinaryReceiptRejectsBadStatusField: a status byte other than 0x01 and
+// a field of another length are errors, not a failed transaction; the
+// message names the bad value.
+func TestBinaryReceiptRejectsBadStatusField(t *testing.T) {
+	for name, tc := range map[string]struct {
+		field []byte
+		want  string
+	}{
+		"zero byte": {[]byte{0}, "status byte 0x00, want empty or 0x01"},
+		"byte two":  {[]byte{2}, "status byte 0x02, want empty or 0x01"},
+		"two bytes": {[]byte{1, 1}, "status field is 2 bytes"},
+		"31 bytes":  {make([]byte, 31), "status field is 31 bytes"},
+		"33 bytes":  {make([]byte, 33), "status field is 33 bytes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			enc, err := rlp.EncodeToBytes(receiptRLP{PostStateOrStatus: tc.field, CumulativeGasUsed: 1})
+			require.NoError(t, err)
+			_, err = defaultBinaryReceiptDecoder(enc)
+			require.ErrorContains(t, err, tc.want)
+			require.NotErrorIs(t, err, ErrPreByzantiumReceipt)
+		})
+	}
+}
+
+// TestJSONReceiptRootForms: a null root next to a status is fine; without a
+// status it is an error that is not the pre-Byzantium one.
+func TestJSONReceiptRootForms(t *testing.T) {
+	body := func(extra string) json.RawMessage {
+		return json.RawMessage(`[{` + extra + `
+		"cumulativeGasUsed":"0x5208","gasUsed":"0x5208",
+		"logsBloom":"0x` + zeros(512) + `","logs":[],
+		"transactionHash":"0x2200000000000000000000000000000000000000000000000000000000000000",
+		"transactionIndex":"0x0","blockNumber":"0x1",
+		"blockHash":"0x3300000000000000000000000000000000000000000000000000000000000000",
+		"type":"0x0"}]`)
+	}
+	rs, err := New("test").DecodeReceipts(body(`"root":null,"status":"0x1",`))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rs[0].Status)
+
+	for name, extra := range map[string]string{"null root": `"root":null,`, "empty root": `"root":"0x",`, "neither": ``} {
+		t.Run(name, func(t *testing.T) {
+			_, err := New("test").DecodeReceipts(body(extra))
+			require.ErrorContains(t, err, "neither status nor root")
+			require.NotErrorIs(t, err, ErrPreByzantiumReceipt)
+		})
+	}
+}

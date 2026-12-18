@@ -206,6 +206,8 @@ func defaultBinaryReceiptDecoder(enc []byte) (*model.Receipt, error) {
 		r.Status = types.ReceiptStatusFailed
 	case len(dec.PostStateOrStatus) == 1 && dec.PostStateOrStatus[0] == 1:
 		r.Status = types.ReceiptStatusSuccessful
+	case len(dec.PostStateOrStatus) == 1:
+		return nil, fmt.Errorf("receipt status byte %#02x, want empty or 0x01", dec.PostStateOrStatus[0])
 	default:
 		return nil, fmt.Errorf("receipt status field is %d bytes, want 0, 1 or %d", len(dec.PostStateOrStatus), postStateLength)
 	}
