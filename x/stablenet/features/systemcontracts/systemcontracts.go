@@ -57,7 +57,7 @@ type handler struct {
 // and skipped; a failure to store an event fails the block, so it is not
 // committed without the event.
 func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
-	for _, receipt := range b.GethReceipts {
+	for _, receipt := range b.Receipts {
 		if len(receipt.Logs) == 0 {
 			continue
 		}

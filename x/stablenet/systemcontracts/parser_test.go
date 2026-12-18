@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 )
 
@@ -213,7 +213,7 @@ func TestSystemContractEventParser_SetPublisher(t *testing.T) {
 	parser, _ := newTestParser()
 	var got []events.Event
 	parser.SetPublisher(func(ev events.Event) bool { got = append(got, ev); return true })
-	parser.publishEvent(common.Address{}, SystemContractEventMint, &types.Log{BlockNumber: 7}, nil)
+	parser.publishEvent(common.Address{}, SystemContractEventMint, &model.Log{BlockNumber: 7}, nil)
 	if len(got) != 1 || got[0].(*SystemContractEvent).BlockNumber != 7 {
 		t.Fatalf("published %v", got)
 	}
@@ -222,7 +222,7 @@ func TestSystemContractEventParser_SetPublisher(t *testing.T) {
 func TestSystemContractEventParser_PublishEvent_NilBus(t *testing.T) {
 	parser, _ := newTestParser()
 	// Should not panic with nil eventBus
-	parser.publishEvent(common.Address{}, SystemContractEventMint, &types.Log{}, nil)
+	parser.publishEvent(common.Address{}, SystemContractEventMint, &model.Log{}, nil)
 }
 
 func TestSystemContractEventParser_PublishEvent_WithBus(t *testing.T) {
@@ -230,7 +230,7 @@ func TestSystemContractEventParser_PublishEvent_WithBus(t *testing.T) {
 	bus := events.NewEventBus(100, 100)
 	parser.SetEventBus(bus)
 	// Should not panic
-	parser.publishEvent(common.Address{}, SystemContractEventMint, &types.Log{}, map[string]interface{}{"test": "value"})
+	parser.publishEvent(common.Address{}, SystemContractEventMint, &model.Log{}, map[string]interface{}{"test": "value"})
 }
 
 // ========== ParseAndIndexLogs Tests ==========
@@ -246,11 +246,11 @@ func TestParseAndIndexLogs_Empty(t *testing.T) {
 func TestParseAndIndexLogs_NonSystemContract(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
-	log := &types.Log{
+	log := &model.Log{
 		Address: common.HexToAddress("0xdead"),
 		Topics:  []common.Hash{common.HexToHash("0xbeef")},
 	}
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("expected no error for non-system contract: %v", err)
 	}
 }
@@ -258,11 +258,11 @@ func TestParseAndIndexLogs_NonSystemContract(t *testing.T) {
 func TestParseAndIndexLogs_NoTopics(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{},
 	}
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("expected no error for log with no topics: %v", err)
 	}
 }
@@ -270,12 +270,12 @@ func TestParseAndIndexLogs_NoTopics(t *testing.T) {
 func TestParseAndIndexLogs_UnknownEvent(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{common.HexToHash("0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")},
 	}
 	// Unknown events are silently skipped
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("expected no error for unknown event: %v", err)
 	}
 }
@@ -285,17 +285,17 @@ func TestParseAndIndexLogs_ContinuesOnError(t *testing.T) {
 	ctx := context.Background()
 
 	// Mint event with invalid data (wrong topic count) - will error but continue
-	invalidLog := &types.Log{
+	invalidLog := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigMint}, // Missing indexed topics
 	}
-	validLog := &types.Log{
+	validLog := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{common.HexToHash("0xffffffff")}, // Unknown, silently skipped
 	}
 
 	// Should not return error even though first log fails
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{invalidLog, validLog}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{invalidLog, validLog}); err != nil {
 		t.Fatalf("expected no error (continues on error): %v", err)
 	}
 }
@@ -303,26 +303,26 @@ func TestParseAndIndexLogs_ContinuesOnError(t *testing.T) {
 func TestParseAndIndexLogs_ReturnsStorageFailure(t *testing.T) {
 	parser, mock := newTestParser()
 	mock.storeErr = errors.New("disk full")
-	mint := &types.Log{
+	mint := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics: []common.Hash{EventSigMint,
 			common.BytesToHash(common.HexToAddress("0xaa").Bytes()), common.BytesToHash(common.HexToAddress("0xbb").Bytes())},
 		Data: common.LeftPadBytes(big.NewInt(1).Bytes(), 32),
 	}
 	// A block must not commit without an event it failed to store.
-	if err := parser.ParseAndIndexLogs(context.Background(), []*types.Log{mint}); err == nil {
+	if err := parser.ParseAndIndexLogs(context.Background(), []*model.Log{mint}); err == nil {
 		t.Fatal("expected the storage failure to be returned")
 	}
 
 	// A vote on a proposal the index does not have is data, not a failure.
 	mock.storeErr = fmt.Errorf("proposal 7: %w", port.ErrNotFound)
-	approved := &types.Log{
+	approved := &model.Log{
 		Address: GovMinterAddress,
 		Topics: []common.Hash{EventSigProposalApproved, common.BigToHash(big.NewInt(7)),
 			common.BytesToHash(common.HexToAddress("0xcc").Bytes())},
 		Data: append(common.LeftPadBytes([]byte{1}, 32), common.LeftPadBytes([]byte{2}, 32)...),
 	}
-	if err := parser.ParseAndIndexLogs(context.Background(), []*types.Log{approved}); err != nil {
+	if err := parser.ParseAndIndexLogs(context.Background(), []*model.Log{approved}); err != nil {
 		t.Fatalf("missing proposal must be skipped: %v", err)
 	}
 }
@@ -332,12 +332,12 @@ func TestParseAndIndexLogs_ReturnsStorageFailure(t *testing.T) {
 func TestMinterConfiguredKeepsContract(t *testing.T) {
 	parser, mock := newTestParser()
 	minter := common.HexToAddress("0xaa")
-	logFrom := func(addr common.Address, index uint) *types.Log {
-		return &types.Log{Address: addr, Index: index,
+	logFrom := func(addr common.Address, index uint) *model.Log {
+		return &model.Log{Address: addr, Index: index,
 			Topics: []common.Hash{EventSigMinterConfigured, common.BytesToHash(minter.Bytes())},
 			Data:   common.LeftPadBytes(big.NewInt(100).Bytes(), 32)}
 	}
-	logs := []*types.Log{logFrom(NativeCoinAdapterAddress, 0), logFrom(GovMasterMinterAddress, 1)}
+	logs := []*model.Log{logFrom(NativeCoinAdapterAddress, 0), logFrom(GovMasterMinterAddress, 1)}
 	if err := parser.ParseAndIndexLogs(context.Background(), logs); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestRefundAndAuthorizationEventsArePublished(t *testing.T) {
 
 	addrTopic := func(a string) common.Hash { return common.BytesToHash(common.HexToAddress(a).Bytes()) }
 	amount := common.LeftPadBytes(big.NewInt(9).Bytes(), 32)
-	logs := []*types.Log{
+	logs := []*model.Log{
 		{Address: GovMinterAddress, Topics: []common.Hash{EventSigBurnDepositRefunded, common.BigToHash(big.NewInt(3)), addrTopic("0xaa")}, Data: amount},
 		{Address: GovMinterAddress, Topics: []common.Hash{EventSigBurnRefundClaimed, addrTopic("0xaa")}, Data: amount},
 		{Address: NativeCoinAdapterAddress, Topics: []common.Hash{EventSigAuthorizationUsed, addrTopic("0xbb"), common.HexToHash("0x01")}},
@@ -394,7 +394,7 @@ func TestParseMintEvent(t *testing.T) {
 	to := common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	amount := big.NewInt(1000)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     NativeCoinAdapterAddress,
 		Topics:      []common.Hash{EventSigMint, common.BytesToHash(minter.Bytes()), common.BytesToHash(to.Bytes())},
 		Data:        common.LeftPadBytes(amount.Bytes(), 32),
@@ -402,7 +402,7 @@ func TestParseMintEvent(t *testing.T) {
 		TxHash:      common.HexToHash("0xabc"),
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("ParseAndIndexLogs error: %v", err)
 	}
 
@@ -427,14 +427,14 @@ func TestParseMintEvent_InvalidTopics(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigMint}, // Missing indexed topics
 		Data:    common.LeftPadBytes(big.NewInt(1).Bytes(), 32),
 	}
 
 	// Error is logged but doesn't stop processing
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 func TestParseMintEvent_InvalidData(t *testing.T) {
@@ -444,13 +444,13 @@ func TestParseMintEvent_InvalidData(t *testing.T) {
 	minter := common.HexToAddress("0xaaaa")
 	to := common.HexToAddress("0xbbbb")
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigMint, common.BytesToHash(minter.Bytes()), common.BytesToHash(to.Bytes())},
 		Data:    []byte{0x01, 0x02}, // Invalid data length
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 // ========== Burn Event Tests ==========
@@ -462,14 +462,14 @@ func TestParseBurnEvent(t *testing.T) {
 	burner := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	amount := big.NewInt(500)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     NativeCoinAdapterAddress,
 		Topics:      []common.Hash{EventSigBurn, common.BytesToHash(burner.Bytes())},
 		Data:        common.LeftPadBytes(amount.Bytes(), 32),
 		BlockNumber: 200,
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -495,14 +495,14 @@ func TestParseMinterConfiguredEvent(t *testing.T) {
 	minter := common.HexToAddress("0xaaaa")
 	allowance := big.NewInt(10000)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     NativeCoinAdapterAddress,
 		Topics:      []common.Hash{EventSigMinterConfigured, common.BytesToHash(minter.Bytes())},
 		Data:        common.LeftPadBytes(allowance.Bytes(), 32),
 		BlockNumber: 300,
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -522,13 +522,13 @@ func TestParseMinterRemovedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	minter := common.HexToAddress("0xaaaa")
-	log := &types.Log{
+	log := &model.Log{
 		Address:     NativeCoinAdapterAddress,
 		Topics:      []common.Hash{EventSigMinterRemoved, common.BytesToHash(minter.Bytes())},
 		BlockNumber: 400,
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -545,14 +545,14 @@ func TestParseMasterMinterChangedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	newMaster := common.HexToAddress("0xbbbb")
-	log := &types.Log{
+	log := &model.Log{
 		Address:     NativeCoinAdapterAddress,
 		Topics:      []common.Hash{EventSigMasterMinterChanged, common.BytesToHash(newMaster.Bytes())},
 		BlockNumber: 500,
 	}
 
 	// Informational only, should not error
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 }
@@ -581,7 +581,7 @@ func TestParseProposalCreatedEvent(t *testing.T) {
 	data = append(data, callDataLength...)
 	data = append(data, callData...)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigProposalCreated, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(proposer.Bytes())},
 		Data:        data,
@@ -589,7 +589,7 @@ func TestParseProposalCreatedEvent(t *testing.T) {
 		TxHash:      common.HexToHash("0xdef"),
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -611,13 +611,13 @@ func TestParseProposalCreatedEvent_DataTooShort(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: GovValidatorAddress,
 		Topics:  []common.Hash{EventSigProposalCreated, common.BytesToHash(big.NewInt(1).Bytes()), common.BytesToHash(common.Address{}.Bytes())},
 		Data:    []byte{0x01}, // Too short
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 func TestParseProposalVotedEvent(t *testing.T) {
@@ -632,14 +632,14 @@ func TestParseProposalVotedEvent(t *testing.T) {
 	copy(data[62:64], []byte{0x00, 0x02}) // approved = 2
 	copy(data[94:96], []byte{0x00, 0x01}) // rejected = 1
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigProposalVoted, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(voter.Bytes())},
 		Data:        data,
 		BlockNumber: 700,
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -658,13 +658,13 @@ func TestParseProposalApprovedEvent(t *testing.T) {
 	proposalID := big.NewInt(1)
 	approver := common.HexToAddress("0xaaaa")
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigProposalApproved, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(approver.Bytes())},
 		BlockNumber: 800,
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -681,12 +681,12 @@ func TestParseProposalRejectedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(2)
-	log := &types.Log{
+	log := &model.Log{
 		Address: GovValidatorAddress,
 		Topics:  []common.Hash{EventSigProposalRejected, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(common.Address{}.Bytes())},
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 	if len(mock.proposalStatusUpdates) != 1 || mock.proposalStatusUpdates[0].status != ProposalStatusRejected {
 		t.Error("expected Rejected status update")
 	}
@@ -697,13 +697,13 @@ func TestParseProposalExecutedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(3)
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigProposalExecuted, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(common.Address{}.Bytes())},
 		BlockNumber: 900,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 	if len(mock.proposalStatusUpdates) != 1 || mock.proposalStatusUpdates[0].status != ProposalStatusExecuted {
 		t.Error("expected Executed status update")
 	}
@@ -714,12 +714,12 @@ func TestParseProposalFailedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(4)
-	log := &types.Log{
+	log := &model.Log{
 		Address: GovValidatorAddress,
 		Topics:  []common.Hash{EventSigProposalFailed, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(common.Address{}.Bytes())},
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 	if len(mock.proposalStatusUpdates) != 1 || mock.proposalStatusUpdates[0].status != ProposalStatusFailed {
 		t.Error("expected Failed status update")
 	}
@@ -730,12 +730,12 @@ func TestParseProposalExpiredEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(5)
-	log := &types.Log{
+	log := &model.Log{
 		Address: GovValidatorAddress,
 		Topics:  []common.Hash{EventSigProposalExpired, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(common.Address{}.Bytes())},
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 	if len(mock.proposalStatusUpdates) != 1 || mock.proposalStatusUpdates[0].status != ProposalStatusExpired {
 		t.Error("expected Expired status update")
 	}
@@ -746,12 +746,12 @@ func TestParseProposalCancelledEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(6)
-	log := &types.Log{
+	log := &model.Log{
 		Address: GovValidatorAddress,
 		Topics:  []common.Hash{EventSigProposalCancelled, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(common.Address{}.Bytes())},
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 	if len(mock.proposalStatusUpdates) != 1 || mock.proposalStatusUpdates[0].status != ProposalStatusCancelled {
 		t.Error("expected Cancelled status update")
 	}
@@ -769,14 +769,14 @@ func TestParseMemberAddedEvent(t *testing.T) {
 	copy(data[0:32], common.LeftPadBytes(big.NewInt(5).Bytes(), 32))  // totalMembers = 5
 	copy(data[32:64], common.LeftPadBytes(big.NewInt(3).Bytes(), 32)) // newQuorum = 3
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigMemberAdded, common.BytesToHash(member.Bytes())},
 		Data:        data,
 		BlockNumber: 1000,
 	}
 
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 
@@ -800,14 +800,14 @@ func TestParseMemberRemovedEvent(t *testing.T) {
 	copy(data[0:32], common.LeftPadBytes(big.NewInt(4).Bytes(), 32))
 	copy(data[32:64], common.LeftPadBytes(big.NewInt(2).Bytes(), 32))
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigMemberRemoved, common.BytesToHash(member.Bytes())},
 		Data:        data,
 		BlockNumber: 1100,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.memberChangeEvents) != 1 {
 		t.Fatalf("expected 1 member change event")
@@ -824,13 +824,13 @@ func TestParseMemberChangedEvent(t *testing.T) {
 	oldMember := common.HexToAddress("0xcccc")
 	newMember := common.HexToAddress("0xdddd")
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigMemberChanged, common.BytesToHash(oldMember.Bytes()), common.BytesToHash(newMember.Bytes())},
 		BlockNumber: 1200,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.memberChangeEvents) != 1 {
 		t.Fatalf("expected 1 member change event")
@@ -851,14 +851,14 @@ func TestParseGasTipUpdatedEvent(t *testing.T) {
 	copy(data[0:32], common.LeftPadBytes(big.NewInt(100).Bytes(), 32))  // oldTip
 	copy(data[32:64], common.LeftPadBytes(big.NewInt(200).Bytes(), 32)) // newTip
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigGasTipUpdated, common.BytesToHash(updater.Bytes())},
 		Data:        data,
 		BlockNumber: 1300,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.gasTipEvents) != 1 {
 		t.Fatalf("expected 1 gas tip event, got %d", len(mock.gasTipEvents))
@@ -875,13 +875,13 @@ func TestParseEmergencyPausedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(10)
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMasterMinterAddress,
 		Topics:      []common.Hash{EventSigEmergencyPaused, common.BytesToHash(proposalID.Bytes())},
 		BlockNumber: 1400,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.emergencyPauseEvents) != 1 {
 		t.Fatalf("expected 1 emergency pause event")
@@ -896,13 +896,13 @@ func TestParseEmergencyUnpausedEvent(t *testing.T) {
 	ctx := context.Background()
 
 	proposalID := big.NewInt(11)
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMasterMinterAddress,
 		Topics:      []common.Hash{EventSigEmergencyUnpaused, common.BytesToHash(proposalID.Bytes())},
 		BlockNumber: 1500,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.emergencyPauseEvents) != 1 {
 		t.Fatalf("expected 1 emergency pause event")
@@ -932,14 +932,14 @@ func TestParseDepositMintProposedEvent(t *testing.T) {
 	data = append(data, common.LeftPadBytes(big.NewInt(7).Bytes(), 32)...)  // bankRef length
 	data = append(data, common.RightPadBytes([]byte("REF-001"), 32)...)     // bankRef data
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMinterAddress,
 		Topics:      []common.Hash{EventSigDepositMintProposed, common.BytesToHash(proposalID.Bytes()), depositIDHash, common.BytesToHash(requester.Bytes())},
 		Data:        data,
 		BlockNumber: 1600,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.depositMintProposals) != 1 {
 		t.Fatalf("expected 1 deposit mint proposal, got %d", len(mock.depositMintProposals))
@@ -961,7 +961,7 @@ func TestParseBurnPrepaidEvent(t *testing.T) {
 	user := common.HexToAddress("0xaaaa")
 	amount := big.NewInt(300)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMinterAddress,
 		Topics:      []common.Hash{EventSigBurnPrepaid, common.BytesToHash(user.Bytes())},
 		Data:        common.LeftPadBytes(amount.Bytes(), 32),
@@ -969,7 +969,7 @@ func TestParseBurnPrepaidEvent(t *testing.T) {
 	}
 
 	// Informational only, should not error
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 }
@@ -987,14 +987,14 @@ func TestParseBurnExecutedEvent(t *testing.T) {
 	data = append(data, common.LeftPadBytes(big.NewInt(6).Bytes(), 32)...)  // length
 	data = append(data, common.RightPadBytes([]byte("WD-001"), 32)...)      // withdrawalId
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMinterAddress,
 		Topics:      []common.Hash{EventSigBurnExecuted, common.BytesToHash(from.Bytes()), common.BytesToHash(amount.Bytes())},
 		Data:        data,
 		BlockNumber: 1800,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.burnEvents) != 1 {
 		t.Fatalf("expected 1 burn event, got %d", len(mock.burnEvents))
@@ -1013,13 +1013,13 @@ func TestParseAddressBlacklistedEvent(t *testing.T) {
 	account := common.HexToAddress("0xbad")
 	proposalID := big.NewInt(30)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovCouncilAddress,
 		Topics:      []common.Hash{EventSigAddressBlacklisted, common.BytesToHash(account.Bytes()), common.BytesToHash(proposalID.Bytes())},
 		BlockNumber: 1900,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.blacklistEvents) != 1 {
 		t.Fatalf("expected 1 blacklist event")
@@ -1039,13 +1039,13 @@ func TestParseAddressUnblacklistedEvent(t *testing.T) {
 	account := common.HexToAddress("0xbad")
 	proposalID := big.NewInt(31)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovCouncilAddress,
 		Topics:      []common.Hash{EventSigAddressUnblacklisted, common.BytesToHash(account.Bytes()), common.BytesToHash(proposalID.Bytes())},
 		BlockNumber: 2000,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.blacklistEvents) != 1 {
 		t.Fatalf("expected 1 blacklist event")
@@ -1064,13 +1064,13 @@ func TestParseAuthorizedAccountAddedEvent(t *testing.T) {
 	account := common.HexToAddress("0xaaaa")
 	proposalID := big.NewInt(40)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovCouncilAddress,
 		Topics:      []common.Hash{EventSigAuthorizedAccountAdded, common.BytesToHash(account.Bytes()), common.BytesToHash(proposalID.Bytes())},
 		BlockNumber: 2100,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.authorizedAccountEvents) != 1 {
 		t.Fatalf("expected 1 authorized account event")
@@ -1087,13 +1087,13 @@ func TestParseAuthorizedAccountRemovedEvent(t *testing.T) {
 	account := common.HexToAddress("0xaaaa")
 	proposalID := big.NewInt(41)
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovCouncilAddress,
 		Topics:      []common.Hash{EventSigAuthorizedAccountRemoved, common.BytesToHash(account.Bytes()), common.BytesToHash(proposalID.Bytes())},
 		BlockNumber: 2200,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.authorizedAccountEvents) != 1 {
 		t.Fatalf("expected 1 authorized account event")
@@ -1113,14 +1113,14 @@ func TestParseMaxProposalsPerMemberUpdatedEvent(t *testing.T) {
 	copy(data[0:32], common.LeftPadBytes(big.NewInt(5).Bytes(), 32))   // oldMax = 5
 	copy(data[32:64], common.LeftPadBytes(big.NewInt(10).Bytes(), 32)) // newMax = 10
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovCouncilAddress,
 		Topics:      []common.Hash{EventSigMaxProposalsPerMemberUpdated},
 		Data:        data,
 		BlockNumber: 2300,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.maxProposalsEvents) != 1 {
 		t.Fatalf("expected 1 max proposals event")
@@ -1146,14 +1146,14 @@ func TestParseProposalExecutionSkippedEvent(t *testing.T) {
 	data = append(data, common.LeftPadBytes(big.NewInt(14).Bytes(), 32)...)    // length
 	data = append(data, common.RightPadBytes([]byte("already paused"), 32)...) // reason
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovCouncilAddress,
 		Topics:      []common.Hash{EventSigProposalExecutionSkipped, common.BytesToHash(account.Bytes()), common.BytesToHash(proposalID.Bytes())},
 		Data:        data,
 		BlockNumber: 2400,
 	}
 
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 
 	if len(mock.proposalExecSkippedEvents) != 1 {
 		t.Fatalf("expected 1 proposal execution skipped event")
@@ -1169,7 +1169,7 @@ func TestParseQuorumUpdatedEvent(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigQuorumUpdated},
 		Data:        make([]byte, 64), // oldQuorum + newQuorum
@@ -1177,7 +1177,7 @@ func TestParseQuorumUpdatedEvent(t *testing.T) {
 	}
 
 	// Informational only
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 }
@@ -1190,7 +1190,7 @@ func TestParseMaxMinterAllowanceUpdatedEvent(t *testing.T) {
 	copy(data[24:32], big.NewInt(1000).Bytes())
 	copy(data[56:64], big.NewInt(2000).Bytes())
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMasterMinterAddress,
 		Topics:      []common.Hash{EventSigMaxMinterAllowanceUpdated},
 		Data:        data,
@@ -1198,7 +1198,7 @@ func TestParseMaxMinterAllowanceUpdatedEvent(t *testing.T) {
 	}
 
 	// Informational only
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 }
@@ -1207,7 +1207,7 @@ func TestParseMaxMinterAllowanceUpdatedEvent_ShortData(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address:     GovMasterMinterAddress,
 		Topics:      []common.Hash{EventSigMaxMinterAllowanceUpdated},
 		Data:        []byte{0x01}, // Short data
@@ -1215,7 +1215,7 @@ func TestParseMaxMinterAllowanceUpdatedEvent_ShortData(t *testing.T) {
 	}
 
 	// Should not error
-	if err := parser.ParseAndIndexLogs(ctx, []*types.Log{log}); err != nil {
+	if err := parser.ParseAndIndexLogs(ctx, []*model.Log{log}); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 }
@@ -1230,14 +1230,14 @@ func TestParseMintEvent_StorageError(t *testing.T) {
 	minter := common.HexToAddress("0xaaaa")
 	to := common.HexToAddress("0xbbbb")
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigMint, common.BytesToHash(minter.Bytes()), common.BytesToHash(to.Bytes())},
 		Data:    common.LeftPadBytes(big.NewInt(100).Bytes(), 32),
 	}
 
 	// Error is logged but ParseAndIndexLogs continues
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 // ========== isSystemContract Tests ==========
@@ -1270,44 +1270,44 @@ func TestParseBurnEvent_InvalidTopics(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigBurn}, // Missing indexed topic
 		Data:    common.LeftPadBytes(big.NewInt(1).Bytes(), 32),
 	}
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 func TestParseMinterConfiguredEvent_InvalidTopics(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigMinterConfigured}, // Missing indexed topic
 		Data:    common.LeftPadBytes(big.NewInt(1).Bytes(), 32),
 	}
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 func TestParseMinterRemovedEvent_InvalidTopics(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: NativeCoinAdapterAddress,
 		Topics:  []common.Hash{EventSigMinterRemoved}, // Missing indexed topic
 	}
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }
 
 func TestParseEmergencyPausedEvent_InvalidTopics(t *testing.T) {
 	parser, _ := newTestParser()
 	ctx := context.Background()
 
-	log := &types.Log{
+	log := &model.Log{
 		Address: GovMasterMinterAddress,
 		Topics:  []common.Hash{EventSigEmergencyPaused}, // Missing indexed topic
 	}
-	_ = parser.ParseAndIndexLogs(ctx, []*types.Log{log})
+	_ = parser.ParseAndIndexLogs(ctx, []*model.Log{log})
 }

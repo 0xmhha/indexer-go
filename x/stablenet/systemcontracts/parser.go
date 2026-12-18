@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 )
 
@@ -45,7 +45,7 @@ func (p *SystemContractEventParser) SetPublisher(publish func(events.Event) bool
 }
 
 // publishEvent publishes a system contract event to the event bus
-func (p *SystemContractEventParser) publishEvent(contract common.Address, eventName SystemContractEventType, log *types.Log, data map[string]interface{}) {
+func (p *SystemContractEventParser) publishEvent(contract common.Address, eventName SystemContractEventType, log *model.Log, data map[string]interface{}) {
 	if p.publish == nil {
 		return
 	}
@@ -67,7 +67,7 @@ func (p *SystemContractEventParser) publishEvent(contract common.Address, eventN
 // A log that cannot be decoded (or refers to a proposal indexed before the
 // index started) is logged and skipped. A storage failure is returned: the
 // block must not commit without the event.
-func (p *SystemContractEventParser) ParseAndIndexLogs(ctx context.Context, logs []*types.Log) error {
+func (p *SystemContractEventParser) ParseAndIndexLogs(ctx context.Context, logs []*model.Log) error {
 	for _, log := range logs {
 		if err := p.parseAndIndexLog(ctx, log); err != nil {
 			var sf *storeError
@@ -103,7 +103,7 @@ func storageFailure(err error) error {
 }
 
 // parseAndIndexLog parses and indexes a single log
-func (p *SystemContractEventParser) parseAndIndexLog(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseAndIndexLog(ctx context.Context, log *model.Log) error {
 	// Check if log is from system contract
 	if !isSystemContract(log.Address) {
 		return nil
@@ -209,7 +209,7 @@ func isSystemContract(addr common.Address) bool {
 // NativeCoinAdapter event parsers
 
 // parseMintEvent parses Mint(address indexed minter, address indexed to, uint256 amount)
-func (p *SystemContractEventParser) parseMintEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMintEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid Mint event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -252,7 +252,7 @@ func (p *SystemContractEventParser) parseMintEvent(ctx context.Context, log *typ
 }
 
 // parseBurnEvent parses Burn(address indexed burner, uint256 amount)
-func (p *SystemContractEventParser) parseBurnEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseBurnEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid Burn event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -293,7 +293,7 @@ func (p *SystemContractEventParser) parseBurnEvent(ctx context.Context, log *typ
 }
 
 // parseMinterConfiguredEvent parses MinterConfigured(address indexed minter, uint256 minterAllowedAmount)
-func (p *SystemContractEventParser) parseMinterConfiguredEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMinterConfiguredEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid MinterConfigured event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -334,7 +334,7 @@ func (p *SystemContractEventParser) parseMinterConfiguredEvent(ctx context.Conte
 }
 
 // parseMinterRemovedEvent parses MinterRemoved(address indexed oldMinter)
-func (p *SystemContractEventParser) parseMinterRemovedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMinterRemovedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid MinterRemoved event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -370,7 +370,7 @@ func (p *SystemContractEventParser) parseMinterRemovedEvent(ctx context.Context,
 }
 
 // parseMasterMinterChangedEvent parses MasterMinterChanged(address indexed newMasterMinter)
-func (p *SystemContractEventParser) parseMasterMinterChangedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMasterMinterChangedEvent(ctx context.Context, log *model.Log) error {
 	newMasterMinter := common.BytesToAddress(log.Topics[1].Bytes())
 
 	// This event is informational only, no storage action needed for now
@@ -391,7 +391,7 @@ func (p *SystemContractEventParser) parseMasterMinterChangedEvent(ctx context.Co
 // These will be implemented in subsequent iterations
 
 // parseProposalCreatedEvent parses ProposalCreated(uint256 indexed proposalId, address indexed proposer, bytes32 actionType, uint256 memberVersion, uint256 requiredApprovals, bytes callData)
-func (p *SystemContractEventParser) parseProposalCreatedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalCreatedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalCreated event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -464,7 +464,7 @@ func (p *SystemContractEventParser) parseProposalCreatedEvent(ctx context.Contex
 }
 
 // parseProposalVotedEvent parses ProposalVoted(uint256 indexed proposalId, address indexed voter, bool approval, uint256 approved, uint256 rejected)
-func (p *SystemContractEventParser) parseProposalVotedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalVotedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalVoted event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -503,7 +503,7 @@ func (p *SystemContractEventParser) parseProposalVotedEvent(ctx context.Context,
 }
 
 // parseProposalApprovedEvent parses ProposalApproved(uint256 indexed proposalId, address indexed approver, uint256 approved, uint256 rejected)
-func (p *SystemContractEventParser) parseProposalApprovedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalApprovedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalApproved event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -526,7 +526,7 @@ func (p *SystemContractEventParser) parseProposalApprovedEvent(ctx context.Conte
 }
 
 // parseProposalRejectedEvent parses ProposalRejected(uint256 indexed proposalId, address indexed rejector, uint256 approved, uint256 rejected)
-func (p *SystemContractEventParser) parseProposalRejectedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalRejectedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalRejected event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -549,7 +549,7 @@ func (p *SystemContractEventParser) parseProposalRejectedEvent(ctx context.Conte
 }
 
 // parseProposalExecutedEvent parses ProposalExecuted(uint256 indexed proposalId, address indexed executor, bool success)
-func (p *SystemContractEventParser) parseProposalExecutedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalExecutedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalExecuted event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -579,7 +579,7 @@ func (p *SystemContractEventParser) parseProposalExecutedEvent(ctx context.Conte
 }
 
 // parseProposalFailedEvent parses ProposalFailed(uint256 indexed proposalId, address indexed executor, bytes reason)
-func (p *SystemContractEventParser) parseProposalFailedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalFailedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalFailed event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -602,7 +602,7 @@ func (p *SystemContractEventParser) parseProposalFailedEvent(ctx context.Context
 }
 
 // parseProposalExpiredEvent parses ProposalExpired(uint256 indexed proposalId, address indexed executor)
-func (p *SystemContractEventParser) parseProposalExpiredEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalExpiredEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalExpired event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -625,7 +625,7 @@ func (p *SystemContractEventParser) parseProposalExpiredEvent(ctx context.Contex
 }
 
 // parseProposalCancelledEvent parses ProposalCancelled(uint256 indexed proposalId, address indexed canceller)
-func (p *SystemContractEventParser) parseProposalCancelledEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalCancelledEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalCancelled event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -648,7 +648,7 @@ func (p *SystemContractEventParser) parseProposalCancelledEvent(ctx context.Cont
 }
 
 // parseMemberAddedEvent parses MemberAdded(address indexed member, uint256 totalMembers, uint32 newQuorum)
-func (p *SystemContractEventParser) parseMemberAddedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMemberAddedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid MemberAdded event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -695,7 +695,7 @@ func (p *SystemContractEventParser) parseMemberAddedEvent(ctx context.Context, l
 }
 
 // parseMemberRemovedEvent parses MemberRemoved(address indexed member, uint256 totalMembers, uint32 newQuorum)
-func (p *SystemContractEventParser) parseMemberRemovedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMemberRemovedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid MemberRemoved event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -742,7 +742,7 @@ func (p *SystemContractEventParser) parseMemberRemovedEvent(ctx context.Context,
 }
 
 // parseMemberChangedEvent parses MemberChanged(address indexed oldMember, address indexed newMember)
-func (p *SystemContractEventParser) parseMemberChangedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMemberChangedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid MemberChanged event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -802,7 +802,7 @@ func (p *SystemContractEventParser) parseMemberChangedEvent(ctx context.Context,
 }
 
 // parseQuorumUpdatedEvent parses QuorumUpdated(uint32 oldQuorum, uint32 newQuorum)
-func (p *SystemContractEventParser) parseQuorumUpdatedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseQuorumUpdatedEvent(ctx context.Context, log *model.Log) error {
 	// This event is informational only, quorum updates are tracked via MemberAdded/Removed
 	// Log for debugging purposes
 	var oldQuorum, newQuorum uint32
@@ -826,7 +826,7 @@ func (p *SystemContractEventParser) parseQuorumUpdatedEvent(ctx context.Context,
 }
 
 // parseGasTipUpdatedEvent parses GasTipUpdated(uint256 oldTip, uint256 newTip, address indexed updater)
-func (p *SystemContractEventParser) parseGasTipUpdatedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseGasTipUpdatedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid GasTipUpdated event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -863,7 +863,7 @@ func (p *SystemContractEventParser) parseGasTipUpdatedEvent(ctx context.Context,
 }
 
 // parseMaxMinterAllowanceUpdatedEvent parses MaxMinterAllowanceUpdated(uint256 oldLimit, uint256 newLimit)
-func (p *SystemContractEventParser) parseMaxMinterAllowanceUpdatedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMaxMinterAllowanceUpdatedEvent(ctx context.Context, log *model.Log) error {
 	// This event is informational only, no storage action needed
 	var oldLimit, newLimit *big.Int
 	if len(log.Data) >= 64 {
@@ -893,7 +893,7 @@ func (p *SystemContractEventParser) parseMaxMinterAllowanceUpdatedEvent(ctx cont
 }
 
 // parseEmergencyPausedEvent parses EmergencyPaused(uint256 indexed proposalId)
-func (p *SystemContractEventParser) parseEmergencyPausedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseEmergencyPausedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid EmergencyPaused event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -923,7 +923,7 @@ func (p *SystemContractEventParser) parseEmergencyPausedEvent(ctx context.Contex
 }
 
 // parseEmergencyUnpausedEvent parses EmergencyUnpaused(uint256 indexed proposalId)
-func (p *SystemContractEventParser) parseEmergencyUnpausedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseEmergencyUnpausedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid EmergencyUnpaused event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -953,7 +953,7 @@ func (p *SystemContractEventParser) parseEmergencyUnpausedEvent(ctx context.Cont
 }
 
 // parseDepositMintProposedEvent parses DepositMintProposed(uint256 indexed proposalId, string indexed depositId, address indexed requester, address beneficiary, uint256 amount, string bankReference)
-func (p *SystemContractEventParser) parseDepositMintProposedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseDepositMintProposedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 4 {
 		return fmt.Errorf("invalid DepositMintProposed event: expected 4 topics, got %d", len(log.Topics))
 	}
@@ -1020,7 +1020,7 @@ func (p *SystemContractEventParser) parseDepositMintProposedEvent(ctx context.Co
 }
 
 // parseBurnPrepaidEvent parses BurnPrepaid(address indexed user, uint256 amount)
-func (p *SystemContractEventParser) parseBurnPrepaidEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseBurnPrepaidEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 2 {
 		return fmt.Errorf("invalid BurnPrepaid event: expected 2 topics, got %d", len(log.Topics))
 	}
@@ -1053,7 +1053,7 @@ func (p *SystemContractEventParser) parseBurnPrepaidEvent(ctx context.Context, l
 // parseBurnDepositRefundedEvent parses
 // BurnDepositRefunded(uint256 indexed proposalId, address indexed requester, uint256 amount)
 // (GovMinter v2).
-func (p *SystemContractEventParser) parseBurnDepositRefundedEvent(log *types.Log) error {
+func (p *SystemContractEventParser) parseBurnDepositRefundedEvent(log *model.Log) error {
 	if len(log.Topics) != 3 || len(log.Data) != 32 {
 		return fmt.Errorf("invalid BurnDepositRefunded event: %d topics, %d data bytes", len(log.Topics), len(log.Data))
 	}
@@ -1067,7 +1067,7 @@ func (p *SystemContractEventParser) parseBurnDepositRefundedEvent(log *types.Log
 
 // parseBurnRefundClaimedEvent parses
 // BurnRefundClaimed(address indexed requester, uint256 amount) (GovMinter v2).
-func (p *SystemContractEventParser) parseBurnRefundClaimedEvent(log *types.Log) error {
+func (p *SystemContractEventParser) parseBurnRefundClaimedEvent(log *model.Log) error {
 	if len(log.Topics) != 2 || len(log.Data) != 32 {
 		return fmt.Errorf("invalid BurnRefundClaimed event: %d topics, %d data bytes", len(log.Topics), len(log.Data))
 	}
@@ -1081,7 +1081,7 @@ func (p *SystemContractEventParser) parseBurnRefundClaimedEvent(log *types.Log) 
 // parseAuthorizationEvent parses the EIP-3009 events of the
 // NativeCoinAdapter: AuthorizationUsed and AuthorizationCanceled
 // (address indexed authorizer, bytes32 indexed nonce).
-func (p *SystemContractEventParser) parseAuthorizationEvent(log *types.Log) error {
+func (p *SystemContractEventParser) parseAuthorizationEvent(log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid EIP-3009 authorization event: %d topics", len(log.Topics))
 	}
@@ -1097,7 +1097,7 @@ func (p *SystemContractEventParser) parseAuthorizationEvent(log *types.Log) erro
 }
 
 // parseBurnExecutedEvent parses BurnExecuted(address indexed from, uint256 indexed amount, string withdrawalId)
-func (p *SystemContractEventParser) parseBurnExecutedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseBurnExecutedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid BurnExecuted event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -1155,7 +1155,7 @@ func (p *SystemContractEventParser) parseBurnExecutedEvent(ctx context.Context, 
 }
 
 // parseAddressBlacklistedEvent parses AddressBlacklisted(address indexed account, uint256 indexed proposalId)
-func (p *SystemContractEventParser) parseAddressBlacklistedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseAddressBlacklistedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid AddressBlacklisted event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -1192,7 +1192,7 @@ func (p *SystemContractEventParser) parseAddressBlacklistedEvent(ctx context.Con
 }
 
 // parseAddressUnblacklistedEvent parses AddressUnblacklisted(address indexed account, uint256 indexed proposalId)
-func (p *SystemContractEventParser) parseAddressUnblacklistedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseAddressUnblacklistedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid AddressUnblacklisted event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -1229,7 +1229,7 @@ func (p *SystemContractEventParser) parseAddressUnblacklistedEvent(ctx context.C
 }
 
 // parseAuthorizedAccountAddedEvent parses AuthorizedAccountAdded(address indexed account, uint256 indexed proposalId)
-func (p *SystemContractEventParser) parseAuthorizedAccountAddedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseAuthorizedAccountAddedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid AuthorizedAccountAdded event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -1267,7 +1267,7 @@ func (p *SystemContractEventParser) parseAuthorizedAccountAddedEvent(ctx context
 }
 
 // parseAuthorizedAccountRemovedEvent parses AuthorizedAccountRemoved(address indexed account, uint256 indexed proposalId)
-func (p *SystemContractEventParser) parseAuthorizedAccountRemovedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseAuthorizedAccountRemovedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid AuthorizedAccountRemoved event: expected 3 topics, got %d", len(log.Topics))
 	}
@@ -1305,7 +1305,7 @@ func (p *SystemContractEventParser) parseAuthorizedAccountRemovedEvent(ctx conte
 }
 
 // parseMaxProposalsPerMemberUpdatedEvent parses MaxProposalsPerMemberUpdated(uint256 oldMax, uint256 newMax)
-func (p *SystemContractEventParser) parseMaxProposalsPerMemberUpdatedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseMaxProposalsPerMemberUpdatedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 1 {
 		return fmt.Errorf("invalid MaxProposalsPerMemberUpdated event: expected 1 topic, got %d", len(log.Topics))
 	}
@@ -1346,7 +1346,7 @@ func (p *SystemContractEventParser) parseMaxProposalsPerMemberUpdatedEvent(ctx c
 }
 
 // parseProposalExecutionSkippedEvent parses ProposalExecutionSkipped(address indexed account, uint256 indexed proposalId, string reason)
-func (p *SystemContractEventParser) parseProposalExecutionSkippedEvent(ctx context.Context, log *types.Log) error {
+func (p *SystemContractEventParser) parseProposalExecutionSkippedEvent(ctx context.Context, log *model.Log) error {
 	if len(log.Topics) != 3 {
 		return fmt.Errorf("invalid ProposalExecutionSkipped event: expected 3 topics, got %d", len(log.Topics))
 	}
