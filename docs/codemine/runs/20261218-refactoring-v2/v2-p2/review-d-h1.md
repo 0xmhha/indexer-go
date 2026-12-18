@@ -195,3 +195,12 @@ FAIL	github.com/0xmhha/indexer-go/pkg/chains/evm	0.493s
 - JSON 경로 `decodeTx`가 트랜잭션 타입을 `uint8(*env.Type)`로 자른다(`evm.go:241`). 타입 `0x116`이 `0x16` 디코더로 간다. StableNet 디코더가 해시를 비교하므로(`x/stablenet/feedelegation.go:192`) 거부될 가능성이 높지만 확인하지 않았다. 후속 항목으로 남긴다.
 - 바이트 문자열에 감싼 레거시 트랜잭션(내용 첫 바이트 `0xc0` 이상)을 바이너리 경로가 받아들인다(`binary.go:110-114` → `UnmarshalBinary`). 비정규 인코딩이다. h1은 이 경로를 바꾸지 않는다. 커밋먼트 검증(V2-POST-1, HOLD) 설계 때 함께 본다.
 - `DecodeBlockRLP`에는 헤더 크기 상한이 없다. `DecodeHeaderRLP`와 캡처 경로에만 있다. main부터 같다.
+
+## 리뷰 뒤 수정
+
+- 훅 godoc에 두 가지를 적었다. 훅은 여러 고루틴에서 동시에 호출되므로 동시 사용에 안전해야 한다. 오류가 없으면 nil이 아닌 값을 돌려주고, nil 훅을 넘기면 안 된다.
+- `WithHeaderDecoder` godoc에 RLP 경로만 바꾼다는 점을 적었다. RPC JSON 블록과 엉클 해시는 프로필의 헤더 해셔를 쓴다.
+- plan.md의 wemixheader 절을 소스로 다시 확인해 고쳤다.
+  - `WithdrawalsHash`는 `go-wbft`에서 6번째 선택 필드다.
+  - 해시 규칙은 높이 구간이 아니다. `go-wemix`는 `params.ConsensusMethod`로, `go-wbft`는 헤더의 `Difficulty`로 고른다.
+  - JSON 경로가 이 훅으로 덮이지 않는다는 점을 더했다.

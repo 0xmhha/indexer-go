@@ -214,11 +214,15 @@ Phase 2는 행위 보존 리팩토링이다. 저장 형식과 외부 출력을 �
 
 WEMIX 헤더(`go-wemix/core/types/block.go:71-102`, `go-wbft/core/types/block.go`에서 확인):
 
-1. 필드 위치. WEMIX `Header`는 업스트림 15필드(`ParentHash`~`Nonce`) 뒤에 `BaseFee`가 오고, 그 바로 뒤에 WEMIX 필드 `Fees`(`*big.Int`), `Rewards`, `MinerNodeId`, `MinerNodeSig`(모두 `[]byte`)가 `rlp:"optional"`로 이어진다. `go-wbft`는 이 네 필드 뒤에 `WithdrawalsHash`, `BlobGasUsed`, `ExcessBlobGas`, `ParentBeaconRoot`를 붙인다. 업스트림에서 `BaseFee` 다음 자리인 `WithdrawalsHash`가 WEMIX에서는 8번째 선택 필드가 된다.
-2. 해시. `go-wemix`의 `Header.Hash()`는 PoW 구간에서는 `HeaderLegacy`(WEMIX 필드가 없는 형태)를, 그 밖에는 전체 헤더를 RLP 해시한다(`block.go:172-177`). 해시 규칙이 높이 구간마다 달라서 `WithHeaderHasher` 하나(`*types.Header -> Hash`)로는 표현할 수 없다.
-3. 훅이 해야 할 일. 현행 `decodeHeader`는 "21개 뒤의 접미 필드 최대 2개"를 가정한다. WEMIX는 필드가 중간에 끼므로 이 가정이 맞지 않는다. 그래서 `WithHeaderDecoder`가 접미 방식이 아니라 전체 헤더를 직접 읽고 구간별 해시를 계산해 `Block.Hash`를 채워야 한다. `types.Header`에 WEMIX 필드가 없으므로 모델의 `Block`로 바로 옮기는 것이 이 훅의 존재 이유다.
+1. 필드 위치. WEMIX `Header`는 업스트림 15필드(`ParentHash`~`Nonce`) 뒤에 `BaseFee`가 오고, 그 바로 뒤에 WEMIX 필드 `Fees`(`*big.Int`), `Rewards`, `MinerNodeId`, `MinerNodeSig`(모두 `[]byte`)가 `rlp:"optional"`로 이어진다. `go-wbft`는 이 네 필드 뒤에 `WithdrawalsHash`, `BlobGasUsed`, `ExcessBlobGas`, `ParentBeaconRoot`를 붙인다. 업스트림에서 `BaseFee` 다음 자리인 `WithdrawalsHash`가 WEMIX(`go-wbft`)에서는 6번째 선택 필드가 된다(`BaseFee`, `Fees`, `Rewards`, `MinerNodeId`, `MinerNodeSig` 다음).
+2. 해시. 규칙은 높이가 아니라 다음으로 정해진다.
+   - `go-wemix`의 `Header.Hash()`는 프로세스 설정 `params.ConsensusMethod`가 PoW면 `HeaderLegacy`(WEMIX 필드가 없는 형태)를, 아니면 전체 헤더를 RLP 해시한다(`block.go:172-177`, `wemix/miner/miner.go:88`). 한 노드 안에서는 모든 높이에 같은 규칙이 쓰인다.
+   - `go-wbft`의 `Header.Hash()`는 헤더마다 `Difficulty`가 `WBFTDefaultDifficulty`와 같으면 `WBFTFilteredHeader`(seal을 뺀 형태)를, 아니면 전체 헤더를 해시한다(`core/types/block.go:123-133`). `HeaderLegacy` 분기는 없다.
+   - 따라서 체인별 프로필은 설정값(WEMIX 합의 방식) 또는 헤더 필드(WBFT difficulty)로 해시 규칙을 고른다. 이 선택은 `WithHeaderDecoder` 안에서 한다.
+3. 훅이 해야 할 일. 현행 `decodeHeader`는 "21개 뒤의 접미 필드 최대 2개"를 가정한다. WEMIX는 필드가 중간에 끼므로 이 가정이 맞지 않는다. 그래서 `WithHeaderDecoder`가 접미 방식이 아니라 전체 헤더를 직접 읽고 위 규칙으로 해시를 계산해 `Block.Hash`를 채워야 한다.
+   `WithHeaderDecoder`는 RLP 경로만 바꾼다. RPC JSON 블록(`DecodeBlock`, `evm.go:171`), `EncodeHeaderJSON`, 엉클 해시는 여전히 프로필의 헤더 해셔를 쓴다. Phase 4에서 이 경로들도 함께 설계해야 한다. `types.Header`에 WEMIX 필드가 없으므로 모델의 `Block`로 바로 옮기는 것이 이 훅의 존재 이유다.
 4. 모델 확장. WEMIX 네 필드는 `model.Block`에 자리가 없다. `evm.header` 확장(`headerFieldsKey`)처럼 `wemix.header` 확장 키를 `model.NewExtKey`로 등록하고 `model.RegisterExtCodec`으로 코덱을 둬야 한다. 확장 키 추가는 저장 형식에 새 항목을 더하는 일이므로 Phase 4 설계 승인이 필요하다. 이 Phase에서는 만들지 않는다.
-5. 검증 한계. 실제 `go-wemix` 블록이 없어서(HOLD) 위 레이아웃은 소스 읽기로만 확인했고, 합성 벡터는 Phase 4에서 `go-wemix` 소스로 인코딩해 만든다. 미확인: 메인넷 높이별 해시 규칙 전환점.
+5. 검증 한계. 실제 `go-wemix` 블록이 없어서(HOLD) 위 레이아웃은 소스 읽기로만 확인했고, 합성 벡터는 Phase 4에서 `go-wemix` 소스로 인코딩해 만든다. 미확인: WEMIX 메인넷이 PoW 설정에서 다른 합의 방식으로 바뀐 시점과 그때의 해시 연속성.
 
 ---
 

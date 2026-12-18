@@ -13,12 +13,17 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
+// The decoder hooks below are called from several goroutines at once
+// (blocks and receipts are decoded in parallel), so each must be safe for
+// concurrent use. A hook that returns no error returns a non-nil value, and
+// passing a nil hook to an option is a programming error.
+
 // HeaderDecoder decodes the consensus (RLP) encoding of a block header into a
 // header-only model block: header fields, extensions and Hash are set, while
 // Transactions, Uncles, Withdrawals and Size are left for the body decoder.
 // The decoder owns the hash rule of its layout. A chain whose header cannot
 // be read as the upstream layout with optional suffix fields (WEMIX puts
-// extra fields between BaseFee and WithdrawalsHash) replaces it.
+// four fields between BaseFee and WithdrawalsHash) replaces it.
 type HeaderDecoder func(raw []byte) (*model.Block, error)
 
 // BodyDecoder completes b, which holds the decoded header, from the
@@ -42,7 +47,9 @@ type BinaryReceiptDecoder func(enc []byte) (*model.Receipt, error)
 type BlobSchedule func(b *model.Block) (price *big.Int, ok bool)
 
 // WithHeaderDecoder replaces the decoding of consensus header encodings
-// (default: the upstream layout with the known suffix fields).
+// (default: the upstream layout with the known suffix fields). It covers the
+// RLP path only: JSON blocks from RPC (DecodeBlock) and uncle hashes still use
+// the profile's header hasher.
 func WithHeaderDecoder(d HeaderDecoder) Option {
 	return func(p *Profile) { p.headerDecoder = d }
 }
