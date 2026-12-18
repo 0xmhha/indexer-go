@@ -37,7 +37,7 @@ func (s *rangeLogStore) GetLogs(_ context.Context, f *port.LogFilter) ([]*model.
 	}
 	to := f.ToBlock
 	if to == 0 {
-		to = s.mockStorage.latestHeight
+		to = s.latestHeight
 	}
 	var logs []*model.Log
 	for n := f.FromBlock; n <= to; n++ {
@@ -158,7 +158,7 @@ func TestGetLogsGenesisBlockHashIsBounded(t *testing.T) {
 	s, store := newLogLimitServer(1)
 	defer s.Close()
 	genesis := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(0)})
-	store.mockStorage.blocksByHash = map[common.Hash]*types.Block{genesis.Hash(): genesis}
+	store.blocksByHash = map[common.Hash]*types.Block{genesis.Hash(): genesis}
 	_, err := logQuery(s, `{"blockHash":"`+genesis.Hash().Hex()+`"}`)
 	require.NotNil(t, err)
 	assert.Equal(t, LimitExceeded, err.Code)
