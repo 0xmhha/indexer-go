@@ -31,7 +31,7 @@ const (
 //
 // The FilterManager owns the filters it holds. GetFilter returns a shallow
 // copy: changing the copy does not change the stored filter, which only
-// SetPollPoint, UpdateLastPollBlock and UpdateLastPendingTxIndex update
+// SetPollPoint and UpdateLastPollBlock update
 // (under the manager's lock). LogFilter is shared with the stored filter, so
 // it must not change after NewFilter.
 type Filter struct {
@@ -80,9 +80,6 @@ type FilterManager struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 
-	// pendingPool tracks pending transactions for PendingTxFilterType filters
-	pendingPool *PendingPool
-
 	// randRead fills its argument with random bytes (crypto/rand.Read);
 	// tests replace it.
 	randRead func([]byte) (int, error)
@@ -107,20 +104,6 @@ func NewFilterManager(parentCtx context.Context, timeout time.Duration) *FilterM
 	go fm.cleanupLoop()
 
 	return fm
-}
-
-// NewFilterManagerWithPendingPool creates a new filter manager with pending transaction support
-func NewFilterManagerWithPendingPool(parentCtx context.Context, timeout time.Duration, pendingPool *PendingPool) *FilterManager {
-	fm := NewFilterManager(parentCtx, timeout)
-	fm.pendingPool = pendingPool
-	return fm
-}
-
-// SetPendingPool sets the pending transaction pool
-func (fm *FilterManager) SetPendingPool(pool *PendingPool) {
-	fm.mu.Lock()
-	defer fm.mu.Unlock()
-	fm.pendingPool = pool
 }
 
 // fallbackClient is the owner of filters created without a client address
@@ -181,11 +164,6 @@ func (fm *FilterManager) NewFilterForClient(client string, filterType FilterType
 		LastPollAt:    now,
 		Decode:        decode,
 		Client:        client,
-	}
-
-	// For pending transaction filters, initialize the last index to current pool index
-	if filterType == PendingTxFilterType && fm.pendingPool != nil {
-		filter.LastPendingTxIndex = fm.pendingPool.CurrentIndex()
 	}
 
 	fm.filters[id] = filter
@@ -343,7 +321,6 @@ func (fm *FilterManager) Close() {
 	fm.cancel()
 	<-fm.cleanupDone
 
-	// Note: PendingPool should be closed separately if created externally
 	// Only close if owned by FilterManager
 }
 
@@ -553,8 +530,10 @@ func (fm *FilterManager) GetBlockHashesSinceLastPoll(ctx context.Context, store 
 	return hashes, height, hash, nil
 }
 
-// GetPendingTransactionsSinceLastPoll returns new pending transactions since the last poll
-// Returns pending transaction hashes that have been seen since the filter's last poll
+// GetPendingTransactionsSinceLastPoll returns the pending transactions seen
+// since the filter's last poll. The indexer has no pending transaction source,
+// so a pending transaction filter always yields an empty list. It returns nil
+// for an unknown filter or one of another type.
 func (fm *FilterManager) GetPendingTransactionsSinceLastPoll(ctx context.Context, store port.QueryStore, filterID string) ([]common.Hash, error) {
 	filter, exists := fm.GetFilter(filterID)
 	if !exists {
@@ -565,45 +544,5 @@ func (fm *FilterManager) GetPendingTransactionsSinceLastPoll(ctx context.Context
 		return nil, nil
 	}
 
-	// Check if pending pool is configured
-	fm.mu.RLock()
-	pool := fm.pendingPool
-	fm.mu.RUnlock()
-
-	if pool == nil {
-		// No pending pool configured, return empty list
-		return []common.Hash{}, nil
-	}
-
-	// Get transactions since the last poll index
-	hashes, newIndex := pool.GetTransactionsSince(filter.LastPendingTxIndex)
-
-	// Update the filter's last pending tx index
-	fm.UpdateLastPendingTxIndex(filterID, newIndex)
-
-	return hashes, nil
-}
-
-// UpdateLastPendingTxIndex updates the last seen pending tx index for a filter
-func (fm *FilterManager) UpdateLastPendingTxIndex(id string, index uint64) {
-	fm.mu.Lock()
-	defer fm.mu.Unlock()
-
-	if filter, exists := fm.filters[id]; exists {
-		filter.LastPendingTxIndex = index
-		filter.LastPollAt = time.Now()
-	}
-}
-
-// GetPendingPoolSize returns the number of pending transactions in the pool
-// Returns 0 if no pending pool is configured
-func (fm *FilterManager) GetPendingPoolSize() int {
-	fm.mu.RLock()
-	pool := fm.pendingPool
-	fm.mu.RUnlock()
-
-	if pool == nil {
-		return 0
-	}
-	return pool.Size()
+	return []common.Hash{}, nil
 }
