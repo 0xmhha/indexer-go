@@ -104,7 +104,9 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 		if runCtx.Err() != nil || ci.status != StatusStarting || ci.starting != starting {
 			// The start was cancelled or taken over while the factory ran:
 			// the failure belongs to a start nobody waits for. Same rule as
-			// for a factory that succeeds late.
+			// for a factory that succeeds late. The error is only logged, so a
+			// real factory failure that coincides with a cancel is not lost.
+			ci.logger.Warn("chain start failed after it was cancelled", zap.Error(err))
 			if ci.status == StatusStarting && ci.starting == starting {
 				ci.setStatusLocked(StatusStopped)
 			}
@@ -150,8 +152,10 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	return nil
 }
 
-// finishStoppedStart ends a start that a Stop cancelled: it closes idx (nil
-// when the factory built none). It does not touch the status; Stop owns it.
+// finishStoppedStart ends a start that was cancelled or superseded: it closes
+// idx (nil when the factory built none). It does not touch the status; Stop
+// owns it. The failure of such a start is logged but not reported to the
+// failure policy.
 func (ci *ChainInstance) finishStoppedStart(idx Indexer) error {
 	if idx != nil {
 		idx.Close()
