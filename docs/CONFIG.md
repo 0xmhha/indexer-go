@@ -167,6 +167,8 @@ api:
   graphql:
     max_depth: 15                       # 필드 중첩 깊이 상한 (0 = 제한 없음)
     max_complexity: 5000                # 복잡도 상한 (0 = 제한 없음)
+  jsonrpc:
+    max_filters_per_client: 64          # 클라이언트 주소마다 활성 JSON-RPC 필터 상한 (1 이상, 환경 변수 INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT)
   subscription_engine: true             # GraphQL 구독을 구독 엔진으로 전달 (false = 이전 방식)
 
   # REST API(refactoring plan R4-4): 클라이언트가 자주 폴링하는 조회를 GET으로 제공한다.
@@ -234,7 +236,14 @@ api:
   #   크면 go-ethereum처럼 오류 -32000 "invalid block range params"로 답하고 저장소를 읽지 않는다
   #   (eth_newFilter도 명시한 역순 범위를 거절한다). 색인된 블록이 없으면 빈 결과다. 제네시스 블록의
   #   blockHash도 빈 결과다(로그가 없다). eth_getFilterChanges는 이 범위 상한을 받지 않는다.
-  # - JSON-RPC 필터(eth_newFilter 등): 서버 전체에서 활성 필터 4,096개. 넘으면 -32060.
+  # - JSON-RPC 필터(eth_newFilter, eth_newBlockFilter, eth_newPendingTransactionFilter): 서버 전체에서
+  #   활성 필터 4,096개, 클라이언트 주소마다 api.jsonrpc.max_filters_per_client개(기본 64). 넘으면 -32060.
+  #   클라이언트 주소는 rate_limit이 쓰는 값과 같다(연결의 peer, 또는 trusted_proxies의 프록시가 전달한
+  #   주소). eth_uninstallFilter나 만료(5분 동안 조회 없음)가 슬롯을 돌려준다. 요청에 주소가 없는
+  #   내부 호출은 하나의 대체 버킷을 함께 쓴다. trusted_proxies 없이 리버스 프록시 뒤에 두면 모든
+  #   클라이언트가 프록시 주소 하나로 보여 상한을 함께 쓴다.
+  #   필터 하나의 크기도 묶는다. 토픽 자리 4개, 자리마다 값 1,000개, 주소 1,000개(go-ethereum과 같다).
+  #   넘으면 eth_newFilter와 eth_getLogs가 -32602로 거절한다.
   #   필터 ID는 128비트 난수(0x + 32자리 hex)다.
   # - rate_limit이 기억하는 클라이언트 주소는 65,536개다. 넘으면 가장 오래 쓰지 않은
   #   주소부터 잊고, 그 주소가 돌아오면 새 버스트를 받는다.

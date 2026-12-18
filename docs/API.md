@@ -98,7 +98,7 @@ curl -s http://127.0.0.1:8080/rpc \
 
 ### 요청 상한과 오류 코드
 
-GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`)와 속도 제한(`api.rate_limit`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
+GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`)는 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
 
 | 상한 | 값 | 넘었을 때 |
 | --- | --- | --- |
@@ -108,7 +108,8 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`)와 속도 �
 | JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |
 | JSON-RPC 배치 속도 | 항목마다 토큰 1개 | HTTP 429, `Retry-After: 1`, `-32005` |
 | `eth_getLogs`, `eth_getFilterLogs` | 10,000블록, 10,000행 | `-32060` |
-| 활성 필터 | 4,096개 | `-32060` |
+| 활성 필터 | 서버 전체 4,096개, 클라이언트 주소마다 64개(`max_filters_per_client`) | `-32060` |
+| 로그 필터 크기 (`eth_newFilter`, `eth_getLogs`) | 토픽 자리 4개, 자리마다 값 1,000개, 주소 1,000개 | `-32602` |
 | 알림 스트림 클라이언트 메시지 | 4 KiB | close 1009 |
 
 `eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
