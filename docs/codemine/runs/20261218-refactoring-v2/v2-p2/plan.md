@@ -198,6 +198,28 @@ Phase 2는 행위 보존 리팩토링이다. 저장 형식과 외부 출력을 �
 
 **충돌**: P0-5가 `pkg/chains/evm/evm.go:157-295,307`(헤더 commitment 검증, `h.Number == nil` 방어)를 고친다. 같은 파일이므로 P0-5 머지 뒤에 시작한다.
 
+**wemixheader 설계(구현 결과 반영, 코드는 만들지 않는다)**
+
+구현한 훅의 실제 시그니처는 초안과 다르다. 초안의 `WithHeaderDecoder`는 `(*model.Block, common.Hash, error)`를 돌려주려 했으나, 해시 규칙이 레이아웃에 묶여 있어 해시를 `Block.Hash`에 담아 돌려주는 쪽이 단순하다. 헤더 길이를 쓰는 `Size` 계산 때문에 본문 훅도 인코딩된 헤더를 받는다.
+
+| 훅 | 구현한 시그니처 | 기본값 |
+| --- | --- | --- |
+| `WithHeaderDecoder` | `func(raw []byte) (*model.Block, error)` (헤더 필드, 확장, `Hash`를 채운 헤더 전용 블록) | 업스트림 21필드 + 접미 2필드 읽기와 `hashHeader` |
+| `WithBodyDecoder` | `func(b *model.Block, header, body []byte) error` (`Uncles`, `Withdrawals`, `Transactions`, `Size`를 채움) | 업스트림 본문 |
+| `WithReceiptDecoder` | `func(raw json.RawMessage) (*model.Receipt, error)` | go-ethereum 영수증 JSON |
+| `WithBinaryReceiptDecoder` | `func(enc []byte) (*model.Receipt, error)` (타입 바이트 없는 합의 인코딩. 상태, 누적 가스, 블룸, 로그 주소·토픽·데이터만 채움) | 업스트림 영수증 |
+| `WithBlobSchedule` | `func(b *model.Block) (*big.Int, bool)` | nil. 바이너리 영수증의 블롭 트랜잭션에만 쓰이고, 없으면 `BlobGasPrice`는 nil이다 |
+
+행위 보존에서 달라진 점은 두 가지다. 첫째, `DecodeBlockRLP`에서 헤더 해시 계산이 본문 구조 검사보다 먼저 일어난다. 둘 다 오류를 내는 입력에서는 보고되는 오류가 달라질 수 있다. 정상 입력의 결과는 같다. 센티넬 오류(`ErrHashMismatch`, `ErrInvalidHeaderNumber`)는 `%w`로 이어져 `errors.Is`가 그대로 동작한다. 이 센티넬을 바이너리 경로에서 검사하는 외부 호출자는 `grep`으로 찾지 못했다. 둘째, 헤더 디코딩 오류가 항상 `evm: decode header RLP:`로 감싸진다.
+
+WEMIX 헤더(`go-wemix/core/types/block.go:71-102`, `go-wbft/core/types/block.go`에서 확인):
+
+1. 필드 위치. WEMIX `Header`는 업스트림 15필드(`ParentHash`~`Nonce`) 뒤에 `BaseFee`가 오고, 그 바로 뒤에 WEMIX 필드 `Fees`(`*big.Int`), `Rewards`, `MinerNodeId`, `MinerNodeSig`(모두 `[]byte`)가 `rlp:"optional"`로 이어진다. `go-wbft`는 이 네 필드 뒤에 `WithdrawalsHash`, `BlobGasUsed`, `ExcessBlobGas`, `ParentBeaconRoot`를 붙인다. 업스트림에서 `BaseFee` 다음 자리인 `WithdrawalsHash`가 WEMIX에서는 8번째 선택 필드가 된다.
+2. 해시. `go-wemix`의 `Header.Hash()`는 PoW 구간에서는 `HeaderLegacy`(WEMIX 필드가 없는 형태)를, 그 밖에는 전체 헤더를 RLP 해시한다(`block.go:172-177`). 해시 규칙이 높이 구간마다 달라서 `WithHeaderHasher` 하나(`*types.Header -> Hash`)로는 표현할 수 없다.
+3. 훅이 해야 할 일. 현행 `decodeHeader`는 "21개 뒤의 접미 필드 최대 2개"를 가정한다. WEMIX는 필드가 중간에 끼므로 이 가정이 맞지 않는다. 그래서 `WithHeaderDecoder`가 접미 방식이 아니라 전체 헤더를 직접 읽고 구간별 해시를 계산해 `Block.Hash`를 채워야 한다. `types.Header`에 WEMIX 필드가 없으므로 모델의 `Block`로 바로 옮기는 것이 이 훅의 존재 이유다.
+4. 모델 확장. WEMIX 네 필드는 `model.Block`에 자리가 없다. `evm.header` 확장(`headerFieldsKey`)처럼 `wemix.header` 확장 키를 `model.NewExtKey`로 등록하고 `model.RegisterExtCodec`으로 코덱을 둬야 한다. 확장 키 추가는 저장 형식에 새 항목을 더하는 일이므로 Phase 4 설계 승인이 필요하다. 이 Phase에서는 만들지 않는다.
+5. 검증 한계. 실제 `go-wemix` 블록이 없어서(HOLD) 위 레이아웃은 소스 읽기로만 확인했고, 합성 벡터는 Phase 4에서 `go-wemix` 소스로 인코딩해 만든다. 미확인: 메인넷 높이별 해시 규칙 전환점.
+
 ---
 
 ### V2-P2-e: `b.Geth`/`b.GethReceipts` 소비자 제거
