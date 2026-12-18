@@ -2,7 +2,9 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"net"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -51,35 +53,52 @@ func (s *silentServer) close() {
 }
 
 func TestSendMailTimesOutOnSilentServer(t *testing.T) {
-	for _, useTLS := range []bool{true, false} {
-		name := "plain"
-		if useTLS {
-			name = "tls"
+	const limit = 100 * time.Millisecond
+	// How the limit reaches sendMail: the handler's own timeouts with a
+	// context that has no deadline, or the context's deadline alone.
+	limits := map[string]func(h *EmailHandler) (context.Context, context.CancelFunc){
+		"handler timeouts": func(h *EmailHandler) (context.Context, context.CancelFunc) {
+			h.dialTimeout, h.sessionTimeout = limit, limit
+			return context.WithCancel(context.Background())
+		},
+		"context deadline": func(*EmailHandler) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), limit)
+		},
+	}
+	for limitName, withLimit := range limits {
+		for _, useTLS := range []bool{true, false} {
+			name := limitName + "/plain"
+			if useTLS {
+				name = limitName + "/tls"
+			}
+			t.Run(name, func(t *testing.T) {
+				srv := newSilentServer(t)
+				host, port, err := net.SplitHostPort(srv.ln.Addr().String())
+				require.NoError(t, err)
+				portNum, err := strconv.Atoi(port)
+				require.NoError(t, err)
+				h := injectionTestHandler(EmailConfig{SMTPHost: host, SMTPPort: portNum, UseTLS: useTLS})
+				ctx, cancel := withLimit(h)
+				defer cancel()
+
+				start := time.Now()
+				done := make(chan error, 1) // buffered: the sender never blocks on a gone test
+				go func() { done <- h.sendMail(ctx, []string{"u@example.com"}, nil, []byte("x")) }()
+
+				select {
+				case err := <-done:
+					require.Error(t, err)
+					var netErr net.Error
+					timedOut := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
+					assert.True(t, timedOut, "a timeout, got: %v", err)
+					assert.Less(t, time.Since(start), 2*time.Second)
+				case <-time.After(3 * time.Second):
+					// Release the stuck connection so the goroutine can end.
+					srv.close()
+					<-done
+					t.Fatal("sendMail did not return within its limit")
+				}
+			})
 		}
-		t.Run(name, func(t *testing.T) {
-			srv := newSilentServer(t)
-			host, port, err := net.SplitHostPort(srv.ln.Addr().String())
-			require.NoError(t, err)
-			var portNum int
-			for _, c := range port {
-				portNum = portNum*10 + int(c-'0')
-			}
-			h := injectionTestHandler(EmailConfig{SMTPHost: host, SMTPPort: portNum, UseTLS: useTLS})
-
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			done := make(chan error, 1) // buffered: the sender never blocks on a gone test
-			go func() { done <- h.sendMail(ctx, []string{"u@example.com"}, nil, []byte("x")) }()
-
-			select {
-			case err := <-done:
-				assert.Error(t, err)
-			case <-time.After(5 * time.Second):
-				// Release the stuck connection so the goroutine can end.
-				srv.close()
-				<-done
-				t.Fatal("sendMail did not return within its context deadline")
-			}
-		})
 	}
 }

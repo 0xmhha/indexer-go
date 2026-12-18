@@ -27,6 +27,11 @@ type EmailHandler struct {
 
 	// Rate limiting
 	rateLimiter *rateLimiter
+
+	// dialTimeout and sessionTimeout override smtpDialTimeout and
+	// smtpSessionTimeout when positive (a seam for tests).
+	dialTimeout    time.Duration
+	sessionTimeout time.Duration
 }
 
 // rateLimiter implements a simple token bucket rate limiter.
@@ -380,9 +385,16 @@ func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte
 		auth = smtp.PlainAuth("", h.config.SMTPUsername, h.config.SMTPPassword, h.config.SMTPHost)
 	}
 
-	dialCtx, cancelDial := context.WithTimeout(ctx, smtpDialTimeout)
+	dialLimit, sessionLimit := smtpDialTimeout, smtpSessionTimeout
+	if h.dialTimeout > 0 {
+		dialLimit = h.dialTimeout
+	}
+	if h.sessionTimeout > 0 {
+		sessionLimit = h.sessionTimeout
+	}
+	dialCtx, cancelDial := context.WithTimeout(ctx, dialLimit)
 	defer cancelDial()
-	netDialer := &net.Dialer{Timeout: smtpDialTimeout}
+	netDialer := &net.Dialer{Timeout: dialLimit}
 	var conn net.Conn
 	var err error
 	if h.config.UseTLS {
@@ -395,7 +407,7 @@ func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte
 	}
 	defer func() { _ = conn.Close() }()
 
-	deadline := time.Now().Add(smtpSessionTimeout)
+	deadline := time.Now().Add(sessionLimit)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
