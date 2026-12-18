@@ -1,6 +1,6 @@
 # V2-P3A 진행 기록 (P3A-0 ~ P3A-2)
 
-브랜치 `refactor/postgres-batch-lookups`, 기준 main `5a986be`. 범위는 `pkg/storage/postgres`와 이 문서뿐이다. P3A-3 이후(Coordinator 추출, 메서드 이동)는 시작하지 않았다.
+브랜치 `refactor/postgres-batch-lookups`, 처음 기준 main `5a986be`(검토 때 `226c714`로, PR 전에 최신 main으로 rebase했다. 아래 커밋 해시는 처음 값이다). 범위는 `pkg/storage/postgres`와 이 문서뿐이다. P3A-3 이후(Coordinator 추출, 메서드 이동)는 시작하지 않았다.
 
 ## 커밋
 
@@ -88,3 +88,7 @@ PostgreSQL 테스트는 모두 `scripts/test-postgres.sh`의 일회용 컨테이
 - 이 단계에서 `pkg/execution`, `pkg/fetch`, `execwire`, `x/`, `pkg/core/port`는 바꾸지 않았다. `MaxConns != 4` 검사 6곳도 그대로다.
 - P3A-3(Coordinator), 메서드 이동은 시작하지 않았다.
 
+
+## 검토 뒤 정리
+
+- 풀 가드 `TestOnlyOnePoolIsCreated`가 식별자 `pgxpool`만 보던 것을 import 경로로 판정하게 고쳤다. 이름을 바꾼 import(`pp "github.com/jackc/pgx/v5/pgxpool"`)와 dot import도 잡는다.
