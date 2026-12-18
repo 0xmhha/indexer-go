@@ -111,7 +111,7 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`)와 속도 �
 | 활성 필터 | 4,096개 | `-32060` |
 | 알림 스트림 클라이언트 메시지 | 4 KiB | close 1009 |
 
-`eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
+`eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 
 ## 5. WebSocket·구독·알림
 
