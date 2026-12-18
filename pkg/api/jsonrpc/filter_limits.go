@@ -6,10 +6,12 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
-// Size caps of one log filter, the same as go-ethereum's eth/filters
-// (maxTopics, maxSubTopics, maxAddresses). Without them a 2 MiB request
-// could hold a filter of tens of thousands of addresses, and every client
-// may hold many filters.
+// Size caps of one log filter. The topic bounds are go-ethereum v1.16.5's
+// maxTopics (4) and maxSubTopics (1000) in eth/filters/api.go. The address
+// bound matches ethconfig.LogQueryLimit (1000), which geth applies to GetLogs
+// only; this server also applies it to eth_newFilter. Without them a 2 MiB
+// request could hold a filter of tens of thousands of addresses, and every
+// client may hold many filters.
 const (
 	maxLogFilterTopics      = 4
 	maxLogFilterTopicValues = 1000
