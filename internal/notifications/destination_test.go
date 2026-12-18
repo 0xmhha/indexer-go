@@ -115,3 +115,28 @@ func TestWebhookValidateRefusesInternalDestinations(t *testing.T) {
 	slack := &NotificationSetting{Type: NotificationTypeSlack, Destination: Destination{SlackWebhookURL: "http://127.0.0.1:9/hook"}}
 	require.Error(t, NewSlackHandler(nil, zap.NewNop()).Validate(slack))
 }
+
+// TestBlockedIPv6SpecialRanges: IPv6 transition ranges wrap internal IPv4
+// addresses, so they are refused whole.
+func TestBlockedIPv6SpecialRanges(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"2002:7f00:1::1":                       true, // 6to4 around 127.0.0.1
+		"2002:a9fe:a9fe::":                     true, // 6to4 around 169.254.169.254
+		"2001:0:4136:e378:8000:63bf:3fff:fdd2": true, // Teredo
+		"::ffff:0:0:1":                         true, // IPv4-translated
+		"100::1":                               true, // discard-only
+		"2606:4700:4700::1111":                 false,
+		"2001:4860:4860::8888":                 false,
+	} {
+		ip := net.ParseIP(addr)
+		require.NotNil(t, ip, addr)
+		assert.Equal(t, want, blockedIP(ip), addr)
+	}
+}
+
+func TestCheckDestinationBlocksEmbeddedIPv4(t *testing.T) {
+	for _, raw := range []string{"http://[2002:7f00:0001::1]/", "http://[2001:0000::]/"} {
+		assert.ErrorIs(t, checkDestination(raw, false), errBlockedDestination, raw)
+		assert.NoError(t, checkDestination(raw, true), raw)
+	}
+}

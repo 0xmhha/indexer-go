@@ -41,6 +41,13 @@ var blockedNets = func() []*net.IPNet {
 		"64:ff9b::/96",    // NAT64 (reaches IPv4 inside)
 		"64:ff9b:1::/48",  // local-use NAT64
 		"2001:db8::/32",   // documentation
+		// IPv6 transition and special ranges that wrap an internal IPv4
+		// address (2002:7f00:1::1 is 127.0.0.1 inside 6to4), so they are
+		// refused whole to keep SSRF out through them.
+		"2002::/16",       // 6to4
+		"2001::/32",       // Teredo
+		"::ffff:0:0:0/96", // IPv4-translated (SIIT)
+		"100::/64",        // discard-only
 	} {
 		_, n, err := net.ParseCIDR(cidr)
 		if err != nil {
