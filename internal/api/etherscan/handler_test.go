@@ -727,3 +727,30 @@ func TestServeHTTP_PostFormParameters(t *testing.T) {
 func TestHandler_ImplementsHTTPHandler(t *testing.T) {
 	var _ http.Handler = (*Handler)(nil)
 }
+
+func postForm(h *Handler, size int) *httptest.ResponseRecorder {
+	body := "module=contract&action=verifysourcecode&sourceCode=" + strings.Repeat("a", size)
+	req := httptest.NewRequest("POST", "/api", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestRequestBodyOverLimitIs413(t *testing.T) {
+	h := newTestHandler(newMockStorage(), nil)
+	rec := postForm(h, 3<<20)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	resp := parseResponse(t, rec)
+	assert.Equal(t, "0", resp.Status)
+	assert.Equal(t, "NOTOK", resp.Message)
+	assert.Contains(t, resp.Result, "exceeds the limit")
+}
+
+func TestRequestBodyUnderLimitIsServed(t *testing.T) {
+	h := newTestHandler(newMockStorage(), nil)
+	rec := postForm(h, maxRequestBodyBytes/2)
+	assert.NotEqual(t, http.StatusRequestEntityTooLarge, rec.Code)
+	resp := parseResponse(t, rec)
+	assert.NotContains(t, resp.Result, "exceeds the limit")
+}

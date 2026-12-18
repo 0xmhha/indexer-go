@@ -125,6 +125,11 @@ func (h *Handler) Close() {
 	h.wg.Wait()
 }
 
+// maxRequestBodyBytes caps a request body (2 MiB, as the JSON-RPC endpoint).
+// A larger body is answered with HTTP 413 before it is read to the end. The
+// standard library's own form limit is 10 MiB.
+const maxRequestBodyBytes = 2 << 20
+
 // ServeHTTP handles incoming requests
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
@@ -135,7 +140,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Also check form values for POST requests
 	if r.Method == http.MethodPost {
-		if err := r.ParseForm(); err == nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+		err := r.ParseForm()
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			h.sendError(w, fmt.Sprintf("Request body exceeds the limit of %d bytes", tooLarge.Limit))
+			return
+		}
+		if err == nil {
 			if module == "" {
 				module = r.FormValue("module")
 			}
