@@ -246,39 +246,141 @@ func (s *Store) setMetaUint(ctx context.Context, name string, v uint64) error {
 	return err
 }
 
-// GetTransactions implements port.Reader.
+// maxHashesPerQuery caps how many hashes one batch lookup sends in its
+// ANY($1) array. Larger inputs are read in several queries so a single
+// statement and its parameter stay bounded.
+const maxHashesPerQuery = 10000
+
+// hashChunks splits hashes into slices of at most maxHashesPerQuery.
+func hashChunks(hashes []common.Hash) [][]common.Hash {
+	var chunks [][]common.Hash
+	for len(hashes) > maxHashesPerQuery {
+		chunks = append(chunks, hashes[:maxHashesPerQuery])
+		hashes = hashes[maxHashesPerQuery:]
+	}
+	if len(hashes) > 0 {
+		chunks = append(chunks, hashes)
+	}
+	return chunks
+}
+
+func hashBytes(hashes []common.Hash) [][]byte {
+	out := make([][]byte, len(hashes))
+	for i, h := range hashes {
+		out[i] = h.Bytes()
+	}
+	return out
+}
+
+// storedTransaction is one row of a batch transaction lookup.
+type storedTransaction struct {
+	data      []byte
+	number    int64
+	index     int32
+	blockHash []byte
+}
+
+// GetTransactions implements port.Reader: one query per maxHashesPerQuery
+// hashes. Items are in input order; an unreadable hash leaves a nil item
+// and the error returned is the one of the lowest input index. A failed
+// query leaves every item nil.
 func (s *Store) GetTransactions(ctx context.Context, hashes []common.Hash) ([]*model.Transaction, []*port.TxLocation, error) {
 	txs := make([]*model.Transaction, len(hashes))
 	locs := make([]*port.TxLocation, len(hashes))
 	var first error
-	for i, h := range hashes {
-		tx, loc, err := s.GetTransaction(ctx, h)
-		if err != nil {
-			if first == nil {
-				first = err
-			}
-			continue
+	offset := 0
+	for _, chunk := range hashChunks(hashes) {
+		rows, err := s.q(ctx).Query(ctx, "SELECT hash, data, block_number, tx_index, block_hash FROM exec_visible_transactions WHERE hash = ANY($1)", hashBytes(chunk))
+		var found map[common.Hash]storedTransaction
+		if err == nil {
+			found, err = collectStored(rows, func(r pgx.Rows) (common.Hash, storedTransaction, error) {
+				var (
+					hash []byte
+					t    storedTransaction
+				)
+				err := r.Scan(&hash, &t.data, &t.number, &t.index, &t.blockHash)
+				return common.BytesToHash(hash), t, err
+			})
 		}
-		txs[i], locs[i] = tx, loc
+		if err != nil {
+			return make([]*model.Transaction, len(hashes)), make([]*port.TxLocation, len(hashes)), err
+		}
+		for i, h := range chunk {
+			st, ok := found[h]
+			if !ok {
+				first = firstError(first, port.ErrNotFound)
+				continue
+			}
+			tx, err := model.DecodeTransaction(st.data)
+			if err != nil {
+				first = firstError(first, err)
+				continue
+			}
+			txs[offset+i] = tx
+			locs[offset+i] = &port.TxLocation{BlockHeight: uint64(st.number), TxIndex: uint64(st.index), BlockHash: common.BytesToHash(st.blockHash)}
+		}
+		offset += len(chunk)
 	}
 	return txs, locs, first
 }
 
-// GetReceipts implements port.Reader.
+// GetReceipts implements port.Reader, batched like GetTransactions.
 func (s *Store) GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error) {
 	out := make([]*model.Receipt, len(hashes))
 	var first error
-	for i, h := range hashes {
-		r, err := s.GetReceipt(ctx, h)
-		if err != nil {
-			if first == nil {
-				first = err
-			}
-			continue
+	offset := 0
+	for _, chunk := range hashChunks(hashes) {
+		rows, err := s.q(ctx).Query(ctx, "SELECT tx_hash, data FROM exec_visible_receipts WHERE tx_hash = ANY($1)", hashBytes(chunk))
+		var found map[common.Hash][]byte
+		if err == nil {
+			found, err = collectStored(rows, func(r pgx.Rows) (common.Hash, []byte, error) {
+				var hash, data []byte
+				err := r.Scan(&hash, &data)
+				return common.BytesToHash(hash), data, err
+			})
 		}
-		out[i] = r
+		if err != nil {
+			return make([]*model.Receipt, len(hashes)), err
+		}
+		for i, h := range chunk {
+			data, ok := found[h]
+			if !ok {
+				first = firstError(first, port.ErrNotFound)
+				continue
+			}
+			r, err := model.DecodeReceipt(data)
+			if err != nil {
+				first = firstError(first, err)
+				continue
+			}
+			out[offset+i] = r
+		}
+		offset += len(chunk)
 	}
 	return out, first
+}
+
+// firstError keeps the earlier of two errors: items are visited in input
+// order, so the first one set is the lowest index.
+func firstError(first, err error) error {
+	if first != nil {
+		return first
+	}
+	return err
+}
+
+// collectStored reads every row into a map keyed by hash and closes rows.
+func collectStored[V any](rows pgx.Rows, scan func(pgx.Rows) (common.Hash, V, error)) (map[common.Hash]V, error) {
+	defer rows.Close()
+	out := make(map[common.Hash]V)
+	for rows.Next() {
+		h, v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[h] = v
+	}
+	return out, rows.Err()
 }
 
 // GetReceiptsByBlockHash implements port.Reader.
