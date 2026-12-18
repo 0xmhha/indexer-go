@@ -34,9 +34,11 @@ operator-alert destination. Multi-chain clients use the corresponding chain rout
 
 The server refuses oversized or expensive requests instead of running them. Values are in [CONFIG](CONFIG.md); the table of codes is in [API](API.md#요청-상한과-오류-코드).
 
-- **GraphQL complexity.** A page field without `limit` (or with `limit` of 0 or less) is charged its default page (10, or 20 for `tokens`, `tokenHolders` and `reorgs`, 100 for `dynamicContractEvents`). A query that was close to `max_complexity` may now return `QUERY_TOO_COMPLEX` (HTTP 200, `errors[0].extensions.code`). Send an explicit small `limit`, or split the query.
+- **GraphQL complexity.** A page field without `limit` (or with `limit` of 0 or less) is charged its default page (10; 20 for `tokens`, `tokenHolders` and `reorgs`; 50 for `executionCalls`; 100 for `dynamicContractEvents`). A default given on the operation variable (`$p: PaginationInput = {limit: 100}`) counts when the request omits the variable. A query that was close to `max_complexity` may now return `QUERY_TOO_COMPLEX` (HTTP 200, `errors[0].extensions.code`). Send an explicit small `limit`, or split the query.
 - **GraphQL body.** A request body over 1 MiB gets HTTP 413 and `REQUEST_TOO_LARGE`. Send large values as variables of reasonable size or split the request.
 - **`eth_getLogs` and filters.** A range over 10,000 blocks, or more than 10,000 rows, returns JSON-RPC error `-32060`. A missing `fromBlock` means block 0 and fails on a chain past 10,000 blocks, so always pass a range, and page through history in windows of at most 10,000 blocks. `toBlock` of `0x0` or `earliest` means the latest block. `eth_newFilter` returns `-32060` while 4,096 filters are active; uninstall filters you no longer poll.
+- **Token lists.** `tokens`, `tokenHolders` and `searchTokens` no longer return everything for `limit: 0` (or less): they return the default page, and a `limit` over 100 is cut to 100. Page with `after` or `offset`.
+- **Log filters.** `eth_getFilterChanges` is not range-capped by this change; only `eth_getLogs` and `eth_getFilterLogs` are. A `fromBlock` after `toBlock`, an empty chain and the genesis `blockHash` return an empty list.
 - **JSON-RPC batches.** A batch of N items costs N rate-limit tokens. If the bucket cannot pay, nothing runs and the server answers HTTP 429 with `Retry-After: 1` and error `-32005`. Retry later or send smaller batches.
 - **Notification stream.** The stream ignores client messages and closes the connection (1009) on one over 4 KiB.
 

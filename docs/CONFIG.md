@@ -214,9 +214,12 @@ api:
 
   # 요청 크기와 호출 상한(고정값, 설정으로 바꾸지 않는다):
   # - 복잡도: limit를 생략하거나 0 이하로 준 페이지 필드는 그 리졸버가 돌려주는 기본
-  #   행 수로 계산한다(대부분 10, tokens·tokenHolders·reorgs 20, dynamicContractEvents 100).
-  #   limit를 주지 않으면 비용이 이전보다 커지므로, 행이 적으면 limit를 명시한다.
-  #   프래그먼트는 이름마다 한 번만 계산한다.
+  #   행 수로 계산한다(대부분 10, tokens·tokenHolders·reorgs 20, executionCalls 50,
+  #   dynamicContractEvents 100). 연산 정의의 변수 기본값(query($p: PaginationInput = {limit: 100}))도
+  #   요청이 변수를 보내지 않으면 그 값으로 계산한다. limit를 주지 않으면 비용이 이전보다
+  #   커지므로, 행이 적으면 limit를 명시한다. 프래그먼트는 이름마다 한 번만 계산한다.
+  # - 목록 limit: tokens, tokenHolders, searchTokens는 limit 0 이하를 기본 행 수(20, 20, 10)로 읽고
+  #   100을 넘으면 100으로 자른다. 이전에는 0 이하가 저장소 전체를 읽었다. offset이 음수이면 0으로 읽는다.
   # - /graphql 본문 1 MiB: 넘으면 HTTP 413, extensions.code: REQUEST_TOO_LARGE.
   # - /api(Etherscan 호환) POST 본문 2 MiB: 넘으면 HTTP 413과 status "0" 응답.
   # - JSON-RPC 본문 2 MiB, 배치 100개. 배치는 항목마다 rate_limit 토큰을 쓴다(첫 항목은
@@ -225,7 +228,9 @@ api:
   # - eth_getLogs, eth_getFilterLogs: 한 번에 최대 10,000블록, 최대 10,000행.
   #   넘으면 JSON-RPC 오류 -32060(LimitExceeded). toBlock이 0이거나 earliest여도 최신 높이까지로
   #   계산한다. 그래서 체인이 10,000블록을 넘으면 fromBlock 없이 보낸 요청(0부터 최신까지)은
-  #   실패하므로 범위를 지정해야 한다.
+  #   실패하므로 범위를 지정해야 한다. 범위는 호출마다 한 번 정해지고, fromBlock이 toBlock보다
+  #   크거나 색인된 블록이 없으면 저장소를 읽지 않고 빈 결과를 돌려준다. 제네시스 블록의
+  #   blockHash도 빈 결과다(로그가 없다). eth_getFilterChanges는 이 범위 상한을 받지 않는다.
   # - JSON-RPC 필터(eth_newFilter 등): 서버 전체에서 활성 필터 4,096개. 넘으면 -32060.
   #   필터 ID는 128비트 난수(0x + 32자리 hex)다.
   # - rate_limit이 기억하는 클라이언트 주소는 65,536개다. 넘으면 가장 오래 쓰지 않은

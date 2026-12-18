@@ -98,7 +98,7 @@ curl -s http://127.0.0.1:8080/rpc \
 
 ### 요청 상한과 오류 코드
 
-값은 고정이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
+GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`)와 속도 제한(`api.rate_limit`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
 
 | 상한 | 값 | 넘었을 때 |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ curl -s http://127.0.0.1:8080/rpc \
 | 활성 필터 | 4,096개 | `-32060` |
 | 알림 스트림 클라이언트 메시지 | 4 KiB | close 1009 |
 
-`eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다.
+`eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 
 ## 5. WebSocket·구독·알림
 
