@@ -357,7 +357,9 @@ func (s *Server) setupRoutes() {
 		if err != nil {
 			s.logger.Error("failed to create the REST API", zap.Error(err))
 		} else {
-			s.router.Handle(restPath+"/*", rest.NewHandler(gql))
+			restHandler := rest.NewHandler(gql)
+			restHandler.SetMaxOffset(s.config.MaxOffset)
+			s.router.Handle(restPath+"/*", restHandler)
 			s.logger.Info("REST API enabled", zap.String("path", restPath))
 		}
 	}
@@ -370,6 +372,7 @@ func (s *Server) setupRoutes() {
 		jsonrpcServer := jsonrpc.NewServer(s.storage, s.logger)
 		jsonrpcServer.SetMaxFiltersPerClient(s.config.JSONRPCMaxFiltersPerClient)
 		s.rpcServer = jsonrpcServer
+		jsonrpcServer.SetMaxOffset(s.config.MaxOffset)
 
 		// Set notification service if available
 		if s.notificationService != nil {

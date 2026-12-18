@@ -12,6 +12,7 @@ import (
 
 	abiDecoder "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
@@ -29,6 +30,7 @@ type Handler struct {
 	filterManager *FilterManager
 	abiDecoder    *abiDecoder.Decoder
 	notifications notifications.Service // nil when notifications are off
+	maxOffset     int                   // largest list offset a request may give; 0: no limit
 }
 
 // NewHandler creates a new JSON-RPC handler
@@ -38,6 +40,7 @@ func NewHandler(store port.QueryStore, logger *zap.Logger) *Handler {
 		logger:        logger,
 		filterManager: NewFilterManager(context.Background(), 5*time.Minute), // 5 minute filter timeout
 		abiDecoder:    abiDecoder.NewDecoder(),
+		maxOffset:     constants.DefaultMaxOffset,
 	}
 
 	// Load all stored ABIs into the decoder
@@ -96,6 +99,9 @@ func (h *Handler) Close() {
 
 // HandleMethod handles a JSON-RPC method call
 func (h *Handler) HandleMethod(ctx context.Context, method string, params json.RawMessage) (interface{}, *Error) {
+	if rpcErr := checkParamsOffset(params, h.maxOffset); rpcErr != nil {
+		return nil, rpcErr
+	}
 	if strings.HasPrefix(method, "notification_") || method == "setContractABI" || method == "deleteContractABI" || registeredMutation(method) {
 		return h.handleMethod(ctx, method, params)
 	}
