@@ -47,14 +47,19 @@ in the short Go suite. No pool, RPC or commit/ACK semantics change.
 `make check-ast` runs once in the `lint` job, after the Go lint steps and only for code
 changes. It runs the script's own tests, builds the import graph with `tools/astgraph`
 into `build/astgraph`, and runs `scripts/check_ast_boundaries.py` on it. The gate checks
-two rules: no import cycle between packages, and the six bounded contexts of the target
-architecture import only the contexts they may depend on (`--list` shows the rules,
-including the two that are not implemented yet; `--unmapped` shows packages that belong
-to no context). Violations that exist today are recorded with a reason per context pair in
-`scripts/testdata/ast_boundaries.baseline.json`. The gate fails on any violation the
-baseline does not list. When a baseline entry disappears it only prints a note; run
+three rules: no import cycle between packages; the six bounded contexts of the target
+architecture import only the contexts they may depend on, and the kernel imports no other
+package of the module, mapped or not; and the number of packages that belong to no context
+does not grow (a new package must be mapped in the script or recorded in the baseline).
+`--list` shows the rules, including the two that are not implemented yet; `--unmapped`
+shows the packages that belong to no context. Violations that exist today are recorded
+with a reason per context pair in `scripts/testdata/ast_boundaries.baseline.json`. The gate
+fails on any violation the baseline does not list. When a baseline entry disappears it only
+prints a note; run
 `python3 scripts/check_ast_boundaries.py --graph build/astgraph/graph.json --update-baseline`
-to shrink the file, and keep each group's reason. `--strict` turns stale entries into a failure.
+to shrink the file. A new group needs its reason on the command line
+(`--reason 'kernel->unmapped=why'`); without one nothing is written. `--strict` turns stale
+entries into a failure.
 
 The import-boundary Go tests stay in `pkg/chains` (`coupling_test.go`, `chain_identifiers_test.go`)
 and run with the short suite. The gate adds no `-race` or repeated runs. On a warm

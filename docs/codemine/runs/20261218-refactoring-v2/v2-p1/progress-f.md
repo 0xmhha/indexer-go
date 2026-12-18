@@ -132,3 +132,21 @@
 - GitHub Actions에서의 실제 실행과 소요 시간.
 - 캐시가 빈 러너에서 `tools/astgraph` 의존을 받는 데 걸리는 시간.
 - 전체 `go test ./...`와 `make test-ci-short`는 돌리지 않았다. 운영 코드 변경이 없고 `pkg/chains` 테스트만 바뀌었다.
+
+## 10. 검토 반영(review-f.md)
+
+- F1: `standardNames`를 부분 문자열 검사와 단어 검사 양쪽에 적용한다. EIP-4788 이름(`ParentBeaconRoot`, `parentBeaconBlockRoot`, `parent_beacon_block_root`, `BeaconRoots`, `BEACON_ROOTS_ADDRESS`)은 세지 않는다. `beacon`은 `chainWords`에 남겼고 `BeaconSlot`, `beaconBlock` 같은 이름은 센다.
+  - RED: `parentBeaconBlockRoot` 등 5개가 true로 나왔다. GREEN: 모두 false, `BeaconSlot`은 true.
+  - 한도: `pkg/core/model`(6), `pkg/core/gethconv`(4), `pkg/execution`(1) 행이 사라져 이전 값(0)으로 돌아갔다. `cmd/indexer` 3→4(`"indexer-arc"`)는 그대로다.
+- F2: 커널 패키지가 모듈 안의 다른 패키지를 import하면, 대상이 매핑 밖이어도 위반이다(`kernel->unmapped`). `pkg/core/port -> internal/userop` 한 건이 이유와 함께 기준선에 들어갔다. 테스트 보조 패키지(`EXEMPT`)는 제외한다.
+  - 매핑 밖 패키지는 기준선에 목록과 개수(69)를 둔다. 새 패키지가 생기면 이름을 적어 실패시킨다. 목록에서 사라진 것(매핑됨)은 알림만 한다.
+  - `--unmapped`는 테스트 보조 패키지를 뺀다(전에는 79개, 지금은 69개).
+  - RED: 옛 스크립트에 새 테스트를 돌리면 12개가 실패했다. 실제 저장소에서 `pkg/core/model`이 `internal/lru`를 import하면 `NEW context-dag: kernel -> unmapped`, `internal/zzfresh` 패키지를 만들면 `NEW unmapped: 70 packages ... internal/zzfresh`로 종료 코드 1이 나왔다. 임시 파일은 지웠다.
+- F3: 기준선 이유 두 건을 고쳤다. `pkg/fetch -> pkg/storage`는 `reorg.go`의 `UndoWindow` 상수만 쓴다. `pkg/source/facts -> pkg/feature`는 인터페이스 구현 단언뿐이다.
+- F5: 키가 `<맥락>-><맥락>` 형식이 아니면 오류 메시지와 종료 코드 2로 끝난다. `--update-baseline`은 이유가 비었거나 `unreviewed`인 묶음이 있으면 아무것도 쓰지 않고 종료 코드 2다. 새 묶음의 이유는 `--reason '<묶음>=<이유>'`로 준다. `NEW` 줄을 먼저 출력하고 stdout을 비운 뒤 안내를 stderr에 낸다. 안내 명령에 `--graph`를 넣었다.
+- 스크립트 테스트는 20개에서 31개가 됐다.
+
+### 후속 설계 항목(지금 고치지 않는다)
+
+- `pkg/core/port -> execwire`: 커널이 와이어 타입을 import한다(#213). 포트 시그니처를 바꿔야 해서 설계 단계에서 다룬다. `execwire`를 최소 타입 모듈로 보고 커널 예외로 둘지 정해야 한다.
+- `x/arc/nativestore -> execwire/cowstore`(#279): 설계서 L2가 의도한 간선인데 4.1절 DAG는 capabilities가 kernel만 import하게 한다. 설계서 안에서 두 문구를 맞춰야 한다.
