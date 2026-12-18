@@ -40,13 +40,13 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-3 Coordinator 추출 (PG, race)
 
-- [ ] `Pool4Coordinator`를 만들고 `Store`가 임베딩한다. 필드를 옮긴다.
-- [ ] `owner` 타입과 비교를 바꾼다: `store.go:182`, `BeginBlock`, `exec_read.go:30, 74, 83, 94`, `query_reader.go`, `exec_raw_deletion.go:20, 131, 152`, `exec_bootstrap.go:48`, `exec_confirm.go:36`, `exec_control.go:115`, `exec_parts.go:77`, `exec_publish.go:34`, `exec_retention_release.go:55`.
-- [ ] `exists`, `count`, `metaUint`, `setMetaUint`를 Coordinator로 올린다.
-- [ ] `MaxConns != 4` 검사 6곳(`exec_parts.go:24`, `exec_state.go:77`, `exec_control.go:89`, `exec_confirm.go:24`, `exec_publish.go:27`, `exec_rewind.go:52`)의 줄이 그대로임을 `git diff`로 확인한다.
-- [ ] `TestRepositoriesDoNotTouchPool`을 만들고 현재 직접 `.pool` 참조 목록을 허용 목록으로 고정한다.
-- [ ] 전체 테스트 파일이 컴파일된다(`go vet ./pkg/storage/postgres/`).
-- [ ] 대상 지정 `GOMAXPROCS=1 go test -race -count=200 -run '^(TestReservedQueryIOCancellation|TestExecutionReadSnapshotReservedSlotParallelCancelAndRewind|TestGenesisLookup)$' ./pkg/storage/postgres`를 한 번 통과한다.
+- [x] `Pool4Coordinator`를 만들고 `Store`가 임베딩한다. 필드를 옮긴다.
+- [x] `owner` 타입과 비교를 바꾼다: `store.go:182`, `BeginBlock`, `exec_read.go:30, 74, 83, 94`, `query_reader.go`, `exec_raw_deletion.go:20, 131, 152`, `exec_bootstrap.go:48`, `exec_confirm.go:36`, `exec_control.go:115`, `exec_parts.go:77`, `exec_publish.go:34`, `exec_retention_release.go:55`.
+- [x] `exists`, `count`, `metaUint`, `setMetaUint`를 Coordinator로 올린다.
+- [x] `MaxConns != 4` 검사 6곳(`exec_parts.go:24`, `exec_state.go:77`, `exec_control.go:89`, `exec_confirm.go:24`, `exec_publish.go:27`, `exec_rewind.go:52`)의 줄이 그대로임을 `git diff`로 확인한다.
+- [x] `TestRepositoriesDoNotTouchPool`을 만들고 현재 직접 `.pool` 참조 목록을 허용 목록으로 고정한다.
+- [x] 전체 테스트 파일이 컴파일된다(`go vet ./pkg/storage/postgres/`).
+- [x] 대상 지정 `GOMAXPROCS=1 go test -race -count=200 -run '^(TestReservedQueryIOCancellation|TestExecutionReadSnapshotReservedSlotParallelCancelAndRewind|TestGenesisLookup)$' ./pkg/storage/postgres`를 한 번 통과한다.
 
 ## P3A-4 DexAggRepo (PG)
 

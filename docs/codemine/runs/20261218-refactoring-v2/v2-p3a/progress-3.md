@@ -5,14 +5,18 @@
 ## 한 일
 
 - `Pool4Coordinator`를 만들고 `Store`가 `*Pool4Coordinator`를 임베딩한다. 필드(`pool`, `schema`, `readOnly`, `writable`, `executionMode`, `queryMu`, `queryReader`, `queryClosing`, `orphanRetention`, `logger`, `tokenFetcher`, `genesisMu`, `genesisSource`, `genesisTried`)를 옮겼다. 풀은 여전히 `newStore`가 받은 하나뿐이다.
-- 수신자만 `*Pool4Coordinator`로 바꾼 메서드: `Close`, `q`, `boundTx`, `write`, `writeKey`, `inTx`, `BeginBlock`, `ReserveQueryReader`, `execLater`, `loadExecutionMode`, `executionReadBound`, `ExecutionSnapshotsEnabled`, `SetLogger`, `Compact`, `SetTokenMetadataFetcher`, `SetGenesisBalanceResolver`, `publishGenesisTried`, `resetGenesisTried`, `exists`, `count`, `metaUint`, `setMetaUint`, `Migrate`, `checkVersion`. 본문은 바꾸지 않았다.
+- 수신자만 `*Pool4Coordinator`로 바꾼 메서드: `Close`, `q`, `boundTx`, `write`, `writeKey`, `inTx`, `BeginBlock`, `ReserveQueryReader`, `execLater`, `loadExecutionMode`, `executionReadBound`, `ExecutionSnapshotsEnabled`, `SetLogger`, `Compact`, `SetTokenMetadataFetcher`, `SetGenesisBalanceResolver`, `publishGenesisTried`, `resetGenesisTried`, `exists`, `count`, `metaUint`, `setMetaUint`, `Migrate`, `checkVersion`, `ClearChainData`. 본문은 바꾸지 않았다.
 - `owner`를 `*Store`에서 `*Pool4Coordinator`로 바꿨다(`blockTx`, `rawDeletionScope`, `executionReadView`, `reservedQueryReader`). 비교와 대입은 `s.Pool4Coordinator`로 한다. 3.4 표의 모든 지점이다.
-- `TestRepositoriesDoNotTouchPool`(`coordinator_gate_test.go`)을 추가했다. Coordinator 메서드 밖에서 `.pool`을 읽는 곳을 파일별 개수로 고정한다(19개 파일). `query_reader.go`는 API 예약이라 Coordinator 쪽으로 보고 센다.
+- `TestRepositoriesDoNotTouchPool`(`coordinator_gate_test.go`)을 추가했다. Coordinator 메서드 밖에서 `.pool`을 읽는 곳을 파일별 개수로 고정한다(18개 파일, 30곳). `query_reader.go`는 API 예약이라 Coordinator 쪽으로 보고 센다.
 
 ## 계획과 다른 점
 
-- `genesisBalance`는 Coordinator로 옮기지 않았다. `HasBalanceRecord`, `SetBalance`를 부르는데 이 둘은 `*Store`의 메서드(AddressRepo 몫)라 Coordinator에서 컴파일되지 않는다. P3A-7에서 `AddressRepo`와 함께 옮긴다.
-- `ClearChainData`, `describeToken`, `PrefetchBalances`도 `*Store`에 남겼다. 같은 이유로 후속 단계에서 옮긴다.
+- `genesisBalance`는 Coordinator로 옮기지 않았다. `HasBalanceRecord`, `SetBalance`가 `*Store` 메서드(AddressRepo 몫)라 컴파일되지 않는다. P3A-7에서 `AddressRepo`와 함께 옮긴다.
+- `describeToken`도 옮기지 않았다. `history.DescribeToken`에 `s`를 `TokenMetadataStore`로 넘기는데, 수신자가 Coordinator가 되면 이 인터페이스를 구현하지 못해 컴파일되지 않는다. P3A-7(TokenRepo)에서 옮긴다.
+- `ClearChainData`는 검토에서 Coordinator로 옮겨도 컴파일된다고 확인되어 수신자만 바꿔 옮겼다(본문 변경 0). 계획 3.3의 배정과 같다. 처음에 "컴파일되지 않는다"고 쓴 것은 틀렸다.
+- `PrefetchBalances`는 편차가 아니다. 계획 3.3과 P3A-7 체크리스트가 `AddressRepo`에 배정했으므로 `*Store`에 둔다.
+- 계획 3.4의 owner 표에 `exec_retention.go:209, 284`, `exec_rewind.go:201`, `exec_state.go:119`, `reorg.go:98`이 빠져 있어 표에 추가했다. 구현은 처음부터 이 지점을 바꿨다.
+- `TestRepositoriesDoNotTouchPool`은 파일이 아니라 수신자 타입(`*Pool4Coordinator`, `*reservedQueryReader`, `*queryReaderLease`)으로 제외한다. `query_reader.go`에 `*Store` 메서드가 `.pool`을 쓰면 실패한다. 임시로 `func (s *Store) reviewProbe() { _ = s.pool }`를 넣자 `+ "query_reader.go": 1` diff로 실패했고, 되돌리자 통과했다. `ClearChainData`가 옮겨 가서 `assembly.go` 항목은 표에서 뺐다(총 30곳).
 - `MaxConns != 4` 검사 6곳은 줄을 바꾸지 않았다(`s.pool`은 임베딩으로 승격된다).
 - `TestStoreMethodSetUnchanged`와 `testdata/store-methods.txt`는 수정 없이 통과한다(공개 메서드 259개 그대로).
 
