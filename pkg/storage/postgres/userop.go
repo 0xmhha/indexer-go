@@ -109,7 +109,7 @@ func (s *Store) SaveUserOps(ctx context.Context, ops []*userop.UserOperation) er
 			if err != nil {
 				return fmt.Errorf("marshal userop: %w", err)
 			}
-			if _, err := q.Exec(ctx, `INSERT INTO user_operations
+			if err := queueExec(ctx, q, `INSERT INTO user_operations
 				(hash, sender, bundler, paymaster, factory, block_number, tx_hash, bundle_index, data)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 				ON CONFLICT (hash) DO UPDATE SET sender = EXCLUDED.sender, bundler = EXCLUDED.bundler,
