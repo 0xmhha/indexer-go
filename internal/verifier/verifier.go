@@ -2,6 +2,7 @@ package verifier
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -314,24 +315,120 @@ func (v *ContractVerifier) compareBytecodeWithoutMetadata(deployed, compiled str
 	return false, nil
 }
 
-// stripMetadata removes metadata from bytecode
+// Metadata layout constants. Solidity appends a CBOR map to the runtime
+// bytecode, followed by the map's length as 2 big-endian bytes.
+const (
+	metadataLengthBytes = 2
+	cborMapBase         = 0xa0 // major type 5, count in the low 5 bits
+	cborMapMaxEntries   = 5
+	cborTextBase        = 0x60 // major type 3, short length in the low 5 bits
+	cborBytesBase       = 0x40 // major type 2, short length in the low 5 bits
+	cborMajorMask       = 0xe0
+	cborShortLenMask    = 0x1f
+	cborShortLenMax     = 23
+	cborBytesLen1       = 0x58 // byte string with a 1-byte length
+	cborFalse           = 0xf4
+	cborTrue            = 0xf5
+)
+
+// metadataKeys are the keys solc writes in the metadata map.
+var metadataKeys = map[string]bool{
+	"ipfs": true, "bzzr0": true, "bzzr1": true, "solc": true, "experimental": true,
+}
+
+// stripMetadata removes the metadata solc appends to bytecode. The blob is
+// located by the length in the last two bytes and must parse as a solc
+// metadata map that fills exactly that length. Anything else (no metadata,
+// a wrong length, bytes after the blob) leaves the bytecode unchanged, so a
+// comparison against it needs an exact match.
 func (v *ContractVerifier) stripMetadata(bytecode string) string {
-	// Old metadata pattern: 0xa165627a7a72305820
-	oldPattern := "a165627a7a72305820"
-	// New metadata pattern: 0xa264697066735822
-	newPattern := "a264697066735822"
-
-	// Try to find and remove old metadata
-	if idx := strings.LastIndex(bytecode, oldPattern); idx != -1 {
+	if idx, ok := metadataStart(bytecode); ok {
 		return bytecode[:idx]
 	}
-
-	// Try to find and remove new metadata
-	if idx := strings.LastIndex(bytecode, newPattern); idx != -1 {
-		return bytecode[:idx]
-	}
-
 	return bytecode
+}
+
+// metadataStart returns the hex index where the metadata blob starts.
+func metadataStart(bytecode string) (int, bool) {
+	lenHex := metadataLengthBytes * 2
+	if len(bytecode) < lenHex || len(bytecode)%2 != 0 {
+		return 0, false
+	}
+	lengthBytes, err := hex.DecodeString(bytecode[len(bytecode)-lenHex:])
+	if err != nil {
+		return 0, false
+	}
+	n := int(binary.BigEndian.Uint16(lengthBytes))
+	start := len(bytecode) - lenHex - n*2
+	if n == 0 || start < 0 {
+		return 0, false
+	}
+	blob, err := hex.DecodeString(bytecode[start : len(bytecode)-lenHex])
+	if err != nil || !validSolcMetadata(blob) {
+		return 0, false
+	}
+	return start, true
+}
+
+// validSolcMetadata reports whether b is exactly one CBOR map of solc
+// metadata entries: short text keys from metadataKeys with byte string,
+// text string or boolean values.
+func validSolcMetadata(b []byte) bool {
+	if len(b) == 0 || b[0]&cborMajorMask != cborMapBase {
+		return false
+	}
+	entries := int(b[0] - cborMapBase)
+	if entries < 1 || entries > cborMapMaxEntries {
+		return false
+	}
+	i := 1
+	for e := 0; e < entries; e++ {
+		key, next, ok := cborShortString(b, i, cborTextBase)
+		if !ok || !metadataKeys[string(key)] {
+			return false
+		}
+		i = next
+		if i >= len(b) {
+			return false
+		}
+		switch head := b[i]; {
+		case head == cborTrue || head == cborFalse:
+			i++
+		case head == cborBytesLen1:
+			if i+1 >= len(b) {
+				return false
+			}
+			end := i + 2 + int(b[i+1])
+			if end > len(b) {
+				return false
+			}
+			i = end
+		default:
+			base := byte(cborBytesBase)
+			if head&cborMajorMask == cborTextBase {
+				base = cborTextBase
+			}
+			_, next, ok := cborShortString(b, i, base)
+			if !ok {
+				return false
+			}
+			i = next
+		}
+	}
+	return i == len(b)
+}
+
+// cborShortString reads a string of the given major type base whose length
+// fits the head byte, returning its content and the next index.
+func cborShortString(b []byte, i int, base byte) ([]byte, int, bool) {
+	if i >= len(b) || b[i]&cborMajorMask != base&cborMajorMask {
+		return nil, 0, false
+	}
+	n := int(b[i] & cborShortLenMask)
+	if n > cborShortLenMax || i+1+n > len(b) {
+		return nil, 0, false
+	}
+	return b[i+1 : i+1+n], i + 1 + n, true
 }
 
 // Close releases verifier resources

@@ -48,3 +48,42 @@ func TestCompareBytecodeRejectsNearMatch(t *testing.T) {
 		assert.False(t, got, "different length with refs, variance=%v", allowVariance)
 	}
 }
+
+// solcMetadata returns metadata as solc appends it: a CBOR map with an ipfs
+// hash and the compiler version, then its 2-byte big-endian length.
+func solcMetadata(hashByte string) string {
+	return "a264697066735822" + strings.Repeat(hashByte, 34) + "64736f6c63430008140033"
+}
+
+// TestMetadataTailIsNotTrusted pins that only the CBOR blob the last two
+// bytes describe is ignored: bytes appended after it, or a blob that is not
+// solc metadata, make the deployed code differ.
+func TestMetadataTailIsNotTrusted(t *testing.T) {
+	code := "6080604052348015600e5780fd5b50"
+	compiled := code + solcMetadata("bb")
+	junk := strings.Repeat("ab", 500)
+
+	tests := []struct {
+		name     string
+		deployed string
+		want     bool
+	}{
+		{"other metadata hash", code + solcMetadata("aa"), true},
+		{"500 bytes after the metadata", compiled + junk, false},
+		{"500 bytes after a different metadata", code + solcMetadata("aa") + junk, false},
+		{"length bytes point past the code", code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c634300081400ff", false},
+		{"length larger than the code", code + "ffff", false},
+		{"junk shaped like a length", code + junk + "01f4", false},
+		{"blob is not a cbor map", code + strings.Repeat("11", 6) + "0006", false},
+	}
+	for _, v := range []*ContractVerifier{
+		{config: &Config{AllowMetadataVariance: true}},
+		{config: &Config{AllowMetadataVariance: false}},
+	} {
+		for _, tt := range tests {
+			got, err := v.CompareBytecodeWithImmutables(tt.deployed, compiled, nil)
+			require.NoError(t, err, tt.name)
+			assert.Equal(t, tt.want, got, "%s (variance=%v)", tt.name, v.config.AllowMetadataVariance)
+		}
+	}
+}

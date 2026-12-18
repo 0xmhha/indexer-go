@@ -159,7 +159,7 @@ func TestStripMetadata_OldPattern(t *testing.T) {
 
 func TestStripMetadata_NewPattern(t *testing.T) {
 	// New pattern: a264697066735822
-	bytecode := "6080604052" + "a264697066735822" + strings.Repeat("cd", 32) + "64736f6c634300081400"
+	bytecode := "6080604052" + "a264697066735822" + strings.Repeat("cd", 34) + "64736f6c63430008140033"
 	v := &ContractVerifier{config: &Config{}}
 
 	result := v.stripMetadata(bytecode)
@@ -207,8 +207,8 @@ func TestCompareBytecode_MetadataVariance(t *testing.T) {
 
 	// Same code, different metadata
 	code := "6080604052348015600e5780fd5b50"
-	deployed := code + "a264697066735822" + strings.Repeat("aa", 32) + "64736f6c634300081400"
-	compiled := code + "a264697066735822" + strings.Repeat("bb", 32) + "64736f6c634300081400"
+	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
+	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
 	match, err := v.CompareBytecode(deployed, compiled, "")
 	require.NoError(t, err)
@@ -321,8 +321,8 @@ func TestCompareBytecodeWithImmutables_NoRefs_MetadataOnlyDiff(t *testing.T) {
 
 	// Very similar bytecodes (differ by just metadata)
 	code := strings.Repeat("60", 100)
-	deployed := code + "a264697066735822" + strings.Repeat("aa", 32) + "end"
-	compiled := code + "a264697066735822" + strings.Repeat("bb", 32) + "end"
+	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
+	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
 	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
 	require.NoError(t, err)
@@ -471,8 +471,8 @@ func TestVerificationWorkflow_MetadataDifference(t *testing.T) {
 	}
 
 	// Same code, different metadata
-	deployed := code + "a264697066735822" + strings.Repeat("aa", 32) + "64736f6c634300081400"
-	compiled := code + "a264697066735822" + strings.Repeat("bb", 32) + "64736f6c634300081400"
+	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
+	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
 	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
 	require.NoError(t, err)
@@ -547,8 +547,8 @@ func TestRealWorldLikeBytecodeComparison(t *testing.T) {
 		"ffffffff16815260200190815260200160002081905550"
 
 	// Different IPFS hashes in metadata
-	metaDeployed := "a264697066735822" + fmt.Sprintf("%064x", 12345) + "64736f6c634300081400"
-	metaCompiled := "a264697066735822" + fmt.Sprintf("%064x", 67890) + "64736f6c634300081400"
+	metaDeployed := "a264697066735822" + fmt.Sprintf("%068x", 12345) + "64736f6c63430008140033"
+	metaCompiled := "a264697066735822" + fmt.Sprintf("%068x", 67890) + "64736f6c63430008140033"
 
 	deployed := coreCode + metaDeployed
 	compiled := coreCode + metaCompiled
