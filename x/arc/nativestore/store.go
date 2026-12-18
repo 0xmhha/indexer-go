@@ -463,7 +463,8 @@ func releaseRetention(ctx context.Context, o Options, p retention.Permit, r rete
 	if e = os.Remove(marker); e != nil {
 		return e
 	}
-	return h.sync(o.DataDir)
+	// The marker lives in the parent of DataDir, so its removal is flushed there.
+	return h.sync(filepath.Dir(marker))
 }
 
 // AcquireRun excludes an offline compactor throughout native node ownership.
