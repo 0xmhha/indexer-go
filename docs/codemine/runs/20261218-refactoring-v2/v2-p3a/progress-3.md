@@ -39,3 +39,16 @@
 - `TestPostgresMatchesPebble`, 골든 3종, `porttest.Run`은 이 단계에서 돌리지 않았다. 변경이 `pkg/storage/postgres` 안의 수신자와 필드 위치뿐이고, 같은 패키지 PG 스위트(`porttest.Run`을 포함한다)가 통과했다. 머지 전 CI의 PG 스모크가 `pkg/app`을 덮는다.
 - `-v`로 통과·Skip 건수를 세지 않았다. 패키지 단위 `ok`만 확인했다.
 - P3A-4 이후는 하지 않았다. 다음 단계는 `genesisBalance` 계열을 `AddressRepo`와 함께 옮기는 일을 포함한다.
+
+## 검토 반영 뒤 재실행 (main `7a5f64ab` 위로 rebase)
+
+`ClearChainData`를 옮겼으므로 race를 해당 테스트(`TestClearChainData`, `TestClearChainDataQuotesCatalogIdentifiers`)까지 넣어 다시 돌렸다. 명령은 모두 샌드박스 밖에서 실행했고, PG는 `scripts/test-postgres.sh`의 일회용 컨테이너를 썼다.
+
+| 명령 | 결과 |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `go test -count=1 ./pkg/storage/...` | ok |
+| `./scripts/test-postgres.sh ./pkg/storage/postgres/... -timeout=45m` | ok, 330초 |
+| `GOMAXPROCS=1 ... -race -count=200 -run '^(TestReservedQueryIOCancellation\|TestExecutionReadSnapshotReservedSlotParallelCancelAndRewind\|TestGenesisLookup\|TestClearChainData\|TestClearChainDataQuotesCatalogIdentifiers)$'` | ok, 1263초 |
+| 같은 명령, 기본 GOMAXPROCS | ok, 801초 |
