@@ -119,7 +119,20 @@ func checkTx(t *testing.T, want *types.Transaction, got *model.Transaction) {
 	enc, err := want.MarshalBinary()
 	require.NoError(t, err)
 	require.Equal(t, enc, got.Raw, "canonical encoding")
-	require.Len(t, got.AuthList, len(want.SetCodeAuthorizations()))
+	wantAuths := want.SetCodeAuthorizations()
+	require.Len(t, got.AuthList, len(wantAuths))
+	for i, wa := range wantAuths {
+		ga := got.AuthList[i]
+		require.NotNil(t, ga.ChainID, "authorization %d chain id", i)
+		require.NotNil(t, ga.R, "authorization %d r", i)
+		require.NotNil(t, ga.S, "authorization %d s", i)
+		require.Zero(t, wa.ChainID.ToBig().Cmp(ga.ChainID), "authorization %d chain id", i)
+		require.Equal(t, wa.Address, ga.Address, "authorization %d address", i)
+		require.Equal(t, wa.Nonce, ga.Nonce, "authorization %d nonce", i)
+		require.Equal(t, wa.V, ga.V, "authorization %d v", i)
+		require.Zero(t, wa.R.ToBig().Cmp(ga.R), "authorization %d r", i)
+		require.Zero(t, wa.S.ToBig().Cmp(ga.S), "authorization %d s", i)
+	}
 	require.False(t, got.Opaque)
 }
 
