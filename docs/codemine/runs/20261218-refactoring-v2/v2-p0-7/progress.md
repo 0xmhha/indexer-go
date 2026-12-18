@@ -44,3 +44,29 @@
 - `eth_getLogs`의 크기 검증은 `blockHash` 조회(저장소 읽기) 뒤에 한다. 검증을 앞으로 옮기지 않았다.
 - 필터 하나의 총 메모리, 조회 빈도(P0-4 검토 m5)는 범위 밖이다.
 - `pkg/app` 전체와 PostgreSQL 시험은 돌리지 않았다.
+
+## 검토 반영 (m1~m3, n1~n4)
+
+`origin/main`(`5677f3b`)에 rebase한 뒤 고쳤다. push하지 않았다.
+
+| 항목 | 조치 | RED 증거 |
+| --- | --- | --- |
+| m1 | `TestValidateInvalidLogLevel`, `TestValidateInvalidLogFormat` 리터럴에 `MaxFiltersPerClient: 64`를 넣고 오류 메시지가 로그 설정을 가리키는지 단언한다. 필터 상한 시험도 메시지를 단언한다. | 메시지 단언만 먼저 넣자 `"api.jsonrpc.max_filters_per_client must be positive" does not contain "log level"`(`log format`)로 실패했다. |
+| m2 | `docs/CONFIG.md`에 주소 하나 기준이라 IPv6 /64처럼 주소가 많은 클라이언트는 전역 4,096개를 채울 수 있다는 문장을 더했다. | 문서 |
+| m3 | `TestClientCapSameClientCreateRemoveExpire`(같은 클라이언트 16 고루틴, 중복 제거, 만료 정리 동시 실행, 끝에 두 맵 비어 있음)와 `TestMultichainRPCAppliesFilterCapPerClient`(`/chains/a/rpc`)를 더했다. | 감소 코드를 빼면 `Should be empty, but was map[192.0.2.1:4]`. `chains.go`의 `SetMaxFiltersPerClient` 호출을 빼면 `expected -32060, actual 0`. 둘 다 복구했다. |
+| n1 | `TestEthNewFilterAtCapReturnsLimitExceeded`가 클라이언트 64개에 상한 미만(64개)씩 흩어 전역 4,096개를 채우고, 새 클라이언트의 생성이 전역 상한 메시지로 거절되는지 본다. | 전역 검사를 빼면 `Expected value not to be nil`. 복구했다. |
+| n2 | `eth_getLogs`가 주소·토픽을 먼저 파싱하고 크기를 검사한 뒤 blockHash 조회와 제네시스 단축 경로로 간다. | `TestGetLogsOversizedFilterWinsOverBlockHashShortcuts`가 unknown은 `-32603`, genesis는 오류 없음으로 실패했다. |
+| n3 | `filter_limits.go` 주석을 go-ethereum의 `maxTopics`/`maxSubTopics`와 `ethconfig.LogQueryLimit` 기준으로 고쳤다. | 주석 |
+| n4 | 변수 `cap`을 `limit`로 바꿨다. 만료 시험은 `LastPollAt`을 직접 당기고 `cleanup()`을 부르게 해 `time.Sleep`을 없앴다. 운영 API 변경은 없다. | 해당 없음 |
+
+### 실행 결과
+
+| 명령 | 결과 |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `go test -count=1 ./pkg/api/... ./internal/api/... ./internal/config/...` | 전부 ok |
+| `go test -count=1 ./pkg/app -run 'TestSchemaSnapshot\|TestMethodsStayServed\|TestFrontendDocuments\|Config'` | ok |
+| `GOMAXPROCS=1 go test -race -count=200` (새 동시성 시험 셋) | ok 22.6s |
+| 기본 GOMAXPROCS `-race -count=200` (같은 시험 셋) | ok 3.5s |
+| `-race -count=200` `TestMultichainRPCAppliesFilterCapPerClient` | ok |
