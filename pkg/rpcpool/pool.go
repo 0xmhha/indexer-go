@@ -121,7 +121,7 @@ func New(cfg Config) (*Pool, error) {
 	for _, raw := range cfg.Endpoints {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, fmt.Errorf("rpcpool: endpoint %q is not an HTTP(S) URL", raw)
+			return nil, fmt.Errorf("rpcpool: endpoint %q is not an HTTP(S) URL", urlredact.URL(raw))
 		}
 		p.endpoints = append(p.endpoints, &endpoint{url: u})
 	}
@@ -233,6 +233,16 @@ func (p *Pool) attempt(ctx context.Context, req *http.Request, body []byte, ep *
 	out := req.Clone(actx)
 	out.URL = ep.url
 	out.Host = ep.url.Host
+	if user := ep.url.User; user != nil {
+		// Credentials belong to the endpoint, not to the client's dialed
+		// URL (Primary has none): send this endpoint's own, and keep the
+		// userinfo out of the outgoing URL.
+		bare := *ep.url
+		bare.User = nil
+		out.URL = &bare
+		pass, _ := user.Password()
+		out.SetBasicAuth(user.Username(), pass)
+	}
 	out.Body = io.NopCloser(bytes.NewReader(body))
 	out.ContentLength = int64(len(body))
 	out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
