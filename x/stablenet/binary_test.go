@@ -151,11 +151,12 @@ func TestAnzeonEffectiveGasPrice(t *testing.T) {
 	require.Equal(t, big.NewInt(100), stablenet.EffectiveGasPrice(capped, tx, plain), "fee cap")
 }
 
-// TestFeeDelegationNoBaseFeeUsesMinTipFeeCap pins the go-stablenet rule: a
-// fee delegation transaction in a block without a base fee pays
-// min(tip cap, fee cap), as a base fee of zero gives. Other types keep their
-// gas price.
-func TestFeeDelegationNoBaseFeeUsesMinTipFeeCap(t *testing.T) {
+// TestFeeDelegationNoBaseFeeUsesFeeCap pins the node's rule: without a base
+// fee a fee delegation transaction pays its fee cap, whatever its tip cap
+// (go-stablenet 4d17eea018c8 core/types/receipt.go:406-409). It fails if
+// StableNet is switched to the min(tip, fee cap) rule. Other types keep
+// their gas price.
+func TestFeeDelegationNoBaseFeeUsesFeeCap(t *testing.T) {
 	plain := &model.Receipt{}
 	block := &model.Block{} // nil BaseFee: a chain that has not activated London
 	for _, c := range []struct {
@@ -163,7 +164,7 @@ func TestFeeDelegationNoBaseFeeUsesMinTipFeeCap(t *testing.T) {
 		tx   *model.Transaction
 		want int64
 	}{
-		{"tip below fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(3), GasFeeCap: big.NewInt(100)}, 3},
+		{"tip below fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(3), GasFeeCap: big.NewInt(100)}, 100},
 		{"tip equals fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(100), GasFeeCap: big.NewInt(100)}, 100},
 		{"tip above fee cap", &model.Transaction{Type: stablenet.FeeDelegationTxType, GasPrice: big.NewInt(50), GasTipCap: big.NewInt(80), GasFeeCap: big.NewInt(50)}, 50},
 		{"other type keeps its gas price", &model.Transaction{Type: 2, GasPrice: big.NewInt(100), GasTipCap: big.NewInt(3), GasFeeCap: big.NewInt(100)}, 100},
@@ -172,4 +173,28 @@ func TestFeeDelegationNoBaseFeeUsesMinTipFeeCap(t *testing.T) {
 			require.Equal(t, big.NewInt(c.want), stablenet.EffectiveGasPrice(block, c.tx, plain))
 		})
 	}
+}
+
+// TestFeeDelegationNoBaseFeeReceiptsThroughProfile runs the registered
+// profile's binary receipt path (profile.go WithEffectiveGasPrice, then
+// DeriveReceipts) for a fee delegation transaction in a block without a
+// base fee and a tip below the fee cap.
+func TestFeeDelegationNoBaseFeeReceiptsThroughProfile(t *testing.T) {
+	v := loadVectors(t)
+	p := stablenet.New()
+	b, err := p.DecodeBlock(v.Blocks["33"])
+	require.NoError(t, err)
+	b.BaseFee = nil
+	var idx = -1
+	for i, tx := range b.Transactions {
+		if tx.Type == stablenet.FeeDelegationTxType {
+			// The model is edited after decoding: only the receipt rule reads these.
+			tx.GasTipCap, tx.GasFeeCap, tx.GasPrice = big.NewInt(1), big.NewInt(100), big.NewInt(100)
+			idx = i
+		}
+	}
+	require.GreaterOrEqual(t, idx, 0, "block 33 holds a fee delegation transaction")
+	rs, err := p.DeriveReceipts(b, consensusReceipts(t, v.Receipts["33"]))
+	require.NoError(t, err)
+	require.Equal(t, big.NewInt(100), rs[idx].EffectiveGasPrice)
 }

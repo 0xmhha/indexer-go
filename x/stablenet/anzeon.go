@@ -17,9 +17,9 @@ import (
 // AuthorizedTxExecuted event of the AccountManager system contract.
 //
 // In a block without a base fee (a chain that has not activated London;
-// mainnet 8282 and testnet 8283 activate it at genesis) a fee delegation
-// transaction pays min(tip cap, fee cap), as go-stablenet gives with a base
-// fee of zero. Other types pay their gas price.
+// mainnet 8282 and testnet 8283 activate it at genesis) every transaction
+// pays its gas price, which for a fee delegation transaction is the fee cap
+// (go-stablenet 4d17eea018c8 core/types/receipt.go:406-409).
 
 var (
 	// AccountManagerAddress is the AccountManager system contract.
