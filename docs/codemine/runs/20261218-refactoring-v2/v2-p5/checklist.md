@@ -1,0 +1,188 @@
+# V2-P5 체크리스트
+
+[plan.md](plan.md)를 따른다. 항목 하나가 커밋 하나 크기다. 구현 서브에이전트는 끝낸 항목을 `progress.md`에 옮겨 적는다.
+모든 기능 항목은 RED 테스트를 먼저 쓰고 실패를 확인한 뒤 고친다. 리팩토링 항목은 Golden/Snapshot/PortTest 기댓값을 바꾸지 않는다.
+
+## 착수 전 (모든 하위 작업 공통)
+
+- [ ] 사용자가 [plan.md](plan.md) 열린 질문 1~9에 답했다.
+- [ ] 설계서 정정 11건(plan.md §3)이 설계서에 반영됐다.
+- [ ] 선행 Phase(plan.md §6.1)의 진행 상태를 확인했다.
+- [ ] `v2-p0-5`가 `BytecodeSize`를 고쳤는지 확인했다(`internal/features/address/address.go:81`). 안 고쳤으면 멈추고 보고한다.
+- [ ] 새 외부 의존성이 필요해지면 멈추고 보고한다(현재 계획은 의존성 없음).
+
+## P5-1 `ArtifactBag` 코어 (선행 없음)
+
+- [ ] RED: 같은 키 `Put` 뒤 `Get`이 값을 돌려주는 테스트가 컴파일되지 않는다(타입이 없다).
+- [ ] `ArtifactKey[T]`, `NewArtifactKey`, `PutArtifact`, `GetArtifact`. `Block`에 비공개 필드.
+- [ ] 같은 키 두 번 `Put`은 오류(패닉 아님).
+- [ ] `Put`하지 않은 키의 `Get`은 `ok=false`. 빈 슬라이스를 `Put`하면 `ok=true`.
+- [ ] 키 타입이 다르면 컴파일 오류(제네릭). 같은 이름 다른 타입 키를 쓰면 `Get`이 `ok=false`.
+- [ ] 한 `Block`이 한 고루틴에서만 쓰인다는 doc comment. `BlockPreparer`가 가방을 쓰지 않음을 테스트로 고정.
+- [ ] 새 `Block`은 빈 가방이다(트랜잭션 재시도는 `featureBlock()`을 다시 부른다, `fetched.go:135`).
+- [ ] `go test -race ./pkg/feature/...`.
+
+## P5-2 `dex.trades` Put, `agg.*` Get
+
+- [ ] RED: `agg.candles` 블록 처리 중 `ListDexTradesInBlock`이 1회 이상 불린다(호출 횟수를 세는 저장소 래퍼).
+- [ ] RED: 거래 0건 블록에서 `agg`가 읽지 않는다(빈 목록과 "없음"의 구분).
+- [ ] `dex.TradesKey`와 `dex.trades`의 `PutArtifact`(거래 없어도 빈 목록).
+- [ ] `agg.candles`: `GetArtifact`가 `ok`이면 사용, 아니면 `ListDexTradesInBlock`.
+- [ ] `agg.timeseries`의 `dex` 시리즈도 같은 규칙.
+- [ ] 두 경로의 거래 목록이 같음(순서 포함)을 확인하는 테스트(Pebble, PostgreSQL).
+- [ ] 백필(`Only(name)`)에서 가방이 없어도 결과가 같다.
+- [ ] `Requires`, `After`는 그대로.
+- [ ] `RecomputeCandles`, `RecomputeSeries`와 동치 테스트가 그대로 통과한다.
+- [ ] 블록당 대기열 비움 횟수를 전후로 측정해 `progress.md`에 기록한다(`pending.go` flush 카운터 또는 `pgx.QueryTracer`, 게이트 아님).
+
+## P5-3 `featuretest` 다섯 번째 경로
+
+- [ ] RED: 재편성 뒤 재색인 경로를 요구하는 호출이 `Check`에 없다.
+- [ ] `testchain.Chain.Reorg(keep)`(`pkg/testchain/chain.go:531`)로 10블록을 되돌리고 다른 블록으로 다시 쌓은 뒤 색인한다.
+- [ ] 같은 체인을 처음부터 색인한 결과와 키 공간이 같은지 비교한다.
+- [ ] 기존 네 경로의 동작은 바꾸지 않는다. 다섯 번째는 `Check` 필드로 켠다.
+- [ ] `agg.*`, `dex.trades`에 적용한다. 기존 소비자(`examples/receipts`) 테스트가 그대로 통과한다.
+- [ ] 문서 주석의 "재편성은 검사하지 않는다"를 고친다(`featuretest.go:55`).
+
+## P5-4 `token.holders`
+
+- [ ] RED: 전송 처리 뒤 `GetTokenHolders`가 빈 결과다.
+- [ ] 기능 이름, `Requires: token.transfers`, 기본 꺼짐(질문 1 결정에 따름), `OrderIndependent` 아님.
+- [ ] 로그 순서대로 `ProcessERC20TransferForHolders` 호출. 입력은 가방 우선, 없으면 `ReadTransfer`.
+- [ ] 음수 보정 횟수 계수. 알려진 토큰의 보정은 따로 센다.
+- [ ] 재시작 뒤 잔액과 보유자 수 드리프트 0(`featuretest`).
+- [ ] RED→GREEN: 재편성 뒤 값 복원(`token_holders`, `token_holder_stats`의 `undo_track`).
+- [ ] 늦게 켜서 백필해도 같은 결과(오프라인 순차 백필).
+- [ ] Pebble과 PostgreSQL 모두 `porttest`와 `TestPostgresMatchesPebble` 통과.
+- [ ] `docs`에 "이벤트 기반 잔액" 한계를 쓴다.
+
+## P5-5 `internalTransactions` 읽기 경로 (질문 2 결정 뒤)
+
+- [ ] RED: 실행 모드에서 호출 프레임이 있는 트랜잭션의 `internalTransactions`가 빈 목록이다.
+- [ ] `ExecutionCallReader` → `port.InternalTransaction` 변환. `Internal=true`만.
+- [ ] `Reverted`, `AncestorReverted` 표현. STATICCALL 값은 null.
+- [ ] 실행 모드가 아니면 `INTERNAL_NOT_COLLECTED` 확장 코드(빈 배열 아님). GraphQL, JSON-RPC 둘 다.
+- [ ] 기존 `internal_transactions` 테이블과 Pebble 키는 건드리지 않는다.
+- [ ] `TestSchemaSnapshot`, `TestMethodsStayServed`가 통과한다(스키마 변경이 있으면 `-update`와 사유를 `progress.md`에 기록).
+
+## P5-6 `Block.Geth` 제거 a (체인 중립)
+
+- [ ] RED: `ReadTransfer`가 `*model.Log`를 받는 테스트가 컴파일되지 않는다.
+- [ ] `ReadTransfer`를 모델 로그로 바꾼다. `agg/timeseries.go:161`의 변환 호출을 없앤다.
+- [ ] `token.transfers`의 `GethReceipts` 사용을 `Receipts`로 바꾼다.
+- [ ] `aa`의 `ProcessSetCodeTransactionAt`, `ProcessModuleEventsFromBlock`, `UserOpBundle`이 모델 타입을 받게 한다.
+- [ ] 골든 키 공간(`TestGolden*`)이 바이트 동일하다.
+- [ ] `Block`의 `Geth`, `GethReceipts`와 `TxWithReceipt.GethTx`, `GethReceipt`는 P5-7까지 남긴다.
+
+## P5-7 `Block.Geth` 제거 b (Phase 2 뒤)
+
+- [ ] 선행: Phase 2의 StableNet 골든과 `capabilities/wbft`가 머지됐다.
+- [ ] `wbft`의 `ParseWBFTExtra`가 모델 헤더를 받게 한다. `systemcontracts`는 `Receipts`를 쓴다.
+- [ ] `Block.Geth`, `GethReceipts`, `TxWithReceipt`의 geth 필드를 지운다.
+- [ ] `pkg/fetch`의 `featureBlock()`, `writeBackfillBlock`에서 해당 인자를 뺀다.
+- [ ] `make test-chain CHAIN=stablenet`, `make test-chain CHAIN=arc`, `make test-examples`.
+- [ ] StableNet 0x16 해시가 달라지지 않는다(Phase 2 RED와 같은 케이스).
+
+## P5-8 `feature.Service`와 `dex.orderbook`
+
+- [ ] RED: `dex.orderbook`을 켜도 서비스 시작이 `pkg/app/orderbook.go`에만 있어서 `feature` 계약으로 시작할 수 없다.
+- [ ] `feature.Service`와 `ServiceRegistrar.OnService`. 레지스트라가 구현하지 않으면 등록 오류.
+- [ ] `dex.orderbook`의 `Register`가 서비스를 등록한다. `ingest` 역할에서는 시작하지 않는다.
+- [ ] `pkg/app/orderbook.go`의 로직을 시작 훅으로 옮긴다. 이벤트 구독, 시장 로드, 닫기 순서를 그대로 유지한다.
+- [ ] `orderbook.attached`, `Attach`, `Lookup`을 없애고 GraphQL 확장이 서비스를 주입받게 한다.
+- [ ] `internal/features/dex/orderbook`의 테스트가 기댓값 변경 없이 통과한다.
+- [ ] `goleak` 통과(서비스 `Close`가 고루틴을 모두 끝낸다).
+
+## P5-9 `declared` v2 컴파일러 (DB 없음)
+
+- [ ] RED: `TableSchema`를 만드는 함수가 없다.
+- [ ] 타입 매핑 table-driven 테스트(plan.md §5.7.1 표). `uint256` 최댓값이 `numeric(78,0)`에 들어가는 경계 케이스.
+- [ ] 고정 열 이름과 인자 이름 충돌은 컴파일 오류.
+- [ ] 식별자: `namePattern`, 63바이트 한도, 인용.
+- [ ] 지원하지 않는 타입은 오류(조용한 JSON 변환 없음).
+- [ ] 키마다 인덱스 정의 생성. 결정적 순서.
+- [ ] 같은 입력은 같은 DDL 문자열(맵 순회 정렬, 퍼징).
+- [ ] 퍼즈: 임의 이벤트 서명, 인자 이름이 DDL 인젝션을 만들지 않는다.
+
+## P5-10 PostgreSQL `declared_<name>`
+
+- [ ] 선행: Phase 3B의 마이그레이션 방식 결정을 확인했다. 없으면 어드바이저리 락 아래 `CREATE TABLE IF NOT EXISTS`로 한다.
+- [ ] RED: 범위 조회와 코어 테이블 JOIN이 불가능하다.
+- [ ] `port.DeclaredTableStore`(선택 포트)와 PostgreSQL 구현. 값은 모두 바인딩.
+- [ ] 테이블 생성 직후 `undo_by_height_track`을 호출한다.
+- [ ] `SaveDeclaredRow`: `ON CONFLICT (block_number, log_index) DO UPDATE`. 같은 높이 교체가 가드를 통과한다.
+- [ ] 백필(높이 NULL) 교체가 가드를 통과한다. 지금 `records`와 같은 동작을 고정한다.
+- [ ] 128블록 재편성에서 라이브 행이 지워진다. 백필 행은 남는다(현행과 같음).
+- [ ] 복합 인덱스 범위, 정렬 조회.
+- [ ] `blocks`/`transactions`와 SQL JOIN 조회 테스트.
+- [ ] `string` NUL 입력은 행을 건너뛰고 센다(RED 먼저).
+- [ ] `bytes`/배열 상한(질문 3 결정).
+- [ ] `TestEveryTableIsUndoTracked`에 `declared_*`가 포함된다.
+- [ ] `porttest`에 선택 포트 계약을 추가한다.
+
+## P5-11 v2 진화와 재빌드
+
+- [ ] RED: 확장(컨트랙트 추가) 뒤 새 컨트랙트의 과거 로그가 없다.
+- [ ] 확장: 같은 테이블, 처음부터 백필, 기존 행은 같은 값으로 덮인다.
+- [ ] 비호환: 시작 거부. `rebuild`에 이름이 있으면 `ResetPart` 뒤 처음부터 백필.
+- [ ] `ResetPart` 방식(`TRUNCATE` 또는 undo 끄기)을 RED 결과로 정하고 `progress.md`에 근거를 쓴다.
+- [ ] 재빌드가 첫 블록 뒤에 중단돼도 다시 지우지 않고 재개한다(`recover.go:105-135`와 같은 동작).
+- [ ] 재빌드 중 읽기 쪽이 `TRUNCATE` 락으로 오래 막히지 않는다(오프라인 구간에서만 실행).
+- [ ] 이벤트 인자 변경은 비호환이다.
+- [ ] `records` v1의 진화, 재빌드 테스트가 그대로 통과한다.
+
+## P5-12 DI와 카탈로그 훅
+
+- [ ] `records.attached`, `Attach`, `Lookup`, `Detach` 제거. 확장이 계획을 주입받는다.
+- [ ] `pkg/app/records.go`의 부착 코드를 주입으로 바꾼다.
+- [ ] 카탈로그 등록 훅 인터페이스를 정의한다(3B가 구현).
+- [ ] 스냅샷(`testdata/api/*`)이 바뀌지 않는다.
+
+## P5-13 Pebble fail-closed
+
+- [ ] RED: v2를 켠 설정이 Pebble에서 조용히 v1로 동작한다.
+- [ ] v2 명시 설정 키(이름은 구현 때 정한다)와 시작 검증. 오류 문구 고정.
+- [ ] v2를 안 켠 설정은 Pebble과 PostgreSQL 모두 v1로 돈다.
+- [ ] v1 테이블은 범위, 정렬을 약속하지 않는다는 문서.
+- [ ] `config` strict YAML이 알 수 없는 키를 거부한다(기존 규칙).
+
+## P5-14 `pkg/projection` 레지스트리
+
+- [ ] 선행: Phase 1의 `ManagedFeedAssembler` 위치를 확인했다.
+- [ ] RED: 알 수 없는 프로젝션 이름이 `Supported`의 하드코딩 때문에 설정 검증을 통과하지 못한다(등록한 이름도).
+- [ ] `Descriptor`, `Registry`(인스턴스, 전역 없음), `Supported`, `Tasks`.
+- [ ] summary, lookup, search를 `Descriptor`로 옮긴다. 동작은 바꾸지 않는다.
+- [ ] `managed_feed.go`의 검증과 `extraTasks`가 레지스트리를 쓴다.
+- [ ] 중복 이름 등록은 오류.
+- [ ] 기존 `internal/projection`, `evmlookup`, `pkg/app` 프로젝션 테스트가 기댓값 변경 없이 통과한다.
+- [ ] `goleak`.
+
+## P5-15 깨움 신호
+
+- [ ] RED: 캡처 공개 커밋 뒤 워커가 폴링 간격이 지나야 깨어난다(가짜 시계 또는 대기 시간 측정).
+- [ ] `Waker.Wait(ctx, max)`: 신호 또는 `max`. 신호는 버퍼 1로 합치고 보내는 쪽은 막히지 않는다.
+- [ ] 신호를 보내는 곳 한 군데(캡처 공개 커밋 성공 뒤)를 `facts.Source.Head`가 읽는 값과 대조해 정한다.
+- [ ] 50ms 폴링 세 곳을 `Wait`로 바꾼다. 최대 대기는 50ms 그대로다.
+- [ ] 신호를 끊은 폴백 경로도 완료한다.
+- [ ] 워커 재시작과 중복 신호에서 출력이 같다. 재편성 보상이 현행과 같다.
+- [ ] 취소 시 대기가 즉시 끝난다.
+- [ ] 새 케이스만 `GOMAXPROCS=1 go test -race -count=200 -run '^(Test<신규 케이스>)$' ./pkg/projection/...`.
+- [ ] 깨움 지연을 `progress.md`에 기록한다(게이트 아님, 새 성능 측정 아님: 단위 테스트의 상한만).
+
+## P5-16 opt-in `LISTEN`/`NOTIFY` (보류)
+
+- [ ] 질문 4, 5 결정 전에는 시작하지 않는다.
+
+## P5-17 `systemcontracts` 축소 (보류)
+
+- [ ] Phase 2 뒤, 질문 7 결정 뒤에 별도 계획을 쓴다.
+
+## 마무리 (모든 하위 작업 공통)
+
+- [ ] `gofmt`, `go vet`, `GOTOOLCHAIN=go1.26.8 make lint`.
+- [ ] `go test -race ./pkg/feature/... ./pkg/declared/... ./pkg/projection/... ./internal/features/... ./internal/projection/...`.
+- [ ] 영향받은 PostgreSQL 케이스는 `make test-postgres`.
+- [ ] `make test-examples`.
+- [ ] 새 동시성 케이스만 CPU1/race/count200.
+- [ ] 비밀값, DSN, 사내 URL, 티켓 번호가 없다.
+- [ ] 커밋은 영어 Conventional Commits, 명시 경로 스테이징. `progress.md`에 실행한 명령과 결과를 쓴다.
