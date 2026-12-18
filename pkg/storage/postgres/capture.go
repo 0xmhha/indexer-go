@@ -19,19 +19,19 @@ const (
 	captureReceipt
 )
 
-func (s *Store) CaptureUpdate(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error) error {
+func (s *CaptureRepo) CaptureUpdate(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error) error {
 	return s.captureWrite(ctx, chain, fn, captureExclusive)
 }
 
-func (s *Store) CaptureAppend(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error) error {
+func (s *CaptureRepo) CaptureAppend(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error) error {
 	return s.captureWrite(ctx, chain, fn, captureAppend)
 }
 
-func (s *Store) CaptureReceipt(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error) error {
+func (s *CaptureRepo) CaptureReceipt(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error) error {
 	return s.captureWrite(ctx, chain, fn, captureReceipt)
 }
 
-func (s *Store) captureWrite(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error, mode captureWriteMode) error {
+func (s *CaptureRepo) captureWrite(ctx context.Context, chain model.FeedChain, fn func(port.CaptureWriter) error, mode captureWriteMode) error {
 	if err := chain.Validate(); err != nil {
 		return err
 	}
@@ -83,15 +83,15 @@ func (s *Store) captureWrite(ctx context.Context, chain model.FeedChain, fn func
 	})
 }
 
-func (s *Store) CaptureView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error) error {
+func (s *CaptureRepo) CaptureView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error) error {
 	return s.captureView(ctx, chain, fn, false)
 }
 
-func (s *Store) CaptureProjectionView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error) error {
+func (s *CaptureRepo) CaptureProjectionView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error) error {
 	return s.captureView(ctx, chain, fn, true)
 }
 
-func (s *Store) captureView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error, prefixOnly bool) error {
+func (s *CaptureRepo) captureView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error, prefixOnly bool) error {
 	if err := chain.Validate(); err != nil {
 		return err
 	}
@@ -285,3 +285,10 @@ var _ port.CaptureDatabase = (*Store)(nil)
 var _ port.CaptureAppender = (*Store)(nil)
 var _ port.CaptureReceipter = (*Store)(nil)
 var _ port.CaptureProjectionViewer = (*Store)(nil)
+
+// CaptureRepo serves the capture feed, block durability checks and database
+// capacity reads. It shares the coordinator's pool and holds no state of its
+// own.
+type CaptureRepo struct {
+	*Pool4Coordinator
+}

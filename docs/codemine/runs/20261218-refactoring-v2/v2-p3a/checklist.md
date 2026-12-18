@@ -56,10 +56,10 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-5 KVRepo, CaptureRepo (PG)
 
-- [ ] `kv.go`(9)를 `*KVRepo`로. `exists` 호출은 Coordinator 도우미로 바뀐다.
-- [ ] `capture.go`, `projection_durability.go`, `capacity.go`(10)를 `*CaptureRepo`로.
-- [ ] 캡처 테스트(`capture_test.go`, `capture_batch_test.go`, `capture_publication_test.go`, `projection_durability_test.go`)가 통과한다.
-- [ ] 5.3 게이트 통과. 특히 `porttest` KV, FeatureState.
+- [x] `kv.go`(9)를 `*KVRepo`로. `exists` 호출은 Coordinator 도우미로 바뀐다.
+- [x] `capture.go`, `projection_durability.go`, `capacity.go`(10)를 `*CaptureRepo`로.
+- [x] 캡처 테스트(`capture_test.go`, `capture_batch_test.go`, `capture_publication_test.go`, `projection_durability_test.go`)가 통과한다.
+- [x] 5.3 게이트 통과. 특히 `porttest` KV, FeatureState.
 
 ## P3A-6 AARepo, ContractRepo (PG)
 

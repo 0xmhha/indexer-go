@@ -6,7 +6,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
-func (s *Store) RequireBlockDurability(ctx context.Context) error {
+func (s *CaptureRepo) RequireBlockDurability(ctx context.Context) error {
 	bound := s.boundTx(ctx)
 	if bound == nil {
 		return port.ErrInvalidData
