@@ -94,3 +94,59 @@ Goroutine 234 (running) created at:
 - `execwire`, `x/stablenet/executor`의 short 시험은 2장의 이유로 이번에 실행되지 않았다.
 - 직접 구독(`direct`) 연결이 남는 문제는 시험으로 재현하지 않았다. 코드 읽기로만 확인했다(`review.md` 3.6).
 - 기본 GOMAXPROCS(10)에서 새 동시성 시험 전체를 200회 돌리지는 않았다. `internal/multichain`만 위의 30회 재현을 했다.
+
+---
+
+## 7. 재검증
+
+첫 검증 뒤의 수정(`07ecfc6`, `ec73cbe`, `df78f8c`, `ea0f8e2`)을 다시 검증했다. 검증자는 구현자와 다른 서브에이전트다.
+브랜치를 로컬 `main`(`5a986be`)으로 리베이스한 뒤 실행했다. 커밋 17개가 충돌 없이 올라갔다.
+Go와 Docker 명령은 샌드박스에서 캐시 lock을 쓸 수 없어 샌드박스 밖에서 실행했다(알려진 이유). 로컬 Go는 `go1.26.12`다.
+
+### 7.1 결론
+
+검증을 통과했다. `make test-ci-short`가 두 번 모두 EXIT=0이다. 첫 검증에서 실패한 `internal/multichain`도 통과한다.
+새 동시성 시험과 바뀐 시험은 `GOMAXPROCS=1`과 기본 GOMAXPROCS에서 각각 `-race -count=200`을 통과했다.
+병렬 부하 재현은 2400회 중 0회 실패했다. 판정은 **머지 가능**이다. `review.md` 5.4의 R1은 머지 비차단이다.
+
+### 7.2 실행한 명령과 결과
+
+| 명령 | 결과 | 시간 |
+| --- | --- | --- |
+| `git rebase main` | 충돌 없음, 17개 커밋 | 1초 미만 |
+| `go build ./...` | 통과 | - |
+| `go vet ./...` | 통과 | - |
+| `GOTOOLCHAIN=go1.26.8 make lint` | `0 issues.` | - |
+| `make test-ci-short; echo EXIT=$?` 1회차 | EXIT=0, `ok` 120개, FAIL 0건 | 273초 |
+| `make test-ci-short; echo EXIT=$?` 2회차 | EXIT=0, `ok` 120개, FAIL 0건. `execwire`와 `x/stablenet/executor`까지 실행됐다 | 282초 |
+| `make test-ci-postgres-short` | EXIT=0, `durable core smoke: 11 actual named passes; no skipped cases` | - |
+| 6개 동시 실행, `GOMAXPROCS=2`, 각 `-test.count=400 -test.run '^TestServerStopClosesSubscriptionEngine$'`(`./pkg/api`, `-race -c`로 한 번 빌드) | 2400회 중 실패 0회(각 PASS 400) | 4초 |
+| `betterleaks git . --log-opts="main..HEAD"` | `no leaks found` | 1초 미만 |
+
+PostgreSQL 컨테이너와 볼륨은 스크립트가 지웠다. 실행 뒤 `indexer-test-postgres` 이름의 컨테이너가 남지 않았다.
+
+### 7.3 동시성 게이트
+
+각 줄은 `go test -race -count=200 -run '<패턴>' <패키지>`를 한 번에 돌린 결과다. 분할 합산은 하지 않았다.
+
+| 패키지 | 패턴 | `GOMAXPROCS=1` | 기본 GOMAXPROCS |
+| --- | --- | --- | --- |
+| `./internal/multichain` | `^(TestManagerConfigValidateAppliesChainDefaults\|TestStopDuringStartLeavesNoZombie\|TestStartDuringCancelledStartTailIsRefused\|TestConcurrentStartStopHasNoRace\|TestStopJoinsMetricsTracker\|TestCallerCancelDuringStartWithoutStopLeavesStopped)$` | ok 62.3초 | ok 62.4초 |
+| `./pkg/api` | `^(TestServerStopClosesSubscriptionEngine\|TestChainRoutesStopClosesSubscriptionEngine\|TestSubscriptionServerCloseIsIdempotent)$` | ok 3.4초 | ok 3.0초 |
+| `./pkg/api/graphql` | `^TestSubscriptionUpgradeAfterCloseIsClosed$` | ok 1.8초 | ok 1.5초 |
+| `./pkg/fetch` | `^(TestWriterDoAfterCloseBeganReturnsClosedImmediately\|TestWriterCloseDrainsQueuedCommands\|TestWriterNoSendOnClosedChannel\|TestWriterDoHonorsContextWhileQueueFull)$` | ok 8.3초 | ok 5.0초 |
+| `./pkg/api/jsonrpc` | `^(TestGetFilterReturnsSnapshot\|TestConcurrentPollAndSetPollPointHasNoRace)$` | ok 20.4초 | ok 12.6초 |
+| `./pkg/app` | `^(TestRunUntilDoneJoinsRunBeforeShutdown\|TestRunUntilDoneGivesUpAfterGrace\|TestRunUntilDoneReturnsRunError\|TestRunUntilDoneTreatsCanceledAsNormalStop\|TestFailedStartReleasesRPCProxy\|TestReleaseStepsOrderMatchesShutdownContract)$` | ok 49.1초 | ok 48.6초 |
+
+표의 `\|`는 표 안에서 `|`를 쓰려고 이스케이프한 것이다. 실제 명령은 `|`다. 시간은 `go test`가 보고한 패키지 시간이다.
+
+### 7.4 RED 증명
+
+수정을 되돌려 새 시험 세 개가 실패하는 것을 확인했다. 결과는 `review.md` 5.5에 있다. 되돌린 파일은 모두 복원했고 `git status --short`가 비어 있었다.
+
+### 7.5 검증하지 않은 범위
+
+- `make test-race`(전체 레이스)는 이 작업의 게이트가 아니라 돌리지 않았다.
+- 실제 노드, 장기 운전, SIGTERM 종료 시간 측정은 HOLD 범위라 하지 않았다.
+- `review.md` 5.4의 R1은 커밋하지 않은 시험으로만 재현했다. 그 시험은 실행 뒤 지웠다.
+- 직접 구독(`direct`) 연결이 `Close` 뒤에 남는 문제는 이번에도 범위 밖이다. 시험으로 재현하지 않았다.

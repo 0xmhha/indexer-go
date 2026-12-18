@@ -187,3 +187,96 @@ RED 시험 일곱 개를 수정 전 코드로 되돌려 실제로 실패하는 �
 
 `TestReleaseStepsOrderMatchesShutdownContract`와 `TestSubscriptionServerCloseIsIdempotent`는 새 함수를 부르므로 수정 전 코드에서 컴파일되지 않는다. RED로 세지 않는다.
 writer의 나머지 세 시험은 수정 전에도 통과하는 회귀 방지 시험이다(구현자 보고와 같다).
+
+---
+
+## 5. 재검토
+
+첫 검토 뒤에 들어온 수정을 다시 검토했다. 검토자는 구현자와 다른 서브에이전트다.
+대상 커밋은 D1 수정(`07ecfc6`), 구독 업그레이드 닫기(`ec73cbe`), 호출자 취소 시험(`df78f8c`), 문서(`ea0f8e2`)다.
+검토 전에 브랜치를 로컬 `main`(`5a986be`, V2-P0-2 머지 포함)으로 리베이스했다. 커밋 17개가 충돌 없이 올라갔다. 줄 번호는 리베이스 뒤 HEAD 기준이다.
+
+### 5.1 결론
+
+| 항목 | 판정 |
+| --- | --- |
+| D1(정지 꼬리에 새 Start가 끼어듦) | 해결 |
+| 3.6의 남는 창(Close 전후로 업그레이드된 연결) | 해결 |
+| R1(시작 실패 경로가 정지를 상태 값으로만 판단) | 미해결, 낮음, 머지 비차단 |
+| 시험의 결정성과 RED | 확인 |
+
+전체 판정은 **머지 가능**이다. R1은 현재 운영 호출 경로에서 일어나기 어렵고, `main`보다 나빠지지 않았다. 고치는 방법은 5.4에 적었다. 이 브랜치에 작은 커밋으로 넣거나 후속으로 넘겨도 된다.
+
+### 5.2 인스턴스 상태 기계 (`internal/multichain/instance.go`)
+
+수정 뒤 구조는 이렇다.
+
+- factory 성공 뒤 취소 판정은 `runCtx.Err() != nil || ci.status == StatusStopping`이다(`:112`).
+- 취소된 시작은 인덱서만 닫고 상태를 바꾸지 않는다(`finishStoppedStart`, `:150-156`).
+- 예외는 `ci.status == StatusStarting && ci.starting == starting`일 때다(`:118-120`). 이때만 `Start`가 `Stopped`로 바꾼다.
+- `Stop`이 `starting` 대기에서 시간 초과로 빠지면 `Stopped`로 바꾸고 돌아간다(`:178-187`).
+
+새 분기(`:118`)는 맞다. `Stop`이 진행 중이면 상태가 `Stopping`이라 건너뛴다. `Stop`이 시간 초과로 끝났으면 상태가 `Stopped`라 건너뛴다.
+새 `Start`가 들어왔으면 `ci.starting`이 다른 채널이라 건너뛴다. 남는 경우는 호출자 ctx만 끝난 경우뿐이다. 그 경우에는 아무도 `Starting`을 벗어나게 하지 않으므로 여기서 바꾸는 것이 맞다.
+
+경로별로 확인했다.
+
+| 경로 | 최종 상태 | 인덱서 Close | 취소 함수 없는 run | `runningWg` Add와 Wait 겹침 |
+| --- | --- | --- | --- | --- |
+| factory 도중 Stop, factory 성공 | `Stopped`(Stop `:215`) | 1회(Start `:152`) | 없음(run을 띄우지 않음) | 없음(Add 안 함) |
+| factory 도중 Stop, factory가 취소로 실패 | `Stopped`(Stop `:215`) | 해당 없음 | 없음 | 없음 |
+| Stop 꼬리에서 새 Start | 새 Start는 `ErrChainAlreadyRunning`(상태 `Stopping`) | 1회 | 없음 | 없음 |
+| 호출자 ctx 취소, Stop 없음, factory 성공 | `Stopped`(`:118-119`) | 1회 | 없음 | 없음 |
+| 호출자 ctx 취소, Stop 없음, factory 실패 | `Error`(`fail`) | 해당 없음 | 없음 | 없음 |
+| Stop이 `starting` 대기에서 시간 초과, 늦은 factory 성공 | `Stopped`(Stop `:184`), 늦은 Start는 건드리지 않음 | 1회 | 없음 | 없음(Wait 고루틴을 띄우지 않음) |
+| Stop이 `starting` 대기에서 시간 초과, 늦은 factory 실패 | **`Error`**(R1) | 해당 없음 | 새 Start가 끼면 생김(R1) | 없음 |
+| Stop ctx 마감, run 대기 중(기존 경로) | `Stopped`(`:215`) | done 뒤 고루틴에서 1회(`:211`) | 없음(이미 취소됨) | 뒤 Start의 Add가 남은 Wait와 겹칠 수 있음 |
+
+- 정상 정지에서 Add와 Wait의 순서: Wait 반환 → `close(done)` → `<-done` → 락 안에서 `Stopped` → 다음 `Start`가 락 안에서 확인 → `Add`(`:130`). 순서가 사슬로 이어진다.
+- 마지막 줄은 수정 전부터 있던 경로다(`main` `instance.go`의 같은 자리). 이번 수정이 넓히지 않았다.
+- `Starting`이나 `Stopping`에 영원히 머무는 경로는 찾지 못했다. 예외는 factory나 `Run`이 ctx를 무시하고, `Stop`의 ctx에 마감이 없을 때다. 이것은 factory 계약의 문제다.
+
+### 5.3 구독 업그레이드 닫기 (`pkg/api/graphql/subscription.go`)
+
+- 업그레이드 뒤 엔진을 얻는다(`:266`). 엔진이 nil이고 서버가 닫혔으면 going-away 닫기 프레임을 보내고 연결을 닫는다(`:267-279`).
+- 이 분기는 펌프를 띄우기 전에 돌아간다. 그래서 연결을 닫는 곳은 `:277` 한 곳이다. 두 번 닫지 않는다. `cancel()`도 불러 클라이언트 ctx를 풀어 준다.
+- 엔진 경로: 엔진을 받은 뒤 `Close`가 오면 `Engine.Close`가 `closed`를 세우고 `failAll`을 돈다(`pkg/stream/engine.go:248-253`).
+  `Connect`는 연결을 등록한 뒤 `closed`를 다시 본다(`engine.go:333-340`). 둘 중 하나는 반드시 연결을 실패시킨다. `writePump`는 `failed`를 받으면 이유를 쓰고 닫는다(`subscription.go:430-432`, `:405`). 남는 창은 찾지 못했다.
+- `Handler`의 닫힘 검사(`:1375`)를 통과한 요청은 위 두 경로 중 하나로 끝난다. 그래서 Close 전후로 받아들인 엔진 연결이 열린 채 남지 않는다.
+- 서버가 닫히지 않은 nil 엔진(설정으로 켠 직접 구독)은 `isClosed()`가 거짓이라 예전처럼 직접 구독으로 간다. `TestDirectSubscriptions`(`subscription_engine_test.go:217`)가 `test-ci-short`에서 두 번 통과했다.
+- 직접 구독은 `subscriptionEngine()`과 `isClosed()` 사이에 `Close`가 끼면 거부된다. 서버가 닫히는 중이므로 맞는 동작이다. `isClosed()` 뒤에 오는 `Close`는 직접 구독 연결을 닫지 못한다. 이것은 3.6에서 범위 밖으로 둔 연결 추적 문제와 같다.
+- 사소한 점: `TestSubscriptionUpgradeAfterCloseIsClosed`는 dial이 실패하면 통과로 끝난다(`subscription_close_test.go:38-41`). 지금 수정에서는 업그레이드가 성공하므로 이 분기를 타지 않는다. 다만 dial이 다른 이유로 실패하는 회귀를 놓칠 수 있다. 응답 코드를 확인하면 더 단단하다. 머지 비차단이다.
+
+### 5.4 R1: 시작 실패 경로가 정지를 상태 값으로만 판단한다
+
+- 위치: factory가 오류를 내면 `stopRequested()`(`:103`, `:142-146`)로 정지 여부를 본다. 이 함수는 상태가 `Stopping`인지만 본다. 아니면 `fail`이 상태를 무조건 `Error`로 덮는다(`:107`, `setError` `:451-458`).
+- D1 수정은 성공 경로만 `runCtx.Err()`로 바꿨다. `:183`의 주석("늦은 Start는 상태를 건드리지 않는다")은 실패 경로에서는 틀리다.
+- 재현(커밋하지 않은 시험, 실행 뒤 지웠다). factory를 막아 두고 이미 취소된 ctx로 `Stop`을 불러 시간 초과 경로를 타게 했다. 그 뒤 factory가 오류를 돌려주게 했다.
+  - 결과 1: `after Stop timeout: status=stopped` 뒤 `late start err=chain probe1: failed to initialize block source: dial: context canceled status=error`. 정지한 체인이 `Error`가 되고 실패 정책이 불린다. 자동 재시작이 켜져 있으면 재시작 대상이 된다.
+  - 결과 2: 그 사이 새 Start B가 들어와 `syncing`이었다. 늦은 실패가 B의 상태를 `error`로 덮었다. 이어 Start C가 통과해 `cancelFunc`와 `Indexer`를 덮었다.
+    마지막 `Stop`은 10초 시간 초과로 끝났고 `b.runs=1 b.closes=0 status=stopped`였다. B의 run은 취소 함수 없이 남고 B는 닫히지 않는다.
+- 운영에서 일어날 가능성: 낮다. `Start`를 부르는 운영 경로는 `Manager.Start`(`manager.go:92`)와 `Error` 체인만 다루는 재시작 모니터(`manager.go:312-347`)뿐이다. 결과 2는 지금 운영 경로로 일어나지 않는다.
+  결과 1은 `Manager.Stop`의 ctx가 factory보다 먼저 끝날 때만 생기고, 그때 프로세스는 종료 중이다. `main`도 늦은 factory 실패를 `Error`로 기록했으므로 퇴행이 아니다.
+- 고치는 방법(한 커밋):
+  1. 실패 경로도 성공 경로와 같은 락 안에서 판단한다. `cancel()` 뒤 `ci.statusMu.Lock()`을 잡는다.
+     `runCtx.Err() != nil || ci.status != StatusStarting || ci.starting != starting`이면 정지된 시작으로 본다.
+     이때 `ci.status == StatusStarting && ci.starting == starting`이면 `Stopped`로 바꾼다. 락을 풀고 `finishStoppedStart(nil)`을 반환한다.
+  2. 아니면 같은 락 안에서 `lastError`, `lastErrorAt`, `status = StatusError`를 쓴다. 락을 푼 뒤 실패 정책만 부른다. `fail`을 상태 쓰기와 정책 호출로 나누면 된다. 이러면 판단과 기록 사이에 `Stop`이 끼는 좁은 창도 닫힌다.
+  3. `stopRequested`는 쓰는 곳이 없어지므로 지운다. `:183`의 주석은 그대로 맞게 된다.
+  4. RED 시험: 위 재현 두 개를 시험으로 남긴다. 기대값은 결과 1에서 `ErrChainStopped`와 `Stopped`, 실패 정책 호출 0회다. 결과 2에서는 B가 `Syncing`으로 남고, C는 `ErrChainAlreadyRunning`, 마지막 `Stop` 뒤 B의 Close 1회다.
+- 같은 계열의 기존 문제(범위 밖): `run`이 자기 오류로 끝나면 `fail`이 `Stopping`을 `Error`로 덮는다(`:374-377`). `idx.Run`이 `Stop`의 cancel 직전에 스스로 실패할 때만 생긴다. `main`과 같다. `setError`가 `Stopping`과 `Stopped`를 덮지 않게 하면 함께 막힌다.
+
+### 5.5 시험과 RED
+
+- 새 시험 세 개(`TestStartDuringCancelledStartTailIsRefused`, `TestCallerCancelDuringStartWithoutStopLeavesStopped`, `TestSubscriptionUpgradeAfterCloseIsClosed`)는 `time.Sleep`으로 순서를 맞추지 않는다.
+  로그 훅(`zap.Hooks`), 채널, `SetCheckOrigin` 콜백으로 순서를 고정한다. `require.Never`는 부정 확인에만 쓴다.
+- 수정을 잠시 되돌려 실패를 확인했다. 매번 `git checkout HEAD -- <파일>`로 복원했고 마지막 `git status --short`는 비어 있었다.
+
+| 되돌린 것 | 시험 | 결과 |
+| --- | --- | --- |
+| `instance.go`를 `07ecfc6` 이전판으로 | `TestStartDuringCancelledStartTailIsRefused` | FAIL, `Expected error with "chain is already running" ... but got nil` |
+| 같음 | `TestCallerCancelDuringStartWithoutStopLeavesStopped` | FAIL, `Expected error with "chain was stopped while starting" ... but got nil` |
+| `:118` 분기만 `false &&`로 막음 | `TestCallerCancelDuringStartWithoutStopLeavesStopped` | FAIL, `expected: "stopped"`, `actual: "starting"` |
+| `subscription.go`를 `ec73cbe` 이전판으로 | `TestSubscriptionUpgradeAfterCloseIsClosed` | FAIL(10.00초), `the connection accepted around Close stayed open: ... i/o timeout` |
+
+`:118` 분기만 막았을 때 `TestStartDuringCancelledStartTailIsRefused`는 통과했다. 이 분기는 `Stop`이 없는 경우만 다루므로 맞는 결과다.
