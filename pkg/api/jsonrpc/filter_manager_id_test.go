@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ func newTestFilterManager(t *testing.T) *FilterManager {
 
 func TestFilterIDsDoNotCollideBeyond256(t *testing.T) {
 	fm := newTestFilterManager(t)
+	fm.SetMaxFiltersPerClient(maxFilters) // one bucket holds them all here
 	ids := map[string]bool{}
 	for i := 0; i < 1000; i++ {
 		ids[mustNewFilter(t, fm, BlockFilterType, nil, 0, false)] = true
@@ -89,6 +91,7 @@ func TestFilterIDCollisionRetriesOnce(t *testing.T) {
 
 func TestFilterCapRejectsExcess(t *testing.T) {
 	fm := newTestFilterManager(t)
+	fm.SetMaxFiltersPerClient(maxFilters) // the global cap, not the per-client one
 	var first string
 	for i := 0; i < maxFilters; i++ {
 		id := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
@@ -109,16 +112,25 @@ func TestFilterCapRejectsExcess(t *testing.T) {
 func TestEthNewFilterAtCapReturnsLimitExceeded(t *testing.T) {
 	s, _ := newLogLimitServer(0)
 	defer s.Close()
+	// Fill the global cap from many clients, each below the default
+	// per-client cap, so that only the global check can refuse the next one.
+	perClient := s.handler.filterManager.MaxFiltersPerClient()
+	require.Less(t, perClient, maxFilters)
 	for i := 0; i < maxFilters; i++ {
-		mustNewFilter(t, s.handler.filterManager, BlockFilterType, nil, 0, false)
+		client := fmt.Sprintf("client-%d", i/perClient)
+		_, err := s.handler.filterManager.NewFilterForClient(client, BlockFilterType, nil, 0, false)
+		require.NoError(t, err)
 	}
+	fresh := clientCtx("192.0.2.200") // holds no filter yet
 	for _, method := range []string{"eth_newFilter", "eth_newBlockFilter", "eth_newPendingTransactionFilter"} {
 		params := json.RawMessage(`[]`)
 		if method == "eth_newFilter" {
 			params = json.RawMessage(`[{}]`)
 		}
-		_, err := s.HandleMethodDirect(context.Background(), method, params)
+		_, err := s.HandleMethodDirect(fresh, method, params)
 		require.NotNil(t, err, method)
 		assert.Equal(t, LimitExceeded, err.Code, method)
+		assert.Contains(t, err.Message, "too many active filters", method)
+		assert.NotContains(t, err.Message, "per client", method, "the global cap refused, not the client's")
 	}
 }

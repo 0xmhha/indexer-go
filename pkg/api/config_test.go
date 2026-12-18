@@ -14,3 +14,19 @@ func TestConfigValidateAllowsHealthOnlyWithoutAPIs(t *testing.T) {
 		t.Fatalf("health-only without APIs must validate: %v", err)
 	}
 }
+
+func TestConfigValidateRequiresPositiveFilterCap(t *testing.T) {
+	cfg := DefaultConfig()
+	if cfg.JSONRPCMaxFiltersPerClient != 64 {
+		t.Fatalf("default cap = %d, want 64", cfg.JSONRPCMaxFiltersPerClient)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default config: %v", err)
+	}
+	for _, n := range []int{0, -1} {
+		cfg.JSONRPCMaxFiltersPerClient = n
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("cap %d was accepted", n)
+		}
+	}
+}

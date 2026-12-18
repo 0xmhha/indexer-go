@@ -43,55 +43,8 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	// Build filter
 	filter := &port.LogFilter{}
 
-	// Handle blockHash case
-	if filterParam.BlockHash != nil {
-		blockHash := common.HexToHash(*filterParam.BlockHash)
-		block, err := h.storage.GetBlockByHash(ctx, blockHash)
-		if err != nil {
-			if err == port.ErrNotFound {
-				return nil, NewError(InternalError, "block not found", nil)
-			}
-			h.logger.Error("failed to get block by hash", zap.String("hash", *filterParam.BlockHash), zap.Error(err))
-			return nil, NewError(InternalError, "failed to get block", err.Error())
-		}
-		blockNum := block.Number
-		if blockNum == 0 {
-			// The genesis block has no logs. A range of block 0 would not say so:
-			// the stores read a ToBlock of 0 as "up to latest".
-			return []interface{}{}, nil
-		}
-		filter.FromBlock = blockNum
-		filter.ToBlock = blockNum
-	} else {
-		// Parse fromBlock
-		if filterParam.FromBlock != nil {
-			fromBlock, err := h.parseBlockNumber(filterParam.FromBlock)
-			if err != nil {
-				return nil, NewError(InvalidParams, "invalid fromBlock", err.Error())
-			}
-			filter.FromBlock = fromBlock
-		} else {
-			filter.FromBlock = 0 // Default to genesis
-		}
-
-		// Parse toBlock
-		if filterParam.ToBlock != nil {
-			toBlock, err := h.parseBlockNumber(filterParam.ToBlock)
-			if err != nil {
-				return nil, NewError(InvalidParams, "invalid toBlock", err.Error())
-			}
-			filter.ToBlock = toBlock
-		} else {
-			// Default to latest
-			latestHeight, err := h.storage.GetLatestHeight(ctx)
-			if err != nil && err != port.ErrNotFound {
-				h.logger.Error("failed to get latest height", zap.Error(err))
-				return nil, NewError(InternalError, "failed to get latest height", err.Error())
-			}
-			filter.ToBlock = latestHeight
-		}
-	}
-
+	// Address and topics are parsed and size-checked first, so an oversized
+	// filter is refused whatever the block selection does.
 	// Parse address filter
 	if filterParam.Address != nil {
 		switch addr := filterParam.Address.(type) {
@@ -140,6 +93,59 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 			default:
 				return nil, NewError(InvalidParams, "invalid topic parameter type", nil)
 			}
+		}
+	}
+
+	if rpcErr := validateLogFilterSize(filter); rpcErr != nil {
+		return nil, rpcErr
+	}
+
+	// Handle blockHash case
+	if filterParam.BlockHash != nil {
+		blockHash := common.HexToHash(*filterParam.BlockHash)
+		block, err := h.storage.GetBlockByHash(ctx, blockHash)
+		if err != nil {
+			if err == port.ErrNotFound {
+				return nil, NewError(InternalError, "block not found", nil)
+			}
+			h.logger.Error("failed to get block by hash", zap.String("hash", *filterParam.BlockHash), zap.Error(err))
+			return nil, NewError(InternalError, "failed to get block", err.Error())
+		}
+		blockNum := block.Number
+		if blockNum == 0 {
+			// The genesis block has no logs. A range of block 0 would not say so:
+			// the stores read a ToBlock of 0 as "up to latest".
+			return []interface{}{}, nil
+		}
+		filter.FromBlock = blockNum
+		filter.ToBlock = blockNum
+	} else {
+		// Parse fromBlock
+		if filterParam.FromBlock != nil {
+			fromBlock, err := h.parseBlockNumber(filterParam.FromBlock)
+			if err != nil {
+				return nil, NewError(InvalidParams, "invalid fromBlock", err.Error())
+			}
+			filter.FromBlock = fromBlock
+		} else {
+			filter.FromBlock = 0 // Default to genesis
+		}
+
+		// Parse toBlock
+		if filterParam.ToBlock != nil {
+			toBlock, err := h.parseBlockNumber(filterParam.ToBlock)
+			if err != nil {
+				return nil, NewError(InvalidParams, "invalid toBlock", err.Error())
+			}
+			filter.ToBlock = toBlock
+		} else {
+			// Default to latest
+			latestHeight, err := h.storage.GetLatestHeight(ctx)
+			if err != nil && err != port.ErrNotFound {
+				h.logger.Error("failed to get latest height", zap.Error(err))
+				return nil, NewError(InternalError, "failed to get latest height", err.Error())
+			}
+			filter.ToBlock = latestHeight
 		}
 	}
 

@@ -310,6 +310,8 @@ type APIConfig struct {
 	RateLimit APIRateLimitConfig `yaml:"rate_limit"`
 	// GraphQL bounds what one GraphQL request may ask for.
 	GraphQL APIGraphQLConfig `yaml:"graphql"`
+	// JSONRPC bounds what one JSON-RPC client may hold.
+	JSONRPC APIJSONRPCConfig `yaml:"jsonrpc"`
 
 	// SubscriptionEngine delivers GraphQL subscriptions through the
 	// subscription engine (refactoring plan R3-3): events encoded once per
@@ -334,6 +336,16 @@ type APIGraphQLConfig struct {
 	// MaxComplexity is the highest complexity allowed: every field counts
 	// 1, and the fields under a page count once per row asked for.
 	MaxComplexity int `yaml:"max_complexity"`
+}
+
+// APIJSONRPCConfig bounds the JSON-RPC state one client address may hold.
+type APIJSONRPCConfig struct {
+	// MaxFiltersPerClient is how many active filters (eth_newFilter,
+	// eth_newBlockFilter, eth_newPendingTransactionFilter) one client
+	// address may hold; the client address is the one api.rate_limit uses.
+	// It must be positive. A client over it gets -32060 until it uninstalls
+	// a filter or one expires (5 minutes without a poll).
+	MaxFiltersPerClient int `yaml:"max_filters_per_client"`
 }
 
 // MultiChainConfig holds configuration for multi-chain support
@@ -746,6 +758,9 @@ func NewConfig() *Config {
 	cfg.API.GraphQL = APIGraphQLConfig{
 		MaxDepth:      constants.DefaultGraphQLMaxDepth,
 		MaxComplexity: constants.DefaultGraphQLMaxComplexity,
+	}
+	cfg.API.JSONRPC = APIJSONRPCConfig{
+		MaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
 	}
 	return cfg
 }
@@ -1277,6 +1292,13 @@ func (c *Config) LoadFromEnv() error {
 		}
 		c.API.GraphQL.MaxComplexity = val
 	}
+	if v := os.Getenv("INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT: %w", err)
+		}
+		c.API.JSONRPC.MaxFiltersPerClient = val
+	}
 
 	// System contracts configuration
 	if enabled := os.Getenv("INDEXER_SYSTEM_CONTRACTS_ENABLED"); enabled != "" {
@@ -1757,6 +1779,9 @@ func (a *APIConfig) validate() error {
 	}
 	if a.GraphQL.MaxDepth < 0 || a.GraphQL.MaxComplexity < 0 {
 		return fmt.Errorf("api.graphql.max_depth and max_complexity cannot be negative (0 turns a bound off)")
+	}
+	if a.JSONRPC.MaxFiltersPerClient <= 0 {
+		return fmt.Errorf("api.jsonrpc.max_filters_per_client must be positive")
 	}
 	return nil
 }

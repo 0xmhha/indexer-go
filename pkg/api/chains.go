@@ -59,6 +59,10 @@ type chainRoutes struct {
 	limits  graphql.Limits
 	origins apimiddleware.Origins
 
+	// maxFiltersPerClient caps each chain's active JSON-RPC filters per
+	// client address (api.jsonrpc.max_filters_per_client).
+	maxFiltersPerClient int
+
 	mu       sync.Mutex
 	handlers map[string]*chainHandlers
 }
@@ -110,6 +114,8 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 		handlers:       map[string]*chainHandlers{},
 		limits:         s.graphqlLimits(),
 		origins:        s.origins,
+
+		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
 
 		streamOutbox: s.streamOutbox,
 	}
@@ -241,6 +247,7 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 		rest:        rest.NewHandler(gql),
 		routes:      map[string]http.Handler{},
 	}
+	h.rpc.SetMaxFiltersPerClient(cr.maxFiltersPerClient)
 	if notifier != nil {
 		h.rpc.SetNotificationService(notifier)
 	}

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
 
@@ -149,4 +153,87 @@ func TestGraphQLBoundsAreOnByDefault(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), name)
 	}
+}
+
+// filterTestStore answers the two reads eth_newBlockFilter makes.
+type filterTestStore struct{ mockStorage }
+
+func (*filterTestStore) GetLatestHeight(context.Context) (uint64, error) { return 1, nil }
+
+func (*filterTestStore) GetBlock(context.Context, uint64) (*model.Block, error) {
+	return nil, port.ErrNotFound
+}
+
+// TestJSONRPCFilterCapPerClient: the per-client filter cap uses the address
+// the rate limit uses, through the whole router: a client over its cap gets
+// -32060, a client behind a trusted proxy is counted by its forwarded
+// address, and a forged header from an untrusted peer is not a new client.
+func TestJSONRPCFilterCapPerClient(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.JSONRPCMaxFiltersPerClient = 1
+	cfg.EnableRateLimit = false
+	cfg.TrustedProxies = []string{"10.0.0.0/8"}
+	s, err := NewServer(cfg, zap.NewNop(), &filterTestStore{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Stop(t.Context()) })
+
+	newFilter := func(peer, forwarded string) int {
+		req := httptest.NewRequest(http.MethodPost, DefaultConfig().JSONRPCPath,
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"eth_newBlockFilter","params":[]}`))
+		req.RemoteAddr = peer
+		if forwarded != "" {
+			req.Header.Set("X-Forwarded-For", forwarded)
+		}
+		w := httptest.NewRecorder()
+		s.Router().ServeHTTP(w, req)
+		var resp struct {
+			Error *struct {
+				Code int `json:"code"`
+			} `json:"error"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp), w.Body.String())
+		if resp.Error == nil {
+			return 0
+		}
+		return resp.Error.Code
+	}
+
+	assert.Equal(t, 0, newFilter("10.1.2.3:4000", "203.0.113.1"))
+	assert.Equal(t, -32060, newFilter("10.1.2.3:4001", "203.0.113.1"), "same forwarded client: over its cap")
+	assert.Equal(t, 0, newFilter("10.1.2.3:4002", "203.0.113.2"), "another forwarded client")
+	assert.Equal(t, 0, newFilter("192.0.2.7:4000", "198.51.100.1"))
+	assert.Equal(t, -32060, newFilter("192.0.2.7:4001", "198.51.100.2"), "a forged header from an untrusted peer is the same client")
+}
+
+// TestMultichainRPCAppliesFilterCapPerClient: /chains/{id}/rpc builds its
+// own JSON-RPC server, which gets the same per-client cap.
+func TestMultichainRPCAppliesFilterCapPerClient(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.JSONRPCMaxFiltersPerClient = 1
+	cfg.EnableRateLimit = false
+	s, err := NewServerWithOptions(cfg, zap.NewNop(), nil, &ServerOptions{Chains: oneChain{store: &filterTestStore{}}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Stop(t.Context()) })
+
+	newFilter := func(peer string) int {
+		req := httptest.NewRequest(http.MethodPost, "/chains/a/rpc",
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"eth_newBlockFilter","params":[]}`))
+		req.RemoteAddr = peer
+		w := httptest.NewRecorder()
+		s.Router().ServeHTTP(w, req)
+		var resp struct {
+			Error *struct {
+				Code int `json:"code"`
+			} `json:"error"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp), w.Body.String())
+		if resp.Error == nil {
+			return 0
+		}
+		return resp.Error.Code
+	}
+
+	assert.Equal(t, 0, newFilter("192.0.2.1:4000"))
+	assert.Equal(t, -32060, newFilter("192.0.2.1:4001"), "same client over its cap on the chain's RPC")
+	assert.Equal(t, 0, newFilter("192.0.2.2:4000"), "another client")
 }

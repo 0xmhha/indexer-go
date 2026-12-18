@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
@@ -62,12 +63,18 @@ type Filter struct {
 
 	// Decode indicates whether to decode logs using ABI
 	Decode bool
+
+	// Client is the address of the client that created the filter, or
+	// fallbackClient. It counts against that client's cap.
+	Client string
 }
 
 // FilterManager manages active filters
 type FilterManager struct {
 	filters     map[string]*Filter
 	mu          sync.RWMutex
+	perClient   map[string]int // active filters by Filter.Client
+	maxClient   int            // most filters one client may hold
 	timeout     time.Duration
 	cleanupDone chan struct{}
 	ctx         context.Context
@@ -87,6 +94,8 @@ func NewFilterManager(parentCtx context.Context, timeout time.Duration) *FilterM
 	ctx, cancel := context.WithCancel(parentCtx)
 	fm := &FilterManager{
 		filters:     make(map[string]*Filter),
+		perClient:   make(map[string]int),
+		maxClient:   constants.DefaultJSONRPCMaxFiltersPerClient,
 		randRead:    rand.Read,
 		timeout:     timeout,
 		cleanupDone: make(chan struct{}),
@@ -114,14 +123,48 @@ func (fm *FilterManager) SetPendingPool(pool *PendingPool) {
 	fm.pendingPool = pool
 }
 
-// NewFilter creates a new filter and returns its ID. It fails when the
-// system cannot give random bytes for the ID.
+// fallbackClient is the owner of filters created without a client address
+// (internal calls, tests). They share one bucket and one cap.
+const fallbackClient = "(no client address)"
+
+// SetMaxFiltersPerClient sets how many active filters one client address may
+// hold. A value below 1 is ignored.
+func (fm *FilterManager) SetMaxFiltersPerClient(n int) {
+	if n < 1 {
+		return
+	}
+	fm.mu.Lock()
+	defer fm.mu.Unlock()
+	fm.maxClient = n
+}
+
+// MaxFiltersPerClient returns how many active filters one client may hold.
+func (fm *FilterManager) MaxFiltersPerClient() int {
+	fm.mu.RLock()
+	defer fm.mu.RUnlock()
+	return fm.maxClient
+}
+
+// NewFilter creates a filter for no particular client: it counts against the
+// shared fallback bucket. See NewFilterForClient.
 func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFilter, lastBlock uint64, decode bool) (string, error) {
+	return fm.NewFilterForClient(fallbackClient, filterType, logFilter, lastBlock, decode)
+}
+
+// NewFilterForClient creates a new filter owned by client and returns its ID.
+// It fails with ErrTooManyClientFilters when the client holds its cap of
+// filters, with ErrTooManyFilters when the manager holds maxFilters, and when
+// the system cannot give random bytes for the ID. Removing or expiring a
+// filter returns its slot to its client.
+func (fm *FilterManager) NewFilterForClient(client string, filterType FilterType, logFilter *port.LogFilter, lastBlock uint64, decode bool) (string, error) {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
 	if len(fm.filters) >= maxFilters {
 		return "", ErrTooManyFilters
+	}
+	if fm.perClient[client] >= fm.maxClient {
+		return "", ErrTooManyClientFilters
 	}
 	id, err := fm.generateID()
 	if err != nil {
@@ -137,6 +180,7 @@ func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFil
 		CreatedAt:     now,
 		LastPollAt:    now,
 		Decode:        decode,
+		Client:        client,
 	}
 
 	// For pending transaction filters, initialize the last index to current pool index
@@ -145,6 +189,7 @@ func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFil
 	}
 
 	fm.filters[id] = filter
+	fm.perClient[client]++
 	return id, nil
 }
 
@@ -281,7 +326,7 @@ func (fm *FilterManager) RemoveFilter(id string) bool {
 
 	_, exists := fm.filters[id]
 	if exists {
-		delete(fm.filters, id)
+		fm.deleteLocked(id)
 	}
 	return exists
 }
@@ -313,6 +358,10 @@ const maxFilters = 4096
 
 // ErrTooManyFilters is returned by NewFilter when maxFilters filters are active.
 var ErrTooManyFilters = errors.New("jsonrpc: too many active filters")
+
+// ErrTooManyClientFilters is returned by NewFilterForClient when the client
+// already holds its cap of active filters.
+var ErrTooManyClientFilters = errors.New("jsonrpc: too many active filters for this client")
 
 // errFilterIDCollision is returned when two random IDs in a row were taken.
 var errFilterIDCollision = errors.New("jsonrpc: could not draw an unused filter id")
@@ -358,8 +407,18 @@ func (fm *FilterManager) cleanup() {
 	now := time.Now()
 	for id, filter := range fm.filters {
 		if now.Sub(filter.LastPollAt) > fm.timeout {
-			delete(fm.filters, id)
+			fm.deleteLocked(id)
 		}
+	}
+}
+
+// deleteLocked removes a filter and returns its slot to its client. The
+// caller holds fm.mu and knows the filter exists.
+func (fm *FilterManager) deleteLocked(id string) {
+	client := fm.filters[id].Client
+	delete(fm.filters, id)
+	if fm.perClient[client]--; fm.perClient[client] <= 0 {
+		delete(fm.perClient, client)
 	}
 }
 

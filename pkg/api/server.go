@@ -368,6 +368,7 @@ func (s *Server) setupRoutes() {
 
 		// Create JSON-RPC handler
 		jsonrpcServer := jsonrpc.NewServer(s.storage, s.logger)
+		jsonrpcServer.SetMaxFiltersPerClient(s.config.JSONRPCMaxFiltersPerClient)
 		s.rpcServer = jsonrpcServer
 
 		// Set notification service if available

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
@@ -126,6 +127,10 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 		}
 	}
 
+	if rpcErr := validateLogFilterSize(filter); rpcErr != nil {
+		return nil, rpcErr
+	}
+
 	// Get current block height for the filter's starting point
 	latestHeight, err := h.storage.GetLatestHeight(ctx)
 	if err != nil && err != port.ErrNotFound {
@@ -140,7 +145,7 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 	}
 
 	// Create filter
-	filterID, rpcErr := h.newFilter(LogFilterType, filter, latestHeight, decode)
+	filterID, rpcErr := h.newFilter(ctx, LogFilterType, filter, latestHeight, decode)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
@@ -169,7 +174,7 @@ func (h *Handler) ethNewBlockFilter(ctx context.Context, params json.RawMessage)
 	}
 
 	// Create block filter (decode=false since block filters don't return logs)
-	filterID, rpcErr := h.newFilter(BlockFilterType, nil, latestHeight, false)
+	filterID, rpcErr := h.newFilter(ctx, BlockFilterType, nil, latestHeight, false)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
@@ -194,7 +199,7 @@ func (h *Handler) ethNewPendingTransactionFilter(ctx context.Context, params jso
 	}
 
 	// Create pending transaction filter (decode=false since tx filters don't return logs)
-	filterID, rpcErr := h.newFilter(PendingTxFilterType, nil, latestHeight, false)
+	filterID, rpcErr := h.newFilter(ctx, PendingTxFilterType, nil, latestHeight, false)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
@@ -393,9 +398,17 @@ func (h *Handler) advanceFilter(ctx context.Context, id string, height uint64) {
 	h.filterManager.SetPollPoint(id, height, hash)
 }
 
-// newFilter creates a filter, turning the manager's errors into JSON-RPC errors.
-func (h *Handler) newFilter(t FilterType, lf *port.LogFilter, lastBlock uint64, decode bool) (string, *Error) {
-	id, err := h.filterManager.NewFilter(t, lf, lastBlock, decode)
+// newFilter creates a filter owned by the request's client (the address
+// ClientIP put in ctx; one shared bucket when there is none), turning the manager's errors into JSON-RPC errors.
+func (h *Handler) newFilter(ctx context.Context, t FilterType, lf *port.LogFilter, lastBlock uint64, decode bool) (string, *Error) {
+	client, ok := middleware.ClientAddrFrom(ctx)
+	if !ok {
+		client = fallbackClient
+	}
+	id, err := h.filterManager.NewFilterForClient(client, t, lf, lastBlock, decode)
+	if errors.Is(err, ErrTooManyClientFilters) {
+		return "", NewError(LimitExceeded, fmt.Sprintf("too many active filters for this client (max %d per client); uninstall filters you no longer poll", h.filterManager.MaxFiltersPerClient()), nil)
+	}
 	if errors.Is(err, ErrTooManyFilters) {
 		return "", NewError(LimitExceeded, "too many active filters", nil)
 	}
