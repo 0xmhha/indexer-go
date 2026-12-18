@@ -19,6 +19,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/app/apptest"
 	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
@@ -75,6 +76,33 @@ func TestWBFTSigningFromCanonicalSeals(t *testing.T) {
 		require.Equal(t, e.BlockNumber/cfg.EpochLength, e.EpochNumber, "epoch at block %d", e.BlockNumber)
 		require.Zero(t, e.BlockNumber%cfg.EpochLength)
 	}
+}
+
+// TestWBFTExtraByHashMatchesNumber looks up each indexed block's WBFT data
+// by hash. It runs on both drivers; the PostgreSQL store has no Pebble hash
+// index, so the lookup must go through the block reader.
+func TestWBFTExtraByHashMatchesNumber(t *testing.T) {
+	sc := testchain.BuildStableNet()
+	a := apptest.Index(t, sc.Chain, systemcontracts.Name)
+	backend := a.Storage().(consensus.Backend)
+	r := consensus.NewStore(backend, nil)
+	ctx := context.Background()
+
+	checked := 0
+	for n := uint64(1); n < sc.Chain.Head(); n++ {
+		byNumber, err := r.GetWBFTBlockExtra(ctx, n)
+		require.NoError(t, err, "block %d", n)
+		blk, err := backend.GetBlock(ctx, n)
+		require.NoError(t, err)
+		byHash, err := r.GetWBFTBlockExtraByHash(ctx, blk.Hash)
+		require.NoError(t, err, "block %d by hash", n)
+		require.Equal(t, byNumber, byHash, "block %d", n)
+		checked++
+	}
+	require.NotZero(t, checked)
+
+	_, err := r.GetWBFTBlockExtraByHash(ctx, common.HexToHash("0xdead"))
+	require.ErrorIs(t, err, port.ErrNotFound)
 }
 
 // TestSystemContractEventsArePublished indexes the StableNet scenario and
