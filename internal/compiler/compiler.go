@@ -20,6 +20,9 @@ var (
 	// ErrUnsupportedVersion is returned when an unsupported compiler version is requested
 	ErrUnsupportedVersion = errors.New("unsupported compiler version")
 
+	// ErrInvalidEVMVersion is returned when the EVM version is not in the allowed list
+	ErrInvalidEVMVersion = errors.New("invalid evm version")
+
 	// ErrTimeout is returned when compilation times out
 	ErrTimeout = errors.New("compilation timeout")
 )

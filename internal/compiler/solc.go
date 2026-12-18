@@ -18,6 +18,27 @@ import (
 // versionRegex validates solc version strings (e.g., "0.8.20", "0.8.20+commit.a1b2c3d4")
 var versionRegex = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\+commit\.[0-9a-fA-F]+)?$`)
 
+// allowedEVMVersions lists the --evm-version values solc accepts. A value
+// outside this set is refused before solc runs so a request cannot place an
+// arbitrary string into solc's option parsing. solc rejects versions it does
+// not support itself, so the list is not split per solc version.
+var allowedEVMVersions = map[string]struct{}{
+	"homestead":        {},
+	"tangerineWhistle": {},
+	"spuriousDragon":   {},
+	"byzantium":        {},
+	"constantinople":   {},
+	"petersburg":       {},
+	"istanbul":         {},
+	"berlin":           {},
+	"london":           {},
+	"paris":            {},
+	"shanghai":         {},
+	"cancun":           {},
+	"prague":           {},
+	"osaka":            {},
+}
+
 // SolcCompiler implements the Compiler interface using solc binary
 type SolcCompiler struct {
 	config *Config
@@ -250,6 +271,17 @@ func (s *SolcCompiler) validateCompilationOptions(opts *CompilationOptions) erro
 		return err
 	}
 
+	return validateEVMVersion(opts.EVMVersion)
+}
+
+// validateEVMVersion accepts an empty value or a name from allowedEVMVersions.
+func validateEVMVersion(evmVersion string) error {
+	if evmVersion == "" {
+		return nil
+	}
+	if _, ok := allowedEVMVersions[evmVersion]; !ok {
+		return fmt.Errorf("%w: %q", ErrInvalidEVMVersion, evmVersion)
+	}
 	return nil
 }
 
