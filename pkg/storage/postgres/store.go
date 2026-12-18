@@ -57,6 +57,7 @@ type Options struct {
 // shares; the ports' methods are promoted from it.
 type Store struct {
 	*Pool4Coordinator
+	*DexAggRepo
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -95,7 +96,8 @@ type Pool4Coordinator struct {
 // migrates nor reads the database, so tests can attach a store to a pool
 // they configured themselves.
 func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
-	return &Store{Pool4Coordinator: &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}}
+	c := &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
+	return &Store{Pool4Coordinator: c, DexAggRepo: &DexAggRepo{Pool4Coordinator: c}}
 }
 
 // Open connects to the database, creates the schema when missing, and

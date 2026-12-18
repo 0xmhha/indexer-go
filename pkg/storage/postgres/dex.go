@@ -16,13 +16,13 @@ var (
 )
 
 // GetDexMarket implements port.DexReader.
-func (s *Store) GetDexMarket(ctx context.Context, key port.DexMarketKey) (*port.DexMarket, error) {
+func (s *DexAggRepo) GetDexMarket(ctx context.Context, key port.DexMarketKey) (*port.DexMarket, error) {
 	return getJSON[port.DexMarket](ctx, s.q(ctx),
 		"SELECT data FROM dex_markets WHERE address = $1 AND market_id = $2", key.Address.Bytes(), i64(key.ID))
 }
 
 // ListDexMarkets implements port.DexReader.
-func (s *Store) ListDexMarkets(ctx context.Context, page port.Page) ([]*port.DexMarket, string, error) {
+func (s *DexAggRepo) ListDexMarkets(ctx context.Context, page port.Page) ([]*port.DexMarket, string, error) {
 	return listQuery[*port.DexMarket]{
 		list: "dex-markets",
 		sql:  "SELECT data FROM dex_markets WHERE true",
@@ -42,7 +42,7 @@ func dexMarketList(name string, key port.DexMarketKey) string {
 }
 
 // ListDexTrades implements port.DexReader.
-func (s *Store) ListDexTrades(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexTrade, string, error) {
+func (s *DexAggRepo) ListDexTrades(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexTrade, string, error) {
 	return listQuery[*port.DexTrade]{
 		list:  dexMarketList("dex-trades", market),
 		sql:   "SELECT data FROM dex_trades WHERE address = $1 AND market_id = $2",
@@ -54,7 +54,7 @@ func (s *Store) ListDexTrades(ctx context.Context, market port.DexMarketKey, pag
 }
 
 // ListDexTradesByTrader implements port.DexReader.
-func (s *Store) ListDexTradesByTrader(ctx context.Context, trader common.Address, page port.Page) ([]*port.DexTrade, string, error) {
+func (s *DexAggRepo) ListDexTradesByTrader(ctx context.Context, trader common.Address, page port.Page) ([]*port.DexTrade, string, error) {
 	return listQuery[*port.DexTrade]{
 		list:  "dex-trader:" + trader.Hex(),
 		sql:   "SELECT data FROM dex_trades WHERE (taker = $1 OR maker = $1)",
@@ -66,12 +66,12 @@ func (s *Store) ListDexTradesByTrader(ctx context.Context, trader common.Address
 }
 
 // ListDexTradesInBlock implements port.DexReader.
-func (s *Store) ListDexTradesInBlock(ctx context.Context, block uint64) ([]*port.DexTrade, error) {
+func (s *DexAggRepo) ListDexTradesInBlock(ctx context.Context, block uint64) ([]*port.DexTrade, error) {
 	return queryJSON[port.DexTrade](ctx, s.q(ctx), "SELECT data FROM dex_trades WHERE block_number = $1 ORDER BY log_index", i64(block))
 }
 
 // ListDexLiquidity implements port.DexReader.
-func (s *Store) ListDexLiquidity(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexLiquidity, string, error) {
+func (s *DexAggRepo) ListDexLiquidity(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexLiquidity, string, error) {
 	return listQuery[*port.DexLiquidity]{
 		list:  dexMarketList("dex-liquidity", market),
 		sql:   "SELECT data FROM dex_liquidity WHERE address = $1 AND market_id = $2",
@@ -83,13 +83,13 @@ func (s *Store) ListDexLiquidity(ctx context.Context, market port.DexMarketKey, 
 }
 
 // GetDexOrder implements port.DexReader.
-func (s *Store) GetDexOrder(ctx context.Context, manager common.Address, id common.Hash) (*port.DexOrder, error) {
+func (s *DexAggRepo) GetDexOrder(ctx context.Context, manager common.Address, id common.Hash) (*port.DexOrder, error) {
 	return getJSON[port.DexOrder](ctx, s.q(ctx),
 		"SELECT data FROM dex_orders WHERE manager = $1 AND order_id = $2", manager.Bytes(), id.Bytes())
 }
 
 // ListDexOrders implements port.DexReader.
-func (s *Store) ListDexOrders(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexOrder, string, error) {
+func (s *DexAggRepo) ListDexOrders(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexOrder, string, error) {
 	return listQuery[*port.DexOrder]{
 		list: dexMarketList("dex-orders", market),
 		sql:  "SELECT data FROM dex_orders WHERE manager = $1 AND market_id = $2",
@@ -103,7 +103,7 @@ func (s *Store) ListDexOrders(ctx context.Context, market port.DexMarketKey, pag
 }
 
 // ListDexOpenOrders implements port.DexReader.
-func (s *Store) ListDexOpenOrders(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexOrder, string, error) {
+func (s *DexAggRepo) ListDexOpenOrders(ctx context.Context, market port.DexMarketKey, page port.Page) ([]*port.DexOrder, string, error) {
 	return listQuery[*port.DexOrder]{
 		list: dexMarketList("dex-open-orders", market),
 		sql: `SELECT o.data FROM dex_open_orders p JOIN dex_orders o USING (manager, order_id)
@@ -118,20 +118,20 @@ func (s *Store) ListDexOpenOrders(ctx context.Context, market port.DexMarketKey,
 }
 
 // GetDexTick implements port.DexReader.
-func (s *Store) GetDexTick(ctx context.Context, market port.DexMarketKey, tick int32) (*port.DexTick, error) {
+func (s *DexAggRepo) GetDexTick(ctx context.Context, market port.DexMarketKey, tick int32) (*port.DexTick, error) {
 	return getJSON[port.DexTick](ctx, s.q(ctx),
 		"SELECT data FROM dex_ticks WHERE address = $1 AND market_id = $2 AND tick = $3", market.Address.Bytes(), i64(market.ID), tick)
 }
 
 // ListDexTicks implements port.DexReader.
-func (s *Store) ListDexTicks(ctx context.Context, market port.DexMarketKey) ([]*port.DexTick, error) {
+func (s *DexAggRepo) ListDexTicks(ctx context.Context, market port.DexMarketKey) ([]*port.DexTick, error) {
 	return queryJSON[port.DexTick](ctx, s.q(ctx),
 		"SELECT data FROM dex_ticks WHERE address = $1 AND market_id = $2 ORDER BY tick", market.Address.Bytes(), i64(market.ID))
 }
 
 // saveDex writes a record as JSON with the given statement, whose last
 // argument is the data.
-func (s *Store) saveDex(ctx context.Context, what string, record any, sql string, args ...any) error {
+func (s *DexAggRepo) saveDex(ctx context.Context, what string, record any, sql string, args ...any) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (s *Store) saveDex(ctx context.Context, what string, record any, sql string
 }
 
 // SaveDexMarket implements port.DexWriter.
-func (s *Store) SaveDexMarket(ctx context.Context, m *port.DexMarket) error {
+func (s *DexAggRepo) SaveDexMarket(ctx context.Context, m *port.DexMarket) error {
 	return s.saveDex(ctx, "dex market", m, `INSERT INTO dex_markets (address, market_id, created_block, created_log_index, data)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (address, market_id) DO UPDATE SET created_block = EXCLUDED.created_block,
@@ -161,7 +161,7 @@ func optionalAddress(a common.Address) any {
 }
 
 // SaveDexTrade implements port.DexWriter.
-func (s *Store) SaveDexTrade(ctx context.Context, t *port.DexTrade) error {
+func (s *DexAggRepo) SaveDexTrade(ctx context.Context, t *port.DexTrade) error {
 	return s.saveDex(ctx, "dex trade", t, `INSERT INTO dex_trades (block_number, log_index, address, market_id, taker, maker, data)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (block_number, log_index) DO UPDATE SET address = EXCLUDED.address, market_id = EXCLUDED.market_id,
@@ -171,7 +171,7 @@ func (s *Store) SaveDexTrade(ctx context.Context, t *port.DexTrade) error {
 }
 
 // SaveDexLiquidity implements port.DexWriter.
-func (s *Store) SaveDexLiquidity(ctx context.Context, l *port.DexLiquidity) error {
+func (s *DexAggRepo) SaveDexLiquidity(ctx context.Context, l *port.DexLiquidity) error {
 	return s.saveDex(ctx, "dex liquidity change", l, `INSERT INTO dex_liquidity (block_number, log_index, address, market_id, data)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (block_number, log_index) DO UPDATE SET address = EXCLUDED.address, market_id = EXCLUDED.market_id,
@@ -180,7 +180,7 @@ func (s *Store) SaveDexLiquidity(ctx context.Context, l *port.DexLiquidity) erro
 }
 
 // SaveDexOrder implements port.DexWriter.
-func (s *Store) SaveDexOrder(ctx context.Context, o *port.DexOrder) error {
+func (s *DexAggRepo) SaveDexOrder(ctx context.Context, o *port.DexOrder) error {
 	err := s.saveDex(ctx, "dex order", o, `INSERT INTO dex_orders (manager, order_id, market_id, created_block, created_log_index, data)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (manager, order_id) DO UPDATE SET market_id = EXCLUDED.market_id,
@@ -202,7 +202,7 @@ func (s *Store) SaveDexOrder(ctx context.Context, o *port.DexOrder) error {
 }
 
 // SaveDexTick implements port.DexWriter.
-func (s *Store) SaveDexTick(ctx context.Context, t *port.DexTick) error {
+func (s *DexAggRepo) SaveDexTick(ctx context.Context, t *port.DexTick) error {
 	if t.LiquidityGross == nil || t.LiquidityGross.Sign() == 0 {
 		if err := s.write(); err != nil {
 			return err
@@ -214,4 +214,10 @@ func (s *Store) SaveDexTick(ctx context.Context, t *port.DexTick) error {
 	return s.saveDex(ctx, "dex tick", t, `INSERT INTO dex_ticks (address, market_id, tick, data) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (address, market_id, tick) DO UPDATE SET data = EXCLUDED.data`,
 		t.Market.Address.Bytes(), i64(t.Market.ID), t.Tick)
+}
+
+// DexAggRepo serves the DEX, aggregate and record queries. It shares the
+// coordinator's pool and transaction helpers and holds no state of its own.
+type DexAggRepo struct {
+	*Pool4Coordinator
 }
