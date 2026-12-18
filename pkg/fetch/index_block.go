@@ -67,9 +67,6 @@ func (f *Fetcher) applyBlock(ctx context.Context, fb *fetchedBlock) error {
 	if err := f.storeBlock(ctx, fb); err != nil {
 		return fmt.Errorf("failed to store block %d: %w", height, err)
 	}
-	if err := f.processBlockMetadata(ctx, fb); err != nil {
-		return err
-	}
 	f.publish(f.blockEvent(fb))
 
 	// Receipts are always processed sequentially here: a block batch must

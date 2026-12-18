@@ -110,9 +110,6 @@ func (f *Fetcher) PublishExecution(ctx context.Context, r execwire.Result, b *mo
 			if err != nil {
 				return err
 			}
-			if err := f.processBlockMetadata(bound, fb); err != nil {
-				return err
-			}
 			f.publish(f.blockEvent(fb))
 			if err := writers.Apply(bound, fb.featureBlock(), func(ctx context.Context, unit feature.Unit) error {
 				return f.recordExecutionWriter(ctx, unit, r, digest)

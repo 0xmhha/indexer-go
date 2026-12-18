@@ -146,7 +146,7 @@ api:
 
 Pre-configured: `configs/config-{anvil,devnet,sepolia}.yaml`
 
-Settings that are read but not wired (`eventbus.type` other than local, `node.priority`, `account_abstraction.entry_point_addresses`, replaced by `features.aa.erc4337.entry_points`) are reported at startup (`Config.UnsupportedSettings`), and so are `watchlist.enabled` and `resilience.enabled`, whose packages were removed after v0.1.0; `database.readonly: true` is rejected (an API process opens the database read-only with `node.role: api`). Command-line flags override the configuration only when given explicitly.
+Settings that are read but not wired (`eventbus.type` other than local, the `eventbus.redis`/`eventbus.kafka` sections and `INDEXER_EVENTBUS_REDIS_*`/`INDEXER_EVENTBUS_KAFKA_*` variables (content discarded), `node.priority`, `account_abstraction.entry_point_addresses`, replaced by `features.aa.erc4337.entry_points`) are reported at startup (`Config.UnsupportedSettings`), and so are `watchlist.enabled` and `resilience.enabled`, whose packages were removed after v0.1.0; `database.readonly: true` is rejected (an API process opens the database read-only with `node.role: api`). Command-line flags override the configuration only when given explicitly.
 
 ### API Endpoints
 

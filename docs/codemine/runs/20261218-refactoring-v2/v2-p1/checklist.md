@@ -33,14 +33,14 @@
 
 ## V2-P1-c pending pool 외
 
-- [ ] 사용자 결정 D1(Redis/Kafka 설정 키)을 받는다. 결정이 없으면 설정 구조체 항목은 건너뛴다.
-- [ ] 특성화 테스트: 운영 구성에서 `eth_newPendingTransactionFilter` 뒤 `eth_getFilterChanges`가 빈 배열이다. 지금 코드에서 통과를 확인한다.
-- [ ] `filter_manager.go`에서 pendingPool 필드와 생성자·setter를 지운다.
-- [ ] `pending_pool.go`와 `pending_pool_test.go`를 지운다.
-- [ ] `processBlockMetadata`와 두 호출(`index_block.go:70`, `execution.go:113`)을 지운다.
-- [ ] D1 후보 1이면 strict YAML 호환 테스트와 경고 테스트를 먼저 쓴다.
-- [ ] D1에 따라 Redis/Kafka/TLS 설정 구조체와 기본값(`config.go:884-926`), 환경 변수(`:1363-1426`)를 정리한다.
-- [ ] `pkg/app/testdata/api/jsonrpc-methods.txt`가 바뀌지 않았음을 확인한다.
+- [x] 사용자 결정 D1(Redis/Kafka 설정 키)을 받는다. 결정이 없으면 설정 구조체 항목은 건너뛴다.
+- [x] 특성화 테스트: 운영 구성에서 `eth_newPendingTransactionFilter` 뒤 `eth_getFilterChanges`가 빈 배열이다. 지금 코드에서 통과를 확인한다.
+- [x] `filter_manager.go`에서 pendingPool 필드와 생성자·setter를 지운다.
+- [x] `pending_pool.go`와 `pending_pool_test.go`를 지운다.
+- [x] `processBlockMetadata`와 두 호출(`index_block.go:70`, `execution.go:113`)을 지운다.
+- [x] D1 후보 1이면 strict YAML 호환 테스트와 경고 테스트를 먼저 쓴다.
+- [x] D1에 따라 Redis/Kafka/TLS 설정 구조체와 기본값(`config.go:884-926`), 환경 변수(`:1363-1426`)를 정리한다.
+- [x] `pkg/app/testdata/api/jsonrpc-methods.txt`가 바뀌지 않았음을 확인한다.
 
 ## V2-P1-d Config 분할
 

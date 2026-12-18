@@ -20,7 +20,7 @@ CLI 플래그는 명령줄에 실제로 준 것만 적용된다. 플래그의 �
 - `database.readonly: true`: 수집기는 써야 한다. API만 하는 프로세스는 `node.role: api`로 DB를 읽기 전용으로 연다.
 - `node.role: api`인데 `database.driver`가 postgres가 아닐 때(Pebble은 한 프로세스만 연다), multi-chain 모드에서 `node.role`이 all이 아닐 때.
 
-다음 설정은 읽지만 아직 동작에 반영되지 않는다. 설정되어 있으면 시작 로그에 경고가 남는다: `eventbus.type`(local 외), `node.priority`, `account_abstraction.entry_point_addresses`(대신 `features.aa.erc4337.entry_points`). `watchlist.enabled`와 `resilience.enabled`는 v0.1.0 이후 해당 기능을 지웠으므로 효과가 없고, 켜져 있으면 경고가 남는다.
+다음 설정은 읽지만 아직 동작에 반영되지 않는다. 설정되어 있으면 시작 로그에 경고가 남는다: `eventbus.type`(local 외), `eventbus.redis`·`eventbus.kafka` 섹션과 `INDEXER_EVENTBUS_REDIS_*`·`INDEXER_EVENTBUS_KAFKA_*` 환경 변수(내용은 버려지고 이름만 경고한다), `node.priority`, `account_abstraction.entry_point_addresses`(대신 `features.aa.erc4337.entry_points`). `watchlist.enabled`와 `resilience.enabled`는 v0.1.0 이후 해당 기능을 지웠으므로 효과가 없고, 켜져 있으면 경고가 남는다.
 
 ---
 
@@ -461,7 +461,7 @@ verifier:
 
 ```yaml
 eventbus:
-  type: "local"                         # local | redis | kafka | hybrid
+  type: "local"                         # local만 연결돼 있다. redis | kafka | hybrid는 검증을 통과하지만 쓰이지 않고 시작 시 경고한다
   publish_buffer_size: 1000
   history_size: 100                     # 이벤트 히스토리 버퍼 크기
   outbox: true                          # 블록 이벤트를 outbox에 기록하고 relay가 sequence 순서로 전달
@@ -481,30 +481,9 @@ eventbus:
   # 그룹은 시작 시점 뒤에 commit된 이벤트부터 받는다. node.id가 바뀌면 새 그룹이 되므로
   # 이전 그룹이 받지 못한 이벤트는 넘어간다. 전달이 끝난 항목은 지금 소비 중인 그룹 중
   # 가장 느린 그룹보다 outbox_retention개 넘게 뒤처진 것만 지운다.
-
-  # Redis 백엔드 (type: redis 또는 hybrid)
-  redis:
-    enabled: false
-    addresses:
-      - "localhost:6379"
-    password: ""
-    db: 0
-    pool_size: 10
-    channel_prefix: "indexer:"
-    cluster_mode: false
-    tls:
-      enabled: false
-
-  # Kafka 백엔드 (type: kafka 또는 hybrid)
-  kafka:
-    enabled: false
-    brokers:
-      - "localhost:9092"
-    topic: "indexer-events"
-    group_id: "indexer"
-    compression: "snappy"               # none | gzip | snappy | lz4 | zstd
-    required_acks: -1                   # 0 | 1 | -1 (all)
 ```
+
+Redis와 Kafka 이벤트 버스는 제거했다. 예전 설정 파일의 `eventbus.redis`, `eventbus.kafka` 섹션은 계속 읽히지만 내용은 버려지고, 시작할 때 경고가 나온다. `INDEXER_EVENTBUS_REDIS_*`, `INDEXER_EVENTBUS_KAFKA_*` 환경 변수도 무시하고 경고한다. `eventbus.type`은 `local`만 쓰인다.
 
 ### Multi-Chain
 
