@@ -1,38 +1,41 @@
 //go:build darwin || linux
 
-package nativestore
+package cowstore
 
 import (
 	"os"
 	"syscall"
 )
 
-func identity(path string) (fileIdentity, error) {
+// Identity returns the identity of a directory owned by the effective user.
+func (s Files) Identity(path string) (FileIdentity, error) {
 	info, e := os.Lstat(path)
 	if e != nil {
-		return fileIdentity{}, e
+		return FileIdentity{}, e
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.IsDir() || st.Uid != uint32(os.Geteuid()) {
-		return fileIdentity{}, ErrUnsafe
+		return FileIdentity{}, s.Unsafe
 	}
-	return fileIdentity{Device: uint64(st.Dev), Inode: st.Ino}, nil
+	return FileIdentity{Device: uint64(st.Dev), Inode: st.Ino}, nil
 }
-func regular(path string) error {
+
+// Regular rejects links, foreign owners and files with more than one name.
+func (s Files) Regular(path string) error {
 	info, e := os.Lstat(path)
 	if e != nil {
 		return e
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.Mode().IsRegular() || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
-		return ErrUnsafe
+		return s.Unsafe
 	}
 	return nil
 }
 
 // PrivateFile rejects foreign ownership, links and public artifact inputs.
-func PrivateFile(path string) error {
-	if e := regular(path); e != nil {
+func (s Files) PrivateFile(path string) error {
+	if e := s.Regular(path); e != nil {
 		return e
 	}
 	info, e := os.Lstat(path)
@@ -40,7 +43,7 @@ func PrivateFile(path string) error {
 		return e
 	}
 	if info.Mode().Perm() != 0600 {
-		return ErrUnsafe
+		return s.Unsafe
 	}
 	return nil
 }
