@@ -160,6 +160,7 @@ api:
   keys: {}                              # 키가 필요한 조작(알림 API)의 API key, 라벨: 키 (24자 이상). 없으면 그 조작은 모두 거절
   key_scopes: {}                        # 라벨: [스코프, ...]. 항목이 없는 라벨은 notify_write만 가진다 (아래 "API 키 스코프")
   enable_api_key_auth: false            # true면 /health, /version, /metrics 외 모든 요청이 유효한 키를 요구한다. keys가 있어야 한다. CORS 사전 요청(OPTIONS)은 키 없이 CORS가 먼저 답한다
+  max_offset: 10000                     # 목록 offset 상한 (1 이상, 0은 설정 오류). GraphQL, JSON-RPC, REST가 넘는 요청을 저장소를 읽기 전에 거절한다
   rate_limit:
     enabled: true                       # 클라이언트 주소마다 요청 수 제한 (기본 켜짐)
     per_second: 100
@@ -213,6 +214,13 @@ api:
   #   쿼리(깊이 13)와, indexer-frontend 쿼리 중 가장 비싼 것을 100행 페이지로 물었을 때의
   #   복잡도(약 2,200)를 받아들인다. 페이지 안에 다시 페이지를 묻는 쿼리
   #   (blocks 100개마다 트랜잭션 100개 등)는 거절된다.
+  # - max_offset: 목록의 offset은 저장소가 건너뛸 항목을 하나씩 읽고 버리므로 비용이 offset에
+  #   비례한다(커서 after는 깊이와 무관하다). offset이 상한(기본 10,000)을 넘으면 저장소를 읽지
+  #   않고 거절한다. GraphQL은 extensions.code: OFFSET_TOO_LARGE(extensions.offset, extensions.limit,
+  #   HTTP 200), JSON-RPC는 -32602(data.code: OFFSET_TOO_LARGE), REST /v1은 HTTP 400이다. 체인 확장의
+  #   목록도 같다. 상한과 같은 값은 통과한다. 음수 offset은 0으로 읽는다. 깊은 페이지는 after
+  #   커서(pageInfo.endCursor, JSON-RPC nextCursor)나 블록 범위로 읽는다. Etherscan 호환 /api는
+  #   page/offset 인자가 없어 해당하지 않는다.
 
   # 요청 크기와 호출 상한(고정값, 설정으로 바꾸지 않는다):
   # - 복잡도: limit를 생략하거나 0 이하로 준 페이지 필드는 그 리졸버가 돌려주는 기본
@@ -703,6 +711,7 @@ INDEXER_API_TRUSTED_PROXIES=10.0.0.0/8,127.0.0.1
 INDEXER_API_RATE_LIMIT_ENABLED=true
 INDEXER_API_RATE_LIMIT_PER_SECOND=100
 INDEXER_API_RATE_LIMIT_BURST=200
+INDEXER_API_MAX_OFFSET=10000
 INDEXER_API_GRAPHQL_MAX_DEPTH=15
 INDEXER_API_GRAPHQL_MAX_COMPLEXITY=5000
 INDEXER_LOG_LEVEL=info
