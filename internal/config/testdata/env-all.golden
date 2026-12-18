@@ -1,0 +1,217 @@
+{
+  "WindowStorage": {
+    "Volumes": null,
+    "Windows": null
+  },
+  "RPC": {
+    "CoalesceReads": false,
+    "Endpoint": "http://rpc.test:8545",
+    "Timeout": 45000000000,
+    "RecordDir": "/fake/record",
+    "FallbackEndpoints": [
+      "http://fb1.test:1",
+      "http://fb2.test:2"
+    ],
+    "RateLimit": 2.5,
+    "WSEndpoint": "ws://rpc.test:8546"
+  },
+  "Source": {
+    "Execution": null,
+    "Feed": null,
+    "NodeFeedSocket": "",
+    "EraDir": "/fake/era"
+  },
+  "Database": {
+    "Path": "/fake/db",
+    "ReadOnly": true,
+    "Driver": "postgres",
+    "Postgres": {
+      "DSN": "postgres://fake-user:fake-pass@db.test:5432/fake",
+      "Schema": "fake_schema",
+      "MaxConns": 4
+    },
+    "CacheMB": 64
+  },
+  "Log": {
+    "Level": "debug",
+    "Format": "console"
+  },
+  "Indexer": {
+    "AcquisitionQueue": false,
+    "QueueBlocks": 0,
+    "QueueMaxBytes": 0,
+    "StatePrefetch": false,
+    "PipelineMetrics": false,
+    "StateWorkers": 4,
+    "StateBatchSize": 1,
+    "StateMaxBytes": 16777216,
+    "Workers": 7,
+    "ChunkSize": 33,
+    "StartHeight": 1234,
+    "AtomicBlock": true,
+    "ProfileSource": true,
+    "PollInterval": 250000000,
+    "Finality": "confirmations",
+    "Confirmations": 12,
+    "OrphanRetention": 77,
+    "Mode": "declared"
+  },
+  "API": {
+    "Enabled": true,
+    "Host": "api.test",
+    "Port": 9090,
+    "EnableGraphQL": true,
+    "EnableJSONRPC": true,
+    "EnableWebSocket": true,
+    "EnableWebSocketKeepAlive": false,
+    "EnableCORS": true,
+    "AllowedOrigins": [
+      "https://a.test",
+      "https://b.test"
+    ],
+    "EnableREST": false,
+    "TrustedProxies": [
+      "10.0.0.0/8",
+      "192.0.2.1"
+    ],
+    "Keys": {
+      "alice": "fake-key-alice-0000000000",
+      "bob": "fake-key-bob-000000000000"
+    },
+    "KeyScopes": null,
+    "EnableKeyAuth": false,
+    "RateLimit": {
+      "Enabled": false,
+      "PerSecond": 12.5,
+      "Burst": 21
+    },
+    "GraphQL": {
+      "MaxDepth": 9,
+      "MaxComplexity": 999
+    },
+    "JSONRPC": {
+      "MaxFiltersPerClient": 5
+    },
+    "MaxOffset": 321,
+    "SubscriptionEngine": false
+  },
+  "SystemContracts": {
+    "Enabled": true,
+    "SourcePath": "/fake/contracts",
+    "IncludeAbstracts": true
+  },
+  "MultiChain": {
+    "Enabled": false,
+    "Chains": null,
+    "HealthCheckInterval": 30000000000,
+    "MaxUnhealthyDuration": 300000000000,
+    "AutoRestart": false,
+    "AutoRestartDelay": 30000000000
+  },
+  "Watchlist": {
+    "Enabled": false
+  },
+  "Resilience": {
+    "Enabled": false
+  },
+  "Notifications": {
+    "Enabled": true,
+    "OperatorLabels": null,
+    "MaxSettingsPerOwner": 100,
+    "MaxStreamsPerOwner": 4,
+    "DestinationRateLimit": 10,
+    "DestinationBurst": 20,
+    "AllowPrivateDestinations": false,
+    "Webhook": {
+      "Enabled": true,
+      "Timeout": 10000000000,
+      "MaxRetries": 3,
+      "MaxConcurrent": 10,
+      "AllowedHosts": null,
+      "SignatureHeader": "X-Signature-256",
+      "VerifyDestinations": false
+    },
+    "Email": {
+      "Enabled": true,
+      "SMTPHost": "smtp.test",
+      "SMTPPort": 2525,
+      "SMTPUsername": "fake-smtp-user",
+      "SMTPPassword": "fake-smtp-pass",
+      "FromAddress": "from@example.test",
+      "FromName": "",
+      "UseTLS": false,
+      "MaxRecipients": 10,
+      "RateLimitPerMinute": 60
+    },
+    "Slack": {
+      "Enabled": true,
+      "Timeout": 10000000000,
+      "MaxRetries": 3,
+      "DefaultUsername": "Indexer Bot",
+      "DefaultIconEmoji": ":robot_face:",
+      "RateLimitPerMinute": 30
+    },
+    "Retry": {
+      "InitialDelay": 1000000000,
+      "MaxDelay": 300000000000,
+      "Multiplier": 2,
+      "MaxAttempts": 5
+    },
+    "Queue": {
+      "BufferSize": 1000,
+      "Workers": 5,
+      "BatchSize": 50,
+      "FlushInterval": 1000000000
+    },
+    "Storage": {
+      "HistoryRetention": 604800000000000,
+      "MaxSettingsPerUser": 100,
+      "MaxPendingNotifications": 10000
+    }
+  },
+  "EventBus": {
+    "Type": "hybrid",
+    "PublishBufferSize": 11,
+    "SubscriberBufferSize": 22,
+    "HistorySize": 33,
+    "Outbox": false,
+    "OutboxRetention": 88,
+    "Redis": null,
+    "Kafka": null
+  },
+  "Node": {
+    "ID": "node-test",
+    "Role": "ingest",
+    "Priority": 3
+  },
+  "Verifier": {
+    "Enabled": false,
+    "SolcBinDir": "./solc-bin",
+    "SolcCacheDir": "./solc-cache",
+    "MaxCompilationTime": 30,
+    "AutoDownload": false,
+    "AllowMetadataVariance": false
+  },
+  "AccountAbstraction": {
+    "Enabled": true,
+    "EntryPointAddresses": null
+  },
+  "Operations": {
+    "HaltFile": "",
+    "JournalFile": "",
+    "JournalMaxBytes": 8388608,
+    "Capacity": null,
+    "Observation": null
+  },
+  "Features": {
+    "feat.one": {
+      "Enabled": true
+    },
+    "feat.three": {
+      "Enabled": true
+    },
+    "feat.two": {
+      "Enabled": false
+    }
+  }
+}
