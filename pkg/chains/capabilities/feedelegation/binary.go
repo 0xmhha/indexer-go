@@ -1,4 +1,4 @@
-package stablenet
+package feedelegation
 
 import (
 	"bytes"
@@ -32,19 +32,19 @@ type feeDelegationRLP struct {
 	FV, FR, FS *big.Int
 }
 
-// DecodeFeeDelegationTxBinary decodes the canonical encoding of a type 0x16
+// DecodeBinary decodes the canonical encoding of a type 0x16
 // transaction (0x16 || rlp(...)), recovering its sender and checking its fee
 // payer signature.
-func DecodeFeeDelegationTxBinary(enc []byte) (*model.Transaction, error) {
-	if len(enc) == 0 || enc[0] != FeeDelegationTxType {
-		return nil, fmt.Errorf("stablenet: not a fee delegation transaction")
+func (c *Capability) DecodeBinary(enc []byte) (*model.Transaction, error) {
+	if len(enc) == 0 || enc[0] != TxType {
+		return nil, fmt.Errorf("feedelegation: not a fee delegation transaction")
 	}
 	var d feeDelegationRLP
 	if err := rlp.DecodeBytes(enc[1:], &d); err != nil {
-		return nil, fmt.Errorf("stablenet: decode fee delegation tx: %w", err)
+		return nil, fmt.Errorf("feedelegation: decode fee delegation tx: %w", err)
 	}
 	s := d.Sender
-	m, err := feeDelegationTx(&types.DynamicFeeTx{
+	m, err := c.build(&types.DynamicFeeTx{
 		ChainID: s.ChainID, Nonce: s.Nonce, GasTipCap: s.GasTipCap, GasFeeCap: s.GasFeeCap,
 		Gas: s.Gas, To: s.To, Value: s.Value, Data: s.Data, AccessList: s.AccessList,
 		V: s.V, R: s.R, S: s.S,
