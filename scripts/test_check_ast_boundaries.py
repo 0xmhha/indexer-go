@@ -27,18 +27,26 @@ def graph(imports, extra_packages=()):
     }
 
 
-def empty_baseline():
-    return {"import-cycles": {"allowed": []}, "context-dag": {"allowed": {}}}
+def empty_baseline(unmapped=()):
+    return {
+        "import-cycles": {"allowed": []},
+        "context-dag": {"allowed": {}},
+        "unmapped": {"count": len(unmapped), "packages": sorted(unmapped)},
+    }
 
 
 class Fixture:
-    def __init__(self, test, imports, baseline=None):
+    def __init__(self, test, imports, baseline=None, unmapped=()):
         self.dir = Path(tempfile.mkdtemp())
         test.addCleanup(lambda: __import__("shutil").rmtree(self.dir, ignore_errors=True))
         self.graph = self.dir / "graph.json"
         self.graph.write_text(json.dumps(graph(imports)))
         self.baseline = self.dir / "baseline.json"
-        self.baseline.write_text(json.dumps(baseline if baseline is not None else empty_baseline()))
+        if baseline is None:
+            baseline = empty_baseline(unmapped)
+        elif "unmapped" not in baseline:
+            baseline = {**baseline, "unmapped": {"count": len(unmapped), "packages": sorted(unmapped)}}
+        self.baseline.write_text(json.dumps(baseline))
 
     def run(self, *args):
         out, err = io.StringIO(), io.StringIO()
@@ -103,6 +111,21 @@ class Gate(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("NEW  context-dag: kernel -> ingestion: pkg/core/port imports pkg/fetch", out)
         self.assertIn("baseline", err)
+
+    def test_new_lines_come_before_the_hint_and_the_hint_names_the_graph(self):
+        fx = Fixture(self, [("pkg/core/port", "pkg/fetch")])
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            gate.main(["--graph", str(fx.graph), "--baseline", str(fx.baseline)])
+        self.assertTrue(out.getvalue().startswith("NEW "))
+        self.assertTrue(out.getvalue().rstrip().endswith("baseline entries gone"))
+        fx2 = Fixture(self, [("pkg/app", "pkg/fetch")], {
+            "import-cycles": {"allowed": []},
+            "context-dag": {"allowed": {"kernel->ingestion": {"reason": "k", "edges": [["pkg/core/port", "pkg/fetch"]]}}},
+        })
+        code, _, err = fx2.run()
+        self.assertEqual(code, 0)
+        self.assertIn(f"--graph {fx2.graph} --update-baseline", err)
 
     def test_chain_importing_another_context_fails(self):
         fx = Fixture(self, [("x/arc/collector", "pkg/window")])
@@ -178,6 +201,14 @@ class Inputs(unittest.TestCase):
         baseline = {"import-cycles": {"allowed": []}, "context-dag": {"allowed": {"kernel->nowhere": {"reason": "x", "edges": []}}}}
         self.assertEqual(Fixture(self, [("a", "b")], baseline).run()[0], 2)
 
+    def test_malformed_group_keys_exit_two_without_a_traceback(self):
+        for key in ("a->b->c", "kernel", "kernel->", "->kernel", "kernel->nowhere"):
+            with self.subTest(key=key):
+                baseline = {"import-cycles": {"allowed": []}, "context-dag": {"allowed": {key: {"reason": "x", "edges": []}}}}
+                code, _, err = Fixture(self, [("a", "b")], baseline).run()
+                self.assertEqual(code, 2)
+                self.assertIn("error:", err)
+
     def test_missing_graph_argument_is_a_usage_error(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             gate.main([])
@@ -197,20 +228,87 @@ class Rules(unittest.TestCase):
 
 
 class UpdateBaseline(unittest.TestCase):
-    def test_update_keeps_reasons_and_marks_new_groups(self):
+    def test_update_keeps_reasons_and_takes_new_ones_from_the_command_line(self):
         baseline = {
             "import-cycles": {"allowed": []},
             "context-dag": {"allowed": {"kernel->ingestion": {"reason": "keep me", "edges": [["pkg/core/port", "pkg/fetch"]]}}},
         }
         fx = Fixture(self, [("pkg/core/port", "pkg/fetch"), ("pkg/fetch", "pkg/api")], baseline)
-        code, _, err = fx.run("--update-baseline")
-        self.assertEqual(code, 0)
-        self.assertIn("ingestion->delivery needs a reason", err)
+        code, _, err = fx.run("--update-baseline", "--reason", "ingestion->delivery=accepted for now")
+        self.assertEqual((code, err), (0, ""))
         data = json.loads(fx.baseline.read_text())
         groups = data["context-dag"]["allowed"]
         self.assertEqual(groups["kernel->ingestion"]["reason"], "keep me")
-        self.assertEqual(groups["ingestion->delivery"]["reason"], gate.UNREVIEWED)
-        # The unreviewed group keeps the gate from passing until it gets a reason.
+        self.assertEqual(groups["ingestion->delivery"]["reason"], "accepted for now")
+        self.assertEqual(fx.run()[0], 0)
+
+    def test_update_refuses_groups_without_a_reason_and_writes_nothing(self):
+        for reasons in ([], ["ingestion->delivery="], [f"ingestion->delivery={gate.UNREVIEWED}"]):
+            with self.subTest(reasons=reasons):
+                fx = Fixture(self, [("pkg/fetch", "pkg/api")])
+                before = fx.baseline.read_text()
+                args = ["--update-baseline"]
+                for r in reasons:
+                    args += ["--reason", r]
+                code, _, err = fx.run(*args)
+                self.assertEqual(code, 2)
+                self.assertIn("ingestion->delivery needs a reason", err)
+                self.assertEqual(fx.baseline.read_text(), before)
+
+
+class KernelAndUnmapped(unittest.TestCase):
+    def test_kernel_importing_an_unmapped_package_is_a_violation(self):
+        fx = Fixture(self, [("pkg/core/port", "internal/userop")], unmapped=["internal/userop"])
+        code, out, _ = fx.run()
+        self.assertEqual(code, 1)
+        self.assertIn("NEW  context-dag: kernel -> unmapped: pkg/core/port imports internal/userop", out)
+
+    def test_kernel_unmapped_import_can_be_baselined(self):
+        baseline = {
+            "import-cycles": {"allowed": []},
+            "context-dag": {"allowed": {"kernel->unmapped": {
+                "reason": "known",
+                "edges": [["pkg/core/port", "internal/userop"]],
+            }}},
+        }
+        fx = Fixture(self, [("pkg/core/port", "internal/userop")], baseline, unmapped=["internal/userop"])
+        self.assertEqual(fx.run()[0], 0)
+
+    def test_kernel_importing_test_support_or_itself_is_fine(self):
+        fx = Fixture(self, [("pkg/core/port", "pkg/core/model"), ("pkg/core/port", "pkg/testchain")], unmapped=[])
+        self.assertEqual(fx.run()[0], 0)
+
+    def test_other_contexts_may_import_unmapped_packages(self):
+        fx = Fixture(self, [("pkg/app", "internal/userop")], unmapped=["internal/userop"])
+        self.assertEqual(fx.run()[0], 0)
+
+    def test_new_unmapped_package_fails_and_is_named(self):
+        fx = Fixture(self, [("pkg/app", "internal/userop"), ("pkg/app", "internal/fresh")], unmapped=["internal/userop"])
+        code, out, _ = fx.run()
+        self.assertEqual(code, 1)
+        self.assertIn("NEW  unmapped:", out)
+        self.assertIn("internal/fresh", out)
+        self.assertNotIn("internal/userop,", out)
+
+    def test_unmapped_package_that_gets_mapped_is_only_a_note(self):
+        fx = Fixture(self, [("pkg/app", "pkg/fetch")], unmapped=["pkg/fetch"])
+        code, out, _ = fx.run()
+        self.assertEqual(code, 0)
+        self.assertIn("GONE unmapped: pkg/fetch", out)
+        self.assertEqual(fx.run("--strict")[0], 1)
+
+    def test_unmapped_count_must_match_its_list(self):
+        fx = Fixture(self, [("pkg/app", "internal/userop")])
+        data = json.loads(fx.baseline.read_text())
+        data["unmapped"] = {"count": 5, "packages": ["internal/userop"]}
+        fx.baseline.write_text(json.dumps(data))
+        self.assertEqual(fx.run()[0], 2)
+
+    def test_baseline_without_unmapped_section_is_input_error(self):
+        fx = Fixture(self, [("pkg/app", "pkg/fetch")])
+        data = json.loads(fx.baseline.read_text())
+        del data["unmapped"]
+        fx.baseline.write_text(json.dumps(data))
         self.assertEqual(fx.run()[0], 2)
 
 
@@ -221,6 +319,8 @@ class RepositoryBaseline(unittest.TestCase):
         for key, group in baseline["context-dag"].items():
             self.assertTrue(group["reason"].strip(), key)
             self.assertEqual(group["edges"], sorted(group["edges"]), f"{key} edges are not sorted")
+        self.assertIn("kernel->unmapped", baseline["context-dag"])
+        self.assertEqual(baseline["unmapped"], sorted(baseline["unmapped"]))
 
 
 if __name__ == "__main__":

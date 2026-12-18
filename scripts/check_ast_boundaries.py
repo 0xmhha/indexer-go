@@ -5,7 +5,10 @@ Reads graph.json (built by tools/astgraph) and checks package-level rules:
 
   import-cycles  no import cycle between packages
   context-dag    packages of the six bounded contexts import only the
-                 contexts they may depend on
+                 contexts they may depend on; the kernel imports no other
+                 package of the module, mapped or not
+  unmapped       the number of packages that belong to no context may not
+                 grow (a new package must be mapped or recorded)
 
 Violations that exist today are recorded in a baseline file with a reason per
 group. The gate fails on any violation the baseline does not list. It never
@@ -24,6 +27,7 @@ from pathlib import Path
 
 DEFAULT_BASELINE = Path(__file__).resolve().parent / "testdata" / "ast_boundaries.baseline.json"
 UNREVIEWED = "unreviewed"
+UNMAPPED = "unmapped"  # target "context" of a kernel import of an unmapped package
 
 # Bounded contexts of the target architecture. A package belongs to the
 # context of its longest matching prefix; "*" matches one path segment.
@@ -104,6 +108,15 @@ def context_of(pkg):
         if pattern.match(pkg) and specificity > best_len:
             best, best_len = context, specificity
     return best
+
+
+def is_exempt(pkg):
+    return any(p.match(pkg) for p in _EXEMPT)
+
+
+def unmapped_packages(packages):
+    """Return the packages that belong to no context and are not test support."""
+    return [p for p in packages if context_of(p) is None and not is_exempt(p)]
 
 
 def load_graph(path):
@@ -189,7 +202,14 @@ def context_violations(imports):
     found = defaultdict(list)
     for src, dst in sorted(imports):
         a, b = context_of(src), context_of(dst)
-        if a is None or b is None or a == b or b in ALLOWED[a]:
+        if a is None or a == b:
+            continue
+        if b is None:
+            # The kernel depends on nothing else of the module, mapped or not.
+            if a == "kernel" and not is_exempt(dst):
+                found[(a, UNMAPPED)].append((src, dst))
+            continue
+        if b in ALLOWED[a]:
             continue
         found[(a, b)].append((src, dst))
     return dict(found)
@@ -208,18 +228,23 @@ def load_baseline(path):
         cycles = [sorted(c) for c in data["import-cycles"]["allowed"]]
         groups = data["context-dag"]["allowed"]
         for key, group in groups.items():
-            if key.split("->")[0] not in CONTEXTS or key.split("->")[1] not in CONTEXTS:
-                raise InputError(f"baseline group {key!r} names an unknown context")
+            parts = key.split("->")
+            if len(parts) != 2 or parts[0] not in CONTEXTS or parts[1] not in (*CONTEXTS, UNMAPPED):
+                raise InputError(f"baseline group {key!r} is not '<context>-><context>' with known contexts")
             reason = group["reason"].strip()
             if not reason or reason == UNREVIEWED:
                 raise InputError(f"baseline group {key!r} needs a reason")
             group["edges"] = [tuple(e) for e in group["edges"]]
+        unmapped = data["unmapped"]
+        names = sorted(unmapped["packages"])
+        if unmapped["count"] != len(names):
+            raise InputError(f"baseline unmapped count {unmapped['count']} does not match its {len(names)} packages")
     except (KeyError, TypeError, AttributeError, IndexError) as err:
         raise InputError(f"baseline {path} is malformed: {err!r}") from err
-    return {"cycles": cycles, "context-dag": groups}
+    return {"cycles": cycles, "context-dag": groups, "unmapped": names}
 
 
-def evaluate(imports, baseline):
+def evaluate(imports, baseline, packages):
     """Compare the graph with the baseline; return (new, stale) message lists."""
     new, stale = [], []
     allowed_cycles = {tuple(c) for c in baseline["cycles"]}
@@ -242,26 +267,56 @@ def evaluate(imports, baseline):
         for src, dst in group["edges"]:
             if (src, dst) not in current:
                 stale.append(f"context-dag: {key}: {src} no longer imports {dst}")
+
+    current = unmapped_packages(packages)
+    known = set(baseline["unmapped"])
+    added = [p for p in current if p not in known]
+    if added:
+        new.append(
+            f"unmapped: {len(current)} packages belong to no context, baseline has {len(known)}; "
+            "map them in CONTEXTS (or EXEMPT for test support) or record them: " + ", ".join(added)
+        )
+    for pkg in sorted(known - set(current)):
+        stale.append(f"unmapped: {pkg} is mapped or gone")
     return new, stale
 
 
-def write_baseline(path, imports, previous):
-    """Rewrite the baseline from the current graph, keeping reasons of existing groups."""
-    old = previous["context-dag"] if previous else {}
-    groups = {}
+def previous_reasons(path):
+    """Return the group reasons of an existing baseline, or {} when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            groups = json.load(f)["context-dag"]["allowed"]
+        return {key: group["reason"] for key, group in groups.items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def write_baseline(path, imports, packages, reasons):
+    """Rewrite the baseline from the current graph.
+
+    reasons maps a group key to its reason. Returns the keys that have none;
+    nothing is written then.
+    """
+    groups, missing = {}, []
     for (a, b), edges in sorted(context_violations(imports).items()):
         key = f"{a}->{b}"
-        reason = old.get(key, {}).get("reason", UNREVIEWED)
+        reason = (reasons.get(key) or "").strip()
+        if not reason or reason == UNREVIEWED:
+            missing.append(key)
         groups[key] = {"reason": reason, "edges": [list(e) for e in edges]}
+    if missing:
+        return missing
+    names = unmapped_packages(packages)
     data = {
         "import-cycles": {"allowed": find_cycles(imports)},
         "context-dag": {"allowed": groups},
+        "unmapped": {"count": len(names), "packages": names},
     }
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, sort_keys=True)
         f.write("\n")
-    return [k for k, g in groups.items() if g["reason"] == UNREVIEWED]
+    return []
 
 
 def print_rules():
@@ -277,6 +332,8 @@ def main(argv=None):
     parser.add_argument("--unmapped", action="store_true", help="list packages that belong to no context")
     parser.add_argument("--strict", action="store_true", help="fail when the baseline lists violations that are gone")
     parser.add_argument("--update-baseline", action="store_true", help="rewrite the baseline from the graph")
+    parser.add_argument("--reason", action="append", default=[], metavar="GROUP=TEXT",
+                        help="reason for a new baseline group, e.g. 'kernel->unmapped=why' (with --update-baseline)")
     args = parser.parse_args(argv)
 
     if args.list:
@@ -287,25 +344,22 @@ def main(argv=None):
     try:
         _, packages, imports = load_graph(args.graph)
         if args.unmapped:
-            for pkg in packages:
-                if context_of(pkg) is None:
-                    print(pkg)
+            for pkg in unmapped_packages(packages):
+                print(pkg)
             return 0
         if args.update_baseline:
-            try:
-                previous = load_baseline(args.baseline)
-            except InputError:
-                previous = None
-            unreviewed = write_baseline(args.baseline, imports, previous)
-            for key in unreviewed:
-                print(f"baseline group {key} needs a reason", file=sys.stderr)
-            return 0
+            reasons = previous_reasons(args.baseline)
+            reasons.update(item.split("=", 1) for item in args.reason if "=" in item)
+            missing = write_baseline(args.baseline, imports, packages, reasons)
+            for key in missing:
+                print(f"error: baseline group {key} needs a reason (--reason '{key}=...'); nothing written", file=sys.stderr)
+            return 2 if missing else 0
         baseline = load_baseline(args.baseline)
     except InputError as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
 
-    new, stale = evaluate(imports, baseline)
+    new, stale = evaluate(imports, baseline, packages)
     for line in new:
         print(f"NEW  {line}")
     for line in stale:
@@ -313,11 +367,13 @@ def main(argv=None):
     checked = sum(1 for p in packages if context_of(p))
     print(f"{len(packages)} packages, {checked} in a context, {len(imports)} import edges: "
           f"{len(new)} new violations, {len(stale)} baseline entries gone")
+    sys.stdout.flush()
     if new:
         print("fix the import, or record it in the baseline with a reason if it is accepted", file=sys.stderr)
         return 1
     if stale:
-        print("run scripts/check_ast_boundaries.py --update-baseline to shrink the baseline", file=sys.stderr)
+        print(f"run scripts/check_ast_boundaries.py --graph {args.graph} --update-baseline to shrink the baseline",
+              file=sys.stderr)
         if args.strict:
             return 1
     return 0
