@@ -126,6 +126,10 @@ func discardCore() zapcore.Core {
 // the stopped chain runs no indexer.
 func TestStartDuringCancelledStartTailIsRefused(t *testing.T) {
 	first, second := newLifecycleIndexer(), newLifecycleIndexer()
+	// second is never handed to a ChainInstance (the factory runs once), so no
+	// production Stop closes it; stop its bus here. The others are closed by
+	// ChainInstance.Stop, which goleak must keep checking.
+	t.Cleanup(second.bus.Stop)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {

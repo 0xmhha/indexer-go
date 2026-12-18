@@ -26,6 +26,7 @@ const scopeTestABI = `[{"type":"event","name":"Transfer","inputs":[{"name":"from
 func TestABIMethodsNeedAdminABIScope(t *testing.T) {
 	store := &mockStorage{latestHeight: 1, blocks: map[uint64]*types.Block{}, blocksByHash: map[common.Hash]*types.Block{}}
 	server := NewServer(store, zap.NewNop())
+	t.Cleanup(server.Close)
 
 	setParams, _ := json.Marshal([]map[string]any{{"address": "0x1234567890123456789012345678901234567890", "name": "T", "abi": scopeTestABI}})
 	delParams, _ := json.Marshal([]map[string]any{{"address": "0x1234567890123456789012345678901234567890"}})
@@ -61,6 +62,7 @@ func TestABIMethodsNeedAdminABIScope(t *testing.T) {
 func TestNotificationMethodsNeedNotifyWriteScope(t *testing.T) {
 	store := &mockStorage{latestHeight: 1, blocks: map[uint64]*types.Block{}, blocksByHash: map[common.Hash]*types.Block{}}
 	server := NewServer(store, zap.NewNop())
+	t.Cleanup(server.Close)
 	_, err := server.HandleMethodDirect(keyContext("agent", middleware.ScopeAgentRead), "notification_getSettings", json.RawMessage(`{}`))
 	require.NotNil(t, err)
 	assert.Equal(t, Forbidden, err.Code)

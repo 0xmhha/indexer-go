@@ -200,6 +200,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"fromTime": 1000, "toTime": 2000}`)
 		result, err := server.HandleMethodDirect(ctx, "getBlocksByTimeRange", params)
 		if err != nil {
@@ -236,6 +237,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"fromTime": "0x3e8", "toTime": "0x7d0", "limit": 1, "offset": 1}`)
 		result, err := server.HandleMethodDirect(ctx, "getBlocksByTimeRange", params)
 		if err != nil {
@@ -262,6 +264,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		_, err := server.HandleMethodDirect(ctx, "getBlocksByTimeRange", params)
 		if err == nil {
@@ -278,6 +281,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"fromTime": "invalid", "toTime": 2000}`)
 		_, err := server.HandleMethodDirect(ctx, "getBlocksByTimeRange", params)
 		if err == nil {
@@ -299,6 +303,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"timestamp": 1000}`)
 		result, err := server.HandleMethodDirect(ctx, "getBlockByTimestamp", params)
 		if err != nil {
@@ -316,6 +321,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"timestamp": "0x3e8"}`)
 		result, err := server.HandleMethodDirect(ctx, "getBlockByTimestamp", params)
 		if err != nil {
@@ -332,6 +338,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		_, err := server.HandleMethodDirect(ctx, "getBlockByTimestamp", params)
 		if err == nil {
@@ -349,6 +356,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"timestamp": 9999}`)
 		_, err := server.HandleMethodDirect(ctx, "getBlockByTimestamp", params)
 		if err == nil {
@@ -373,6 +381,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{
 			"address": "0x456",
 			"filter": {"fromBlock": 0, "toBlock": 100}
@@ -403,6 +412,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{
 			"address": "0x456",
 			"filter": {
@@ -429,6 +439,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		_, err := server.HandleMethodDirect(ctx, "getTransactionsByAddressFiltered", params)
 		if err == nil {
@@ -445,6 +456,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456"}`)
 		_, err := server.HandleMethodDirect(ctx, "getTransactionsByAddressFiltered", params)
 		if err == nil {
@@ -462,6 +474,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456"}`)
 		result, err := server.HandleMethodDirect(ctx, "getAddressBalance", params)
 		if err != nil {
@@ -489,6 +502,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456", "blockNumber": 100}`)
 		result, err := server.HandleMethodDirect(ctx, "getAddressBalance", params)
 		if err != nil {
@@ -505,6 +519,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		_, err := server.HandleMethodDirect(ctx, "getAddressBalance", params)
 		if err == nil {
@@ -521,6 +536,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456", "blockNumber": "invalid"}`)
 		_, err := server.HandleMethodDirect(ctx, "getAddressBalance", params)
 		if err == nil {
@@ -551,6 +567,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456", "fromBlock": 0, "toBlock": 100}`)
 		result, err := server.HandleMethodDirect(ctx, "getBalanceHistory", params)
 		if err != nil {
@@ -585,6 +602,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456", "fromBlock": 0, "toBlock": 100}`)
 		result, err := server.HandleMethodDirect(ctx, "getBalanceHistory", params)
 		if err != nil {
@@ -626,6 +644,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456", "fromBlock": 0, "toBlock": 100}`)
 		result, err := server.HandleMethodDirect(ctx, "getBalanceHistory", params)
 		if err != nil {
@@ -655,6 +674,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		_, err := server.HandleMethodDirect(ctx, "getBalanceHistory", params)
 		if err == nil {
@@ -671,6 +691,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x456"}`)
 		_, err := server.HandleMethodDirect(ctx, "getBalanceHistory", params)
 		if err == nil {
@@ -688,6 +709,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		result, err := server.HandleMethodDirect(ctx, "getBlockCount", params)
 		if err != nil {
@@ -715,6 +737,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		result, err := server.HandleMethodDirect(ctx, "getTransactionCount", params)
 		if err != nil {
@@ -744,6 +767,7 @@ func TestHistoricalJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 
 		testCases := []struct {
 			name   string

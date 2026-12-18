@@ -155,6 +155,7 @@ func TestSetCodeMethods(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("GetSetCodeAuthorization_Found", func(t *testing.T) {
 		params := json.RawMessage(`{"txHash": "` + txHash.Hex() + `", "authIndex": 0}`)
@@ -318,6 +319,7 @@ func TestFilterMethods(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("EthNewFilter_Basic", func(t *testing.T) {
 		params := json.RawMessage(`[{"fromBlock": "0x1", "toBlock": "0x64"}]`)
@@ -529,6 +531,7 @@ func TestEthGetLogs(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("BasicGetLogs", func(t *testing.T) {
 		params := json.RawMessage(`[{"fromBlock": "0x1", "toBlock": "0x64"}]`)
@@ -667,6 +670,7 @@ func TestABIMethods(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("ListContractABIs", func(t *testing.T) {
 		result, err := server.HandleMethodDirect(ctx, "listContractABIs", json.RawMessage(`{}`))
@@ -769,6 +773,7 @@ func TestNotificationMethods(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	// Without notification service, all methods should return InternalError
 	notificationMethods := []struct {
@@ -814,6 +819,7 @@ func TestServerEdgeCases(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	t.Run("EmptyBatchRequest", func(t *testing.T) {
 		reqBody := `[]`
@@ -908,6 +914,7 @@ func TestMethodNotFound(t *testing.T) {
 	}
 
 	server := NewServer(store, logger)
+	t.Cleanup(server.Close)
 
 	// Test that calling a non-existent method returns proper error
 	t.Run("UnknownMethod", func(t *testing.T) {
@@ -986,6 +993,7 @@ func TestFilterManager(t *testing.T) {
 	t.Run("FilterClose", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		fm := NewFilterManager(ctx, 5*time.Minute)
+		t.Cleanup(fm.Close)
 
 		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
 		_, exists := fm.GetFilter(filterID)

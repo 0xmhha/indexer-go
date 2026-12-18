@@ -219,6 +219,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0x1234567890123456789012345678901234567890"}`)
 		result, err := server.HandleMethodDirect(ctx, "getContractCreation", params)
 		if err != nil {
@@ -246,6 +247,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0xnonexistent"}`)
 		result, err := server.HandleMethodDirect(ctx, "getContractCreation", params)
 		if err != nil {
@@ -262,6 +264,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{}`)
 		_, err := server.HandleMethodDirect(ctx, "getContractCreation", params)
 		if err == nil {
@@ -283,6 +286,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"creator": "0xcreator123"}`)
 		result, err := server.HandleMethodDirect(ctx, "getContractsByCreator", params)
 		if err != nil {
@@ -314,6 +318,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"creator": "0xcreator123", "limit": 2, "offset": 1}`)
 		result, err := server.HandleMethodDirect(ctx, "getContractsByCreator", params)
 		if err != nil {
@@ -350,6 +355,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"txHash": "0xtx123", "logIndex": 0}`)
 		result, err := server.HandleMethodDirect(ctx, "getERC20Transfer", params)
 		if err != nil {
@@ -399,6 +405,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"token": "0xtoken"}`)
 		result, err := server.HandleMethodDirect(ctx, "getERC20TransfersByToken", params)
 		if err != nil {
@@ -437,6 +444,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0xfrom", "isFrom": true}`)
 		result, err := server.HandleMethodDirect(ctx, "getERC20TransfersByAddress", params)
 		if err != nil {
@@ -473,6 +481,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"txHash": "0xtx123", "logIndex": 0}`)
 		result, err := server.HandleMethodDirect(ctx, "getERC721Transfer", params)
 		if err != nil {
@@ -501,6 +510,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"token": "0xnft", "tokenId": "42"}`)
 		result, err := server.HandleMethodDirect(ctx, "getERC721Owner", params)
 		if err != nil {
@@ -547,6 +557,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"txHash": "0xtx123"}`)
 		result, err := server.HandleMethodDirect(ctx, "getInternalTransactions", params)
 		if err != nil {
@@ -589,6 +600,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 		params := json.RawMessage(`{"address": "0xaddress"}`)
 		result, err := server.HandleMethodDirect(ctx, "getInternalTransactionsByAddress", params)
 		if err != nil {
@@ -618,6 +630,7 @@ func TestAddressIndexingJSONRPCMethods(t *testing.T) {
 		}
 
 		server := NewServer(store, logger)
+		t.Cleanup(server.Close)
 
 		testCases := []struct {
 			name   string

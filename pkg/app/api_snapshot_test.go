@@ -13,16 +13,21 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/notifications"
+	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
+	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/storage"
+	"github.com/0xmhha/indexer-go/pkg/stream"
 )
 
 // API snapshots, built with the production wiring of this binary (chain
 // packages register their API extensions when linked in).
 const (
-	schemaSnapshot  = "testdata/api/graphql-schema.txt"
-	methodsSnapshot = "testdata/api/jsonrpc-methods.txt"
+	schemaSnapshot     = "testdata/api/graphql-schema.txt"
+	schemaSnapshotFull = "testdata/api/graphql-schema-full.txt"
+	methodsSnapshot    = "testdata/api/jsonrpc-methods.txt"
 )
 
 const introspection = `{ __schema {
@@ -68,6 +73,37 @@ func TestSchemaSnapshot(t *testing.T) {
 	defer func() { _ = st.Close() }()
 	h, err := graphql.NewHandler(st, zap.NewNop())
 	require.NoError(t, err)
+	checkSchemaSnapshot(t, h, schemaSnapshot)
+}
+
+// schemaOnlyNotifications and schemaOnlyOutbox are enough for the schema
+// builder to attach the optional modules: it stores them and never calls them.
+type schemaOnlyNotifications struct{ notifications.Service }
+
+type schemaOnlyOutbox struct{ stream.Outbox }
+
+// TestSchemaSnapshotFullOptions pins the schema served with every optional
+// service wired (RPC proxy, notifications, dynamic contracts, change stream),
+// which TestSchemaSnapshot leaves out. Regenerate with -update when a change
+// is intended.
+func TestSchemaSnapshotFullOptions(t *testing.T) {
+	st, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
+	require.NoError(t, err)
+	defer func() { _ = st.Close() }()
+	h, err := graphql.NewHandlerWithOptions(st, zap.NewNop(), &graphql.HandlerOptions{
+		RPCProxy:                    &rpcproxy.Proxy{},
+		NotificationService:         schemaOnlyNotifications{},
+		ContractRegistrationService: &events.ContractRegistrationService{},
+		Stream:                      schemaOnlyOutbox{},
+	})
+	require.NoError(t, err)
+	checkSchemaSnapshot(t, h, schemaSnapshotFull)
+}
+
+// checkSchemaSnapshot serializes the schema h serves and compares it with the
+// snapshot file, or rewrites the file under -update.
+func checkSchemaSnapshot(t *testing.T, h *graphql.Handler, path string) {
+	t.Helper()
 	res := h.ExecuteQuery(introspection, nil)
 	require.Empty(t, res.Errors)
 	schema := asMap(asMap(res.Data)["__schema"])
@@ -107,10 +143,10 @@ func TestSchemaSnapshot(t *testing.T) {
 	got := strings.Join(lines, "\n") + "\n"
 
 	if *updateGolden {
-		require.NoError(t, os.WriteFile(schemaSnapshot, []byte(got), 0o644))
+		require.NoError(t, os.WriteFile(path, []byte(got), 0o644))
 		return
 	}
-	want, err := os.ReadFile(schemaSnapshot)
+	want, err := os.ReadFile(path)
 	require.NoError(t, err, "missing snapshot; run with -update")
 	require.Equal(t, string(want), got)
 }
@@ -127,6 +163,7 @@ func TestMethodsStayServed(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = st.Close() }()
 	srv := jsonrpc.NewServer(st, zap.NewNop())
+	t.Cleanup(srv.Close)
 
 	sc := bufio.NewScanner(f)
 	n := 0

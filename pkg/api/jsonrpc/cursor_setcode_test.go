@@ -34,6 +34,7 @@ func TestSetCodeListsPageByCursor(t *testing.T) {
 		}))
 	}
 	srv := NewServer(st, zap.NewNop())
+	t.Cleanup(srv.Close)
 
 	for method, arg := range map[string]string{
 		"getSetCodeAuthorizationsByTarget":    fmt.Sprintf(`"target": "%s"`, target.Hex()),

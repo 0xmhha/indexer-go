@@ -37,6 +37,7 @@ func (m *cursorHistoryStorage) GetBalanceHistory(_ context.Context, _ common.Add
 func TestGetBalanceHistoryCursorPages(t *testing.T) {
 	ctx := context.Background()
 	server := NewServer(&cursorHistoryStorage{&mockHistoricalStorage{mockStorage: &mockStorage{}}}, zap.NewNop())
+	t.Cleanup(server.Close)
 	call := func(params string) (map[string]interface{}, *Error) {
 		t.Helper()
 		result, err := server.HandleMethodDirect(ctx, "getBalanceHistory", json.RawMessage(params))

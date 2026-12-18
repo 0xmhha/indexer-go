@@ -35,6 +35,7 @@ func TestFilterChangesAcrossReorg(t *testing.T) {
 	require.NoError(t, app.fetcher.FetchRange(ctx, 0, head))
 
 	rpc := jsonrpc.NewServer(app.storage, zap.NewNop())
+	t.Cleanup(rpc.Close)
 	call := func(method string, params ...any) any {
 		raw, err := json.Marshal(params)
 		require.NoError(t, err)
