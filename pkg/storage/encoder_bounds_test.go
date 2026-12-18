@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/binary"
 	"errors"
+	"math"
 	"math/big"
 	"testing"
 
@@ -45,6 +46,9 @@ func TestDecodeBalanceSnapshotRejectsMalformedLengths(t *testing.T) {
 		{"delta length beyond remaining", balanceSnapshotBytes(0, nil, 1, 1000, make([]byte, 4), 32)},
 		{"delta length leaves no room for tx hash", balanceSnapshotBytes(0, nil, 0, 2, []byte{1, 2}, 31)},
 		{"balance length leaves no room for the rest", balanceSnapshotBytes(40, make([]byte, 40), 0, 0, nil, 0)},
+		// Lengths just under MaxInt64: an offset plus length would overflow int.
+		{"balance length offset overflow", balanceSnapshotBytes(math.MaxInt64-15, nil, 0, 0, nil, 32)},
+		{"delta length offset overflow", balanceSnapshotBytes(0, nil, 0, math.MaxInt64-24, nil, 32)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
