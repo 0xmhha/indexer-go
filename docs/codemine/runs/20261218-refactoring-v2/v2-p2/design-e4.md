@@ -322,7 +322,7 @@ E4-2~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 
 **위험**: 낮다. 운영 블록에는 늘 뷰가 있고(1장 "뷰를 채우는 곳"), 길이가 같아 쌍이 바뀌지 않는다(규칙 6). 뷰 없는 블록을 만드는 테스트는 `pkg/feature`, `internal/features/{agg,balance,dex}`, `x/stablenet/features/systemcontracts`, `pkg/features/records`에도 있다. 이 테스트들은 `address`나 aa 기능을 돌리지 않는다(`grep`으로 확인). 그래서 쌍이 새로 생겨도 단언이 바뀌지 않는다.
 
-### E4-4 `feature.Block`에서 geth 뷰를 지운다 (D13, 결정됨)
+### E4-4 `feature.Block`에서 geth 뷰를 지운다 (D13, 완료: `progress-e4-4.md`)
 
 **선행 조건**: e1(`token.transfers`, `transfers.go:98`, #283으로 머지됨)과 e3(`wbft`, `wbft.go:80`, 아직 머지 전)이 머지됐다. E4-4는 e3가 머지될 때까지 기다린다. 저장소 전체에서 `grep -rnE '\.Geth\b|GethReceipts|GethTx|GethReceipt\b' --include='*.go' internal x pkg`가 `pkg/feature`, `pkg/fetch/fetched.go`, `pkg/fetch/writer.go`, 그리고 E4-3의 호환 테스트 밖에서 0건이다.
 

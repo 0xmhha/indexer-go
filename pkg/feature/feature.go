@@ -16,7 +16,6 @@ import (
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
@@ -36,17 +35,10 @@ type Feature interface {
 }
 
 // Block is one block as handlers see it. Model and Receipts are the
-// chain-neutral model: use them for every hash and identity. Geth and
-// GethReceipts are a go-ethereum view of the same block for code not yet
-// moved to the model; the view recomputes hashes with go-ethereum rules, so
-// never record a hash taken from it. Transactions and receipts are aligned
-// by index in both views.
+// chain-neutral model: use them for every hash and identity.
 type Block struct {
 	Model    *model.Block
 	Receipts []*model.Receipt
-
-	Geth         *types.Block
-	GethReceipts types.Receipts
 
 	txs []TxWithReceipt // Transactions, computed once
 }
@@ -186,20 +178,15 @@ func Defaults() []string {
 }
 
 // TxWithReceipt is one transaction of a block with its receipt. Tx and
-// Receipt are the model. GethTx and GethReceipt are set only when the block
-// carries the go-ethereum view.
+// Receipt are the model.
 type TxWithReceipt struct {
-	Index       int
-	Tx          *model.Transaction
-	Receipt     *model.Receipt
-	GethTx      *types.Transaction
-	GethReceipt *types.Receipt
+	Index   int
+	Tx      *model.Transaction
+	Receipt *model.Receipt
 }
 
 // Transactions pairs each transaction with its receipt by the chain's
-// transaction hash. Transactions without a receipt are left out. The pairs
-// come from the model alone; the go-ethereum values are added when the
-// block has the view.
+// transaction hash. Transactions without a receipt are left out.
 func (b *Block) Transactions() []TxWithReceipt {
 	if b.txs == nil {
 		b.txs = b.pairTransactions()
@@ -212,21 +199,13 @@ func (b *Block) pairTransactions() []TxWithReceipt {
 	for i, r := range b.Receipts {
 		byHash[r.TxHash] = i
 	}
-	var gethTxs types.Transactions
-	if b.Geth != nil {
-		gethTxs = b.Geth.Transactions()
-	}
 	out := make([]TxWithReceipt, 0, len(b.Model.Transactions))
 	for i, tx := range b.Model.Transactions {
 		ri, ok := byHash[tx.Hash]
 		if !ok {
 			continue
 		}
-		pair := TxWithReceipt{Index: i, Tx: tx, Receipt: b.Receipts[ri]}
-		if i < len(gethTxs) && ri < len(b.GethReceipts) {
-			pair.GethTx, pair.GethReceipt = gethTxs[i], b.GethReceipts[ri]
-		}
-		out = append(out, pair)
+		out = append(out, TxWithReceipt{Index: i, Tx: tx, Receipt: b.Receipts[ri]})
 	}
 	return out
 }

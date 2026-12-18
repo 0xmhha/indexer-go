@@ -350,9 +350,7 @@ func (f *Fetcher) writeBackfillBlock(ctx context.Context, p *feature.Pipeline, f
 	}
 	defer tx.Rollback() // no-op after Commit
 
-	if err := p.HandleBlock(txCtx, &feature.Block{
-		Model: fb.block, Receipts: fb.receipts, Geth: fb.geth, GethReceipts: fb.gethReceipts,
-	}); err != nil {
+	if err := p.HandleBlock(txCtx, fb.featureBlock()); err != nil {
 		return fmt.Errorf("backfill: block %d: %w", h, err)
 	}
 	if err := f.recordFeatureProgress(txCtx, fb, p, true, false); err != nil {

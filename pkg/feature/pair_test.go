@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -20,9 +19,8 @@ func pairBlock() *feature.Block {
 	}
 }
 
-// Transactions pair by hash from the model alone: a block without the
-// go-ethereum view still gives its pairs.
-func TestTransactionsWithoutGethView(t *testing.T) {
+// Transactions pair by hash from the model alone.
+func TestTransactionsPairByHash(t *testing.T) {
 	got := pairBlock().Transactions()
 	require.Len(t, got, 2)
 	require.Equal(t, 0, got[0].Index)
@@ -31,32 +29,10 @@ func TestTransactionsWithoutGethView(t *testing.T) {
 	require.Equal(t, 2, got[1].Index)
 	require.Equal(t, common.Hash{3}, got[1].Tx.Hash)
 	require.Equal(t, uint64(1), got[1].Receipt.Status)
-	for _, p := range got {
-		require.Nil(t, p.GethTx)
-		require.Nil(t, p.GethReceipt)
-	}
-}
-
-// With the view present, the go-ethereum values keep the model's indexes.
-func TestTransactionsKeepGethViewWhenPresent(t *testing.T) {
-	b := pairBlock()
-	txs := make(types.Transactions, 3)
-	for i := range txs {
-		txs[i] = types.NewTx(&types.LegacyTx{Nonce: uint64(i)})
-	}
-	b.Geth = types.NewBlockWithHeader(&types.Header{}).WithBody(types.Body{Transactions: txs})
-	b.GethReceipts = types.Receipts{{Status: 1}, {Status: 0}}
-
-	got := b.Transactions()
-	require.Len(t, got, 2)
-	require.Equal(t, uint64(0), got[0].GethTx.Nonce())
-	require.Equal(t, b.GethReceipts[1], got[0].GethReceipt)
-	require.Equal(t, uint64(2), got[1].GethTx.Nonce())
-	require.Equal(t, b.GethReceipts[0], got[1].GethReceipt)
 }
 
 // Two transactions with the same hash both pair with the receipt of that
-// hash that comes last, as before the go-ethereum view was optional.
+// hash that comes last,.
 func TestTransactionsDuplicateHashPairWithLastReceipt(t *testing.T) {
 	h := common.Hash{7}
 	b := &feature.Block{
