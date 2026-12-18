@@ -10,7 +10,7 @@ import (
 // extraLayout is StableNet's WBFT extra-data layout: [vanity, randaoReveal,
 // prevRound, prevPreparedSeal, prevCommittedSeal, round, preparedSeal,
 // committedSeal, gasTip, epochInfo].
-var extraLayout = wbft.StableNet
+const extraLayout = wbft.StableNet
 
 // HeaderHash computes a StableNet block hash. WBFT blocks (difficulty 1) hash
 // the header with the current round's seals removed and the round set to 0,

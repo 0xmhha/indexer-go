@@ -74,7 +74,7 @@ func HeaderHash(h *types.Header, l Layout) common.Hash {
 // malformed. An empty value is no tip, not a zero tip (go-stablenet decodes
 // the field with rlp:"nil").
 func GasTip(extra []byte, l Layout) *big.Int {
-	if !l.HasGasTip {
+	if !l.HasGasTip() {
 		return nil
 	}
 	elems, err := SplitExtra(extra, l)

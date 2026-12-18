@@ -15,6 +15,6 @@ const (
 
 func TestExtraConstantsMatchLayout(t *testing.T) {
 	require.Equal(t, extraFields, extraLayout.Elements())
-	require.True(t, extraLayout.HasGasTip, "StableNet carries the Anzeon gas tip")
+	require.True(t, extraLayout.HasGasTip(), "StableNet carries the Anzeon gas tip")
 	require.Equal(t, extraFields-1, extraEpochInfo, "epoch info is the last element")
 }

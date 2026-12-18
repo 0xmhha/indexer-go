@@ -34,7 +34,7 @@ func elems(l wbft.Layout, round uint32, sealByte byte, tip *big.Int, info *wbft.
 		[]byte("vanity"), []byte{}, uint32(1), seal(1), seal(3),
 		round, seal(sealByte), seal(sealByte + 1),
 	}
-	if l.HasGasTip {
+	if l.HasGasTip() {
 		out = append(out, tip)
 	}
 	return append(out, info)
@@ -54,7 +54,8 @@ func header(extra []byte, difficulty int64) *types.Header {
 func TestLayoutElements(t *testing.T) {
 	require.Equal(t, 9, wbft.Standard.Elements())
 	require.Equal(t, 10, wbft.StableNet.Elements())
-	require.Equal(t, wbft.Layout{}, wbft.Standard)
+	var zero wbft.Layout
+	require.Equal(t, zero, wbft.Standard)
 }
 
 func TestSplitExtraChecksLayout(t *testing.T) {
@@ -70,7 +71,7 @@ func TestSplitExtraChecksLayout(t *testing.T) {
 			require.Len(t, got, tc.n)
 
 			other := wbft.Standard
-			if !tc.l.HasGasTip {
+			if !tc.l.HasGasTip() {
 				other = wbft.StableNet
 			}
 			_, err = wbft.SplitExtra(extra, other)
@@ -92,7 +93,7 @@ func TestHeaderHashIgnoresRoundAndSealsInBothLayouts(t *testing.T) {
 		// A header the layout does not describe hashes by the plain rule.
 		mismatched := header(encode(t, elems(l, 2, 0x10, big.NewInt(5), nil)), 1)
 		other := wbft.StableNet
-		if l.HasGasTip {
+		if l.HasGasTip() {
 			other = wbft.Standard
 		}
 		require.Equal(t, mismatched.Hash(), wbft.HeaderHash(mismatched, other))

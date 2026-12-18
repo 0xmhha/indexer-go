@@ -9,23 +9,24 @@ const (
 )
 
 // Layout describes the element list of a chain's WBFT extra data. The zero
-// value is the Standard layout. A Layout is a plain value and never changes.
-type Layout struct {
-	// HasGasTip is true when the list carries the Anzeon gas tip before the
-	// epoch info.
-	HasGasTip bool
-}
+// value is the Standard layout. Layouts are constants, so no package can change
+// the hash rules another profile relies on.
+type Layout uint8
 
-var (
+const (
 	// Standard is the go-wbft layout without a gas tip (9 elements).
-	Standard = Layout{}
+	Standard Layout = iota
 	// StableNet is the go-stablenet layout with a gas tip (10 elements).
-	StableNet = Layout{HasGasTip: true}
+	StableNet
 )
+
+// HasGasTip reports whether the list carries the Anzeon gas tip before the
+// epoch info.
+func (l Layout) HasGasTip() bool { return l == StableNet }
 
 // Elements returns the number of elements in the list.
 func (l Layout) Elements() int {
-	if l.HasGasTip {
+	if l.HasGasTip() {
 		return 10
 	}
 	return 9

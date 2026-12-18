@@ -24,7 +24,7 @@
 - `x/stablenet/header.go`, `anzeon.go`, `epoch.go`는 `extraLayout = wbft.StableNet`을 고르고 capability를 부르는 얇은 래퍼다. 공개 이름(`HeaderHash`, `HeaderGasTip`, `ExtraEpochInfo`)은 그대로다. Anzeon 유효 가스 가격 규칙과 AccountManager 상수는 체인 고유라 `x/stablenet`에 남겼다.
 - `x/stablenet/consensus/parser.go`의 RLP 타입 네 개는 별칭이다. `x/stablenet/consensus/independent.go`의 seal 검증이 쓰던 네 번째 복제(10요소 분할과 라운드 설정)를 `FilteredExtraForRound`로 바꿨다.
 - 목록 분할 코드는 `x/stablenet` 아래에서 capability 한 곳만 남았다. `[]rlp.RawValue`로 extra를 쪼개는 곳은 `SplitExtra`뿐이다.
-- 전역 가변 상태는 없다. 쓰던 `wbftDifficulty`(`*big.Int` 전역)는 `IsUint64() && Uint64() == 1` 비교로 바꿔 없앴다. 새 동시성 코드가 없어 `-race -count=200`은 돌리지 않았다.
+- 전역 가변 상태는 없다. 레이아웃 `Standard`, `StableNet`은 리뷰 지적에 따라 공개 변수에서 typed const(`type Layout uint8`)로 바꿨다. `HasGasTip`은 필드에서 메서드가 됐다. 쓰던 `wbftDifficulty`(`*big.Int` 전역)는 `IsUint64() && Uint64() == 1` 비교로 바꿔 없앴다. 새 동시성 코드가 없어 `-race -count=200`은 돌리지 않았다.
 - `TestCapabilitiesStayChainNeutral`는 `capabilities` 아래 전체를 훑으므로 새 패키지가 자동으로 대상이다. 수정하지 않았다.
 
 ## 계획과 다른 점
@@ -58,3 +58,5 @@
 ## 전체 실행
 
 `make test-ci-short`를 한 번 돌려 EXIT=0이었다. `x/arc/ingress`, `x/arc/collector`, `x/arc/nativeops` 시간 초과는 이번에는 나오지 않았다.
+
+- 이 문서의 커밋 해시와 기준 브랜치는 rebase 전 값이다.
