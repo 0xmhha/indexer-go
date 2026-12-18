@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math/big"
 
@@ -176,69 +177,64 @@ func EncodeBalanceSnapshot(snapshot *port.BalanceSnapshot) ([]byte, error) {
 	return buf, nil
 }
 
-// DecodeBalanceSnapshot decodes a BalanceSnapshot
+// ErrMalformedBalanceSnapshot is returned when a stored BalanceSnapshot value
+// is truncated or carries a length field larger than the remaining bytes.
+var ErrMalformedBalanceSnapshot = errors.New("malformed balance snapshot")
+
+// takeLenPrefixed reads an 8-byte big-endian length at data[offset:] and the
+// bytes it covers. The length is compared with the remaining input as a
+// uint64 before any conversion to int, so a huge value cannot overflow.
+// It returns the payload and the offset after it.
+func takeLenPrefixed(data []byte, offset int, field string) ([]byte, int, error) {
+	if len(data)-offset < 8 {
+		return nil, 0, fmt.Errorf("%w: data too short for %s length", ErrMalformedBalanceSnapshot, field)
+	}
+	n := binary.BigEndian.Uint64(data[offset : offset+8])
+	offset += 8
+	if n > uint64(len(data)-offset) {
+		return nil, 0, fmt.Errorf("%w: invalid %s length: %d", ErrMalformedBalanceSnapshot, field, n)
+	}
+	end := offset + int(n)
+	return data[offset:end], end, nil
+}
+
+// DecodeBalanceSnapshot decodes a BalanceSnapshot. It returns an error
+// wrapping ErrMalformedBalanceSnapshot for truncated or inconsistent input and
+// never panics on arbitrary bytes.
 func DecodeBalanceSnapshot(data []byte) (*port.BalanceSnapshot, error) {
 	if len(data) < 8+8+1+8+32 {
-		return nil, fmt.Errorf("data too short: %d bytes", len(data))
+		return nil, fmt.Errorf("%w: data too short: %d bytes", ErrMalformedBalanceSnapshot, len(data))
 	}
 
-	offset := 0
+	blockNumber := binary.BigEndian.Uint64(data[:8])
+	offset := 8
 
-	// Read block number
-	blockNumber := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-
-	// Read balance length
-	balanceLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-
-	// Read balance bytes
-	var balance *big.Int
-	if balanceLen > 0 {
-		if offset+int(balanceLen) > len(data) {
-			return nil, fmt.Errorf("invalid balance length: %d", balanceLen)
-		}
-		balance = new(big.Int).SetBytes(data[offset : offset+int(balanceLen)])
-		offset += int(balanceLen)
-	} else {
-		balance = big.NewInt(0)
+	balanceBytes, offset, err := takeLenPrefixed(data, offset, "balance")
+	if err != nil {
+		return nil, err
 	}
+	balance := new(big.Int).SetBytes(balanceBytes)
 
-	// Read delta sign
 	if offset >= len(data) {
-		return nil, fmt.Errorf("data too short for delta sign")
+		return nil, fmt.Errorf("%w: data too short for delta sign", ErrMalformedBalanceSnapshot)
 	}
 	deltaSign := data[offset]
 	offset++
 
-	// Read delta length
-	if offset+8 > len(data) {
-		return nil, fmt.Errorf("data too short for delta length")
+	deltaBytes, offset, err := takeLenPrefixed(data, offset, "delta")
+	if err != nil {
+		return nil, err
 	}
-	deltaLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-
-	// Read delta bytes
-	var delta *big.Int
-	if deltaLen > 0 {
-		if offset+int(deltaLen) > len(data) {
-			return nil, fmt.Errorf("invalid delta length: %d", deltaLen)
-		}
-		delta = new(big.Int).SetBytes(data[offset : offset+int(deltaLen)])
-		offset += int(deltaLen)
-		if deltaSign == 1 {
-			delta = delta.Neg(delta)
-		}
-	} else {
-		delta = big.NewInt(0)
+	delta := new(big.Int).SetBytes(deltaBytes)
+	if deltaSign == 1 {
+		delta.Neg(delta)
 	}
 
-	// Read transaction hash
-	if offset+32 > len(data) {
-		return nil, fmt.Errorf("data too short for tx hash")
+	if len(data)-offset < common.HashLength {
+		return nil, fmt.Errorf("%w: data too short for tx hash", ErrMalformedBalanceSnapshot)
 	}
 	var txHash common.Hash
-	copy(txHash[:], data[offset:offset+32])
+	copy(txHash[:], data[offset:offset+common.HashLength])
 
 	return &port.BalanceSnapshot{
 		BlockNumber: blockNumber,

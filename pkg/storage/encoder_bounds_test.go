@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/binary"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -54,6 +55,9 @@ func TestDecodeBalanceSnapshotRejectsMalformedLengths(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected an error, got snapshot %+v", snap)
 			}
+			if !errors.Is(err, ErrMalformedBalanceSnapshot) {
+				t.Fatalf("error %v does not wrap ErrMalformedBalanceSnapshot", err)
+			}
 		})
 	}
 }
@@ -80,4 +84,43 @@ func TestDecodeBalanceSnapshotEveryPrefixIsSafe(t *testing.T) {
 	if _, p, derr := decodeNoPanic(valid); p != nil || derr != nil {
 		t.Fatalf("full encoding: err=%v panic=%v", derr, p)
 	}
+}
+
+func FuzzDecodeBalanceSnapshot(f *testing.F) {
+	for _, snap := range []*port.BalanceSnapshot{
+		{BlockNumber: 0, Balance: big.NewInt(0), Delta: big.NewInt(0)},
+		{BlockNumber: 9, Balance: big.NewInt(1_000_000), Delta: big.NewInt(-42), TxHash: common.HexToHash("0x01")},
+		{BlockNumber: 1 << 40, Balance: new(big.Int).Lsh(big.NewInt(1), 200), Delta: big.NewInt(7), TxHash: common.HexToHash("0xff")},
+	} {
+		enc, err := EncodeBalanceSnapshot(snap)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(enc)
+	}
+	f.Add(balanceSnapshotBytes(1<<63, nil, 0, 0, nil, 32))
+	f.Add(balanceSnapshotBytes(0, nil, 0, ^uint64(0), nil, 32))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		snap, err := DecodeBalanceSnapshot(data)
+		if err != nil {
+			if !errors.Is(err, ErrMalformedBalanceSnapshot) {
+				t.Fatalf("error does not wrap ErrMalformedBalanceSnapshot: %v", err)
+			}
+			return
+		}
+		// A decoded value re-encodes to bytes that decode to the same value.
+		enc, err := EncodeBalanceSnapshot(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := DecodeBalanceSnapshot(enc)
+		if err != nil {
+			t.Fatalf("re-decode: %v", err)
+		}
+		if again.BlockNumber != snap.BlockNumber || again.Balance.Cmp(snap.Balance) != 0 ||
+			again.Delta.Cmp(snap.Delta) != 0 || again.TxHash != snap.TxHash {
+			t.Fatalf("round trip mismatch: %+v vs %+v", snap, again)
+		}
+	})
 }
