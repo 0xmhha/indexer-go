@@ -32,6 +32,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/graphql-go/graphql"
 	"golang.org/x/sync/singleflight"
+
+	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
 // Executor runs a GraphQL document against the served schema
@@ -188,9 +191,10 @@ func Paths() []string {
 // Handler serves the REST paths. Mount it under a pattern ending in "/*"
 // (such as /v1/*): it reads its path from the pattern's wildcard.
 type Handler struct {
-	exec  Executor
-	ttl   time.Duration
-	group singleflight.Group
+	exec      Executor
+	ttl       time.Duration
+	maxOffset int
+	group     singleflight.Group
 
 	mu     sync.Mutex
 	cached map[string]response
@@ -213,7 +217,7 @@ func NewHandler(exec Executor) *Handler { return NewHandlerWithCache(exec, Defau
 // responses for ttl (0: not kept; requests arriving together still share
 // an execution).
 func NewHandlerWithCache(exec Executor, ttl time.Duration) *Handler {
-	return &Handler{exec: exec, ttl: ttl, cached: map[string]response{}}
+	return &Handler{exec: exec, ttl: ttl, maxOffset: constants.DefaultMaxOffset, cached: map[string]response{}}
 }
 
 // ServeHTTP implements http.Handler.
@@ -235,7 +239,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	vars, err := variables(ep, r, address)
+	vars, err := variables(ep, r, address, h.maxOffset)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -388,7 +392,7 @@ func matches(header, etag string) bool {
 }
 
 // variables reads and checks an endpoint's parameters.
-func variables(ep endpoint, r *http.Request, address string) (map[string]interface{}, error) {
+func variables(ep endpoint, r *http.Request, address string, maxOffset int) (map[string]interface{}, error) {
 	vars := map[string]interface{}{}
 	if strings.Contains(ep.document, "$address") {
 		if !common.IsHexAddress(address) {
@@ -405,7 +409,7 @@ func variables(ep endpoint, r *http.Request, address string) (map[string]interfa
 			}
 			continue
 		}
-		v, err := read(p.kind, raw)
+		v, err := read(p.kind, raw, maxOffset)
 		if err != nil {
 			return nil, fmt.Errorf("invalid %s: %w", p.name, err)
 		}
@@ -414,7 +418,7 @@ func variables(ep endpoint, r *http.Request, address string) (map[string]interfa
 	return vars, nil
 }
 
-func read(k kind, raw string) (interface{}, error) {
+func read(k kind, raw string, maxOffset int) (interface{}, error) {
 	switch k {
 	case kindNumber:
 		if _, err := strconv.ParseUint(raw, 10, 64); err != nil {
@@ -437,6 +441,9 @@ func read(k kind, raw string) (interface{}, error) {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 {
 			return nil, fmt.Errorf("want 0 or more")
+		}
+		if err := port.CheckOffset(int64(n), maxOffset); err != nil {
+			return nil, err
 		}
 		return n, nil
 	case kindAddress:
@@ -465,3 +472,8 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
+
+// SetMaxOffset sets the largest offset a request may give (api.max_offset; 0:
+// no limit). A request over it is a 400, as the stores read and skip every item
+// before the page. Call it before the handler serves requests.
+func (h *Handler) SetMaxOffset(n int) { h.maxOffset = n }
