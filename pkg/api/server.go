@@ -229,6 +229,13 @@ func (s *Server) setupMiddleware() {
 		)
 	}
 
+	// CORS answers a browser's preflight (which cannot carry an API key)
+	// and marks every response to an allowed origin, so it runs before the
+	// API key middleware; the other requests still need their key.
+	if s.config.EnableCORS {
+		s.router.Use(apimiddleware.CORS(s.origins))
+	}
+
 	// API key authentication middleware (if enabled)
 	scopes, _ := s.config.keyScopes() // validated by Config.Validate
 	if s.config.EnableAPIKeyAuth {
@@ -250,11 +257,6 @@ func (s *Server) setupMiddleware() {
 		// notification API); the rest of the API stays open.
 		s.router.Use(apimiddleware.APIKeyIdentifyScoped(s.config.APIKeys, scopes, s.logger))
 		s.logger.Info("API keys configured for protected operations", zap.Int("configured_keys", len(s.config.APIKeys)))
-	}
-
-	// CORS headers on every response to an allowed origin
-	if s.config.EnableCORS {
-		s.router.Use(apimiddleware.CORS(s.origins))
 	}
 }
 
