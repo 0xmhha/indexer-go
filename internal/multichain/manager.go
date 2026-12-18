@@ -30,9 +30,11 @@ type Manager struct {
 	failurePolicy FailurePolicy
 }
 
-// FailurePolicy is told of each chain failure as it happens. Returning true
-// forbids automatic restarts of that chain until it is started explicitly.
-// It runs on the failing chain's goroutine and must return promptly.
+// FailurePolicy is told of each chain failure as it happens. Failures of a
+// stopping, stopped or superseded run or start are not reported. Returning
+// true forbids automatic restarts of that chain until it is started
+// explicitly. It runs on the failing chain's goroutine, must return promptly
+// and must not stop that chain itself (Stop waits for the goroutine).
 type FailurePolicy func(chainID string, err error) (suppressRestart bool)
 
 // SetFailurePolicy sets the policy for chains registered after the call;

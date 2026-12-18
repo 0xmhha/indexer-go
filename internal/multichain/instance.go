@@ -79,7 +79,7 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	ci.restartSuppressed = false
 	if ci.factory == nil {
 		ci.statusMu.Unlock()
-		ci.fail(ErrIndexerRequired)
+		ci.fail(context.Background(), ErrIndexerRequired)
 		return ErrIndexerRequired
 	}
 
@@ -99,12 +99,26 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 
 	idx, err := ci.factory(runCtx, ci.Config)
 	if err != nil {
-		cancel()
-		if ci.stopRequested() {
+		err = NewChainError(ci.Config.ID, ErrSourceInitFailed, err)
+		ci.statusMu.Lock()
+		if runCtx.Err() != nil || ci.status != StatusStarting || ci.starting != starting {
+			// The start was cancelled or taken over while the factory ran:
+			// the failure belongs to a start nobody waits for. Same rule as
+			// for a factory that succeeds late. The error is only logged, so a
+			// real factory failure that coincides with a cancel is not lost.
+			ci.logger.Warn("chain start failed after it was cancelled", zap.Error(err))
+			if ci.status == StatusStarting && ci.starting == starting {
+				ci.setStatusLocked(StatusStopped)
+			}
+			ci.statusMu.Unlock()
+			cancel()
 			return ci.finishStoppedStart(nil)
 		}
-		err = NewChainError(ci.Config.ID, ErrSourceInitFailed, err)
-		ci.fail(err)
+		// Decide and record under one lock, so a Stop cannot slip in between.
+		ci.setErrorLocked(err)
+		ci.statusMu.Unlock()
+		cancel()
+		ci.notifyFailure(err)
 		return err
 	}
 
@@ -138,15 +152,10 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	return nil
 }
 
-// stopRequested reports whether a Stop is in progress.
-func (ci *ChainInstance) stopRequested() bool {
-	ci.statusMu.RLock()
-	defer ci.statusMu.RUnlock()
-	return ci.status == StatusStopping
-}
-
-// finishStoppedStart ends a start that a Stop cancelled: it closes idx (nil
-// when the factory built none). It does not touch the status; Stop owns it.
+// finishStoppedStart ends a start that was cancelled or superseded: it closes
+// idx (nil when the factory built none). It does not touch the status; Stop
+// owns it. The failure of such a start is logged but not reported to the
+// failure policy.
 func (ci *ChainInstance) finishStoppedStart(idx Indexer) error {
 	if idx != nil {
 		idx.Close()
@@ -373,7 +382,7 @@ func (ci *ChainInstance) run(ctx context.Context, idx Indexer) {
 
 	if err := idx.Run(ctx); err != nil && ctx.Err() == nil {
 		ci.logger.Error("indexer error", zap.Error(err))
-		ci.fail(err)
+		ci.fail(ctx, err)
 	}
 	ci.logger.Info("indexer stopped")
 }
@@ -429,8 +438,25 @@ func (ci *ChainInstance) setStatusLocked(status ChainStatus) {
 }
 
 // fail records err and asks the failure policy whether a restart may follow.
-func (ci *ChainInstance) fail(err error) {
-	ci.setError(err)
+// ctx is the context of the run that failed. A chain that Stop has claimed or
+// finished keeps its status, and so does a chain whose failing run was already
+// cancelled: Stop cancels a run before it writes Stopped, so a cancelled run
+// belongs to an old generation and a newer start may own the status by now.
+// Such failures are dropped and the policy is not asked.
+func (ci *ChainInstance) fail(ctx context.Context, err error) {
+	ci.statusMu.Lock()
+	if ctx.Err() != nil || ci.status == StatusStopping || ci.status == StatusStopped {
+		ci.statusMu.Unlock()
+		return
+	}
+	ci.setErrorLocked(err)
+	ci.statusMu.Unlock()
+	ci.notifyFailure(err)
+}
+
+// notifyFailure asks the failure policy, without holding the status lock,
+// whether err forbids an automatic restart.
+func (ci *ChainInstance) notifyFailure(err error) {
 	if ci.onFailure == nil || !ci.onFailure(ci.Config.ID, err) {
 		return
 	}
@@ -451,6 +477,11 @@ func (ci *ChainInstance) RestartSuppressed() bool {
 func (ci *ChainInstance) setError(err error) {
 	ci.statusMu.Lock()
 	defer ci.statusMu.Unlock()
+	ci.setErrorLocked(err)
+}
+
+// setErrorLocked sets the error state (must hold lock).
+func (ci *ChainInstance) setErrorLocked(err error) {
 	ci.lastError = err
 	now := time.Now()
 	ci.lastErrorAt = &now
