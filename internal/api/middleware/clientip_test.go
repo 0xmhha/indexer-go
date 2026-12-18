@@ -98,3 +98,41 @@ func TestRateLimitBehindTrustedProxy(t *testing.T) {
 	assert.Equal(t, http.StatusOK, send("203.0.113.2"), "another client has its own allowance")
 	assert.Equal(t, http.StatusTooManyRequests, send("198.51.100.1, 203.0.113.1"), "a written hop does not change the client")
 }
+
+// TestClientIPCarriesAddressInContext: the address the rate limit keys on
+// is also in the request context, so other layers (the JSON-RPC filter cap)
+// do not read the headers again.
+func TestClientIPCarriesAddressInContext(t *testing.T) {
+	trusted, err := ParseTrustedProxies([]string{"10.0.0.0/8"})
+	require.NoError(t, err)
+
+	cases := []struct {
+		name    string
+		peer    string
+		headers map[string]string
+		want    string
+	}{
+		{name: "peer", peer: "192.0.2.7:4000", want: "192.0.2.7"},
+		{name: "forwarded header of an untrusted peer is ignored", peer: "192.0.2.7:4000",
+			headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}, want: "192.0.2.7"},
+		{name: "forwarded client of a trusted proxy", peer: "10.1.1.1:4000",
+			headers: map[string]string{"X-Forwarded-For": "203.0.113.9"}, want: "203.0.113.9"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			var ok bool
+			h := ClientIP(trusted, zap.NewNop())(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got, ok = ClientAddrFrom(r.Context())
+			}))
+			req := httptest.NewRequest(http.MethodPost, "/rpc", nil)
+			req.RemoteAddr = tc.peer
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), req)
+			require.True(t, ok, "the context carries a client address")
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

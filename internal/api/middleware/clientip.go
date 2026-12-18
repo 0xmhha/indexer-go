@@ -50,7 +50,7 @@ func ClientIP(trusted []netip.Prefix, logger *zap.Logger) func(http.Handler) htt
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			peer, ok := remoteAddr(r)
 			if !ok {
-				next.ServeHTTP(w, r)
+				next.ServeHTTP(w, withClientAddr(r))
 				return
 			}
 			if !isTrusted(trusted, peer) {
@@ -61,13 +61,20 @@ func ClientIP(trusted []netip.Prefix, logger *zap.Logger) func(http.Handler) htt
 					})
 				}
 				r.RemoteAddr = peer.String()
-				next.ServeHTTP(w, r)
+				next.ServeHTTP(w, withClientAddr(r))
 				return
 			}
 			r.RemoteAddr = forwardedClient(r, trusted, peer).String()
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, withClientAddr(r))
 		})
 	}
+}
+
+// withClientAddr returns r with the client address the rate limit keys on
+// in its context (ClientAddrFrom), so later layers need not read the
+// forwarding headers again.
+func withClientAddr(r *http.Request) *http.Request {
+	return r.WithContext(WithClientAddr(r.Context(), extractClientIP(r)))
 }
 
 // forwardedClient returns the client a trusted proxy at peer forwarded r
