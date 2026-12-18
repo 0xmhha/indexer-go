@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"mime"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"sync"
@@ -112,6 +114,10 @@ func (h *EmailHandler) Validate(setting *NotificationSetting) error {
 		return fmt.Errorf("too many recipients: %d (max: %d)", totalRecipients, h.config.MaxRecipients)
 	}
 
+	if err := validateEmailSubject(setting.Destination.EmailSubject); err != nil {
+		return err
+	}
+
 	// Validate email format
 	for _, email := range setting.Destination.EmailTo {
 		if !isValidEmail(email) {
@@ -127,9 +133,24 @@ func (h *EmailHandler) Validate(setting *NotificationSetting) error {
 	return nil
 }
 
-// isValidEmail performs basic email validation.
+// Limits of the values that end up in message headers.
+const (
+	// maxEmailAddressLen is the longest address SMTP allows (RFC 5321).
+	maxEmailAddressLen = 254
+	// maxEmailSubjectLen bounds a setting's own subject.
+	maxEmailSubjectLen = 200
+	// headerForbidden are characters no header value may contain: a line
+	// break would start a new header (or the body), NUL is never valid.
+	headerForbidden = "\r\n\x00"
+)
+
+// isValidEmail reports whether email is one plain address (no display
+// name, no list, no control characters) of a valid length.
 func isValidEmail(email string) bool {
-	// Basic validation: contains @ and has content before and after
+	if len(email) > maxEmailAddressLen || strings.ContainsAny(email, headerForbidden) {
+		return false
+	}
+	// Needs content before the @ and a dot with content after it.
 	at := strings.Index(email, "@")
 	if at < 1 {
 		return false
@@ -138,7 +159,20 @@ func isValidEmail(email string) bool {
 	if dot < 1 || dot >= len(email[at:])-1 {
 		return false
 	}
-	return true
+	// Exactly one address, written as the bare address.
+	parsed, err := mail.ParseAddress(strings.TrimSpace(email))
+	return err == nil && parsed.Address == strings.TrimSpace(email)
+}
+
+// validateEmailSubject refuses subjects that could end the header line.
+func validateEmailSubject(subject string) error {
+	if strings.ContainsAny(subject, headerForbidden) {
+		return fmt.Errorf("email subject must not contain line breaks or NUL")
+	}
+	if len(subject) > maxEmailSubjectLen {
+		return fmt.Errorf("email subject is too long: %d bytes (max: %d)", len(subject), maxEmailSubjectLen)
+	}
+	return nil
 }
 
 // Deliver delivers an email notification.
@@ -167,7 +201,13 @@ func (h *EmailHandler) Deliver(ctx context.Context, notification *Notification, 
 	}
 
 	// Prepare email
-	msg := h.buildMessage(setting.Destination.EmailTo, setting.Destination.EmailCC, subject, body)
+	msg, err := h.buildMessage(setting.Destination.EmailTo, setting.Destination.EmailCC, subject, body)
+	if err != nil {
+		result.Success = false
+		result.Error = fmt.Sprintf("failed to build email message: %v", err)
+		result.Duration = time.Since(start).Milliseconds()
+		return result, err
+	}
 
 	// Send email
 	err = h.sendMail(ctx, setting.Destination.EmailTo, setting.Destination.EmailCC, msg)
@@ -279,12 +319,21 @@ func (h *EmailHandler) buildDefaultBody(notification *Notification) (string, err
 }
 
 // buildMessage builds the MIME email message.
-func (h *EmailHandler) buildMessage(to, cc []string, subject, body string) []byte {
+func (h *EmailHandler) buildMessage(to, cc []string, subject, body string) ([]byte, error) {
 	var msg bytes.Buffer
 
 	fromName := h.config.FromName
 	if fromName == "" {
 		fromName = "Indexer"
+	}
+
+	// Second line of defence after registration: nothing that reaches a
+	// header may carry a line break.
+	headerValues := append(append([]string{fromName, h.config.FromAddress, subject}, to...), cc...)
+	for _, v := range headerValues {
+		if strings.ContainsAny(v, headerForbidden) {
+			return nil, fmt.Errorf("email header value contains a line break or NUL")
+		}
 	}
 
 	// Headers
@@ -293,7 +342,7 @@ func (h *EmailHandler) buildMessage(to, cc []string, subject, body string) []byt
 	if len(cc) > 0 {
 		fmt.Fprintf(&msg, "Cc: %s\r\n", strings.Join(cc, ", "))
 	}
-	fmt.Fprintf(&msg, "Subject: %s\r\n", subject)
+	fmt.Fprintf(&msg, "Subject: %s\r\n", mime.QEncoding.Encode("UTF-8", subject))
 	msg.WriteString("MIME-Version: 1.0\r\n")
 	msg.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
 	msg.WriteString("\r\n")
@@ -301,7 +350,7 @@ func (h *EmailHandler) buildMessage(to, cc []string, subject, body string) []byt
 	// Body
 	msg.WriteString(body)
 
-	return msg.Bytes()
+	return msg.Bytes(), nil
 }
 
 // sendMail sends the email via SMTP.
