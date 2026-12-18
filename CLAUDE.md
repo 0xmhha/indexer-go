@@ -24,7 +24,7 @@ examples/receipts/              P07 receipt indexer built on the extension packa
 examples/chainprofile/          Project Arc testnet profile in a separate module; preserves optional chain interfaces (docs/CHAIN_CUSTOMIZATION.md)
 pkg/
   api/
-    graphql/                    GraphQL (graphql-go, hand-written schema; not gqlgen)
+    graphql/                    GraphQL (graphql-go, hand-written schema)
     jsonrpc/                    JSON-RPC (HTTP POST, filters; no eth_subscribe)
   events/                       In-process EventBus used in production
   chains/                       Adapter interfaces and registries (profiles, aliases, accounting, known tokens); chains.Selectable checks --adapter/adapter_type
@@ -86,8 +86,6 @@ make docker-build   # Container image
 CI (`.github/workflows/ci.yml`) defaults to scoped short checks; see `docs/CI.md`. Documentation-only changes run links/anchors and workflow policy without Go/Rust/Docker. Code changes run build/vet/lint, `make test-ci-short`, examples and one durable core PostgreSQL smoke. Arc Rust changes alone add cached native compilation/protocol smoke. Full suites, race200, SDK/SIGKILL/COW and all4 independent state-proof budgets remain behind explicit workflow_dispatch full=true. Do not add repeated stress checks to the default PR path. Use appropriate local checks: new concurrency code requires its targeted CPU1/race/single200; broader full regression is for affected runtime/storage/native behavior, not documentation/workflow-only edits.
 
 `scripts/test-postgres.sh` owns a uniquely named/labeled test volume and removes its container and volume on exit (including startup/test failures); failed volume cleanup is reported as failure. Its disposable PostgreSQL runs with `fsync=on`, matching capture/projection durability ACKs; never disable durability to make CI pass. Do not replace this with anonymous storage or broad volume pruning. External INDEXER_TEST_POSTGRES bypasses Docker ownership/cleanup.
-
-`make generate` runs gqlgen, but the runtime GraphQL server does not use generated code.
 
 ### Key Patterns
 
@@ -193,7 +191,7 @@ Settings that are read but not wired (`eventbus.type` other than local, `node.pr
 - Additional profile: `arc` detects Arc 5042/5042002, retains canonical EVM header/transaction verification, reads 18-decimal native USDC movements from the system emitter (legacy authority events before Zero5), and credits the miner with the full execution gas fee. Its native emitter is excluded from ERC-20 transfer indexing and token-transfer notifications; the 6-decimal USDC ERC-20 interface remains separate. Databases previously indexed as generic EVM need reindexing to correct those balances and transfer records. Mainnet was not tested; detailed testnet results are in `docs/analysis/work-log-2026-10.md` 3.5.
 - Scope decision (10/13): focus on EVM chains. The Stable 988/2201 profile and public RPC target were removed; its CometBFT hash trust and unsigned system-call exceptions are not part of the supported implementation. StableNet 8283 is a separate EVM chain and remains supported. Historical Stable results in work-log-2026-10.md 3.5 are retained as evidence, not current support. Chain-specific decoding, accounting and optional features stay under `pkg/chains/<chain>` and connect through existing registries/interfaces; the shared core must not gain chain-id branches.
 - EVM headers with `blockAccessListHash` (EIP-7928) and `slotNumber` (EIP-7843) are hashed with their canonical RLP suffix in both JSON and binary sources and retained in the model's `evm.header` extension (`evm.HeaderFieldsOf`). Go and geth versions are unchanged. Custom header hash profiles reject these extra fields until they implement their own matching layout. The legacy geth header view omits the suffix; use the model hash and extension. Older builds without this codec cannot read blocks carrying the new extension; older stored blocks remain readable.
-- PebbleDB v1.1.5, graphql-go v0.8.1 (gqlgen is pinned as a tool only)
+- PebbleDB v1.1.5, graphql-go v0.8.1
 - chi/v5, gorilla/websocket, zap, prometheus
 
 ### Current Work
