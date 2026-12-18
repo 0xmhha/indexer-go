@@ -48,6 +48,8 @@ var blockedNets = func() []*net.IPNet {
 		"2001::/32",       // Teredo
 		"::ffff:0:0:0/96", // IPv4-translated (SIIT)
 		"100::/64",        // discard-only
+		"::/96",           // IPv4-compatible (::127.0.0.1 is ::7f00:1)
+		"fec0::/10",       // deprecated site-local
 	} {
 		_, n, err := net.ParseCIDR(cidr)
 		if err != nil {
