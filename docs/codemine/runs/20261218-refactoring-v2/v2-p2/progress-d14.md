@@ -48,7 +48,7 @@
 
 ## 알아 둘 것
 
-`pkg/features/aa`는 `internal/userop`, `internal/module`을 가져온다. 모듈 안에서는 허용되지만 다른 모듈은 이 패키지를 import할 수 없다. 설계(D14)가 "밖에서 계속 쓸 수 있다"고 적은 것은 `internal`로 옮기는 안과 견준 말이다. 지금은 외부 모듈이 쓰려면 두 내부 패키지도 공개해야 한다. `docs/EXTENDING.md`에 이 한계를 적었다. 설계가 이 점을 다루지 않아 그대로 진행했다. `pkg/features/records`도 의존 트리에 `internal/userop`이 있어서(`go list -deps`) 선례와 어긋나지 않는다.
+`pkg/features/aa`는 `internal/userop`, `internal/module`을 가져온다. Go의 internal 규칙은 import하는 패키지 자신의 경로만 검사하므로, 다른 모듈도 이 패키지를 import할 수 있고 내부 패키지는 간접 의존으로 따라온다(별도 모듈 `examples/receipts`가 `go list -deps`에서 내부 패키지 46개를 가지며 빌드된다). 실제 한계는 하나다. 공개 시그니처 중 내부 타입을 쓰는 것은 `(*UserOpProcessor).SetEntryPoints`의 `userop.EntryPointVersion`뿐이다(`go doc -all`로 확인, `internal/module` 타입은 없다). 다른 모듈은 이 메서드를 호출할 수는 있어도 그 타입 이름을 자기 선언에 쓸 수 없다. `docs/EXTENDING.md`에 이 한계를 적었다. 설계가 이 점을 다루지 않아 그대로 진행했다. `pkg/features/records`도 의존 트리에 `internal/userop`이 있어서(`go list -deps`) 선례와 어긋나지 않는다.
 
 ## 검증
 
