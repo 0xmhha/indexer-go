@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
 	modulepkg "github.com/0xmhha/indexer-go/internal/module"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -35,24 +35,27 @@ func NewModuleProcessor(logger *zap.Logger, storage ModuleIndexer) *ModuleProces
 	}
 }
 
-// ProcessModuleEventsFromBlock processes all module events from a block's receipts
+// ProcessModuleEventsFromBlock processes all module events from a block's model
+// receipts. The block number and time come from the model block; receipts that
+// failed are skipped and every receipt is read, whether or not the block holds
+// its transaction.
 func (p *ModuleProcessor) ProcessModuleEventsFromBlock(
 	ctx context.Context,
-	block *types.Block,
-	receipts []*types.Receipt,
+	block *model.Block,
+	receipts []*model.Receipt,
 ) error {
 	if block == nil || len(receipts) == 0 {
 		return nil
 	}
 
-	blockNumber := block.NumberU64()
-	blockTime := time.Unix(int64(block.Time()), 0).UTC() // stored: the same whatever the host time zone
+	blockNumber := block.Number
+	blockTime := time.Unix(int64(block.Time), 0).UTC() // stored: the same whatever the host time zone
 
 	installCount := 0
 	uninstallCount := 0
 
 	for _, receipt := range receipts {
-		if receipt == nil || receipt.Status != types.ReceiptStatusSuccessful {
+		if receipt == nil || receipt.Status != model.ReceiptStatusSuccessful {
 			continue
 		}
 
@@ -110,7 +113,7 @@ var errMalformedModuleLog = errors.New("malformed module event")
 // processModuleInstalled handles a ModuleInstalled event
 func (p *ModuleProcessor) processModuleInstalled(
 	ctx context.Context,
-	log *types.Log,
+	log *model.Log,
 	blockNumber uint64,
 	blockTime time.Time,
 ) error {
@@ -171,7 +174,7 @@ func (p *ModuleProcessor) processModuleInstalled(
 // processModuleUninstalled handles a ModuleUninstalled event
 func (p *ModuleProcessor) processModuleUninstalled(
 	ctx context.Context,
-	log *types.Log,
+	log *model.Log,
 	blockNumber uint64,
 ) error {
 	// ModuleUninstalled(uint256 moduleTypeId, address module)

@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/userop"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -49,36 +49,32 @@ func (p *UserOpProcessor) SetEntryPoints(entryPoints map[common.Address]userop.E
 
 // ProcessUserOpsFromBlock processes all ERC-4337 UserOperations from a block's receipts.
 // It scans all transaction receipts for known EntryPoint event logs and extracts UserOp data.
+// The recorded block hash is the model block's Hash (as the chain reports it) and the
+// bundler of each UserOperation is the transaction's model From.
 func (p *UserOpProcessor) ProcessUserOpsFromBlock(
 	ctx context.Context,
-	block *types.Block,
-	receipts types.Receipts,
+	block *model.Block,
+	receipts []*model.Receipt,
 ) error {
-	receiptMap := make(map[common.Hash]*types.Receipt, len(receipts))
-	for _, receipt := range receipts {
-		if receipt != nil {
-			receiptMap[receipt.TxHash] = receipt
-		}
-	}
+	receiptMap := buildReceiptMap(receipts)
 	var bundles []UserOpBundle
-	for _, tx := range block.Transactions() {
-		if receipt, ok := receiptMap[tx.Hash()]; ok && receipt != nil {
+	for _, tx := range block.Transactions {
+		if receipt, ok := receiptMap[tx.Hash]; ok && receipt != nil {
 			bundles = append(bundles, UserOpBundle{Sender: getTransactionSender(tx), Receipt: receipt})
 		}
 	}
-	return p.ProcessUserOps(ctx, block.NumberU64(), block.Hash(), block.Time(), bundles)
+	return p.ProcessUserOps(ctx, block.Number, block.Hash, block.Time, bundles)
 }
 
 // UserOpBundle is one transaction of a block that may carry UserOperations:
 // its sender (the bundler) and its receipt.
 type UserOpBundle struct {
 	Sender  common.Address
-	Receipt *types.Receipt
+	Receipt *model.Receipt
 }
 
 // ProcessUserOps processes the UserOperations of a block given by number,
-// hash and time, so the caller supplies the hash the chain reports (the
-// go-ethereum block hash is wrong for WBFT blocks, D16).
+// hash and time, so the caller supplies the hash the chain reports.
 func (p *UserOpProcessor) ProcessUserOps(
 	ctx context.Context,
 	blockNumber uint64,
@@ -139,7 +135,7 @@ func (p *UserOpProcessor) ProcessUserOps(
 
 // detectEntryPointTx checks if a transaction receipt contains events of an indexed EntryPoint.
 // Returns the EntryPoint address and version if found.
-func (p *UserOpProcessor) detectEntryPointTx(receipt *types.Receipt) (common.Address, string) {
+func (p *UserOpProcessor) detectEntryPointTx(receipt *model.Receipt) (common.Address, string) {
 	for _, log := range receipt.Logs {
 		if len(log.Topics) > 0 && log.Topics[0] == userop.UserOperationEventSig {
 			if v, ok := p.entryPoints[log.Address]; ok {
@@ -152,7 +148,7 @@ func (p *UserOpProcessor) detectEntryPointTx(receipt *types.Receipt) (common.Add
 
 // parseUserOpsFromReceipt extracts UserOperation records from a receipt's logs.
 func (p *UserOpProcessor) parseUserOpsFromReceipt(
-	receipt *types.Receipt,
+	receipt *model.Receipt,
 	entryPoint common.Address,
 	epVersion string,
 	bundler common.Address,

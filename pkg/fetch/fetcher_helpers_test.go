@@ -1,14 +1,13 @@
 package fetch
 
 import (
-	"math/big"
 	"testing"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/ethereum/go-ethereum/crypto"
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
 // ============================================================================
@@ -51,7 +50,7 @@ func TestBuildReceiptMap_Empty(t *testing.T) {
 		t.Error("expected empty map for nil receipts")
 	}
 
-	result = buildReceiptMap(types.Receipts{})
+	result = buildReceiptMap([]*model.Receipt{})
 	if len(result) != 0 {
 		t.Error("expected empty map for empty receipts")
 	}
@@ -61,7 +60,7 @@ func TestBuildReceiptMap_WithReceipts(t *testing.T) {
 	txHash1 := common.HexToHash("0xaaa")
 	txHash2 := common.HexToHash("0xbbb")
 
-	receipts := types.Receipts{
+	receipts := []*model.Receipt{
 		{TxHash: txHash1, Status: 1},
 		{TxHash: txHash2, Status: 0},
 	}
@@ -79,7 +78,7 @@ func TestBuildReceiptMap_WithReceipts(t *testing.T) {
 }
 
 func TestBuildReceiptMap_SkipsNil(t *testing.T) {
-	receipts := types.Receipts{
+	receipts := []*model.Receipt{
 		nil,
 		{TxHash: common.HexToHash("0xaaa"), Status: 1},
 		nil,
@@ -96,19 +95,12 @@ func TestBuildReceiptMap_SkipsNil(t *testing.T) {
 // ============================================================================
 
 func TestGetTransactionSender_Valid(t *testing.T) {
-	key, _ := crypto.GenerateKey()
-	signer := types.LatestSignerForChainID(big.NewInt(1))
-
-	tx := types.MustSignNewTx(key, signer, &types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	// The sender is the one the chain profile recovered (model From).
+	expected := common.HexToAddress("0x1234567890123456789012345678901234567890")
+	tx := legacyTx()
+	tx.From = expected
 
 	sender := getTransactionSender(tx)
-	expected := crypto.PubkeyToAddress(key.PublicKey)
 
 	if sender != expected {
 		t.Errorf("expected sender %s, got %s", expected.Hex(), sender.Hex())
@@ -116,14 +108,8 @@ func TestGetTransactionSender_Valid(t *testing.T) {
 }
 
 func TestGetTransactionSender_UnsignedReturnsZero(t *testing.T) {
-	// Create an unsigned transaction - sender cannot be recovered
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	// A transaction whose sender the profile could not recover has no From
+	tx := legacyTx()
 
 	sender := getTransactionSender(tx)
 	if sender != (common.Address{}) {

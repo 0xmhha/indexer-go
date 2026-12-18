@@ -7,14 +7,13 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
-	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
 	modulepkg "github.com/0xmhha/indexer-go/internal/module"
 	"github.com/0xmhha/indexer-go/internal/userop"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -40,11 +39,11 @@ func (f *failingSetCode) SaveSetCodeAuthorizations(_ context.Context, rs []*port
 }
 
 func TestSetCodeStorageErrorFailsTheBlock(t *testing.T) {
-	tx := types.NewTx(&types.SetCodeTx{
-		ChainID: uint256.NewInt(1), Gas: 100000, GasFeeCap: uint256.NewInt(1), GasTipCap: uint256.NewInt(1),
-		AuthList: []types.SetCodeAuthorization{{ChainID: *uint256.NewInt(1), Address: common.HexToAddress("0xbeef")}},
-	})
-	receipt := &types.Receipt{Status: types.ReceiptStatusSuccessful}
+	tx := &model.Transaction{
+		Type: setCodeTxType, Gas: 100000,
+		AuthList: []model.SetCodeAuthorization{{ChainID: big.NewInt(1), Address: common.HexToAddress("0xbeef")}},
+	}
+	receipt := &model.Receipt{Status: model.ReceiptStatusSuccessful}
 	err := NewSetCodeProcessor(zap.NewNop(), &failingSetCode{}).ProcessSetCodeTransactionAt(context.Background(), tx, receipt, 5, common.Hash{1}, 1000, 0)
 	require.ErrorIs(t, err, errDisk)
 }
@@ -110,9 +109,9 @@ func (f *failingModules) GetModuleStats(_ context.Context, m common.Address) (*p
 }
 func (f *failingModules) UpdateModuleStats(context.Context, *port.ModuleStats) error { return nil }
 
-func moduleBlock(topic common.Hash, data []byte) (*types.Block, []*types.Receipt) {
-	b := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(9), Time: 1000})
-	return b, []*types.Receipt{{Status: types.ReceiptStatusSuccessful, Logs: []*types.Log{
+func moduleBlock(topic common.Hash, data []byte) (*model.Block, []*model.Receipt) {
+	b := &model.Block{Number: 9, Time: 1000}
+	return b, []*model.Receipt{{Status: model.ReceiptStatusSuccessful, Logs: []*model.Log{
 		{Address: common.HexToAddress("0xacc"), Topics: []common.Hash{topic}, Data: data},
 	}}}
 }

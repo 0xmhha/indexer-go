@@ -31,7 +31,10 @@ var ErrUnsupportedBinary = errors.New("evm: unsupported in binary decoding")
 var ErrPreByzantiumReceipt = chains.ErrPreByzantiumReceipt
 
 // BinaryTxDecoder decodes the canonical encoding (type byte followed by the
-// payload) of a chain-specific transaction type, recovering its sender.
+// payload) of a chain-specific transaction type, recovering its sender. A
+// decoder of type 4 (EIP-7702) transactions must fill AuthList: the account
+// abstraction features read the authorizations from it and do not decode Raw
+// again.
 type BinaryTxDecoder func(enc []byte) (*model.Transaction, error)
 
 // EffectiveGasPriceFunc computes a receipt's effective gas price. r already
