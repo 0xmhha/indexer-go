@@ -715,6 +715,11 @@ func (s *SolcCompiler) fetchAndInstall(ctx context.Context, url string, wantSum 
 	if err = tmp.Close(); err != nil {
 		return fmt.Errorf("failed to save compiler binary: %w", err)
 	}
+	// A caller that cancelled must not get an installed binary, even when
+	// the transfer finished before the cancellation reached the body read.
+	if err = ctx.Err(); err != nil {
+		return fmt.Errorf("failed to install compiler binary: %w", err)
+	}
 	if err = os.Chmod(tmpPath, solcFileMode); err != nil {
 		return fmt.Errorf("failed to set compiler permissions: %w", err)
 	}
