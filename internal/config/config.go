@@ -1796,18 +1796,21 @@ func (c *Config) UnsupportedSettings() []string {
 		out = append(out, "account_abstraction.entry_point_addresses is not supported; name EntryPoints with their versions in features.aa.erc4337.entry_points")
 	}
 	if c.MultiChainMode() {
-		ignored := map[string]bool{
-			"rpc.endpoint":            c.RPC.Endpoint != "",
-			"rpc.fallback_endpoints":  len(c.RPC.FallbackEndpoints) > 0, // per chain: multichain.chains[].fallback_endpoints
-			"rpc.ws_endpoint":         c.RPC.WSEndpoint != "",
-			"rpc.record_dir":          c.RPC.RecordDir != "",
-			"source.era_dir":          c.Source.EraDir != "",
-			"source.node_feed_socket": c.Source.NodeFeedSocket != "",
-			"verifier.enabled":        c.Verifier.Enabled,
+		ignored := []struct {
+			name string
+			set  bool
+		}{
+			{"rpc.endpoint", c.RPC.Endpoint != ""},
+			{"rpc.fallback_endpoints", len(c.RPC.FallbackEndpoints) > 0}, // per chain: multichain.chains[].fallback_endpoints
+			{"rpc.ws_endpoint", c.RPC.WSEndpoint != ""},
+			{"rpc.record_dir", c.RPC.RecordDir != ""},
+			{"source.era_dir", c.Source.EraDir != ""},
+			{"source.node_feed_socket", c.Source.NodeFeedSocket != ""}, // per chain: multichain.chains[].node_feed_socket
+			{"verifier.enabled", c.Verifier.Enabled},
 		}
-		for _, name := range []string{"rpc.endpoint", "rpc.fallback_endpoints", "rpc.ws_endpoint", "rpc.record_dir", "source.era_dir", "verifier.enabled"} {
-			if ignored[name] {
-				out = append(out, name+" has no effect in multichain mode: chains are configured by their multichain.chains entries")
+		for _, setting := range ignored {
+			if setting.set {
+				out = append(out, setting.name+" has no effect in multichain mode: chains are configured by their multichain.chains entries")
 			}
 		}
 	}
