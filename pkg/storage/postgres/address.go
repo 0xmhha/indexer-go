@@ -135,7 +135,7 @@ const internalColumns = "tx_hash, idx, block_number, type, from_addr, to_addr, v
 // replace the transaction's earlier ones.
 func (s *Store) SaveInternalTransactions(ctx context.Context, txHash common.Hash, internals []*port.InternalTransaction) error {
 	return s.inTx(ctx, func(q querier) error {
-		if _, err := q.Exec(ctx, "DELETE FROM internal_transactions WHERE tx_hash = $1", txHash.Bytes()); err != nil {
+		if err := queueExec(ctx, q, "DELETE FROM internal_transactions WHERE tx_hash = $1", txHash.Bytes()); err != nil {
 			return err
 		}
 		batch := &pgx.Batch{}
