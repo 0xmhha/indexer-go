@@ -370,6 +370,51 @@ func TestQueryCostTokenListsUseTheirDefault(t *testing.T) {
 	h := newTestHandler(t)
 	_, tokens := schemaCost(t, h, `{ tokens { nodes { address } } }`, nil)
 	assert.Equal(t, 1+tokenListDefaultLimit*2, tokens)
-	_, holders := schemaCost(t, h, `{ tokenHolders(tokenAddress: "0x01") { nodes { holder } } }`, nil)
+	_, holders := schemaCost(t, h, `{ tokenHolders(token: "0x01") { nodes { holderAddress } } }`, nil)
 	assert.Equal(t, 1+tokenListDefaultLimit*2, holders)
+}
+
+// TestQueryCostUsesVariableDefaults: graphql-go applies the default of an
+// operation variable the request omits, so the cost must read it too.
+func TestQueryCostUsesVariableDefaults(t *testing.T) {
+	h := newTestHandler(t)
+	const sel = "nodes { hash from to value gas nonce }"
+	withDefault := `query Q($p: PaginationInput = {limit: 100}) { transactions(pagination: $p) { ` + sel + ` } }`
+	plain := `query Q($p: PaginationInput) { transactions(pagination: $p) { ` + sel + ` } }`
+	sent := map[string]interface{}{"p": map[string]interface{}{"limit": float64(100)}}
+
+	_, omitted := schemaCost(t, h, withDefault, nil)
+	_, given := schemaCost(t, h, plain, sent)
+	assert.Equal(t, given, omitted, "an omitted variable costs what its default would")
+	_, nullValue := schemaCost(t, h, withDefault, map[string]interface{}{"p": nil})
+	assert.Equal(t, given, nullValue, "a null variable takes the default too")
+
+	// A variable the request sends wins over the default.
+	_, overridden := schemaCost(t, h, withDefault, map[string]interface{}{"p": map[string]interface{}{"limit": float64(1)}})
+	_, one := schemaCost(t, h, plain, map[string]interface{}{"p": map[string]interface{}{"limit": float64(1)}})
+	assert.Equal(t, one, overridden)
+
+	// A scalar default of a limit argument.
+	_, scalarDefault := schemaCost(t, h, `query($l: Int = 50) { reorgs(limit: $l) { height } }`, nil)
+	_, scalarGiven := schemaCost(t, h, `query($l: Int) { reorgs(limit: $l) { height } }`, map[string]interface{}{"l": float64(50)})
+	assert.Equal(t, scalarGiven, scalarDefault)
+}
+
+func TestHandlerRejectsVariableDefaultAliasFlood(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 15, MaxComplexity: 5000}
+	var b strings.Builder
+	b.WriteString("query Q($p: PaginationInput = {limit: 100}) {")
+	for i := 0; i < 70; i++ {
+		fmt.Fprintf(&b, " a%d: transactions(pagination: $p) { nodes { hash from to value gas nonce } }", i)
+	}
+	b.WriteString(" }")
+	query := b.String()
+	// Without the default the variable is unset and every alias costs the default page.
+	_, ignoringDefault := schemaCost(t, h, strings.Replace(query, " = {limit: 100}", "", 1), nil)
+	require.LessOrEqual(t, ignoringDefault, 5000, "ignoring the default let this through")
+	_, withDefault := schemaCost(t, h, query, nil)
+	require.Greater(t, withDefault, 5000)
+	out := limitResponse(t, h, jsonRequest(t, query, nil))
+	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
 }

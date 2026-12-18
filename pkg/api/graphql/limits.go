@@ -64,11 +64,71 @@ func queryCost(schema *graphql.Schema, doc *ast.Document, variables map[string]i
 	}
 	for _, def := range doc.Definitions {
 		if op, ok := def.(*ast.OperationDefinition); ok {
+			// A variable the request omits (or sends as null) takes the default
+			// of its definition, as the executor applies it. The defaults differ
+			// per operation, so fragment costs are not shared between operations.
+			c.variables = withVariableDefaults(variables, op.VariableDefinitions)
+			clear(c.memo)
 			d, n := c.selections(op.SelectionSet, c.rootType(op.Operation))
 			depth, complexity = max(depth, d), max(complexity, n)
 		}
 	}
 	return depth, complexity
+}
+
+// withVariableDefaults returns variables with the default value of each
+// definition whose variable the request leaves out or sends as null. Only
+// integers and objects are read, the shapes a page size takes. The request's
+// own map is not changed.
+func withVariableDefaults(variables map[string]interface{}, defs []*ast.VariableDefinition) map[string]interface{} {
+	out, copied := variables, false
+	for _, d := range defs {
+		if d.Variable == nil || d.Variable.Name == nil || d.DefaultValue == nil {
+			continue
+		}
+		name := d.Variable.Name.Value
+		if v, given := variables[name]; given && v != nil {
+			continue
+		}
+		v, ok := literalValue(d.DefaultValue)
+		if !ok {
+			continue
+		}
+		if !copied {
+			out = make(map[string]interface{}, len(variables)+len(defs))
+			for k, v := range variables {
+				out[k] = v
+			}
+			copied = true
+		}
+		out[name] = v
+	}
+	return out
+}
+
+// literalValue converts a literal AST value to the Go value the variable would
+// carry in a request: float64 for integers, a map for objects.
+func literalValue(v ast.Value) (interface{}, bool) {
+	switch x := v.(type) {
+	case *ast.IntValue:
+		var n float64
+		if _, err := fmt.Sscan(x.Value, &n); err != nil {
+			return nil, false
+		}
+		return n, true
+	case *ast.ObjectValue:
+		m := make(map[string]interface{}, len(x.Fields))
+		for _, f := range x.Fields {
+			if f.Name == nil {
+				continue
+			}
+			if fv, ok := literalValue(f.Value); ok {
+				m[f.Name.Value] = fv
+			}
+		}
+		return m, true
+	}
+	return nil, false
 }
 
 // fragmentCost is the cost of one fragment's selections. It does not depend
