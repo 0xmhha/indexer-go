@@ -34,6 +34,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/source/nodefeed"
 	"github.com/0xmhha/indexer-go/internal/source/replay"
 	"github.com/0xmhha/indexer-go/internal/token"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/api"
 	"github.com/0xmhha/indexer-go/pkg/chains"
@@ -254,7 +255,7 @@ func (a *App) initClient() error {
 	}
 
 	a.client = ethClient
-	a.logger.Info("Connected to Ethereum node", zap.String("endpoint", a.config.RPC.Endpoint))
+	a.logger.Info("Connected to Ethereum node", zap.String("endpoint", urlredact.URL(a.config.RPC.Endpoint)))
 
 	// The chain profile: the one --adapter names, otherwise detected.
 	ctx := context.Background()
@@ -1051,7 +1052,7 @@ func (a *App) initRPCProxy() error {
 	// the node through the proxy (its cache, rate limit, circuit breaker).
 	a.storage.SetTokenMetadataFetcher(&proxyTokenMetadata{proxy: proxy, logger: a.logger})
 	a.logger.Info("RPC Proxy initialized",
-		zap.String("endpoint", a.config.RPC.Endpoint),
+		zap.String("endpoint", urlredact.URL(a.config.RPC.Endpoint)),
 		zap.Int("workers", proxyConfig.Worker.NumWorkers),
 	)
 
@@ -1200,7 +1201,7 @@ func (a *App) run(ctx context.Context) error {
 func (a *App) followHeads(ctx context.Context) {
 	if ws := a.config.RPC.WSEndpoint; ws != "" {
 		a.fetcher.SetHeadNotifier(sourcerpc.SubscribeHeads(ctx, ws, a.logger))
-		a.logger.Info("Following newHeads", zap.String("endpoint", ws))
+		a.logger.Info("Following newHeads", zap.String("endpoint", urlredact.URL(ws)))
 	}
 }
 

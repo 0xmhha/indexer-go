@@ -7,6 +7,8 @@ import (
 
 	gethrpc "github.com/ethereum/go-ethereum/rpc"
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 )
 
 // headRetry is how long SubscribeHeads waits before reconnecting.
@@ -27,7 +29,7 @@ func SubscribeHeads(ctx context.Context, wsURL string, logger *zap.Logger) <-cha
 		defer close(out)
 		for ctx.Err() == nil {
 			if err := followHeads(ctx, wsURL, out); err != nil && ctx.Err() == nil {
-				logger.Warn("newHeads subscription failed, retrying", zap.String("endpoint", wsURL), zap.Error(err))
+				logger.Warn("newHeads subscription failed, retrying", zap.String("endpoint", urlredact.URL(wsURL)), zap.Error(urlredact.Error(err)))
 			}
 			select {
 			case <-ctx.Done():

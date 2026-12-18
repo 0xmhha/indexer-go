@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"go.uber.org/zap"
@@ -93,7 +94,7 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 	defer close(starting) // the owner closes it: Stop only waits on it
 
 	ci.logger.Info("starting chain instance",
-		zap.String("rpc", ci.Config.RPCEndpoint),
+		zap.String("rpc", urlredact.URL(ci.Config.RPCEndpoint)),
 		zap.Uint64("chainId", ci.Config.ChainID),
 	)
 

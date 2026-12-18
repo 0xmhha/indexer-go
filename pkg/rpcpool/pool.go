@@ -29,6 +29,8 @@ import (
 
 	"go.uber.org/zap"
 	"golang.org/x/time/rate"
+
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 )
 
 // DefaultCooldown is how long a failed endpoint is skipped.
@@ -129,9 +131,11 @@ func New(cfg Config) (*Pool, error) {
 	return p, nil
 }
 
-// Primary returns the first endpoint's URL; RPC clients dial it, and the
-// pool sends each request to the endpoint it chooses.
-func (p *Pool) Primary() string { return p.endpoints[0].url.String() }
+// Primary returns the first endpoint's scheme and host; RPC clients dial it,
+// and the pool sends each request to the endpoint it chooses, so the user
+// information, path and query (where providers put API keys) never reach
+// the client's error messages.
+func (p *Pool) Primary() string { return urlredact.URL(p.endpoints[0].url.String()) }
 
 // errStatus is a failed attempt the endpoint answered with an HTTP status.
 type errStatus struct {
@@ -196,7 +200,7 @@ func (p *Pool) send(ctx context.Context, req *http.Request, body []byte, reserve
 		lastErr = err
 		if now := p.now(); ep.markDown(now, now.Add(p.cooldown)) {
 			p.logger.Warn("RPC endpoint failed, using the next one",
-				zap.String("endpoint", ep.url.Redacted()), zap.Error(err))
+				zap.String("endpoint", urlredact.URL(ep.url.String())), zap.Error(urlredact.Error(err)))
 		}
 	}
 	return nil, fmt.Errorf("rpcpool: every endpoint failed: %w", lastErr)
@@ -246,7 +250,7 @@ func (p *Pool) attempt(ctx context.Context, req *http.Request, body []byte, ep *
 		return nil, errors.New("rpcpool: HTTP response exceeds byte limit")
 	}
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-		return nil, &errStatus{endpoint: ep.url.Redacted(), status: resp.StatusCode}
+		return nil, &errStatus{endpoint: urlredact.URL(ep.url.String()), status: resp.StatusCode}
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(data))
 	resp.ContentLength = int64(len(data))
@@ -295,7 +299,7 @@ func (p *Pool) Status() []EndpointStatus {
 	out := make([]EndpointStatus, len(p.endpoints))
 	for i, ep := range p.endpoints {
 		ep.mu.Lock()
-		out[i] = EndpointStatus{URL: ep.url.Redacted(), Available: !now.Before(ep.downUntil), Requests: ep.requests, Failures: ep.failures}
+		out[i] = EndpointStatus{URL: urlredact.URL(ep.url.String()), Available: !now.Before(ep.downUntil), Requests: ep.requests, Failures: ep.failures}
 		ep.mu.Unlock()
 	}
 	return out
