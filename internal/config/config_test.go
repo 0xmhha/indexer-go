@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -526,6 +527,7 @@ log:
 // TestValidateInvalidLogLevel tests validation with invalid log level
 func TestValidateInvalidLogLevel(t *testing.T) {
 	cfg := &Config{
+		API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
 		RPC: RPCConfig{
 			Endpoint: "http://localhost:8545",
 			Timeout:  30 * time.Second,
@@ -544,14 +546,14 @@ func TestValidateInvalidLogLevel(t *testing.T) {
 	}
 
 	err := cfg.Validate()
-	if err == nil {
-		t.Error("Expected error for invalid log level, got nil")
-	}
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "log level")
 }
 
 // TestValidateInvalidLogFormat tests validation with invalid log format
 func TestValidateInvalidLogFormat(t *testing.T) {
 	cfg := &Config{
+		API: APIConfig{JSONRPC: APIJSONRPCConfig{MaxFiltersPerClient: 64}},
 		RPC: RPCConfig{
 			Endpoint: "http://localhost:8545",
 			Timeout:  30 * time.Second,
@@ -570,9 +572,8 @@ func TestValidateInvalidLogFormat(t *testing.T) {
 	}
 
 	err := cfg.Validate()
-	if err == nil {
-		t.Error("Expected error for invalid log format, got nil")
-	}
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "log format")
 }
 
 // TestLoadFromEnvInvalidTimeout tests loading invalid timeout from env
@@ -1070,8 +1071,9 @@ func TestAPIJSONRPCFilterCap(t *testing.T) {
 	for _, n := range []int{0, -1} {
 		bad := *NewConfig()
 		bad.API.JSONRPC.MaxFiltersPerClient = n
-		if err := bad.API.validate(); err == nil {
-			t.Errorf("cap %d was accepted", n)
+		err := bad.API.validate()
+		if err == nil || !strings.Contains(err.Error(), "api.jsonrpc.max_filters_per_client") {
+			t.Errorf("cap %d: error = %v, want one naming api.jsonrpc.max_filters_per_client", n, err)
 		}
 	}
 }
