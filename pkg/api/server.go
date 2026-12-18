@@ -513,6 +513,9 @@ func (s *Server) stopBackground() {
 	if s.subStreams != nil {
 		s.subStreams.close()
 	}
+	if s.gqlSubServer != nil {
+		s.gqlSubServer.Close()
+	}
 	if s.queryReader != nil {
 		s.queryReader.Close()
 	}

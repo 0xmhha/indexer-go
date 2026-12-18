@@ -51,6 +51,7 @@ type SubscriptionServer struct {
 	pongWait time.Duration
 
 	engineMu  sync.Mutex
+	closed    bool // set by Close: no engine starts and no connection is served
 	engine    *stream.Engine
 	engineBus *events.EventBus
 	engineSub events.SubscriptionID
@@ -115,7 +116,7 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 	s.engineMu.Lock()
 	defer s.engineMu.Unlock()
 	bus := s.eventBus
-	if bus == nil || s.direct {
+	if bus == nil || s.direct || s.closed {
 		return nil
 	}
 	if s.engine != nil && s.engineBus == bus && !s.engine.Closed() {
@@ -147,6 +148,26 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 	}()
 	s.engine, s.engineBus, s.engineSub = e, bus, id
 	return e
+}
+
+// Close stops the server's delivery: the subscription engine stops, which
+// closes its connections and ends its event bus subscription, and the
+// server serves no new connection (503). It is safe to call more than once.
+//
+// Connections of direct delivery (SetDirect(true)) are not tracked here;
+// they end when their client disconnects.
+func (s *SubscriptionServer) Close() {
+	s.engineMu.Lock()
+	defer s.engineMu.Unlock()
+	s.closed = true
+	s.stopEngineLocked()
+}
+
+// isClosed reports whether Close was called.
+func (s *SubscriptionServer) isClosed() bool {
+	s.engineMu.Lock()
+	defer s.engineMu.Unlock()
+	return s.closed
 }
 
 // stopEngine stops the engine: its connections close and its bus
@@ -1337,6 +1358,10 @@ func (s *SubscriptionServer) SetEventBus(bus *events.EventBus) {
 // SubscriptionHandler returns a handler that checks for EventBus availability
 func (s *SubscriptionServer) Handler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.isClosed() {
+			http.Error(w, "subscriptions are shutting down", http.StatusServiceUnavailable)
+			return
+		}
 		if s.eventBus == nil {
 			s.logger.Error("EventBus not available for WebSocket subscriptions",
 				zap.String("remote_addr", r.RemoteAddr),
