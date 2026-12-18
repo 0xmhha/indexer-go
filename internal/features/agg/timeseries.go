@@ -13,7 +13,6 @@ import (
 	"github.com/0xmhha/indexer-go/internal/features/dex"
 	"github.com/0xmhha/indexer-go/internal/features/token"
 	"github.com/0xmhha/indexer-go/internal/storage/history"
-	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
@@ -158,7 +157,7 @@ func TransferContributions(receipts []*model.Receipt, time uint64, excluded *com
 	var out []Contribution
 	for _, r := range receipts {
 		for _, l := range r.Logs {
-			if t, ok := token.ReadTransfer(gethconv.LogToGeth(l), excluded); ok {
+			if t, ok := token.ReadTransfer(l, excluded); ok {
 				out = append(out, TransferContribution(t, time))
 			}
 		}
