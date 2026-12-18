@@ -14,7 +14,7 @@ type ContractCreation struct {
 	TransactionHash common.Hash    `json:"transactionHash"` // 생성 트랜잭션 해시
 	BlockNumber     uint64         `json:"blockNumber"`     // 블록 번호
 	Timestamp       uint64         `json:"timestamp"`       // 생성 시각
-	BytecodeSize    int            `json:"bytecodeSize"`    // 배포된 바이트코드 크기
+	BytecodeSize    int            `json:"bytecodeSize"`    // 생성 트랜잭션 입력(init code)의 바이트 수
 }
 
 // InternalTransaction represents an internal call during transaction execution
