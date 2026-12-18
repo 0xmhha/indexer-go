@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"mime"
+	"net"
 	"net/mail"
 	"net/smtp"
 	"strings"
@@ -353,9 +354,21 @@ func (h *EmailHandler) buildMessage(to, cc []string, subject, body string) ([]by
 	return msg.Bytes(), nil
 }
 
-// sendMail sends the email via SMTP.
+// SMTP time limits. A server that accepts a connection and goes silent must
+// not hold a delivery goroutine.
+const (
+	// smtpDialTimeout bounds connecting (and the TLS handshake).
+	smtpDialTimeout = 10 * time.Second
+	// smtpSessionTimeout bounds the whole session after connecting.
+	smtpSessionTimeout = 30 * time.Second
+)
+
+// sendMail sends the email via SMTP. The session ends at the earlier of
+// ctx's deadline and smtpSessionTimeout, and when ctx is cancelled.
 func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte) error {
 	addr := fmt.Sprintf("%s:%d", h.config.SMTPHost, h.config.SMTPPort)
+	host := h.config.SMTPHost
+	tlsConfig := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 
 	// Combine all recipients
 	recipients := make([]string, 0, len(to)+len(cc))
@@ -367,26 +380,31 @@ func (h *EmailHandler) sendMail(ctx context.Context, to, cc []string, msg []byte
 		auth = smtp.PlainAuth("", h.config.SMTPUsername, h.config.SMTPPassword, h.config.SMTPHost)
 	}
 
+	dialCtx, cancelDial := context.WithTimeout(ctx, smtpDialTimeout)
+	defer cancelDial()
+	netDialer := &net.Dialer{Timeout: smtpDialTimeout}
+	var conn net.Conn
+	var err error
 	if h.config.UseTLS {
-		return h.sendMailTLS(addr, auth, recipients, msg)
+		conn, err = (&tls.Dialer{NetDialer: netDialer, Config: tlsConfig}).DialContext(dialCtx, "tcp", addr)
+	} else {
+		conn, err = netDialer.DialContext(dialCtx, "tcp", addr)
 	}
-
-	return smtp.SendMail(addr, auth, h.config.FromAddress, recipients, msg)
-}
-
-// sendMailTLS sends email using TLS.
-func (h *EmailHandler) sendMailTLS(addr string, auth smtp.Auth, recipients []string, msg []byte) error {
-	host := h.config.SMTPHost
-
-	// Connect to SMTP server
-	conn, err := tls.Dial("tcp", addr, &tls.Config{
-		ServerName: host,
-		MinVersion: tls.VersionTLS12,
-	})
 	if err != nil {
 		return fmt.Errorf("failed to connect: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
+
+	deadline := time.Now().Add(smtpSessionTimeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	if err := conn.SetDeadline(deadline); err != nil {
+		return fmt.Errorf("failed to set deadline: %w", err)
+	}
+	// A cancelled context ends a blocked read or write at once.
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
@@ -394,6 +412,20 @@ func (h *EmailHandler) sendMailTLS(addr string, auth smtp.Auth, recipients []str
 	}
 	defer func() { _ = client.Close() }()
 
+	// Without implicit TLS, upgrade when the server offers STARTTLS (as
+	// smtp.SendMail does).
+	if !h.config.UseTLS {
+		if ok, _ := client.Extension("STARTTLS"); ok {
+			if err := client.StartTLS(tlsConfig); err != nil {
+				return fmt.Errorf("failed to start TLS: %w", err)
+			}
+		}
+	}
+	return h.sendSession(client, auth, recipients, msg)
+}
+
+// sendSession runs authentication, MAIL, RCPT and DATA on a connected client.
+func (h *EmailHandler) sendSession(client *smtp.Client, auth smtp.Auth, recipients []string, msg []byte) error {
 	// Authenticate
 	if auth != nil {
 		if err := client.Auth(auth); err != nil {
