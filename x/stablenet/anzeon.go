@@ -4,8 +4,8 @@ import (
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/rlp"
 
+	"github.com/0xmhha/indexer-go/pkg/chains/capabilities/wbft"
 	"github.com/0xmhha/indexer-go/pkg/chains/evm"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
@@ -23,26 +23,12 @@ var (
 	AuthorizedTxExecutedTopic = common.HexToHash("0x40e728a89c7f5b192cf1c1b747fb64d51d81c7a2b3ed4607b94d3a1e6a3e0373")
 )
 
-// extraGasTip is the position of the gas tip in the WBFT extra-data list.
-const extraGasTip = 8
-
 // HeaderGasTip returns the gas tip in a WBFT header's extra data, or nil if
 // the extra data is not a WBFT extra or carries no tip. An empty value is
 // no tip, not a zero tip (go-stablenet decodes the field with rlp:"nil"),
 // so the transaction's own tip applies.
 func HeaderGasTip(extra []byte) *big.Int {
-	var elems []rlp.RawValue
-	if err := rlp.DecodeBytes(extra, &elems); err != nil || len(elems) != extraFields {
-		return nil
-	}
-	if raw := elems[extraGasTip]; len(raw) == 1 && raw[0] == 0x80 {
-		return nil
-	}
-	tip := new(big.Int)
-	if err := rlp.DecodeBytes(elems[extraGasTip], tip); err != nil {
-		return nil
-	}
-	return tip
+	return wbft.GasTip(extra, extraLayout)
 }
 
 // EffectiveGasPrice derives a receipt's effective gas price with the Anzeon

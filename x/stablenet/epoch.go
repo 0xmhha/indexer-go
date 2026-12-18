@@ -9,6 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/rlp"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/chains/capabilities/wbft"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
@@ -44,19 +45,12 @@ func (e *EpochInfo) ValidatorAddresses() ([]common.Address, error) {
 	return out, nil
 }
 
-// extraEpochInfo is the position of the epoch info in the WBFT extra list.
-const extraEpochInfo = 9
-
 // ExtraEpochInfo decodes the epoch info of WBFT extra data; it is nil for
 // blocks that are not epoch blocks and for extra data that is not WBFT.
 func ExtraEpochInfo(extra []byte) (*EpochInfo, error) {
-	var elems []rlp.RawValue
-	if err := rlp.DecodeBytes(extra, &elems); err != nil || len(elems) != extraFields {
+	raw := wbft.EpochInfo(extra, extraLayout)
+	if raw == nil {
 		return nil, nil
-	}
-	raw := elems[extraEpochInfo]
-	if len(raw) == 1 && (raw[0] == 0xc0 || raw[0] == 0x80) {
-		return nil, nil // absent
 	}
 	var info EpochInfo
 	if err := rlp.DecodeBytes(raw, &info); err != nil {
