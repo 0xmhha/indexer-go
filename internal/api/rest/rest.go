@@ -21,6 +21,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -410,12 +411,34 @@ func variables(ep endpoint, r *http.Request, address string, maxOffset int) (map
 			continue
 		}
 		v, err := read(p.kind, raw, maxOffset)
+		var tooLarge *port.OffsetTooLargeError
+		if errors.As(err, &tooLarge) {
+			return nil, fmt.Errorf("invalid %s: offset %v is above the limit %d; %s", p.name, tooLarge.Given(), tooLarge.Max, deepPageAdvice(ep))
+		}
 		if err != nil {
 			return nil, fmt.Errorf("invalid %s: %w", p.name, err)
 		}
 		vars[p.name] = v
 	}
 	return vars, nil
+}
+
+// deepPageAdvice says how to read a deeper page of ep: with after where the
+// path takes it, otherwise by block range.
+func deepPageAdvice(ep endpoint) string {
+	var names []string
+	for _, p := range ep.params {
+		switch p.name {
+		case "after":
+			return "page with the after parameter (the endCursor of the previous page)"
+		case "numberFrom", "numberTo", "blockNumberFrom", "blockNumberTo":
+			names = append(names, p.name)
+		}
+	}
+	if len(names) > 0 {
+		return "narrow the block range with " + strings.Join(names, " and ") + " instead"
+	}
+	return "narrow the request instead"
 }
 
 func read(k kind, raw string, maxOffset int) (interface{}, error) {
