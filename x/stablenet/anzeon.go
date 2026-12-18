@@ -49,7 +49,7 @@ func HeaderGasTip(extra []byte) *big.Int {
 // rule. Without a header gas tip it is the London rule.
 func EffectiveGasPrice(b *model.Block, tx *model.Transaction, r *model.Receipt) *big.Int {
 	if b.BaseFee == nil {
-		return new(big.Int).Set(tx.GasPrice)
+		return feeDelegationCapability.NoBaseFeeGasPrice(tx)
 	}
 	tip := tx.GasTipCap
 	if headerTip := HeaderGasTip(b.Extra); headerTip != nil && !authorizedTx(r) {
