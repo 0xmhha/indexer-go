@@ -1,9 +1,11 @@
 package chains_test
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -166,6 +168,28 @@ func TestCapabilitiesStayChainNeutral(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// TestAAProcessorsDoNotImportFetch keeps pkg/features/aa below pkg/fetch. The
+// aa features (internal/features/aa) import both, so a reverse import from
+// the processors to the fetcher would not form a cycle and would go
+// unnoticed without this check. It follows imports transitively.
+func TestAAProcessorsDoNotImportFetch(t *testing.T) {
+	const processors = "github.com/0xmhha/indexer-go/pkg/features/aa"
+	const fetcher = "github.com/0xmhha/indexer-go/pkg/fetch"
+
+	cmd := exec.Command("go", "list", "-deps", processors)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -deps %s: %v\n%s", processors, err, stderr.String())
+	}
+	for _, dep := range strings.Fields(string(out)) {
+		if dep == fetcher || strings.HasPrefix(dep, fetcher+"/") {
+			t.Errorf("%s imports %s (directly or through another package)", processors, dep)
 		}
 	}
 }

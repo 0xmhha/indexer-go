@@ -2,10 +2,13 @@
 
 ## 브랜치와 커밋
 
-브랜치는 `refactor/move-aa-processors`이고 기준은 `2fdb5b7`(#298)이다. push는 하지 않았다. 커밋은 둘이다.
+브랜치는 `refactor/move-aa-processors`이고 기준은 `2fdb5b7`(#298)이다. push는 하지 않았다. 커밋은 아래 다섯 개다(리뷰 기록 커밋 포함).
 
 - refactor: move account abstraction processors to pkg/features/aa
 - docs: record the aa processor move (D14)
+- docs: correct the import note for pkg/features/aa
+- docs: record d14 review and validation
+- test: keep pkg/features/aa below pkg/fetch (리뷰 지적 반영, 문서 정정 포함)
 
 ## 한 일
 
@@ -44,11 +47,11 @@
 - 골든(`internal/features/aa/testdata/handle_block.golden`, `pkg/app/testdata/**`)은 바뀌지 않았다. `-update`는 쓰지 않았다.
 - `pkg/chains/testdata/chain-identifiers.txt` 등 이름 수를 고정한 파일도 바꾸지 않았다. 해당 테스트가 통과한다.
 - `go list -deps ./pkg/features/aa`에 `pkg/fetch`는 없다. 가져오는 내부 패키지는 `internal/userop`, `internal/module`이다.
-- 별도 AST 경계 게이트는 더하지 않았다. 이 PR은 순수 이동이어서 `go list`로 확인했다. 게이트가 필요하면 후속으로 정한다.
+- `pkg/chains/coupling_test.go`의 `TestAAProcessorsDoNotImportFetch`가 `go list -deps`로 `pkg/features/aa`가 `pkg/fetch`를 직접·간접으로 가져오지 않음을 확인한다. RED로 `pkg/fetch` import를 임시로 더하자 실패했고(`pkg/features/aa imports .../pkg/fetch`), 지운 뒤 통과했다.
 
 ## 알아 둘 것
 
-`pkg/features/aa`는 `internal/userop`, `internal/module`을 가져온다. Go의 internal 규칙은 import하는 패키지 자신의 경로만 검사하므로, 다른 모듈도 이 패키지를 import할 수 있고 내부 패키지는 간접 의존으로 따라온다(별도 모듈 `examples/receipts`가 `go list -deps`에서 내부 패키지 46개를 가지며 빌드된다). 실제 한계는 하나다. 공개 시그니처 중 내부 타입을 쓰는 것은 `(*UserOpProcessor).SetEntryPoints`의 `userop.EntryPointVersion`뿐이다(`go doc -all`로 확인, `internal/module` 타입은 없다). 다른 모듈은 이 메서드를 호출할 수는 있어도 그 타입 이름을 자기 선언에 쓸 수 없다. `docs/EXTENDING.md`에 이 한계를 적었다. 설계가 이 점을 다루지 않아 그대로 진행했다. `pkg/features/records`도 의존 트리에 `internal/userop`이 있어서(`go list -deps`) 선례와 어긋나지 않는다.
+`pkg/features/aa`는 `internal/userop`, `internal/module`을 가져온다. Go의 internal 규칙은 import하는 패키지 자신의 경로만 검사하므로, 다른 모듈도 이 패키지를 import할 수 있고 내부 패키지는 간접 의존으로 따라온다(별도 모듈 `examples/receipts`가 `go list -deps`에서 내부 패키지 46개를 가지며 빌드된다). 한계는 내부 타입에서 온다. `UserOpIndexer`가 품은 `port.UserOpIndexReader`, `port.UserOpIndexWriter`의 메서드는 `*userop.UserOperation` 등 `internal/userop` 타입을 별칭 없이 쓴다. 그래서 다른 모듈은 `UserOpIndexer`를 직접 구현할 수 없다. `SetEntryPoints`의 인자 타입 `userop.EntryPointVersion`도 내부 타입이라 `nil`만 넘길 수 있고, 그러면 EntryPoint를 하나도 색인하지 않는다. `internal/module`은 구현에만 쓰고 공개 시그니처에는 나오지 않는다. 이 한계는 `pkg/core/port`에서 온 것이고 이동 때문에 생기지 않았다. `docs/EXTENDING.md`에 이 한계를 적었다. 설계가 이 점을 다루지 않아 그대로 진행했다. `pkg/features/records`도 의존 트리에 `internal/userop`이 있어서(`go list -deps`) 선례와 어긋나지 않는다.
 
 ## 검증
 

@@ -17,7 +17,7 @@ cmd/indexer/main.go             The indexer command: generic EVM and common feat
 cmd/cli/                        Command line (cobra): root command indexes, resume-check, version; loads the configuration, exit codes 0/1/2, grouped help (testdata/help.txt), version variables (-X .../cmd/cli.version)
 cmd/flags/                      Flag groups composed into a Set; each config flag names its YAML key and environment variable, applies only when given
 pkg/app/                        The engine: wiring and lifecycle (app.Start, app.ResumeCheck, app.ValidateConfig); no command-line code
-pkg/features/aa/               Account abstraction processors (SetCode EIP-7702, UserOperation ERC-4337, module ERC-7579) the aa.* features run; read the model, write through their own storage interfaces; does not import pkg/fetch
+pkg/features/aa/                Account abstraction processors (SetCode EIP-7702, UserOperation ERC-4337, module ERC-7579) the aa.* features run; read the model, write through their own storage interfaces; does not import pkg/fetch
 pkg/feature/featuretest/        Determinism checks for features (RequireDeterministic, RequireNoForbiddenUses; docs/EXTENDING.md 6). Projects extend through pkg/feature, pkg/api, pkg/features/records, pkg/features/aa and pkg/chains directly (docs/EXTENDING.md; the former pkg/sdk alias layer is gone, no compatibility promise)
 pkg/app/apptest/                Public harness running the engine against pkg/testchain (Config, Start, Index, FetchAll; PostgreSQL with INDEXER_TEST_DRIVER); chain behaviour tests use it from x/<chain> (x/stablenet/bundle/e2e_test.go)
 pkg/testchain/                  Deterministic JSON-RPC test chain for end-to-end tests (also for projects' tests)
