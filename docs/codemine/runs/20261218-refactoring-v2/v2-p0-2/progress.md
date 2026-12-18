@@ -103,3 +103,47 @@
 - 정확 일치로 바뀌어 낯선 메타데이터 형식의 컨트랙트가 이전보다 더 자주 거부될 수 있다.
 - `list.json`과 바이너리가 같은 출처라 출처 침해는 막지 못한다.
 - push 전에 P0-3, P0-6의 `server.go`, `handler.go` 수정과 리베이스 충돌을 확인해야 한다.
+
+## 리뷰 반영
+
+`review.md`의 D0, D1, D2, N1, N2와 chain-identifiers 항목을 고쳤다. 항목마다 RED를 먼저 돌려 이유를 확인한 뒤 고쳤다.
+
+### D0 덮어쓰기 방지 (높음)
+
+- RED: `TestVerifySourceCodeRefusesVerifiedContract`가 `status "1"`(GUID 반환), `Verify` 1회 호출, 저장 기록 교체로 실패했다. `TestVerifySourceCodeRefusesSecondPendingJobForAddress`는 409 대신 200으로, `TestVerifySourceCodeRechecksBeforeStoring`는 덮어써서 실패했다.
+- GREEN: `handleVerifySourceCode`가 잡을 만들기 전에 `IsContractVerified`를 확인하고 `Contract source code already verified`로 답한다. `admitJob`은 같은 주소의 대기 잡이 있으면 409로 거부한다. `processVerification`은 `SetContractVerification` 직전에 한 번 더 확인한다.
+- GraphQL: `TestVerifyContractRefusesVerifiedContract`, `TestVerifyContractRechecksBeforeStoring`가 `An error is expected but got nil`로 실패했다. `refuseVerified`를 `resolveVerifyContract`(검증 전)와 `storeVerificationResult`(저장 전)에 넣어 통과했다. `SetVerifier` 호출처가 없어 지금은 닿지 않는 경로다.
+- 남는 위험: 포트에 조건부 저장이 없어 프로세스가 둘이면 확인과 저장 사이에 경쟁이 남는다. set-if-absent 포트 메서드는 별도 판단이다.
+- 기존 시험이 한 주소로 여러 번 제출했으므로 `submitVerify`에 주소 인자를 더해 주소를 나눴다.
+
+### D1 `wg.Add`와 `Close` 경쟁 (낮음)
+
+- `wg.Add(1)`을 `admitJob`의 `jobsMu` 안으로 옮겼다. `Close`는 같은 잠금에서 `closed`를 세우므로 모든 `Add`는 `Wait`보다 먼저 일어나거나 거부된다. 고루틴 첫 줄에서 `h.ctx.Err()`를 보고 바로 실패로 끝낸다.
+- `TestCloseRacesWithSubmissions`가 제출 8개와 `Close`를 동시에 돌린다. 이 시험은 수정 전에도 통과했다. 창이 좁아 결정적으로 재현하지 못했고, 코드를 읽어 확인한 경쟁이다. 수정 뒤 `-race`에서 통과하는 것만 확인했다.
+
+### D2 끝난 잡 상한 (중간)
+
+- RED: `TestFinishedJobsAreCapped`가 `"15" is not less than or equal to "5"`로 실패했다.
+- GREEN: 상수 `defaultMaxRetainedJobs`(4096)와 필드 `maxRetained`를 뒀다. 상한에 닿으면 `evictFinishedLocked`가 가장 먼저 끝난 잡부터 지운다. 대기 잡만 남아 있으면 429다(`TestRetainedCapRefusesWhenOnlyPendingJobsRemain`).
+
+### N1 문서
+
+- `docs/CONFIG.md`의 문장을 고쳤다. 검증 경로는 `allow_metadata_variance`와 관계없이 메타데이터를 떼고 비교하며, 이 설정은 `CompareBytecode` 호출에서만 의미가 있다고 적었다. 동작은 바꾸지 않았다.
+
+### N2 메타데이터 꼬리
+
+- RED: `TestMetadataTailIsNotTrusted`에서 "500 bytes after the metadata", "500 bytes after a different metadata", "length bytes point past the code"가 `expected: false, actual: true`로 실패했다.
+- GREEN: `stripMetadata`가 마지막 2바이트(big-endian)가 가리키는 길이만큼 자르고, 그 구간이 solc 메타데이터 CBOR 맵(`ipfs`, `bzzr0`, `bzzr1`, `solc`, `experimental` 키)을 정확히 채울 때만 뗀다. 맞지 않으면 그대로 두어 전체 일치만 통과한다. 표식 `LastIndex`는 없앴다.
+- 기존 시험 픽스처가 실제 solc 출력이 아니었다. 길이 끝이 `...1400`이라 길이가 5120으로 읽혔고, `5822`(34바이트)인데 해시는 32바이트만 있었으며, 일부는 끝이 `end`였다. 실제 형식(`...64736f6c63430008140033`, 해시 34바이트)으로 고쳤다. 옛 `a165627a7a72305820` + 32바이트 + `0029` 픽스처는 이미 실제 형식이라 두었다.
+- 한계: 길이와 CBOR 구조가 맞는 위조 블롭(키는 허용 목록이지만 값이 임의인 것)은 메타데이터로 보고 뗀다. 키 집합과 값 종류만 검사하고 해시 값은 검사하지 않는다. 이것은 solc 출력과 구별할 수 없다.
+
+### chain-identifiers
+
+- `standardNames`에 `^istanbul$`를 더하고 `internal/compiler 1` 줄을 지웠다. `go test ./pkg/chains`가 통과했다.
+
+### 실행한 명령과 결과
+
+- `go build ./...`, `go vet ./...`: 통과.
+- `GOTOOLCHAIN=go1.26.8 make lint`: 처음에 `QF1002`(CBOR 머리 switch) 1건, 고친 뒤 `0 issues.`
+- `GOMAXPROCS=1 go test -race -count=200 -run 'TestVerifyJobsAreBounded|TestVerifyWorkersAreBounded|TestCloseCancelsRunningVerification|TestCloseRacesWithSubmissions|TestVerifySourceCodeRefuses|TestVerifySourceCodeRechecks|TestFinishedJobsAreCapped|TestRetainedCap|TestFinishedJobsExpire' ./internal/api/etherscan`: ok (18.4s).
+- `make test-ci-short`: 실패 없이 끝났다(루트, `execwire`, `x/stablenet/executor` 모두 통과, 종료 코드 0).
