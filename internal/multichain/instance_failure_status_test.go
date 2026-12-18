@@ -76,7 +76,7 @@ func TestFactoryFailureAfterStopKeepsStopped(t *testing.T) {
 // TestRunFailureAfterStopKeepsStopped: the indexer fails after Stop has given
 // up waiting for it and marked the chain Stopped. The failure is dropped.
 func TestRunFailureAfterStopKeepsStopped(t *testing.T) {
-	idx := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(), gate: make(chan struct{})}
+	idx := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(t), gate: make(chan struct{})}
 	var ci *ChainInstance
 	var once sync.Once
 	hook := zap.Hooks(func(e zapcore.Entry) error {
@@ -105,7 +105,7 @@ func TestRunFailureAfterStopKeepsStopped(t *testing.T) {
 // has claimed the chain still waits for it. The status stays Stopping until
 // Stop ends it, and the failure policy is not asked.
 func TestRunFailureDuringStopKeepsStopping(t *testing.T) {
-	idx := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(), gate: make(chan struct{})}
+	idx := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(t), gate: make(chan struct{})}
 	var ci *ChainInstance
 	stopClaimed, inHook := make(chan struct{}), make(chan struct{})
 	var claimOnce, failOnce sync.Once
@@ -149,8 +149,8 @@ func TestRunFailureDuringStopKeepsStopping(t *testing.T) {
 // generation and must neither touch the new start's status nor reach the
 // failure policy.
 func TestStaleRunFailureKeepsNewStart(t *testing.T) {
-	old := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(), gate: make(chan struct{})}
-	next := newLifecycleIndexer()
+	old := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(t), gate: make(chan struct{})}
+	next := newLifecycleIndexer(t)
 	var calls atomic.Int32
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {
 		if calls.Add(1) == 1 {

@@ -37,9 +37,11 @@ type lifecycleIndexer struct {
 	enterOnce   sync.Once
 }
 
-func newLifecycleIndexer() *lifecycleIndexer {
+func newLifecycleIndexer(t testing.TB) *lifecycleIndexer {
 	bus := events.NewEventBus(16, 16)
 	go bus.Run()
+	// Close stops the bus too, but not every test closes its indexer; Stop is idempotent.
+	t.Cleanup(bus.Stop)
 	return &lifecycleIndexer{bus: bus}
 }
 
@@ -82,7 +84,7 @@ func (l *lifecycleIndexer) EventBus() *events.EventBus { return l.bus }
 // still builds the indexer ends with a stopped chain and a closed indexer,
 // not a running one reported as stopped.
 func TestStopDuringStartLeavesNoZombie(t *testing.T) {
-	idx := newLifecycleIndexer()
+	idx := newLifecycleIndexer(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {
 		close(entered)
@@ -125,7 +127,7 @@ func discardCore() zapcore.Core {
 // cancelled start, so the order is fixed without sleeping) is refused, and
 // the stopped chain runs no indexer.
 func TestStartDuringCancelledStartTailIsRefused(t *testing.T) {
-	first, second := newLifecycleIndexer(), newLifecycleIndexer()
+	first, second := newLifecycleIndexer(t), newLifecycleIndexer(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {
@@ -175,7 +177,7 @@ func TestConcurrentStartStopHasNoRace(t *testing.T) {
 	var mu sync.Mutex
 	var built []*lifecycleIndexer
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {
-		idx := newLifecycleIndexer()
+		idx := newLifecycleIndexer(t)
 		mu.Lock()
 		built = append(built, idx)
 		mu.Unlock()
@@ -207,7 +209,7 @@ func TestConcurrentStartStopHasNoRace(t *testing.T) {
 // TestStopJoinsMetricsTracker: Stop waits for the metrics tracker, which may
 // be reading heights, before it closes the indexer.
 func TestStopJoinsMetricsTracker(t *testing.T) {
-	idx := newLifecycleIndexer()
+	idx := newLifecycleIndexer(t)
 	idx.nodeEntered, idx.nodeGate = make(chan struct{}), make(chan struct{})
 	factory := func(context.Context, *ChainConfig) (Indexer, error) { return idx, nil }
 	ci := NewChainInstance(testChainConfig("tracker"), factory, zap.NewNop())
@@ -248,7 +250,7 @@ func TestStopJoinsMetricsTracker(t *testing.T) {
 // not stay in Starting. The indexer the factory built is closed once and a
 // later Start succeeds.
 func TestCallerCancelDuringStartWithoutStopLeavesStopped(t *testing.T) {
-	first, second := newLifecycleIndexer(), newLifecycleIndexer()
+	first, second := newLifecycleIndexer(t), newLifecycleIndexer(t)
 	var calls atomic.Int32
 	entered, release := make(chan struct{}), make(chan struct{})
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {
