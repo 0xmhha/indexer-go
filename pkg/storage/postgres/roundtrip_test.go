@@ -108,3 +108,71 @@ func TestSingleWritesShareOneBatch(t *testing.T) {
 	total := tracer.since(before)
 	require.Equal(t, int64(2), total.RoundTrips, "one batch of queued writes and one undo batch")
 }
+
+// TestQueuedSiteRoundTrips records, per converted write site, the round
+// trips of one call plus sending its queued writes, inside a block
+// transaction. A site that only writes costs one batch however many
+// statements it has. A site that reads between its writes pays the reads
+// and one batch per flush. Before queueExec every statement was its own
+// trip. The numbers are kept as a regression guard.
+func TestQueuedSiteRoundTrips(t *testing.T) {
+	addr := common.Address{0x70}
+	sites := []struct {
+		name string
+		call func(ctx context.Context, s *Store) error
+		want int64
+	}{
+		{"SaveUserOps x10", func(ctx context.Context, s *Store) error {
+			var ops []*userop.UserOperation
+			for i := 0; i < 10; i++ {
+				ops = append(ops, &userop.UserOperation{Hash: common.Hash{0x11, byte(i)}, Sender: addr, BlockNumber: 1})
+			}
+			return s.SaveUserOps(ctx, ops)
+		}, 1},
+		{"SaveSetCodeAuthorizations x10", func(ctx context.Context, s *Store) error {
+			var rs []*port.SetCodeAuthorizationRecord
+			for i := 0; i < 10; i++ {
+				rs = append(rs, &port.SetCodeAuthorizationRecord{TxHash: common.Hash{0x21}, AuthIndex: i, BlockNumber: 1, ChainID: big.NewInt(1)})
+			}
+			return s.SaveSetCodeAuthorizations(ctx, rs)
+		}, 1},
+		{"IncrementSetCodeStats", func(ctx context.Context, s *Store) error {
+			return s.IncrementSetCodeStats(ctx, addr, true, false, 1)
+		}, 2},
+		{"SaveInternalTransactions", func(ctx context.Context, s *Store) error {
+			return s.SaveInternalTransactions(ctx, common.Hash{0x31}, []*port.InternalTransaction{{BlockNumber: 1, Type: "CALL", Value: big.NewInt(1)}})
+		}, 1},
+		{"SaveERC721Transfer x5", func(ctx context.Context, s *Store) error {
+			for i := 0; i < 5; i++ {
+				if err := s.SaveERC721Transfer(ctx, erc721Transfer(i)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, 1},
+		{"UpdateTokenHolder (new holder)", func(ctx context.Context, s *Store) error {
+			return s.UpdateTokenHolder(ctx, &port.TokenHolder{TokenAddress: common.Address{0x41}, HolderAddress: addr, Balance: big.NewInt(5), LastUpdatedAt: 1})
+		}, 2},
+		{"ProcessERC20TransferForHolders", func(ctx context.Context, s *Store) error {
+			return s.ProcessERC20TransferForHolders(ctx, &port.ERC20Transfer{ContractAddress: common.Address{0x42}, From: common.Address{0x01}, To: common.Address{0x02}, Value: big.NewInt(3), BlockNumber: 1})
+		}, 5},
+	}
+	seed := newTestStore(t)
+	s, tracer := openCountingStore(t, seed)
+	ctx := context.Background()
+	bctx, tx, err := s.BeginBlock(ctx)
+	require.NoError(t, err)
+	t.Cleanup(tx.Rollback)
+	bt := s.boundTx(bctx)
+	for _, site := range sites {
+		require.NoError(t, bt.flush(ctx)) // start each site with an empty queue
+		before := tracer.snapshot()
+		require.NoError(t, site.call(bctx, s), site.name)
+		require.NoError(t, bt.flush(ctx)) // the queued writes of the site are sent
+		got := tracer.since(before).RoundTrips
+		t.Logf("%s: %d round trips", site.name, got)
+		require.Equal(t, site.want, got, site.name)
+	}
+	tx.SetHeight(1)
+	require.NoError(t, tx.Commit())
+}
