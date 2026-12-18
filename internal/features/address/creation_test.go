@@ -15,6 +15,7 @@ type creationProbe struct {
 	port.Writer
 	port.AddressIndexWriter
 	created []common.Address
+	records []*port.ContractCreation
 }
 
 func (p *creationProbe) AddTransactionToAddressIndex(context.Context, common.Address, common.Hash) error {
@@ -22,6 +23,7 @@ func (p *creationProbe) AddTransactionToAddressIndex(context.Context, common.Add
 }
 func (p *creationProbe) SaveContractCreation(_ context.Context, c *port.ContractCreation) error {
 	p.created = append(p.created, c.ContractAddress)
+	p.records = append(p.records, c)
 	return nil
 }
 func TestCreationRequiresSuccessfulReceiptAndNonzeroAddress(t *testing.T) {
@@ -33,4 +35,20 @@ func TestCreationRequiresSuccessfulReceiptAndNonzeroAddress(t *testing.T) {
 	b.GethReceipts = types.Receipts{&types.Receipt{}, &types.Receipt{}, &types.Receipt{}}
 	require.NoError(t, h.HandleBlock(t.Context(), b))
 	require.Equal(t, []common.Address{valid}, p.created)
+}
+
+func TestCreationRecordsInputLengthAsBytecodeSize(t *testing.T) {
+	contract := common.Address{7}
+	p := &creationProbe{}
+	h := handler{txIndex: p, creations: p}
+	input := make([]byte, 4096)
+	b := &feature.Block{
+		Model:    &model.Block{Number: 1, Transactions: []*model.Transaction{{Hash: common.Hash{1}, Input: input}}},
+		Receipts: []*model.Receipt{{TxHash: common.Hash{1}, Status: 1, ContractAddress: &contract}},
+	}
+	b.Geth = types.NewBlockWithHeader(&types.Header{}).WithBody(types.Body{Transactions: types.Transactions{types.NewTx(&types.LegacyTx{})}})
+	b.GethReceipts = types.Receipts{&types.Receipt{}}
+	require.NoError(t, h.HandleBlock(t.Context(), b))
+	require.Len(t, p.records, 1)
+	require.Equal(t, 4096, p.records[0].BytecodeSize)
 }

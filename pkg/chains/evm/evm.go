@@ -30,6 +30,10 @@ const ID = "evm"
 // hash the node reported: the profile does not understand the encoding.
 var ErrHashMismatch = errors.New("evm: computed hash differs from reported hash")
 
+// ErrInvalidHeaderNumber means a header has no block number or one that does
+// not fit in a uint64.
+var ErrInvalidHeaderNumber = errors.New("evm: invalid header number")
+
 // ErrSenderMismatch means the recovered sender differs from the node's "from".
 var ErrSenderMismatch = errors.New("evm: recovered sender differs from reported sender")
 
@@ -158,6 +162,9 @@ func (p *Profile) DecodeBlock(raw json.RawMessage) (*model.Block, error) {
 	var head types.Header
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return nil, fmt.Errorf("evm: decode header: %w", err)
+	}
+	if _, err := headerNumber(&head); err != nil {
+		return nil, err
 	}
 	var body rpcBlock
 	if err := json.Unmarshal(raw, &body); err != nil {
@@ -294,6 +301,7 @@ func DecodeOpaque(raw json.RawMessage) (*model.Transaction, error) {
 	}, nil
 }
 
+// headerToModel converts a header whose number headerNumber has accepted.
 func headerToModel(h *types.Header) *model.Block {
 	return &model.Block{
 		ParentHash:       h.ParentHash,

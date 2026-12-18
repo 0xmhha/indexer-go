@@ -95,20 +95,18 @@ func (s *Store) GetWBFTBlockExtra(ctx context.Context, blockNumber uint64) (*WBF
 	return &extra, nil
 }
 
-// GetWBFTBlockExtraByHash returns WBFT consensus metadata for a block by hash
+// GetWBFTBlockExtraByHash returns WBFT consensus metadata for a block by
+// hash. The block number comes from the stored block, so any storage driver
+// that serves blocks by hash works. An unknown hash is port.ErrNotFound.
 func (s *Store) GetWBFTBlockExtraByHash(ctx context.Context, blockHash common.Hash) (*WBFTBlockExtra, error) {
-	raw, err := s.db.Get(ctx, storage.BlockHashIndexKey(blockHash))
+	blk, err := s.db.GetBlockByHash(ctx, blockHash)
 	if err != nil {
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, port.ErrNotFound
 		}
-		return nil, fmt.Errorf("failed to get block number: %w", err)
+		return nil, fmt.Errorf("get block by hash: %w", err)
 	}
-	blockNumber, err := storage.DecodeUint64(raw)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode block number: %w", err)
-	}
-	return s.GetWBFTBlockExtra(ctx, blockNumber)
+	return s.GetWBFTBlockExtra(ctx, blk.Number)
 }
 
 // GetEpochInfo returns epoch information for a specific epoch

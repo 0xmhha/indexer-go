@@ -78,7 +78,7 @@ func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
 				TransactionHash: tx.Hash,
 				BlockNumber:     b.Model.Number,
 				Timestamp:       b.Model.Time,
-				BytecodeSize:    len(contract.Bytes()), // simplified, as before
+				BytecodeSize:    len(tx.Input), // init code size; the deployed code size needs a state read
 			}
 			if err := h.creations.SaveContractCreation(ctx, creation); err != nil {
 				return fmt.Errorf("save creation of %s: %w", contract.Hex(), err)
