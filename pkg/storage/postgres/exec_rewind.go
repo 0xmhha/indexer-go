@@ -198,7 +198,7 @@ func (s *Store) resumeExecutionRewind(ctx context.Context, onUndo port.UndoHook,
 	if err != nil {
 		return nil, err
 	}
-	bt := &blockTx{owner: s, tx: tx}
+	bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 	defer bt.Rollback()
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock("+executionLockSQL+")"); err != nil {
 		return nil, err

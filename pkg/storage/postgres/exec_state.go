@@ -116,7 +116,7 @@ func (s *Store) SeedExecution(ctx context.Context, b port.ExecutionBaseline) err
 		if err := executionDurable(ctx, tx); err != nil {
 			return err
 		}
-		bt := &blockTx{owner: s, tx: tx}
+		bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 		bound := context.WithValue(ctx, blockTxKey{}, bt)
 		anchor, err := s.GetBlock(bound, b.Ref.Height)
 		if err != nil {

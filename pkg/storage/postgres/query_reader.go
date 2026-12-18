@@ -21,7 +21,7 @@ var _ port.QueryReaderReserver = (*Store)(nil)
 // work cannot occupy this slot while waiting for RPC/fresh or transaction
 // locks. Read-only API processes and pools smaller than four keep all their
 // original capacity. Multiple API servers share one reservation by reference.
-func (s *Store) ReserveQueryReader(ctx context.Context) (port.QueryReaderLease, error) {
+func (s *Pool4Coordinator) ReserveQueryReader(ctx context.Context) (port.QueryReaderLease, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (l *queryReaderLease) Close() {
 }
 
 type reservedQueryReader struct {
-	owner   *Store
+	owner   *Pool4Coordinator
 	conn    *pgxpool.Conn
 	gate    chan struct{}
 	stateMu sync.Mutex

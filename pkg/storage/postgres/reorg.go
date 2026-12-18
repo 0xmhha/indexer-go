@@ -95,7 +95,7 @@ func (s *Store) undoBlock(ctx context.Context, h uint64, rec *port.Reorg, first 
 	}
 	// Bound like a block transaction without a height: the hook's writes
 	// belong to it, and nothing is recorded for undo.
-	bt := &blockTx{owner: s, tx: tx}
+	bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 	defer bt.Rollback()
 	txCtx := context.WithValue(ctx, blockTxKey{}, bt)
 

@@ -181,6 +181,7 @@ type Store struct {
 | `query_reader.go` | `reservedQueryReader.owner` |
 | `exec_raw_deletion.go:20, 131, 152` | `rawDeletionScope.owner` |
 | `exec_bootstrap.go:48`, `exec_confirm.go:36`, `exec_control.go:115`, `exec_parts.go:77`, `exec_publish.go:34`, `exec_retention_release.go:55` | `&blockTx{owner: s, ...}` |
+| `exec_retention.go:209, 284`, `exec_rewind.go:201`, `exec_state.go:119`, `reorg.go:98` | `&blockTx{owner: s, ...}` (구현 중 추가로 찾은 다섯 곳) |
 
 `owner`의 타입을 `*Pool4Coordinator`로 바꾸고, 비교는 `s.Pool4Coordinator`와 한다. 이 이동은 3A-3에서 메서드를 옮기기 전에 먼저 끝낸다.
 

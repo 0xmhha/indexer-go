@@ -18,18 +18,20 @@ import (
 // (pkg/storage.Storage and the optional setters pkg/app looks for).
 
 // SetLogger sets the logger of the store's warnings.
-func (s *Store) SetLogger(logger *zap.Logger) {
+func (s *Pool4Coordinator) SetLogger(logger *zap.Logger) {
 	if logger != nil {
 		s.logger = logger
 	}
 }
 
 // Compact does nothing: PostgreSQL reclaims space with autovacuum.
-func (s *Store) Compact(ctx context.Context, start, end []byte) error { return nil }
+func (s *Pool4Coordinator) Compact(ctx context.Context, start, end []byte) error { return nil }
 
 // SetTokenMetadataFetcher sets where GetTokenBalances reads the metadata of
 // tokens the store has none for.
-func (s *Store) SetTokenMetadataFetcher(fetcher port.TokenMetadataFetcher) { s.tokenFetcher = fetcher }
+func (s *Pool4Coordinator) SetTokenMetadataFetcher(fetcher port.TokenMetadataFetcher) {
+	s.tokenFetcher = fetcher
+}
 
 // describeToken fills in a token balance's metadata (history.DescribeToken).
 func (s *Store) describeToken(ctx context.Context, tb *port.TokenBalance) {
@@ -42,7 +44,7 @@ func (s *Store) describeToken(ctx context.Context, tb *port.TokenBalance) {
 // answers an early block's zero balance of an account with no recorded
 // balance with the node's balance at block 0, and records it. Each account
 // is looked up once.
-func (s *Store) SetGenesisBalanceResolver(source port.BalanceSource) {
+func (s *Pool4Coordinator) SetGenesisBalanceResolver(source port.BalanceSource) {
 	s.genesisMu.Lock()
 	defer s.genesisMu.Unlock()
 	s.genesisSource = source
@@ -100,7 +102,7 @@ func (s *Store) genesisBalance(ctx context.Context, addr common.Address, blockNu
 	return allocation
 }
 
-func (s *Store) publishGenesisTried(seen map[common.Address]bool) {
+func (s *Pool4Coordinator) publishGenesisTried(seen map[common.Address]bool) {
 	if len(seen) == 0 {
 		return
 	}
@@ -116,7 +118,7 @@ func (s *Store) publishGenesisTried(seen map[common.Address]bool) {
 
 // resetGenesisTried forgets the lookups, so those a rollback undid happen
 // again.
-func (s *Store) resetGenesisTried() {
+func (s *Pool4Coordinator) resetGenesisTried() {
 	s.genesisMu.Lock()
 	s.genesisTried = make(map[common.Address]bool)
 	s.genesisMu.Unlock()
@@ -142,7 +144,7 @@ var schemaTables = map[string]bool{"schema_migrations": true, "undo_by_height": 
 // keyspaces registered with pkg/storage). With all, the preserved tables
 // (but the schema version) and every kv row go too, as clearing a Pebble
 // data folder does. It returns the tables cleared.
-func (s *Store) ClearChainData(ctx context.Context, kvPrefixes []string, all bool) ([]string, error) {
+func (s *Pool4Coordinator) ClearChainData(ctx context.Context, kvPrefixes []string, all bool) ([]string, error) {
 	if err := s.write(); err != nil {
 		return nil, err
 	}

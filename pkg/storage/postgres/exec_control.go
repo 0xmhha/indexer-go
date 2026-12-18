@@ -112,7 +112,7 @@ func (s *Store) InitExecution(ctx context.Context, cfg port.ExecutionConfig) err
 		if err := executionDurable(ctx, tx); err != nil {
 			return err
 		}
-		bt := &blockTx{owner: s, tx: tx}
+		bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 		bound := context.WithValue(ctx, blockTxKey{}, bt)
 		block, err := s.GetBlock(bound, cfg.Anchor.Height)
 		if errors.Is(err, port.ErrNotFound) {

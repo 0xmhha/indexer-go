@@ -52,7 +52,7 @@ func (s *Store) WithExecutionRetentionRelease(ctx context.Context, p retention.P
 		if rawPending {
 			return port.ErrExecutionMaintenance
 		}
-		bound := context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s, tx: tx})
+		bound := context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s.Pool4Coordinator, tx: tx})
 		if err = apply(bound); err != nil {
 			return err
 		}

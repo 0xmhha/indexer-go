@@ -224,7 +224,7 @@ func (s *Store) SetLatestHeight(ctx context.Context, height uint64) error {
 }
 
 // metaUint reads an 8-byte meta value; port.ErrNotFound when absent.
-func (s *Store) metaUint(ctx context.Context, name string) (uint64, error) {
+func (s *Pool4Coordinator) metaUint(ctx context.Context, name string) (uint64, error) {
 	var v []byte
 	if err := s.q(ctx).QueryRow(ctx, "SELECT value FROM exec_public_meta WHERE name = $1", name).Scan(&v); err != nil {
 		return 0, notFound(err)
@@ -235,7 +235,7 @@ func (s *Store) metaUint(ctx context.Context, name string) (uint64, error) {
 	return binary.BigEndian.Uint64(v), nil
 }
 
-func (s *Store) setMetaUint(ctx context.Context, name string, v uint64) error {
+func (s *Pool4Coordinator) setMetaUint(ctx context.Context, name string, v uint64) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -447,7 +447,7 @@ func (s *Store) HasReceipt(ctx context.Context, hash common.Hash) (bool, error) 
 	return s.exists(ctx, "SELECT EXISTS (SELECT 1 FROM exec_visible_receipts WHERE tx_hash = $1)", hash.Bytes())
 }
 
-func (s *Store) exists(ctx context.Context, sql string, args ...any) (bool, error) {
+func (s *Pool4Coordinator) exists(ctx context.Context, sql string, args ...any) (bool, error) {
 	var ok bool
 	err := s.q(ctx).QueryRow(ctx, sql, args...).Scan(&ok)
 	return ok, err
