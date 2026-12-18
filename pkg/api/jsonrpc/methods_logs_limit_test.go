@@ -250,3 +250,26 @@ func TestGetFilterLogsOpenEndedToBlockIsBounded(t *testing.T) {
 		})
 	}
 }
+
+// TestGetLogsOversizedFilterWinsOverBlockHashShortcuts: an oversized filter is
+// refused with InvalidParams whatever the blockHash is (the genesis block, an
+// unknown block, a stored block), before the store is read.
+func TestGetLogsOversizedFilterWinsOverBlockHashShortcuts(t *testing.T) {
+	s, store := newLogLimitServer(1)
+	defer s.Close()
+	genesis := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(0)})
+	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(7)})
+	store.blocksByHash = map[common.Hash]*types.Block{genesis.Hash(): genesis, block.Hash(): block}
+	oversized := `"address":` + addressList(maxLogFilterAddresses+1)
+
+	for name, hash := range map[string]common.Hash{
+		"genesis": genesis.Hash(), "stored": block.Hash(), "unknown": {0xee},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := logQuery(s, `{"blockHash":"`+hash.Hex()+`",`+oversized+`}`)
+			require.NotNil(t, err)
+			assert.Equal(t, InvalidParams, err.Code)
+			assert.Empty(t, store.calls)
+		})
+	}
+}
