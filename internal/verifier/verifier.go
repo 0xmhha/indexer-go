@@ -240,7 +240,7 @@ func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed, compiled stri
 	deployedWithoutMeta := v.stripMetadata(deployed)
 	compiledWithoutMeta := v.stripMetadata(compiled)
 
-	// If no immutable references, fall back to similarity comparison
+	// Without immutable references only the metadata may differ
 	if len(immutableRefs) == 0 {
 		return v.compareBytecodeWithoutMetadata(deployed, compiled)
 	}
@@ -255,10 +255,9 @@ func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed, compiled stri
 		return true, nil
 	}
 
-	// If still not equal, calculate similarity as fallback
-	similarity := v.calculateSimilarity(deployedMasked, compiledMasked)
-
-	return similarity > MinBytecodeSimilarityThreshold, nil
+	// Anything else is a mismatch. There is no fuzzy fallback: a near match
+	// could hide a changed permission check or a changed constant.
+	return false, nil
 }
 
 // maskImmutablePositions replaces immutable variable positions with placeholder characters
@@ -312,11 +311,7 @@ func (v *ContractVerifier) compareBytecodeWithoutMetadata(deployed, compiled str
 		return true, nil
 	}
 
-	// Calculate similarity ratio
-	similarity := v.calculateSimilarity(deployedWithoutMeta, compiledWithoutMeta)
-
-	// If similarity is high enough, consider it a match
-	return similarity > MinBytecodeSimilarityThreshold, nil
+	return false, nil
 }
 
 // stripMetadata removes metadata from bytecode
@@ -339,43 +334,10 @@ func (v *ContractVerifier) stripMetadata(bytecode string) string {
 	return bytecode
 }
 
-// calculateSimilarity calculates the similarity ratio between two strings
-func (v *ContractVerifier) calculateSimilarity(s1, s2 string) float64 {
-	if len(s1) == 0 && len(s2) == 0 {
-		return 1.0
-	}
-	if len(s1) == 0 || len(s2) == 0 {
-		return 0.0
-	}
-
-	// Use simple byte-by-byte comparison for now
-	minLen := len(s1)
-	if len(s2) < minLen {
-		minLen = len(s2)
-	}
-
-	matches := 0
-	for i := 0; i < minLen; i++ {
-		if s1[i] == s2[i] {
-			matches++
-		}
-	}
-
-	return float64(matches) / float64(max(len(s1), len(s2)))
-}
-
 // Close releases verifier resources
 func (v *ContractVerifier) Close() error {
 	if v.config.Compiler != nil {
 		return v.config.Compiler.Close()
 	}
 	return nil
-}
-
-// max returns the maximum of two integers
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

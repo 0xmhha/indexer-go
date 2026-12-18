@@ -55,11 +55,6 @@ func (m *mockCompiler) Close() error {
 
 // --- Tests ---
 
-func TestConstants(t *testing.T) {
-	assert.Greater(t, MinBytecodeSimilarityThreshold, 0.9)
-	assert.Less(t, MinBytecodeSimilarityThreshold, 1.0)
-}
-
 func TestErrorSentinels(t *testing.T) {
 	assert.True(t, errors.Is(ErrBytecodeMismatch, ErrBytecodeMismatch))
 	assert.True(t, errors.Is(ErrNoDeployedCode, ErrNoDeployedCode))
@@ -182,45 +177,6 @@ func TestStripMetadata_NoMetadata(t *testing.T) {
 func TestStripMetadata_Empty(t *testing.T) {
 	v := &ContractVerifier{config: &Config{}}
 	assert.Equal(t, "", v.stripMetadata(""))
-}
-
-// --- calculateSimilarity tests ---
-
-func TestCalculateSimilarity_Identical(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	sim := v.calculateSimilarity("abcdef", "abcdef")
-	assert.Equal(t, 1.0, sim)
-}
-
-func TestCalculateSimilarity_CompletelyDifferent(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	sim := v.calculateSimilarity("aaaaaa", "bbbbbb")
-	assert.Equal(t, 0.0, sim)
-}
-
-func TestCalculateSimilarity_PartialMatch(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	// "abcd" vs "abef" → 2 match out of 4
-	sim := v.calculateSimilarity("abcd", "abef")
-	assert.InDelta(t, 0.5, sim, 0.01)
-}
-
-func TestCalculateSimilarity_DifferentLengths(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	// "abcdef" vs "abc" → 3 match out of 6 (max len)
-	sim := v.calculateSimilarity("abcdef", "abc")
-	assert.InDelta(t, 0.5, sim, 0.01)
-}
-
-func TestCalculateSimilarity_BothEmpty(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	assert.Equal(t, 1.0, v.calculateSimilarity("", ""))
-}
-
-func TestCalculateSimilarity_OneEmpty(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	assert.Equal(t, 0.0, v.calculateSimilarity("abc", ""))
-	assert.Equal(t, 0.0, v.calculateSimilarity("", "abc"))
 }
 
 // --- CompareBytecode tests ---
@@ -360,7 +316,7 @@ func TestCompareBytecodeWithImmutables_DiffOnlyInImmutables(t *testing.T) {
 	assert.True(t, match)
 }
 
-func TestCompareBytecodeWithImmutables_NoRefs_FallsBackToSimilarity(t *testing.T) {
+func TestCompareBytecodeWithImmutables_NoRefs_MetadataOnlyDiff(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
 	// Very similar bytecodes (differ by just metadata)
@@ -406,17 +362,17 @@ func TestCompareBytecodeWithoutMetadata_SameCodeDiffMeta(t *testing.T) {
 	assert.True(t, match)
 }
 
-func TestCompareBytecodeWithoutMetadata_HighSimilarity(t *testing.T) {
+func TestCompareBytecodeWithoutMetadata_HighSimilarityRejected(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
-	// 97% similar (above threshold)
+	// 97% similar: no longer accepted, only exact matches verify
 	base := strings.Repeat("60", 100)
 	deployed := base[:197] + "aaa" // change last 3 chars
 	compiled := base
 
 	match, err := v.compareBytecodeWithoutMetadata(deployed, compiled)
 	require.NoError(t, err)
-	assert.True(t, match)
+	assert.False(t, match)
 }
 
 func TestCompareBytecodeWithoutMetadata_LowSimilarity(t *testing.T) {
@@ -475,14 +431,6 @@ func TestHexEncoding(t *testing.T) {
 }
 
 // --- max function test ---
-
-func TestMax(t *testing.T) {
-	assert.Equal(t, 5, max(3, 5))
-	assert.Equal(t, 5, max(5, 3))
-	assert.Equal(t, 3, max(3, 3))
-	assert.Equal(t, 0, max(0, 0))
-	assert.Equal(t, 0, max(-1, 0))
-}
 
 // --- Integration-style tests (all internal, no network) ---
 
@@ -610,7 +558,7 @@ func TestRealWorldLikeBytecodeComparison(t *testing.T) {
 	assert.True(t, match, "should match when only metadata differs")
 }
 
-func TestSimilarityThreshold_BoundaryValues(t *testing.T) {
+func TestNoSimilarityThreshold_AnyDifferenceRejected(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
 	// Generate bytecodes at various similarity levels
@@ -619,9 +567,9 @@ func TestSimilarityThreshold_BoundaryValues(t *testing.T) {
 		diffPct   float64 // percentage of differing chars
 		wantMatch bool
 	}{
-		{"1% different", 0.01, true},
-		{"5% different", 0.05, true},
-		{"7% different - boundary", 0.07, false}, // threshold is 0.93
+		{"1% different", 0.01, false},
+		{"5% different", 0.05, false},
+		{"7% different", 0.07, false},
 		{"10% different", 0.10, false},
 		{"50% different", 0.50, false},
 	}
