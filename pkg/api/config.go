@@ -178,8 +178,9 @@ func (c *Config) Validate() error {
 		return errors.New("shutdown timeout must be positive")
 	}
 
-	// At least one API must be enabled
-	if !c.EnableGraphQL && !c.EnableJSONRPC && !c.EnableWebSocket && !c.EnableREST {
+	// At least one API must be enabled, except for a server that serves
+	// only health and metrics.
+	if !c.HealthOnly && !c.EnableGraphQL && !c.EnableJSONRPC && !c.EnableWebSocket && !c.EnableREST {
 		return errors.New("at least one API (GraphQL, JSON-RPC, WebSocket or REST) must be enabled")
 	}
 
