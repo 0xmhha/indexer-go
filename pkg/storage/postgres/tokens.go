@@ -147,12 +147,11 @@ func (s *Store) ProcessERC20TransferForHolders(ctx context.Context, t *port.ERC2
 		if err := move(t.To, 1); err != nil {
 			return fmt.Errorf("update recipient balance: %w", err)
 		}
-		_, err := q.Exec(ctx, `INSERT INTO token_holder_stats (token, holder_count, transfer_count, last_activity_at)
+		return queueExec(ctx, q, `INSERT INTO token_holder_stats (token, holder_count, transfer_count, last_activity_at)
 			VALUES ($1, 0, 1, $2)
 			ON CONFLICT (token) DO UPDATE SET transfer_count = token_holder_stats.transfer_count + 1,
 				last_activity_at = EXCLUDED.last_activity_at`,
 			t.ContractAddress.Bytes(), i64(t.BlockNumber))
-		return err
 	})
 }
 
