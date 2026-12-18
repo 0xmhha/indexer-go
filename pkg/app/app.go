@@ -970,6 +970,8 @@ func (a *App) initAPIServer() error {
 		apiConfig.EnableGraphQL, apiConfig.EnableJSONRPC, apiConfig.EnableWebSocket = false, false, false
 		apiConfig.EnableREST = false
 	}
+	apiConfig.EnableAPIKeyAuth = a.config.API.EnableKeyAuth
+	apiConfig.KeyScopes = a.config.API.KeyScopes
 	if len(a.config.API.Keys) > 0 {
 		apiConfig.APIKeys = make(map[string]string, len(a.config.API.Keys))
 		for label, key := range a.config.API.Keys {

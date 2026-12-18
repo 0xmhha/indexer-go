@@ -121,6 +121,11 @@ type Config struct {
 	// APIKeys maps valid API keys to their labels (for logging/identification)
 	// Example: {"sk-abc123": "frontend-app", "sk-def456": "admin-dashboard"}
 	APIKeys map[string]string
+
+	// KeyScopes maps a key's label to its scope names (api.key_scopes). A
+	// label without an entry holds notify_write only. The scope names are
+	// those of internal/api/middleware (ParseScope).
+	KeyScopes map[string][]string
 }
 
 // DefaultConfig returns a default API server configuration
@@ -198,6 +203,9 @@ func (c *Config) Validate() error {
 	if c.EnableAPIKeyAuth && len(c.APIKeys) == 0 {
 		return errors.New("API key auth is enabled but no API keys are configured")
 	}
+	if _, err := c.keyScopes(); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -205,4 +213,17 @@ func (c *Config) Validate() error {
 // Address returns the server address in host:port format
 func (c *Config) Address() string {
 	return c.Host + ":" + fmt.Sprintf("%d", c.Port)
+}
+
+// keyScopes parses KeyScopes into the middleware's scope type.
+func (c *Config) keyScopes() (map[string][]apimiddleware.Scope, error) {
+	out := make(map[string][]apimiddleware.Scope, len(c.KeyScopes))
+	for label, names := range c.KeyScopes {
+		scopes, err := apimiddleware.ParseScopes(names)
+		if err != nil {
+			return nil, fmt.Errorf("key scopes of %q: %w", label, err)
+		}
+		out[label] = scopes
+	}
+	return out, nil
 }

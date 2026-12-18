@@ -229,9 +229,11 @@ func (s *Server) setupMiddleware() {
 	}
 
 	// API key authentication middleware (if enabled)
+	scopes, _ := s.config.keyScopes() // validated by Config.Validate
 	if s.config.EnableAPIKeyAuth {
 		authCfg := apimiddleware.AuthConfig{
-			APIKeys: s.config.APIKeys,
+			APIKeys:   s.config.APIKeys,
+			KeyScopes: scopes,
 			AllowedPaths: map[string]bool{
 				"/health":  true,
 				"/version": true,
@@ -245,7 +247,7 @@ func (s *Server) setupMiddleware() {
 	} else if len(s.config.APIKeys) > 0 {
 		// Keys identify callers of the operations that need one (the
 		// notification API); the rest of the API stays open.
-		s.router.Use(apimiddleware.APIKeyIdentify(s.config.APIKeys, s.logger))
+		s.router.Use(apimiddleware.APIKeyIdentifyScoped(s.config.APIKeys, scopes, s.logger))
 		s.logger.Info("API keys configured for protected operations", zap.Int("configured_keys", len(s.config.APIKeys)))
 	}
 
