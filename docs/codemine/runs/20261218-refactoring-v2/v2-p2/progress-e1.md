@@ -47,3 +47,14 @@
 - `make test-chain CHAIN=arc`, `make test-chain CHAIN=stablenet`: EXIT=0
 - `make test-ci-short`: EXIT=1. 호스트 부하로 `pkg/app`이 10분 제한을 넘겼고(`TestManagedStateProofFailureDoesNotComplete` 실행 중), `x/arc/ingress`의 `TestMaintenanceLiveRunDrainsAndResumesBothOwnedWorkers`가 `context deadline exceeded`로 실패했다.
 - `x/arc/ingress`는 `internal/features/token`을 import하지 않는다(`go list -deps` 0건). 두 패키지만 다시 `-short`로 돌려 모두 통과했다(`pkg/app` 20분 제한, 499초).
+
+## agg 후속 정리
+
+- `internal/features/agg/timeseries.go`가 `token.ReadModelTransfer(l, excluded)`를 직접 호출한다. `gethconv` import는 다른 사용처가 없어 지웠다.
+- 운영 호출처가 없어진 `ReadTransfer(*types.Log, ...)`를 지웠다. `TestReadTransfer`는 `model.Log`로 다시 썼고 케이스는 그대로다.
+- `internal/features/token`에 `go-ethereum/core/types` import가 0건이다(테스트 포함).
+- `go build ./...`, `go vet ./...`: 통과
+- `GOTOOLCHAIN=go1.26.8 make lint`: 0 issues. 처음에는 다른 lint가 돌고 있어 실패했고 다시 실행해 통과했다.
+- `go test ./internal/features/token/... ./internal/features/agg/...`: 통과
+- `TestGoldenKeyspace`, `TestGoldenKeyspaceStableNet`, `TestSchemaSnapshot`, `TestMethodsStayServed`: 통과
+- `make test-ci-short`는 이번에 돌리지 않았다.
