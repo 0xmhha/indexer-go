@@ -1,0 +1,222 @@
+# V2-P0-4 진행 기록
+
+- 브랜치: `fix/api-dos-guards` (기준 main 50fc3bf)
+- 워크트리: `.claude/worktrees/agent-a304c8519ad40f724`
+
+## 1. 공용 LRU (`internal/lru`)
+
+RED: 시험을 쓰고 `Add`의 제거 루프를 비운 구현으로 돌렸다. 다음 단언이 실패했다.
+
+```
+--- FAIL: TestCacheEvictsLeastRecentlyUsed  Should be false
+--- FAIL: TestCacheNeverExceedsCapacity     "11" is not less than or equal to "10"
+--- FAIL: TestCacheConcurrentAccess         "200" is not less than or equal to "64"
+```
+
+GREEN: 구현을 되돌리자 `ok internal/lru`.
+
+## 2. GraphQL fragment DAG (SEC-06 a)
+
+RED (수정 전 코드):
+
+```
+--- FAIL: TestQueryCostFragmentDAGIsLinear (0.05s)  limits_test.go:182: not finished within 50ms
+--- FAIL: TestHandlerRejectsFragmentBombQuickly (0.20s)  limits_test.go:235: not finished within 200ms
+```
+
+`TestQueryCostFragmentMemoMatchesNaive`는 수정 전에도 통과한다(느린 구현과 같은 값이라는 회귀 보호용).
+GREEN: `go test ./pkg/api/graphql` 통과.
+
+편차: 계획은 순환으로 잘린 결과를 저장하지 않는 것까지만 적었다. 순환 문서가 지수 시간이 되지 않도록
+순환을 만나면 이후 spread 확장을 멈추게 했다(`cyclic` 플래그). 순환 문서는 검증에서 거부된다.
+시험의 기대값도 고쳤다. 30단 폭탄의 복잡도는 `1 + 2^30`이라 `MaxInt32`에 닿지 않는다. 계획의 "포화"는 틀린 가정이었다. 5000 한계는 넘는다.
+
+## 3. GraphQL 본문 크기 (SEC-06 b)
+
+RED (상수만 먼저 두고 동작은 그대로): 2 MiB 본문이 413이 아니라 처리된다.
+
+```
+--- FAIL: TestRequestBodyOverLimitIs413 (0.03s)   Error: Not equal (413 기대)
+--- FAIL: TestRequestBodyLimitAppliesWithoutComplexityLimits (0.02s)
+```
+
+`TestRequestBodyAtLimitIsServed`는 수정 전에도 통과한다(경계 보호용).
+GREEN: `go test ./pkg/api/graphql` 통과. 읽기 오류는 한계 설정과 무관하게 항상 확인한다.
+크기 초과는 413 + `REQUEST_TOO_LARGE`, 그 밖의 읽기 오류는 지금처럼 400.
+
+## 4. 기본 페이지 크기 (SEC-06 c)
+
+RED (`QueryCostForSchema`를 `QueryCost`로 위임하는 빈 구현):
+
+```
+--- FAIL: TestQueryCostDefaultPageSize   expected: 21 actual: 3   (blocks, 생략 limit)
+                                         expected: 21 actual: 3   (pagination에 offset만)
+                                         expected: 21 actual: 2   (reorgs 기본 20)
+--- FAIL: TestHandlerRejectsOmittedLimitAliasFlood  "800" is not greater than "5000"
+```
+
+GREEN: `go test ./pkg/api/graphql` 통과. `TestFrontendDocuments`, `TestSchemaSnapshot`, `TestRESTMatchesFrontendQueries`, `TestMethodsStayServed` 통과(스냅샷 diff 없음).
+
+`pageDefaults` 근거(리졸버 기본값 grep):
+
+- 일반 `pagination` 필드: `pkg/api/graphql/resolver_helpers.go:64-67` `parsePaginationParams`, 기본 `constants.DefaultPaginationLimit`(10).
+- `limit` 인자 필드 `topMiners`, `topAddressesByGasUsed`, `topAddressesByTxCount`: `resolvers_historical.go:328,649,709` 기본 10. 표 불필요.
+- `search`: `resolvers_search.go:33` 기본 10. `recentSetCodeTransactions`: `resolvers_setcode.go:282` 기본 10. `searchTokens`: `resolvers_token.go:80` 기본 10.
+- `reorgs`: `resolvers_reorg.go:29-33` 기본 20. 표에 넣었다.
+- `dynamicContractEvents`: `resolvers_dynamic_contract.go:96` 기본 100. 표에 넣었다.
+- `executionCalls`: 스키마 인자에 `DefaultValue: 50`이 있어(`schema_execution_calls.go:32`) 스키마의 기본값을 먼저 쓴다. 기존 128 하한은 그대로다.
+
+설계: 스키마 인자 `DefaultValue`(정수)를 먼저, 다음에 `pageDefaults`, 그다음 10을 쓴다.
+부모 타입은 필드 정의, 인라인 프래그먼트와 프래그먼트의 타입 조건으로 따라간다. 타입을 못 정하면 배수 1이다(`TestQueryCostUnknownTypeKeepsMultiplierOne`).
+`QueryCost`는 그대로 두고 `checkDocumentLimits`만 `QueryCostForSchema`를 쓴다. fragment 메모는 프래그먼트 이름 단위로 저장하며 타입 조건이 이름마다 고정이라 안전하다.
+
+## 5. eth_getLogs 범위와 행 상한 (SEC-07 a)
+
+RED (수정 전, 오류 코드 상수만 추가한 상태):
+
+```
+--- FAIL: TestGetLogsRejectsRangeOverLimit        Expected value not to be nil.   (0..20000이 통과)
+--- FAIL: TestGetLogsRejectsRowsOverLimit (42.75s) Expected value not to be nil.   (블록당 1500행 x 1만 블록을 전부 읽었다)
+--- FAIL: TestGetLogsChunkedResultEqualsSingleCall "1" is not greater than "1"      (한 번에 읽는다)
+--- FAIL: TestGetFilterLogsAppliesSameLimits      Expected value not to be nil.
+```
+
+GREEN: `go test ./pkg/api/jsonrpc` 통과(5.7s). 행 상한 시험은 42초에서 즉시로 줄었다.
+`getLogsBounded`가 `eth_getLogs`와 `eth_getFilterLogs` 둘 다에서 쓰인다. 상수는 `maxLogsBlockRange`, `maxLogsRows`, `logsChunkBlocks`(1000)이다.
+`eth_getFilterChanges` 경로(`GetLogsSinceLastPoll`)는 계획 범위 밖이라 건드리지 않았다.
+`from > to`는 저장소에 그대로 넘긴다. `-32060`(LimitExceeded)과 `-32005`(RateLimited)를 `types.go`에 한 줄씩 추가했다.
+
+## 6. 배치 속도 제한과 ctx.Err() (SEC-07 b)
+
+RED (수정 전):
+
+```
+--- FAIL: TestBatchChargesPerItem    expected: 429 actual: 200   (11개 배치가 토큰 1개로 실행)
+--- FAIL: TestBatchStopsWhenClientGone  expected: 3 actual: 50    (끊긴 뒤에도 50개 모두 실행, 응답도 씀)
+```
+
+`TestBatchWithoutLimiterIsUnchanged`는 수정 전에도 통과한다(회귀 보호).
+GREEN: `go test ./pkg/api/jsonrpc ./internal/api/middleware` 통과.
+`middleware.WithCharger`/`ChargeFrom`(새 파일 `charger.go`), `RateLimiter.AllowN`을 추가했고 미들웨어가 컨텍스트에 charger를 싣는다.
+`handleBatchRequest`는 크기 검사 뒤 `charge(len(batch)-1)`이 실패하면 항목을 하나도 실행하지 않고 429, `Retry-After: 1`, `-32005`를 반환한다.
+
+## 7. 필터 ID 128비트 난수 (SEC-07 c)
+
+RED (`NewFilter`를 `(string, error)`로 바꾼 뒤 ID 생성만 옛 방식):
+
+```
+--- FAIL: TestFilterIDsDoNotCollideBeyond256   should have 1000 item(s), but has 256 / expected: 1000 actual: 256
+--- FAIL: TestFilterIDHas128BitsOfEntropy      should have 34 item(s), but has 66  (0x000...0001, 순차)
+--- FAIL: TestFilterIDRandFailureReturnsError  Expected error with "no entropy" in chain but got nil.
+--- FAIL: TestFilterIDCollisionRetriesOnce     An error is expected but got nil.
+```
+
+GREEN: `go test ./pkg/api/jsonrpc` 통과.
+`crypto/rand` 16바이트를 `hexutil.Encode`한 34자 ID를 쓴다. `FilterManager.randRead`로 난수 원천을 주입한다. 충돌은 한 번 재시도하고 그래도 충돌하면 오류다. 기존 필터는 덮어쓰지 않는다.
+`nextID` 필드를 지웠다. `NewFilter` 호출 시험 20여 곳은 `mustNewFilter(t, fm, ...)` 헬퍼로 바꿨다(`filter_helpers_test.go`).
+편차: 시험 이름 `TestFilterCapRejectsExcess`는 다음 커밋(필터 수 상한)에 둔다.
+
+## 8. 활성 필터 수 상한 (SEC-07 c, 별도 커밋)
+
+RED:
+
+```
+--- FAIL: TestFilterCapRejectsExcess   Expected error with "jsonrpc: too many active filters" in chain but got nil.
+--- FAIL: TestEthNewFilterAtCapReturnsLimitExceeded  Expected value not to be nil. (eth_newFilter)
+```
+
+GREEN: `go test ./pkg/api/jsonrpc` 통과. `maxFilters = 4096`, 넘으면 `ErrTooManyFilters`, JSON-RPC에서는 `-32060`.
+설정으로 바꾸지 않는다(계획에 설정 항목이 없다).
+
+## 9. 속도 제한기 LRU (SEC-10 a)
+
+RED (`maxLimiters` 상수와 `Evictions` 자리표시만 둔 상태):
+
+```
+--- FAIL: TestLimiterMapIsBounded   limiter count 100000 exceeds the bound 65536
+```
+
+`TestLimiterKeepsRecentAddresses`는 수정 전에도 통과한다(제거가 최근 주소를 건드리지 않는다는 회귀 보호).
+GREEN: `go test ./internal/lru ./internal/api/middleware` 통과.
+
+계획 대비 변경:
+
+- `lru`에 `RemoveOldestWhile`(TTL 정리용)과 `GetOrAdd`(생성 경합 방지)를 더했다. 처음에 Get 후 Add로 만들었더니 `TestRateLimiter_Concurrent`가 "expected 100 allowed requests, got 104"로 실패했다. 같은 주소의 두 요청이 각자 제한기를 만들어 한쪽이 덮어쓰였다. `GetOrAdd`로 고쳤다.
+- 기존 `TestRateLimiter_Cleanup`은 내부 맵과 락을 직접 만졌다. 새 구조에 맞게 항목 접근만 고쳤다(검증 내용은 같다).
+- 읽기 경로의 `RWMutex` 빠른 경로는 없앴다. LRU의 뮤텍스 하나가 모든 조회를 직렬화한다. 부하 측정은 하지 않았다(보류 항목).
+
+## 10. CEL 표현식 캐시 LRU (SEC-10 b)
+
+RED (`sync.Map` 그대로, 상한 상수만 추가):
+
+```
+--- FAIL: TestExpressionCacheIsBounded   "4296" is not less than or equal to "4096"
+```
+
+`TestExpressionCacheReusesCompiledProgram`은 수정 전에도 통과한다(회귀 보호).
+GREEN: `go test ./internal/notifications -run Expression` 통과.
+편차: 계획은 서로 다른 조건식 10,000개를 컴파일하라고 했다. 상한(4096)을 넘기는 4296개로 줄였다. 같은 사실을 보이고 시간이 짧다.
+전역 `var`는 유지했다(계획대로 제거는 설계서 4.2의 6번).
+
+## 11. 알림 스트림 읽기 한도 (SEC-10 c)
+
+RED (`streamReadLimit` 상수만 추가):
+
+```
+--- FAIL: TestStreamClosesOnOversizedClientFrame (5.00s)
+    closed as too big: read tcp ...: i/o timeout     (64 KiB 프레임에도 연결 유지)
+```
+
+`TestStreamKeepsConnectionForPings`는 수정 전에도 통과한다(회귀 보호, 4 KiB 메시지와 ping/pong).
+GREEN: `go test ./pkg/api` 통과. `Upgrade` 직후 `conn.SetReadLimit(4 KiB)`. 초과 시 서버가 1009로 닫고 스트림을 반환한다.
+
+## 12. Etherscan 호환 `/api` 본문 상한 (보드의 후속 항목)
+
+RED (상수만 두고 동작은 그대로):
+
+```
+--- FAIL: TestRequestBodyOverLimitIs413   expected: 413 actual: 200   (3 MiB 폼 본문이 처리됨)
+    "Missing contract address" does not contain "exceeds the limit"
+```
+
+`TestRequestBodyUnderLimitIsServed`는 수정 전에도 통과한다(회귀 보호).
+GREEN: `go test ./internal/api/etherscan` 통과.
+한도는 2 MiB(JSON-RPC와 같은 값)다. 계획에 이 값이 없어 정했다. 표준 라이브러리의 폼 기본 한도는 10 MiB다.
+`ServeHTTP`의 POST 경로에서 `MaxBytesReader`로 감싸고 초과하면 HTTP 413과 Etherscan 형식의 `NOTOK` 응답이다. 이 파일은 P0-3이 검증 핸들러를 고칠 수 있으므로 `ServeHTTP` 한 곳만 건드렸다.
+
+## 13. 동시성 게이트 (race, count=200)
+
+모두 GOMAXPROCS=1과 기본값 두 가지로 돌렸다. 새 시험도 함께 넣었다(`GetOrAdd`, charger, 필터 상한, `TestRateLimiter_Concurrent`).
+
+| 대상 | GOMAXPROCS=1 | 기본 |
+| --- | --- | --- |
+| `internal/lru` (Concurrent, GetOrAdd) | ok 2.2s | ok 4.7s |
+| `internal/api/middleware` (limiter 4개) | ok 218s | ok 142s |
+| `pkg/api/jsonrpc` (필터 ID, 상한, 배치 2개) | ok 5.5s | ok 6.0s |
+| `pkg/api` (스트림 2개) | ok 2.0s | 1차 FAIL, 수정 후 ok 2.0s |
+| `internal/notifications` (`TestExpressionCacheIsBounded`) | ok 356s | 아래 참고 |
+
+발견한 시험 결함: `TestStreamClosesOnOversizedClientFrame`이 기본 GOMAXPROCS에서 `write: broken pipe`로 실패했다.
+서버가 64 KiB를 다 받기 전에 닫아 클라이언트 쓰기가 실패한 것이다. 서버 동작은 맞다. 쓰기 오류를 허용하고 읽기가 타임아웃이 아니라 종료로 끝나는지만 보게 고쳤다. 고친 뒤 두 설정 모두 200회 통과.
+
+## 14. 마무리 검증
+
+- `go build ./...`, `go vet ./...`: 통과.
+- `GOTOOLCHAIN=go1.26.8 make lint`: 0 issues.
+- `make test-ci-short`: EXIT=0.
+- `make test-ci-postgres-short`: EXIT=0 (durable core smoke 11개 통과).
+- 스키마 스냅샷, `TestFrontendDocuments`, `TestRESTMatchesFrontendQueries`, `TestMethodsStayServed`: 통과, 스냅샷 diff 없음.
+- `go.mod`, `go.sum`: 변경 없음.
+- `playground.go`는 `html/template`을 쓴다(31행). SEC-06 d는 계획대로 수정하지 않았다.
+- race count=200 결과는 13장.
+
+## 15. SEC 대응표
+
+SEC-06 a: 2장. b: 3장. c: 4장. SEC-07 a: 5장. b: 6장. c: 7, 8장. SEC-10 a: 9장. b: 10장. c: 11장. 보드 후속 항목(`/api` 본문): 12장.
+
+## 16. 하지 않은 것
+
+- `docs/CONFIG.md`, `docs/FRONTEND_MIGRATION.md`에 상한과 오류 코드 기록(체크리스트의 문서 전용 커밋). 하지 않았다.
+- 부하·성능 측정(보류 항목). 속도 제한기의 LRU 뮤텍스가 읽기 경로를 직렬화하는 영향은 측정하지 않았다.
+- IPv6 /64 묶기, 필터 소유자 분리, `port.LogFilter.Limit`(계획 범위 밖).
+- `eth_getFilterChanges` 경로의 행 상한(계획 범위 밖).
