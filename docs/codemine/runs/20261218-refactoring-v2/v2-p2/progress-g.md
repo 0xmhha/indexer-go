@@ -23,6 +23,6 @@
 
 ## 확인하지 못했거나 남은 것
 
-- 루트 `go mod tidy -diff`는 이 작업 이전부터 차이가 있다(`fastcache` 위치, `x/tools` 직접/간접 표기, `blst`, `go.sum`의 `allegro/bigcache`). 새 줄은 차이에 걸리지 않는다. 고치지 않았다.
+- 루트 `go mod tidy -diff`의 차이는 main에서 모듈을 정리한 커밋(#278)으로 없어졌다. 리베이스 뒤에는 차이가 없다.
 - 루트 `Dockerfile`은 원래 `execwire`도 복사하지 않아 `go mod download`가 로컬 replace를 못 찾는다. 같은 문제가 새 모듈에도 적용되며 이 작업에서 손대지 않았다.
 - 실행 결과 표는 최종 보고에 있다.

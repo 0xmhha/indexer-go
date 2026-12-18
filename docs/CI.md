@@ -20,8 +20,9 @@ Text dependencies and runtime/test fixtures remain code, even with a Markdown
 or text extension. Unknown nested documents conservatively run code checks.
 
 The standard-library-only module `x/stablenet/nativecfg` has its own `go.mod`. Any
-change under it is a code path, so the code checks run its vet/lint step and
-`make test-nativecfg-stablenet`; the scope job needs no extra rule, and
+change under it is a code path: the lint job runs its vet and lint steps and
+`make test-ci-short` runs its tests. `make test-nativecfg-stablenet` (race)
+runs only with `full=true`. The scope job needs no extra rule, and
 documentation-only changes still skip every Go job.
 
 ## Run short checks locally
