@@ -1,0 +1,86 @@
+INDEXER_CONFIRMATIONS=twelve
+  invalid INDEXER_CONFIRMATIONS: strconv.ParseUint: parsing "twelve": invalid syntax
+INDEXER_ORPHAN_RETENTION=-1
+  invalid INDEXER_ORPHAN_RETENTION: strconv.ParseUint: parsing "-1": invalid syntax
+INDEXER_EVENTBUS_OUTBOX=maybe
+  invalid INDEXER_EVENTBUS_OUTBOX: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_EVENTBUS_OUTBOX_RETENTION=many
+  invalid INDEXER_EVENTBUS_OUTBOX_RETENTION: strconv.ParseUint: parsing "many": invalid syntax
+INDEXER_POLL_INTERVAL=soon
+  invalid INDEXER_POLL_INTERVAL: time: invalid duration "soon"
+INDEXER_RPC_RATE_LIMIT=fast
+  invalid INDEXER_RPC_RATE_LIMIT: strconv.ParseFloat: parsing "fast": invalid syntax
+INDEXER_RPC_TIMEOUT=slow
+  invalid INDEXER_RPC_TIMEOUT: time: invalid duration "slow"
+INDEXER_DB_READONLY=maybe
+  invalid INDEXER_DB_READONLY: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_DB_CACHE_MB=big
+  invalid INDEXER_DB_CACHE_MB: strconv.Atoi: parsing "big": invalid syntax
+INDEXER_DB_POSTGRES_MAX_CONNS=99999999999
+  invalid INDEXER_DB_POSTGRES_MAX_CONNS: strconv.ParseInt: parsing "99999999999": value out of range
+INDEXER_WORKERS=many
+  invalid INDEXER_WORKERS: strconv.Atoi: parsing "many": invalid syntax
+INDEXER_CHUNK_SIZE=large
+  invalid INDEXER_CHUNK_SIZE: strconv.Atoi: parsing "large": invalid syntax
+INDEXER_START_HEIGHT=-5
+  invalid INDEXER_START_HEIGHT: strconv.ParseUint: parsing "-5": invalid syntax
+INDEXER_ATOMIC_BLOCK=maybe
+  invalid INDEXER_ATOMIC_BLOCK: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_PROFILE_SOURCE=maybe
+  invalid INDEXER_PROFILE_SOURCE: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_ENABLED=maybe
+  invalid INDEXER_API_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_PORT=port
+  invalid INDEXER_API_PORT: strconv.Atoi: parsing "port": invalid syntax
+INDEXER_API_GRAPHQL=maybe
+  invalid INDEXER_API_GRAPHQL: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_JSONRPC=maybe
+  invalid INDEXER_API_JSONRPC: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_WEBSOCKET=maybe
+  invalid INDEXER_API_WEBSOCKET: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_WEBSOCKET_KEEPALIVE=maybe
+  invalid INDEXER_API_WEBSOCKET_KEEPALIVE: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_REST=maybe
+  invalid INDEXER_API_REST: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_SUBSCRIPTION_ENGINE=maybe
+  invalid INDEXER_API_SUBSCRIPTION_ENGINE: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_CORS_ENABLED=maybe
+  invalid INDEXER_API_CORS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_KEYS=nocolon
+  invalid INDEXER_API_KEYS: entries are label:key
+INDEXER_API_RATE_LIMIT_ENABLED=maybe
+  invalid INDEXER_API_RATE_LIMIT_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_RATE_LIMIT_PER_SECOND=fast
+  invalid INDEXER_API_RATE_LIMIT_PER_SECOND: strconv.ParseFloat: parsing "fast": invalid syntax
+INDEXER_API_RATE_LIMIT_BURST=burst
+  invalid INDEXER_API_RATE_LIMIT_BURST: strconv.Atoi: parsing "burst": invalid syntax
+INDEXER_API_GRAPHQL_MAX_DEPTH=deep
+  invalid INDEXER_API_GRAPHQL_MAX_DEPTH: strconv.Atoi: parsing "deep": invalid syntax
+INDEXER_API_GRAPHQL_MAX_COMPLEXITY=complex
+  invalid INDEXER_API_GRAPHQL_MAX_COMPLEXITY: strconv.Atoi: parsing "complex": invalid syntax
+INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT=some
+  invalid INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT: strconv.Atoi: parsing "some": invalid syntax
+INDEXER_API_MAX_OFFSET=far
+  invalid INDEXER_API_MAX_OFFSET: strconv.Atoi: parsing "far": invalid syntax
+INDEXER_SYSTEM_CONTRACTS_ENABLED=maybe
+  invalid INDEXER_SYSTEM_CONTRACTS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS=maybe
+  invalid INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_NOTIFICATIONS_ENABLED=maybe
+  invalid INDEXER_NOTIFICATIONS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_NOTIFICATIONS_WEBHOOK_ENABLED=maybe
+  invalid INDEXER_NOTIFICATIONS_WEBHOOK_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_NOTIFICATIONS_EMAIL_ENABLED=maybe
+  invalid INDEXER_NOTIFICATIONS_EMAIL_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_NOTIFICATIONS_SMTP_PORT=port
+  invalid INDEXER_NOTIFICATIONS_SMTP_PORT: strconv.Atoi: parsing "port": invalid syntax
+INDEXER_NOTIFICATIONS_SLACK_ENABLED=maybe
+  invalid INDEXER_NOTIFICATIONS_SLACK_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_EVENTBUS_PUBLISH_BUFFER_SIZE=big
+  invalid INDEXER_EVENTBUS_PUBLISH_BUFFER_SIZE: strconv.Atoi: parsing "big": invalid syntax
+INDEXER_EVENTBUS_SUBSCRIBER_BUFFER_SIZE=big
+  invalid INDEXER_EVENTBUS_SUBSCRIBER_BUFFER_SIZE: strconv.Atoi: parsing "big": invalid syntax
+INDEXER_EVENTBUS_HISTORY_SIZE=big
+  invalid INDEXER_EVENTBUS_HISTORY_SIZE: strconv.Atoi: parsing "big": invalid syntax
+INDEXER_NODE_PRIORITY=high
+  invalid INDEXER_NODE_PRIORITY: strconv.Atoi: parsing "high": invalid syntax

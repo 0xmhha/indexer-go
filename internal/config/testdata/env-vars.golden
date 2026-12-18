@@ -1,0 +1,146 @@
+INDEXER_RPC_ENDPOINT=http://rpc.test:8545
+  .RPC.Endpoint: "" -> "http://rpc.test:8545"
+INDEXER_FINALITY=confirmations
+  .Indexer.Finality: "" -> "confirmations"
+INDEXER_MODE=declared
+  .Indexer.Mode: "" -> "declared"
+INDEXER_CONFIRMATIONS=12
+  .Indexer.Confirmations: 0 -> 12
+INDEXER_ORPHAN_RETENTION=77
+  .Indexer.OrphanRetention: 1000 -> 77
+INDEXER_EVENTBUS_OUTBOX=false
+  .EventBus.Outbox: true -> false
+INDEXER_EVENTBUS_OUTBOX_RETENTION=88
+  .EventBus.OutboxRetention: 100000 -> 88
+INDEXER_POLL_INTERVAL=250ms
+  .Indexer.PollInterval: 50000000 -> 250000000
+INDEXER_RPC_FALLBACK_ENDPOINTS=http://fb1.test:1, http://fb2.test:2,,
+  .RPC.FallbackEndpoints: null -> (absent)
+  .RPC.FallbackEndpoints[0]: (absent) -> "http://fb1.test:1"
+  .RPC.FallbackEndpoints[1]: (absent) -> "http://fb2.test:2"
+INDEXER_RPC_RATE_LIMIT=2.5
+  .RPC.RateLimit: 0 -> 2.5
+INDEXER_RPC_WS_ENDPOINT=ws://rpc.test:8546
+  .RPC.WSEndpoint: "" -> "ws://rpc.test:8546"
+INDEXER_RPC_RECORD_DIR=/fake/record
+  .RPC.RecordDir: "" -> "/fake/record"
+INDEXER_SOURCE_ERA_DIR=/fake/era
+  .Source.EraDir: "" -> "/fake/era"
+INDEXER_RPC_TIMEOUT=45s
+  .RPC.Timeout: 30000000000 -> 45000000000
+INDEXER_DB_PATH=/fake/db
+  .Database.Path: "" -> "/fake/db"
+INDEXER_DB_READONLY=true
+  .Database.ReadOnly: false -> true
+INDEXER_DB_DRIVER=postgres
+  .Database.Driver: "" -> "postgres"
+INDEXER_DB_POSTGRES_DSN=postgres://fake-user:fake-pass@db.test:5432/fake
+  .Database.Postgres.DSN: "" -> "postgres://fake-user:fake-pass@db.test:5432/fake"
+INDEXER_DB_POSTGRES_SCHEMA=fake_schema
+  .Database.Postgres.Schema: "" -> "fake_schema"
+INDEXER_DB_CACHE_MB=64
+  .Database.CacheMB: 0 -> 64
+INDEXER_DB_POSTGRES_MAX_CONNS=4
+  .Database.Postgres.MaxConns: 0 -> 4
+INDEXER_LOG_LEVEL=debug
+  .Log.Level: "info" -> "debug"
+INDEXER_LOG_FORMAT=console
+  .Log.Format: "json" -> "console"
+INDEXER_WORKERS=7
+  .Indexer.Workers: 100 -> 7
+INDEXER_CHUNK_SIZE=33
+  .Indexer.ChunkSize: 100 -> 33
+INDEXER_START_HEIGHT=1234
+  .Indexer.StartHeight: 0 -> 1234
+INDEXER_ATOMIC_BLOCK=true
+  .Indexer.AtomicBlock: null -> true
+INDEXER_PROFILE_SOURCE=true
+  .Indexer.ProfileSource: null -> true
+INDEXER_FEATURES=feat.one, -feat.two,,feat.three
+  .Features.feat.one.Enabled: (absent) -> true
+  .Features.feat.three.Enabled: (absent) -> true
+  .Features.feat.two.Enabled: (absent) -> false
+  .Features: null -> (absent)
+INDEXER_API_ENABLED=true
+  .API.Enabled: false -> true
+INDEXER_API_HOST=api.test
+  .API.Host: "localhost" -> "api.test"
+INDEXER_API_PORT=9090
+  .API.Port: 8080 -> 9090
+INDEXER_API_GRAPHQL=true
+  .API.EnableGraphQL: false -> true
+INDEXER_API_JSONRPC=true
+  .API.EnableJSONRPC: false -> true
+INDEXER_API_WEBSOCKET=true
+  .API.EnableWebSocket: false -> true
+INDEXER_API_WEBSOCKET_KEEPALIVE=false
+  .API.EnableWebSocketKeepAlive: true -> false
+INDEXER_API_REST=false
+  .API.EnableREST: true -> false
+INDEXER_API_SUBSCRIPTION_ENGINE=false
+  .API.SubscriptionEngine: true -> false
+INDEXER_API_CORS_ENABLED=true
+  .API.EnableCORS: false -> true
+INDEXER_API_CORS_ALLOWED_ORIGINS=https://a.test, https://b.test,,
+  .API.AllowedOrigins[0]: "*" -> "https://a.test"
+  .API.AllowedOrigins[1]: (absent) -> "https://b.test"
+INDEXER_API_KEYS=alice:fake-key-alice-0000000000, bob:fake-key-bob-000000000000
+  .API.Keys.alice: (absent) -> "fake-key-alice-0000000000"
+  .API.Keys.bob: (absent) -> "fake-key-bob-000000000000"
+  .API.Keys: null -> (absent)
+INDEXER_API_TRUSTED_PROXIES=10.0.0.0/8, 192.0.2.1,,
+  .API.TrustedProxies: null -> (absent)
+  .API.TrustedProxies[0]: (absent) -> "10.0.0.0/8"
+  .API.TrustedProxies[1]: (absent) -> "192.0.2.1"
+INDEXER_API_RATE_LIMIT_ENABLED=false
+  .API.RateLimit.Enabled: true -> false
+INDEXER_API_RATE_LIMIT_PER_SECOND=12.5
+  .API.RateLimit.PerSecond: 100 -> 12.5
+INDEXER_API_RATE_LIMIT_BURST=21
+  .API.RateLimit.Burst: 200 -> 21
+INDEXER_API_GRAPHQL_MAX_DEPTH=9
+  .API.GraphQL.MaxDepth: 15 -> 9
+INDEXER_API_GRAPHQL_MAX_COMPLEXITY=999
+  .API.GraphQL.MaxComplexity: 5000 -> 999
+INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT=5
+  .API.JSONRPC.MaxFiltersPerClient: 64 -> 5
+INDEXER_API_MAX_OFFSET=321
+  .API.MaxOffset: 10000 -> 321
+INDEXER_SYSTEM_CONTRACTS_ENABLED=true
+  .SystemContracts.Enabled: false -> true
+INDEXER_SYSTEM_CONTRACTS_SOURCE_PATH=/fake/contracts
+  .SystemContracts.SourcePath: "" -> "/fake/contracts"
+INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS=true
+  .SystemContracts.IncludeAbstracts: false -> true
+INDEXER_NOTIFICATIONS_ENABLED=true
+  .Notifications.Enabled: false -> true
+INDEXER_NOTIFICATIONS_WEBHOOK_ENABLED=true
+  .Notifications.Webhook.Enabled: false -> true
+INDEXER_NOTIFICATIONS_EMAIL_ENABLED=true
+  .Notifications.Email.Enabled: false -> true
+INDEXER_NOTIFICATIONS_SMTP_HOST=smtp.test
+  .Notifications.Email.SMTPHost: "" -> "smtp.test"
+INDEXER_NOTIFICATIONS_SMTP_PORT=2525
+  .Notifications.Email.SMTPPort: 587 -> 2525
+INDEXER_NOTIFICATIONS_SMTP_USERNAME=fake-smtp-user
+  .Notifications.Email.SMTPUsername: "" -> "fake-smtp-user"
+INDEXER_NOTIFICATIONS_SMTP_PASSWORD=fake-smtp-pass
+  .Notifications.Email.SMTPPassword: "" -> "fake-smtp-pass"
+INDEXER_NOTIFICATIONS_EMAIL_FROM=from@example.test
+  .Notifications.Email.FromAddress: "" -> "from@example.test"
+INDEXER_NOTIFICATIONS_SLACK_ENABLED=true
+  .Notifications.Slack.Enabled: false -> true
+INDEXER_EVENTBUS_TYPE=hybrid
+  .EventBus.Type: "local" -> "hybrid"
+INDEXER_EVENTBUS_PUBLISH_BUFFER_SIZE=11
+  .EventBus.PublishBufferSize: 65536 -> 11
+INDEXER_EVENTBUS_SUBSCRIBER_BUFFER_SIZE=22
+  .EventBus.SubscriberBufferSize: 16384 -> 22
+INDEXER_EVENTBUS_HISTORY_SIZE=33
+  .EventBus.HistorySize: 100 -> 33
+INDEXER_NODE_ID=node-test
+  .Node.ID: "WM-IT-25-0220ui-Macmini.local" -> "node-test"
+INDEXER_NODE_ROLE=ingest
+  .Node.Role: "all" -> "ingest"
+INDEXER_NODE_PRIORITY=3
+  .Node.Priority: 1 -> 3
