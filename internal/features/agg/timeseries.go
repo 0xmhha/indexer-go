@@ -157,7 +157,7 @@ func TransferContributions(receipts []*model.Receipt, time uint64, excluded *com
 	var out []Contribution
 	for _, r := range receipts {
 		for _, l := range r.Logs {
-			if t, ok := token.ReadModelTransfer(l, excluded); ok {
+			if t, ok := token.ReadTransfer(l, excluded); ok {
 				out = append(out, TransferContribution(t, time))
 			}
 		}

@@ -67,10 +67,10 @@ type Transfer struct {
 	TokenID  *big.Int // ERC-721
 }
 
-// ReadModelTransfer reads a log as token.transfers does; false when the log
+// ReadTransfer reads a log as token.transfers does; false when the log
 // is no token transfer. Transfer logs of excluded (ExcludedContract; nil for
 // none) are not token transfers.
-func ReadModelTransfer(log *model.Log, excluded *common.Address) (Transfer, bool) {
+func ReadTransfer(log *model.Log, excluded *common.Address) (Transfer, bool) {
 	if log == nil || len(log.Topics) == 0 || log.Topics[0].Hex() != port.ERC20TransferTopic {
 		return Transfer{}, false
 	}
@@ -97,7 +97,7 @@ func ReadModelTransfer(log *model.Log, excluded *common.Address) (Transfer, bool
 func (t *transfers) HandleBlock(ctx context.Context, b *feature.Block) error {
 	for _, receipt := range b.Receipts {
 		for _, log := range receipt.Logs {
-			tr, ok := ReadModelTransfer(log, t.excluded)
+			tr, ok := ReadTransfer(log, t.excluded)
 			if !ok {
 				continue
 			}

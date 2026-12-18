@@ -58,3 +58,8 @@
 - `go test ./internal/features/token/... ./internal/features/agg/...`: 통과
 - `TestGoldenKeyspace`, `TestGoldenKeyspaceStableNet`, `TestSchemaSnapshot`, `TestMethodsStayServed`: 통과
 - `make test-ci-short`는 이번에 돌리지 않았다.
+
+## 리뷰 뒤 이름 정리
+
+- 리뷰 지적에 따라 `ReadModelTransfer`를 `ReadTransfer(*model.Log, ...)`로 되돌렸다. 옛 함수가 없어져 `Model` 접미사가 구별해 주는 것이 없다. `transfers.go`의 주석과 `CLAUDE.md`의 agg 설명이 다시 맞는 이름을 가리킨다.
+- 이 문서의 커밋 해시는 rebase 전 값이다.
