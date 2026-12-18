@@ -3,6 +3,7 @@ package jsonrpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
@@ -172,13 +173,27 @@ const (
 
 // getLogsBounded reads the logs of filter in pieces of logsChunkBlocks blocks,
 // in ascending block order, as one call over the whole range would return
-// them. It refuses a range over maxLogsBlockRange blocks and stops once more
-// than maxLogsRows logs have been read (LimitExceeded). An inverted range
-// (from > to) is passed to storage as it is.
+// them. A ToBlock of 0 is open-ended for the stores (port.LogFilter: up to the
+// latest block), so it is bounded as the latest indexed height. It refuses a
+// range over maxLogsBlockRange blocks before reading anything and stops once
+// more than maxLogsRows logs have been read (LimitExceeded). An inverted range
+// (from > to) is read as the stores read it, and still passes the row cap.
 func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
 	from, to := filter.FromBlock, filter.ToBlock
+	if to == 0 {
+		latest, err := h.storage.GetLatestHeight(ctx)
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
+			h.logger.Error("failed to get latest height", zap.Error(err))
+			return nil, NewError(InternalError, "failed to get latest height", err.Error())
+		}
+		to = latest
+	}
 	if from > to {
-		return h.readLogs(ctx, filter)
+		logs, rpcErr := h.readLogs(ctx, filter)
+		if rpcErr == nil && len(logs) > maxLogsRows {
+			return nil, rowLimitError()
+		}
+		return logs, rpcErr
 	}
 	if to-from >= maxLogsBlockRange {
 		return nil, NewError(LimitExceeded, fmt.Sprintf("query exceeds max block range %d", maxLogsBlockRange), nil)
@@ -200,13 +215,17 @@ func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([
 		}
 		logs = append(logs, part...)
 		if len(logs) > maxLogsRows {
-			return nil, NewError(LimitExceeded, fmt.Sprintf("query returned more than %d results", maxLogsRows), nil)
+			return nil, rowLimitError()
 		}
 		if end == to {
 			return logs, nil
 		}
 		start = end + 1
 	}
+}
+
+func rowLimitError() *Error {
+	return NewError(LimitExceeded, fmt.Sprintf("query returned more than %d results", maxLogsRows), nil)
 }
 
 func (h *Handler) readLogs(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {

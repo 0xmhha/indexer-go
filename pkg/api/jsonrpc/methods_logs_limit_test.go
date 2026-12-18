@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -17,16 +19,28 @@ import (
 
 // rangeLogStore answers GetLogs with perBlock logs for every block of the
 // requested range, and records each call's range.
+//
+// It follows the port contract: a ToBlock of 0 is open-ended and means the
+// latest indexed height (port.LogFilter). fixedRows, when set, makes every call
+// return that many rows whatever the range (a store that ignores the range).
 type rangeLogStore struct {
 	*mockStorage
-	perBlock int
-	calls    [][2]uint64
+	perBlock  int
+	fixedRows int
+	calls     [][2]uint64
 }
 
 func (s *rangeLogStore) GetLogs(_ context.Context, f *port.LogFilter) ([]*model.Log, error) {
 	s.calls = append(s.calls, [2]uint64{f.FromBlock, f.ToBlock})
+	if s.fixedRows > 0 {
+		return make([]*model.Log, s.fixedRows), nil
+	}
+	to := f.ToBlock
+	if to == 0 {
+		to = s.mockStorage.latestHeight
+	}
 	var logs []*model.Log
-	for n := f.FromBlock; n <= f.ToBlock; n++ {
+	for n := f.FromBlock; n <= to; n++ {
 		for i := 0; i < s.perBlock; i++ {
 			logs = append(logs, &model.Log{BlockNumber: n, Index: uint(i), Address: common.Address{1}})
 		}
@@ -112,4 +126,70 @@ func TestGetFilterLogsAppliesSameLimits(t *testing.T) {
 	_, err = s.HandleMethodDirect(context.Background(), "eth_getFilterLogs", json.RawMessage(`["`+id.(string)+`"]`))
 	require.NotNil(t, err)
 	assert.Equal(t, LimitExceeded, err.Code)
+}
+
+// logQuery sends one eth_getLogs request with the given raw filter object.
+func logQuery(s *Server, filter string) (interface{}, *Error) {
+	return s.HandleMethodDirect(context.Background(), "eth_getLogs", json.RawMessage(`[`+filter+`]`))
+}
+
+// TestGetLogsOpenEndedToBlockIsBounded: a toBlock of 0 means "up to latest" to
+// the stores, so it must be bounded as the latest height, not as block 0.
+func TestGetLogsOpenEndedToBlockIsBounded(t *testing.T) {
+	for name, filter := range map[string]string{
+		"toBlock 0x0":          `{"fromBlock":"0x1","toBlock":"0x0"}`,
+		"toBlock earliest":     `{"fromBlock":"0x1","toBlock":"earliest"}`,
+		"from 0 to 0":          `{"fromBlock":"0x0","toBlock":"0x0"}`,
+		"from earliest to 0":   `{"fromBlock":"earliest","toBlock":"earliest"}`,
+		"decimal toBlock zero": `{"fromBlock":1,"toBlock":0}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store := newLogLimitServer(1)
+			defer s.Close()
+			_, err := logQuery(s, filter)
+			require.NotNil(t, err)
+			assert.Equal(t, LimitExceeded, err.Code)
+			assert.Empty(t, store.calls, "nothing was read for a range over the cap")
+		})
+	}
+}
+
+func TestGetLogsGenesisBlockHashIsBounded(t *testing.T) {
+	s, store := newLogLimitServer(1)
+	defer s.Close()
+	genesis := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(0)})
+	store.mockStorage.blocksByHash = map[common.Hash]*types.Block{genesis.Hash(): genesis}
+	_, err := logQuery(s, `{"blockHash":"`+genesis.Hash().Hex()+`"}`)
+	require.NotNil(t, err)
+	assert.Equal(t, LimitExceeded, err.Code)
+	assert.Empty(t, store.calls)
+}
+
+// TestGetLogsInvertedRangeIsRowBounded: an inverted range still passes the row cap.
+func TestGetLogsInvertedRangeIsRowBounded(t *testing.T) {
+	s, store := newLogLimitServer(0)
+	defer s.Close()
+	store.fixedRows = maxLogsRows + 1
+	_, err := logQuery(s, `{"fromBlock":"0x20","toBlock":"0x10"}`)
+	require.NotNil(t, err)
+	assert.Equal(t, LimitExceeded, err.Code)
+}
+
+func TestGetFilterLogsOpenEndedToBlockIsBounded(t *testing.T) {
+	for name, filter := range map[string]string{
+		"toBlock 0x0":      `{"fromBlock":"0x1","toBlock":"0x0"}`,
+		"toBlock earliest": `{"fromBlock":"0x1","toBlock":"earliest"}`,
+		"from 0 to 0":      `{"fromBlock":"0x0","toBlock":"0x0"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store := newLogLimitServer(1)
+			defer s.Close()
+			id, err := s.HandleMethodDirect(context.Background(), "eth_newFilter", json.RawMessage(`[`+filter+`]`))
+			require.Nil(t, err)
+			_, err = s.HandleMethodDirect(context.Background(), "eth_getFilterLogs", json.RawMessage(`["`+id.(string)+`"]`))
+			require.NotNil(t, err)
+			assert.Equal(t, LimitExceeded, err.Code)
+			assert.Empty(t, store.calls)
+		})
+	}
 }
