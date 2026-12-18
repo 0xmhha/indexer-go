@@ -2,15 +2,17 @@
 
 기준 main `cc32c9d`(#279). 이 문서는 설계만 담는다. 운영 코드와 테스트는 바꾸지 않았다.
 
+2026-12-18에 사용자 결정 D11~D14를 반영했다. E4-0은 #287(`2a9ba13`)로 머지됐다. E4-1은 없앴고, 도우미 변환은 E4-2로 들어갔다. 5장의 Q1~Q4는 모두 답을 받았다.
+
 계정 추상화 기능 셋(`aa.eip7702`, `aa.erc4337`, `aa.erc7579`)은 지금 `feature.Block`의 go-ethereum 뷰(`Geth`, `GethReceipts`, `GethTx`, `GethReceipt`)를 읽는다. 이 문서는 그 읽기를 모델(`Model`, `Receipts`, `Tx`, `Receipt`)로 옮기는 순서를 정한다. 마지막에는 `pkg/feature`에서 뷰 필드를 지운다.
 
 요약은 다음과 같다.
 
 - 세 기능이 뷰에서 읽는 값은 모두 모델에 있다. 모델에 필드나 확장을 더하지 않는다.
 - 그래서 저장 형식은 바뀌지 않는다. Pebble 키와 값, PostgreSQL 열, 골든 키 공간이 그대로다.
-- 작업은 다섯 단계(E4-0~E4-4)다. 공개 API는 `pkg/fetch`(E4-1, E4-2)와 `pkg/feature`(E4-3, E4-4)에서 바뀐다.
-- 보드가 적은 "e1~e3 선행"은 마지막 단계 E4-4에만 걸린다. E4-0~E4-3은 지금 시작할 수 있다.
-- 사용자 결정 넷이 남는다(5장).
+- 작업은 네 단계(E4-0, E4-2, E4-3, E4-4)다. E4-1은 D12로 없어졌고 번호는 다른 문서가 가리키므로 비워 둔다. 공개 API는 `pkg/fetch`(E4-2)와 `pkg/feature`(E4-3, E4-4)에서 바뀐다.
+- 보드가 적은 "e1~e3 선행"은 마지막 단계 E4-4에만 걸린다. E4-4는 e3가 머지된 뒤에 한다(D13). E4-0은 끝났고 E4-2, E4-3은 지금 시작할 수 있다.
+- 사용자 결정 넷(D11~D14)은 모두 받았다(5장). E4 뒤에 순수 이동 PR 하나가 따로 붙는다(D14).
 
 `v2-p2/plan.md`의 e4 설명 중 두 곳을 이 문서가 고친다.
 
@@ -158,7 +160,7 @@ grep -rln 'go-ethereum/core/types' internal/features/aa pkg/feature pkg/fetch in
 | 옛 읽기 | 모델 값 | gethconv 동작 | 동치 조건 |
 | --- | --- | --- | --- |
 | `tx.Type()` (`setcode.go:59`) | `Transaction.Type` (`model.go:62`) | 유형 4는 `Raw` 디코드로 같은 값. `0x16`은 2로 바뀜 | aa가 이미 모델 유형으로 거른다(`aa.go:50`). 프로세서에는 모델 유형 4만 온다 |
-| `tx.SetCodeAuthorizations()` (`:63`) | `Transaction.AuthList` (`model.go:78`, 원소 `model.go:111-117`) | `Raw`에서 디코드 | `Raw`와 `AuthList`가 같은 트랜잭션에서 나왔을 때 같다. 5장 Q1 |
+| `tx.SetCodeAuthorizations()` (`:63`) | `Transaction.AuthList` (`model.go:78`, 원소 `model.go:111-117`) | `Raw`에서 디코드 | `Raw`와 `AuthList`가 같은 트랜잭션에서 나왔을 때 같다. 5장 Q1(결정 D11: `AuthList`) |
 | `tx.Hash()` (`:66`, `:71`) | `Transaction.Hash` (`model.go:61`) | 유형 4는 `Raw`에서 계산한 같은 값 | `ConvertTx`가 `Hash: tx.Hash()`로 채운다(`gethconv.go:176`) |
 | `receipt.Status` (`:74`, `module.go:55`) | `Receipt.Status` (`model.go:128`), 상수 `model.ReceiptStatusSuccessful` (`model.go:122`) | 복사(`:283`) | 항상 같다 |
 | `auth.Address`, `Nonce`, `V` (`:169`, `:171-172`, `:218`) | `SetCodeAuthorization.Address`, `Nonce`, `V` | 복사 | 항상 같다 |
@@ -185,7 +187,7 @@ grep -rln 'go-ethereum/core/types' internal/features/aa pkg/feature pkg/fetch in
 
 없다. 세 기능이 읽는 값은 위 표의 모델 필드로 모두 채워진다. 권한자 주소는 저장된 값이 아니라 서명에서 계산하는 값이다. 모델에 필드를 더할 이유가 아니다.
 
-다만 인가 목록의 정본이 `Raw`에서 `AuthList`로 바뀐다. 두 값이 다를 수 있는 경우는 사용자 디코더가 유형 4를 직접 만들 때뿐이다. 지금 등록된 사용자 트랜잭션 디코더는 StableNet `0x16`의 둘이다(`x/stablenet/profile.go:37-38`). 블록 본문 디코더를 바꾼 프로필은 없다(`WithBodyDecoder`, `WithHeaderDecoder` `grep`에서 `pkg/chains/evm/hooks.go` 정의 밖 0건). 기본 본문 디코더는 `decodeTxBinary`를 거쳐 `RecoverTx`를 부른다(`hooks.go:143-156`, `binary.go:122-135`). JSON 경로도 `RecoverTx`를 부른다(`evm.go:254`). 이 정본 변경은 5장 Q1에서 결정을 받는다.
+다만 인가 목록의 정본이 `Raw`에서 `AuthList`로 바뀐다. 두 값이 다를 수 있는 경우는 사용자 디코더가 유형 4를 직접 만들 때뿐이다. 지금 등록된 사용자 트랜잭션 디코더는 StableNet `0x16`의 둘이다(`x/stablenet/profile.go:37-38`). 블록 본문 디코더를 바꾼 프로필은 없다(`WithBodyDecoder`, `WithHeaderDecoder` `grep`에서 `pkg/chains/evm/hooks.go` 정의 밖 0건). 기본 본문 디코더는 `decodeTxBinary`를 거쳐 `RecoverTx`를 부른다(`hooks.go:143-156`, `binary.go:122-135`). JSON 경로도 `RecoverTx`를 부른다(`evm.go:254`). 이 정본 변경은 5장 Q1에서 결정을 받았다(D11, A).
 
 ### 저장 형식 영향
 
@@ -196,7 +198,7 @@ grep -rln 'go-ethereum/core/types' internal/features/aa pkg/feature pkg/fetch in
 - 기록에 들어가는 값은 2장 표대로 옛 값과 같다. 큰 정수의 nil과 0 차이는 규칙 1로 막는다.
 - 모델 코덱이 `Raw`와 `AuthList`를 둘 다 저장한다(`pkg/core/model/codec.go:91`, `:363-368`, `:396-408`). 저장된 블록에서 백필해도 같은 입력을 얻는다.
 
-E4-1~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다.
+E4-2~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다.
 
 | 기능 | `pkg/app/testdata/golden/keyspace.txt` 줄 |
 | --- | --- |
@@ -219,10 +221,9 @@ E4-1~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 | 단계 | 커밋 제목 | 공개 API 변경 | 저장 형식 | 선행 조건 |
 | --- | --- | --- | --- | --- |
 | E4-0 | `test: pin account abstraction feature storage` | 없음 | 없음 | 없음 |
-| E4-1 | `refactor: remove unused go-ethereum helpers from aa processors` | **`pkg/fetch` 공개 함수 삭제** | 없음 | E4-0, Q2 |
-| E4-2 | `refactor: read the model in account abstraction processors` | **`pkg/fetch` 시그니처 변경**, `pkg/chains/evm` 문서 계약 | 없음 | E4-1, Q1 |
+| E4-2 | `refactor: read the model in account abstraction processors` | **`pkg/fetch` 시그니처 변경**(도우미 열한 개 포함), `pkg/chains/evm` 문서 계약 | 없음 | E4-0(머지됨, #287). D11, D12 반영 |
 | E4-3 | `refactor: pair feature transactions without the go-ethereum view` | **`pkg/feature` 동작 변경** | 없음 | E4-2 |
-| E4-4 | `refactor: drop the go-ethereum view from feature blocks` | **`pkg/feature` 공개 필드 삭제** | 없음 | E4-3, e1과 e3 머지, Q3 |
+| E4-4 | `refactor: drop the go-ethereum view from feature blocks` | **`pkg/feature` 공개 필드 삭제** | 없음 | E4-3, e1과 e3 머지(e3를 기다린다). D13 |
 
 저장 형식을 바꾸는 단계는 없다. 모든 단계의 GREEN에 "골든 키 공간과 E4-0 골든이 `-update` 없이 통과"가 들어간다. 공개 API를 바꾸는 단계는 굵게 표시했다. CLAUDE.md는 어떤 패키지도 호환성을 약속하지 않는다고 적는다. 그래도 `pkg/feature`는 확장 지점이므로 PR 설명에 바뀐 점을 적는다.
 
@@ -268,31 +269,28 @@ E4-1~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 
 **위험**: 낮다. 운영 코드를 바꾸지 않는다.
 
-### E4-1 호출처 없는 geth 도우미 삭제 (Q2가 A일 때)
+### E4-1 (없어졌다)
 
-**바꾸는 것**: 1장 "호출처가 없는 geth 타입 함수" 표의 함수와 그 테스트를 지운다. `setcode_test.go`의 `TestNewSetCodeProcessor`와 `TestCalculateSetCodeTxStats_*`는 남긴다. `fetcher_helpers_test.go`의 `TestFetcher_SetGetChainID`는 남긴다. 더는 쓰지 않는 import와 `var _ = ...` 줄(`setcode.go:472`, `userop.go:399`)은 goimports 결과에 맞춰 정리한다.
-
-삭제를 형식 변환보다 먼저 하는 이유가 있다. 지울 코드를 모델 타입으로 바꾸는 일을 피한다. 그리고 E4-2 뒤 `grep` 관문이 0건이 되려면 이 함수들이 없어야 한다.
-
-**RED**: 삭제라서 실패하는 테스트가 없다. 대신 지우기 전에 이름마다 정의 파일과 그 테스트 밖 호출처가 0건임을 `grep`으로 남긴다(1장 표). `examples/` 모듈도 같은 `grep` 범위에 들어 있다.
-
-**GREEN**: `go build ./...`, `go vet ./pkg/fetch/`, `go test ./pkg/fetch/`가 통과한다. `make test-examples`가 통과한다.
-
-**위험**: 낮다. 저장소 밖 프로젝트가 이 함수를 쓰는지는 확인 안 됨.
+결정 D12(B)로 호출처 없는 geth 도우미를 지우지 않고 모델 타입으로 바꿔 공개로 남긴다. 변환은 E4-2가 한다. 번호는 다른 문서와 커밋 기록이 가리키므로 다시 매기지 않는다.
 
 ### E4-2 프로세서가 모델을 읽는다
 
 **바꾸는 것**
 
+- D12: 1장 "호출처가 없는 geth 타입 함수" 표의 도우미를 모델 타입으로 바꾸고 공개로 남긴다. 같은 파일의 시그니처 변경과 함께 한다.
+  - `ProcessSetCodeTransaction`, `ProcessUserOpsFromBlock`: 블록 해시는 `block.Hash()`가 아니라 모델 블록의 해시를 쓴다. go-ethereum 규칙으로 다시 계산하지 않는다.
+  - `ProcessSetCodeTransactionBatch`: 저장 오류를 경고로 남기고 계속하는 동작을 그대로 둔다. 운영 경로와 다른 동작임을 doc comment에 적는다.
+  - `ExtractSetCodeAuthorizationsFromTx`, `IsSetCodeTransaction`, `GetSetCodeAuthorizationCount`, `CalculateSetCodeIntrinsicGas`, `SetCodeGasBreakdown`, `GetSetCodeGasBreakdown`와 비공개 `getTransactionSender`, `buildReceiptMap`도 모델 타입을 받게 바꾼다.
+  - 이 함수들의 테스트(`setcode_test.go`, `fetcher_helpers_test.go`)도 모델 타입으로 바꾼다. 지우지 않는다.
 - `pkg/fetch/setcode.go`: `ProcessSetCodeTransactionAt(ctx, tx *model.Transaction, receipt *model.Receipt, blockNumber uint64, blockHash common.Hash, blockTimestamp uint64, txIndex uint64)`. 본문은 2장 대응표와 규칙 1~4를 따른다. `extractAuthorizationRecord`와 `validateAuthorization`은 `model.SetCodeAuthorization`을 받는다.
 - `pkg/fetch/userop.go`: `UserOpBundle.Receipt *model.Receipt`. `detectEntryPointTx`와 `parseUserOpsFromReceipt`는 `*model.Receipt`를 받는다. 본문은 필드 이름이 같아 그대로다.
 - `pkg/fetch/module.go`: `ProcessModuleEventsFromBlock(ctx, block *model.Block, receipts []*model.Receipt)`. 이름과 nil 검사(`:44`)는 유지한다. `block.Number`, `block.Time`, `model.ReceiptStatusSuccessful`을 쓴다. 두 내부 함수는 `*model.Log`를 받는다.
 - `internal/features/aa/aa.go`: `:53`은 `t.Tx`, `t.Receipt`를, `:132`는 `t.Receipt`를, `:154`는 `b.Model`, `b.Receipts`를 넘긴다.
 - `pkg/fetch/aa_errors_test.go`: 입력만 모델 타입으로 바꾼다. 단언은 그대로 둔다.
 - 새 단위 테스트 `TestSetCodeRecordCopiesBigInts`(`pkg/fetch`): `ChainID`가 nil인 모델 인가는 기록에서 0이 되고 JSON에 `"chainId":0`으로 나온다. 프로세서가 끝난 뒤 모델의 `R`을 바꿔도 기록 값은 그대로다.
-- `pkg/chains/evm/hooks.go:29-33`의 `BodyDecoder` 주석과 `evm.go:83`의 `WithTxDecoder` 주석에 한 문장을 더한다. "유형 4 트랜잭션은 `AuthList`를 채워야 한다. 기능은 `Raw`를 다시 디코드하지 않는다." Q1이 A일 때만 한다.
+- `pkg/chains/evm/hooks.go:29-33`의 `BodyDecoder` 주석과 `evm.go:83`의 `WithTxDecoder` 주석에 한 문장을 더한다. "유형 4 트랜잭션은 `AuthList`를 채워야 한다. 기능은 `Raw`를 다시 디코드하지 않는다." D11(A)에 따라 한다.
 
-**RED**: B 조합이다. 옛 코드 위에 모델 타입의 `aa_errors_test.go`와 새 단위 테스트를 얹으면 컴파일되지 않는다. 동치는 E4-0 골든이 증명한다. 골든은 A와 C에서 모두 `-update` 없이 통과해야 한다.
+**RED**: B 조합이다. 옛 코드 위에 모델 타입의 `aa_errors_test.go`, 도우미 테스트와 새 단위 테스트를 얹으면 컴파일되지 않는다. 도우미의 블록 해시가 모델에서 나오는지는 `ProcessUserOpsFromBlock`과 `ProcessSetCodeTransaction`의 단위 테스트로 단언한다. 동치는 E4-0 골든이 증명한다. 골든은 A와 C에서 모두 `-update` 없이 통과해야 한다.
 
 **GREEN**
 
@@ -306,6 +304,7 @@ E4-1~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 
 - 큰 정수의 nil과 0. 규칙 1과 새 단위 테스트가 막는다.
 - 모델 값을 기록이 그대로 가리키는 것. 같은 테스트가 막는다.
+- 도우미를 옮기다 동작을 바꾸는 것. 배치 도우미의 경고 후 계속은 그대로 두고 문서로만 알린다.
 - 동작을 "고치는" 것. UserOperation의 실패 영수증 처리, 모듈의 전체 영수증 순회를 바꾸지 않는다. E4-0 골든의 5번과 "영수증만" 줄이 막는다.
 
 ### E4-3 쌍을 모델로만 만든다
@@ -323,9 +322,9 @@ E4-1~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 
 **위험**: 낮다. 운영 블록에는 늘 뷰가 있고(1장 "뷰를 채우는 곳"), 길이가 같아 쌍이 바뀌지 않는다(규칙 6). 뷰 없는 블록을 만드는 테스트는 `pkg/feature`, `internal/features/{agg,balance,dex}`, `x/stablenet/features/systemcontracts`, `pkg/features/records`에도 있다. 이 테스트들은 `address`나 aa 기능을 돌리지 않는다(`grep`으로 확인). 그래서 쌍이 새로 생겨도 단언이 바뀌지 않는다.
 
-### E4-4 `feature.Block`에서 geth 뷰를 지운다 (Q3가 A일 때)
+### E4-4 `feature.Block`에서 geth 뷰를 지운다 (D13, 결정됨)
 
-**선행 조건**: e1(`token.transfers`, `transfers.go:98`)과 e3(`wbft`, `wbft.go:80`)이 머지됐다. 저장소 전체에서 `grep -rnE '\.Geth\b|GethReceipts|GethTx|GethReceipt\b' --include='*.go' internal x pkg`가 `pkg/feature`, `pkg/fetch/fetched.go`, `pkg/fetch/writer.go`, 그리고 E4-3의 호환 테스트 밖에서 0건이다.
+**선행 조건**: e1(`token.transfers`, `transfers.go:98`, #283으로 머지됨)과 e3(`wbft`, `wbft.go:80`, 아직 머지 전)이 머지됐다. E4-4는 e3가 머지될 때까지 기다린다. 저장소 전체에서 `grep -rnE '\.Geth\b|GethReceipts|GethTx|GethReceipt\b' --include='*.go' internal x pkg`가 `pkg/feature`, `pkg/fetch/fetched.go`, `pkg/fetch/writer.go`, 그리고 E4-3의 호환 테스트 밖에서 0건이다.
 
 **바꾸는 것**
 
@@ -347,11 +346,22 @@ E4-1~E4-4가 바이트 그대로 지켜야 하는 골든 줄은 다음과 같다
 
 **위험**: 중간이다. 공개 확장 지점의 필드를 지운다. 머지 전 다른 브랜치가 이 필드를 쓰면 컴파일이 깨진다. 선행 조건의 `grep`을 머지 직전에 다시 돌린다.
 
-### Q 답에 따라 단계가 바뀌는 곳
+### 결정 뒤의 단계 순서
 
-- Q2가 B(변환)면 E4-1이 없어지고, 변환은 E4-2에 들어간다. 그 함수들의 테스트도 모델 타입으로 바뀐다.
-- Q3가 B(e5에서 삭제)면 E4-4가 e5로 옮겨 간다. e4는 E4-3에서 끝난다.
-- Q4가 A(지금 이동)면 E4-1과 E4-2 사이에 순수 이동 단계가 하나 생긴다.
+- D11(A): E4-2의 인가 정본은 `AuthList`다.
+- D12(B): E4-1이 없어지고 도우미 변환이 E4-2에 들어갔다. 도우미의 테스트도 모델 타입으로 바뀐다.
+- D13(A): 뷰 필드는 E4-4에서 지운다. e3가 머지된 뒤에 한다.
+- D14(D): E4-4 뒤에 별도 순수 이동 PR이 하나 붙는다(아래).
+
+### E4 뒤 별도 PR: aa 프로세서를 `pkg/features/aa`로 옮긴다 (D14)
+
+E4-4까지 끝난 뒤에 한다. 순수 이동이다. 로직과 시그니처를 바꾸지 않는다.
+
+- 대상: `pkg/fetch`의 `setcode.go`, `userop.go`, `module.go`와 그 테스트, D12가 공개로 남긴 도우미.
+- 새 위치: `pkg/features/aa`. `internal`이 아니라 공개 패키지다. D12의 공개 도우미를 밖에서 계속 가져다 쓸 수 있다.
+- `internal/features/aa/aa.go`의 호출처를 새 패키지로 바꾼다. `pkg/fetch`의 aa 공개 API는 이 PR에서 사라진다.
+- 증명: `git diff -M`으로 이동만 있음을 보인다. E4-0 골든이 `-update` 없이 통과한다. 새 패키지가 `pkg/fetch`를 거꾸로 가져오지 않는지 AST 경계 게이트(`coupling_test.go`)로 확인한다.
+- 이 PR의 커밋 제목 후보: `refactor: move account abstraction processors to pkg/features/aa`.
 
 ---
 
@@ -394,9 +404,11 @@ P3A는 `pkg/storage/postgres`의 `setcode.go`, `userop.go`, `module.go`를 바�
 
 ## 5. 사용자 결정
 
-결정은 넷이다. 각 질문은 독립적이다.
+결정은 넷이다. 모두 2026-12-18에 사용자가 답했다. 아래 질문과 후보는 결정 당시 그대로 남긴다.
 
 ### Q1. SetCode 인가 목록의 정본
+
+**결정(2026-12-18, D11): A.** `AuthList`를 읽는다.
 
 **상황**: 지금 aa는 뷰를 거쳐 `Raw`를 디코드한 인가 목록을 읽는다(2장). 모델에는 `AuthList`가 따로 있다. 둘은 지금 모든 디코더에서 일치한다. 하지만 정본을 하나로 정해야 E4-2의 코드와 훅 계약이 정해진다.
 
@@ -417,6 +429,8 @@ B가 나은 조건: 유형 4를 직접 디코드하는 외부 프로필이 있�
 
 ### Q2. 호출처 없는 geth 타입 함수
 
+**결정(2026-12-18, D12): B.** 모델 타입으로 바꿔 공개로 남긴다. 후보 A(삭제)는 고르지 않았다. 그래서 E4-1이 없어졌고 변환은 E4-2에 들어갔다. 블록 해시는 모델에서 가져오고, 배치 도우미는 경고 후 계속하는 동작을 문서에 적고 유지한다.
+
 **상황**: `pkg/fetch`에 운영 코드가 부르지 않는 geth 타입 함수가 열한 개 있다(1장 표, 비공개 `getTransactionSender`, `buildReceiptMap` 포함). 이 중 둘은 설계가 틀렸다. `ProcessUserOpsFromBlock`은 go-ethereum 규칙의 블록 해시를 기록한다. `ProcessSetCodeTransactionBatch`는 저장 오류를 경고로 삼킨다.
 
 | 후보 | 고르면 달라지는 것 | 장점 | 단점 |
@@ -436,6 +450,8 @@ B가 나은 조건: 외부 프로젝트가 이 함수를 쓴다고 알려져 있
 
 ### Q3. `feature.Block`의 뷰 필드를 어디서 지우나
 
+**결정(2026-12-18, D13): A.** E4-4(마지막 단계)에서 지운다. e3 머지 뒤에 한다.
+
 **상황**: D6로 `fetchedBlock.geth`는 e5에서 지운다. 그 전에 `pkg/feature`의 공개 필드를 누가 지울지 정해야 한다.
 
 | 후보 | 고르면 달라지는 것 | 장점 | 단점 |
@@ -453,6 +469,8 @@ B가 나은 조건: 외부 프로젝트가 이 함수를 쓴다고 알려져 있
 B가 나은 조건: e5의 아웃박스 바이트 골든이 먼저 머지되어 e5의 위험이 이미 낮고, PR 수를 줄이는 편이 더 중요하다면 B가 낫다. e3가 늦어지는 경우는 B로도 풀리지 않는다. e5도 `wbft.go:80`의 `b.Geth` 때문에 e3를 기다려야 한다.
 
 ### Q4. 프로세서를 `internal/features/aa`로 옮기나
+
+**결정(2026-12-18, D14): D.** 아래 후보에 없던 안이다. E4가 끝난 뒤 별도 순수 이동 PR로 새 공개 패키지 `pkg/features/aa`로 옮긴다. `internal`이 아니므로 D12가 공개로 남긴 도우미를 밖에서 계속 쓸 수 있다. 후보 B(e4 뒤 별도 PR)와 같은 순서이고 도착지만 다르다.
 
 **상황**: 프로세서는 블록 수집 패키지 `pkg/fetch`에 있다. 쓰는 곳은 `internal/features/aa` 하나다(`grep`, 이 문서 첫머리). `aa.go:3-4`도 "프로세서는 아직 `pkg/fetch`에 있다"고 적는다.
 
