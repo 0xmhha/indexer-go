@@ -234,3 +234,75 @@ func TestHandlerRejectsFragmentBombQuickly(t *testing.T) {
 	within(t, 200*time.Millisecond, func() { out = limitResponse(t, h, jsonRequest(t, fragmentBomb(30), nil)) })
 	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
 }
+
+func schemaCost(t *testing.T, h *Handler, query string, variables map[string]interface{}) (int, int) {
+	t.Helper()
+	doc, err := parser.Parse(parser.ParseParams{Source: query})
+	require.NoError(t, err)
+	return QueryCostForSchema(&h.schema.schema, doc, variables)
+}
+
+func TestQueryCostDefaultPageSize(t *testing.T) {
+	h := newTestHandler(t)
+	d, c := schemaCost(t, h, `{ blocks { nodes { number } } }`, nil)
+	assert.Equal(t, 3, d)
+	assert.Equal(t, 1+constants.DefaultPaginationLimit*(1+1), c, "an omitted limit costs the resolver's default page")
+
+	_, explicit := schemaCost(t, h, `{ blocks(pagination: {limit: 10}) { nodes { number } } }`, nil)
+	assert.Equal(t, explicit, c)
+
+	_, offsetOnly := schemaCost(t, h, `{ blocks(pagination: {offset: 5}) { nodes { number } } }`, nil)
+	assert.Equal(t, c, offsetOnly, "a pagination without a limit uses the default too")
+
+	// Fields whose resolver default differs from the general one.
+	_, reorgs := schemaCost(t, h, `{ reorgs { height } }`, nil)
+	assert.Equal(t, 1+pageDefaults["reorgs"]*1, reorgs)
+
+	// An explicit limit still wins, and a request without paging is unchanged.
+	_, one := schemaCost(t, h, `{ blocks(pagination: {limit: 1}) { nodes { number } } }`, nil)
+	assert.Equal(t, 1+1*2, one)
+	_, scalar := schemaCost(t, h, `{ latestHeight }`, nil)
+	assert.Equal(t, 1, scalar)
+
+	// QueryCost itself is untouched: it does not know the schema.
+	_, plain := cost(t, `{ blocks { nodes { number } } }`, nil)
+	assert.Equal(t, 1+1*2, plain)
+}
+
+func TestQueryCostDefaultPageSizeThroughFragments(t *testing.T) {
+	h := newTestHandler(t)
+	_, direct := schemaCost(t, h, `{ blocks { nodes { number hash } } }`, nil)
+	_, viaFragment := schemaCost(t, h, `{ ...Q } fragment Q on Query { blocks { ...N } } fragment N on BlockConnection { nodes { number hash } }`, nil)
+	_, viaInline := schemaCost(t, h, `{ ... on Query { blocks { ... on BlockConnection { nodes { number hash } } } } }`, nil)
+	assert.Equal(t, direct, viaFragment)
+	assert.Equal(t, direct, viaInline)
+}
+
+func TestQueryCostUnknownTypeKeepsMultiplierOne(t *testing.T) {
+	h := newTestHandler(t)
+	// A field the schema does not define cannot be typed: multiplier 1, as before.
+	_, c := schemaCost(t, h, `{ notAField { nodes { number } } }`, nil)
+	assert.Equal(t, 1+1*2, c)
+	_, c = schemaCost(t, h, `{ ... on NoSuchType { blocks { nodes { number } } } }`, nil)
+	assert.Equal(t, 1+1*2, c)
+}
+
+func TestHandlerRejectsOmittedLimitAliasFlood(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 15, MaxComplexity: 5000}
+	var b strings.Builder
+	b.WriteString("{")
+	for i := 0; i < 100; i++ {
+		fmt.Fprintf(&b, " a%d: transactions { nodes { hash from to value gas nonce } }", i)
+	}
+	b.WriteString(" }")
+	query := b.String()
+
+	_, withDefault := schemaCost(t, h, query, nil)
+	_, withoutDefault := cost(t, query, nil)
+	require.Greater(t, withDefault, 5000, "the default page must push the flood over the limit")
+	require.LessOrEqual(t, withoutDefault, 5000, "and the old estimate must have let it through")
+
+	out := limitResponse(t, h, jsonRequest(t, query, nil))
+	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
+}
