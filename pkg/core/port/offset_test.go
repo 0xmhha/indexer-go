@@ -40,3 +40,18 @@ func TestPort_CheckOffset(t *testing.T) {
 		})
 	}
 }
+
+func TestPort_OffsetOverflow(t *testing.T) {
+	require.NoError(t, OffsetOverflow("99999999999999999999", 0), "no cap")
+
+	err := OffsetOverflow("99999999999999999999", 10000)
+	var tooLarge *OffsetTooLargeError
+	require.True(t, errors.As(err, &tooLarge))
+	assert.Contains(t, err.Error(), "99999999999999999999")
+	assert.NotContains(t, err.Error(), "9223372036854775807")
+	assert.Equal(t, "99999999999999999999", tooLarge.Given())
+
+	err = CheckOffset(10001, 10000)
+	require.True(t, errors.As(err, &tooLarge))
+	assert.EqualValues(t, 10001, tooLarge.Given())
+}

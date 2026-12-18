@@ -424,7 +424,7 @@ func (h *Handler) checkDocumentLimits(doc *ast.Document, variables map[string]in
 	if err := checkDocumentOffset(doc, variables, h.limits.MaxOffset); errors.As(err, &tooLarge) {
 		return &limitError{
 			Message:    tooLarge.Error(),
-			Extensions: map[string]interface{}{"code": "OFFSET_TOO_LARGE", "offset": tooLarge.Offset, "limit": tooLarge.Max},
+			Extensions: map[string]interface{}{"code": "OFFSET_TOO_LARGE", "offset": tooLarge.Given(), "limit": tooLarge.Max},
 		}
 	}
 	return nil

@@ -52,6 +52,13 @@ func TestJSONRPCOffsetOverCap(t *testing.T) {
 		{"huge", `{` + base + `, "offset": 2000000000}`},
 		{"beyond int64", `{` + base + `, "offset": 99999999999999999999}`},
 		{"escaped key", `{` + base + `, "\u006fffset": 10001}`},
+		// encoding/json matches struct fields without regard to case and folds
+		// U+017F to s, so these reach the method's Offset field.
+		{"upper case", `{` + base + `, "OFFSET": 10001}`},
+		{"title case", `{` + base + `, "Offset": 10001}`},
+		{"long s", `{` + base + `, "off\u017fet": 10001}`},
+		{"long s raw", "{" + base + `, "offſet": 10001}`},
+		{"escaped mixed case", `{` + base + `, "\u004fFFSET": 10001}`},
 	}
 	for _, tt := range over {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,4 +110,16 @@ func TestJSONRPCOffsetCapOff(t *testing.T) {
 	s, _ := offsetServer(t)
 	s.SetMaxOffset(0)
 	assert.Nil(t, call(t, s, `{"address": "0x456", "fromBlock": 0, "toBlock": 100, "offset": 50000}`))
+}
+
+// TestJSONRPCOffsetOverflowIsReportedAsGiven: a number that does not fit an
+// int64 is reported as the client wrote it, not as a made-up maximum.
+func TestJSONRPCOffsetOverflowIsReportedAsGiven(t *testing.T) {
+	s, _ := offsetServer(t)
+	rpcErr := call(t, s, `{"address": "0x456", "fromBlock": 0, "toBlock": 100, "offset": 99999999999999999999}`)
+	require.NotNil(t, rpcErr)
+	assert.Contains(t, rpcErr.Message, "99999999999999999999")
+	assert.NotContains(t, rpcErr.Message, "9223372036854775807")
+	data := rpcErr.Data.(map[string]interface{})
+	assert.Equal(t, "99999999999999999999", data["offset"])
 }

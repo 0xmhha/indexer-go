@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"math"
+	"strings"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -22,14 +22,16 @@ const offsetTooLargeCode = "OFFSET_TOO_LARGE"
 // methods are checked in one place before they read the store. max <= 0
 // turns the check off.
 //
-// Params that name no offset (the common case) are not decoded. A key
-// written with an escape sequence is not recognised by that scan, so params
-// with a backslash are always decoded.
+// Params that cannot name an offset (the common case) are not decoded; see
+// mayNameOffset. Keys are compared as encoding/json compares struct fields
+// (strings.EqualFold: no regard to case, and U+017F folds to s), because the
+// methods decode params into structs and "OFFSET" or "offſet" reach the same
+// field as "offset".
 func checkParamsOffset(params json.RawMessage, max int) *Error {
 	if max <= 0 || len(params) == 0 {
 		return nil
 	}
-	if !bytes.Contains(params, []byte(offsetParam)) && bytes.IndexByte(params, '\\') < 0 {
+	if !mayNameOffset(params) {
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(params))
@@ -42,7 +44,7 @@ func checkParamsOffset(params json.RawMessage, max int) *Error {
 		var tooLarge *port.OffsetTooLargeError
 		if errors.As(err, &tooLarge) {
 			return NewError(InvalidParams, tooLarge.Error(), map[string]interface{}{
-				"code": offsetTooLargeCode, "offset": tooLarge.Offset, "limit": tooLarge.Max,
+				"code": offsetTooLargeCode, "offset": tooLarge.Given(), "limit": tooLarge.Max,
 			})
 		}
 	}
@@ -53,7 +55,7 @@ func scanOffsets(v interface{}, max int) error {
 	switch x := v.(type) {
 	case map[string]interface{}:
 		for k, e := range x {
-			if k == offsetParam {
+			if strings.EqualFold(k, offsetParam) {
 				if err := checkOffsetValue(e, max); err != nil {
 					return err
 				}
@@ -83,7 +85,31 @@ func checkOffsetValue(v interface{}, max int) error {
 		return port.CheckOffset(i, max)
 	}
 	if f, _ := n.Float64(); f > float64(max) {
-		return port.CheckOffset(math.MaxInt64, max) // a fraction or a number beyond int64
+		return port.OffsetOverflow(n.String(), max) // a fraction or a number beyond int64
 	}
 	return nil
+}
+
+// mayNameOffset reports whether params may hold a key that encoding/json
+// reads as offset: the letters in any case, a long s (U+017F, UTF-8 0xC5
+// 0xBF), or an escape sequence that could spell either.
+func mayNameOffset(params []byte) bool {
+	if bytes.IndexByte(params, '\\') >= 0 || bytes.Contains(params, []byte{0xC5, 0xBF}) {
+		return true
+	}
+	const word = offsetParam
+	for i := 0; i+len(word) <= len(params); i++ {
+		match := true
+		for j := 0; j < len(word); j++ {
+			// Letters differ from their upper case form by the 0x20 bit.
+			if params[i+j]|0x20 != word[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }

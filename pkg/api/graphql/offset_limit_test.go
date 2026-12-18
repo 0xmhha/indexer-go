@@ -93,3 +93,33 @@ func TestHandlerOffsetCapOff(t *testing.T) {
 	assert.NotEqual(t, "OFFSET_TOO_LARGE", errorCode(out))
 	require.NotNil(t, out)
 }
+
+// TestHandlerOffsetOverflowIsReportedAsGiven: a value beyond int32 is
+// reported as the client sent it, not as a made-up maximum.
+func TestHandlerOffsetOverflowIsReportedAsGiven(t *testing.T) {
+	h := offsetHandler(t)
+	q := `query($o: Int) { blocks(pagination: {offset: $o}) { nodes { number } } }`
+	for name, o := range map[string]interface{}{"number": 99999999999.0, "string": "99999999999"} {
+		t.Run(name, func(t *testing.T) {
+			out := limitResponse(t, h, jsonRequest(t, q, map[string]interface{}{"o": o}))
+			require.Equal(t, "OFFSET_TOO_LARGE", errorCode(out), "%v", out)
+			e := out["errors"].([]interface{})[0].(map[string]interface{})
+			assert.Contains(t, e["message"], "99999999999")
+			assert.Equal(t, "99999999999", e["extensions"].(map[string]interface{})["offset"])
+		})
+	}
+	out := limitResponse(t, h, jsonRequest(t, `{ blocks(pagination: {offset: 99999999999999999999}) { nodes { number } } }`, nil))
+	require.Equal(t, "OFFSET_TOO_LARGE", errorCode(out), "%v", out)
+	e := out["errors"].([]interface{})[0].(map[string]interface{})
+	assert.Equal(t, "99999999999999999999", e["extensions"].(map[string]interface{})["offset"])
+}
+
+// TestHandlerOffsetNameIsCaseSensitive: GraphQL argument and field names are
+// case sensitive and the executor refuses unknown ones, so a differently
+// cased name cannot reach a resolver as an offset.
+func TestHandlerOffsetNameIsCaseSensitive(t *testing.T) {
+	h := offsetHandler(t)
+	out := limitResponse(t, h, jsonRequest(t, `{ blocks(pagination: {limit: 1, OFFSET: 10001}) { nodes { number } } }`, nil))
+	assert.NotEmpty(t, out["errors"], "validation refuses the unknown field")
+	assert.Nil(t, out["data"], "no resolver ran")
+}

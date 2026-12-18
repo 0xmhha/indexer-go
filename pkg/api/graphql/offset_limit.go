@@ -156,7 +156,7 @@ func (w *offsetWalker) astNumber(v ast.Value) error {
 	case *ast.IntValue:
 		n, err := strconv.ParseInt(x.Value, 10, 64)
 		if err != nil {
-			n = math.MaxInt64 // beyond int64
+			return port.OffsetOverflow(x.Value, w.max) // beyond int64
 		}
 		return port.CheckOffset(n, w.max)
 	case *ast.Variable:
@@ -178,11 +178,11 @@ func (w *offsetWalker) number(v interface{}) error {
 		return port.CheckOffset(int64(n), w.max)
 	}
 	if f, ok := v.(float64); ok && f > math.MaxInt32 {
-		return port.CheckOffset(math.MaxInt64, w.max)
+		return port.OffsetOverflow(strconv.FormatFloat(f, 'f', -1, 64), w.max)
 	}
 	if s, ok := v.(string); ok {
 		if f, err := strconv.ParseFloat(s, 64); err == nil && f > math.MaxInt32 {
-			return port.CheckOffset(math.MaxInt64, w.max)
+			return port.OffsetOverflow(s, w.max)
 		}
 	}
 	return nil
