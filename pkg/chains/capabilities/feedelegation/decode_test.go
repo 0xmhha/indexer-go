@@ -108,3 +108,47 @@ func TestNoBaseFeeRule(t *testing.T) {
 		require.Equal(t, big.NewInt(7), c.NoBaseFeeGasPrice(other), "other types keep their gas price")
 	}
 }
+
+func TestNoBaseFeeGasPriceBoundaries(t *testing.T) {
+	big64 := big.NewInt
+	fd := func(price, tip, feeCap *big.Int) *model.Transaction {
+		return &model.Transaction{Type: feedelegation.TxType, GasPrice: price, GasTipCap: tip, GasFeeCap: feeCap}
+	}
+	for _, c := range []struct {
+		name string
+		rule feedelegation.NoBaseFeeRule
+		tx   *model.Transaction
+		want *big.Int
+	}{
+		{"min rule, tip equals fee cap", feedelegation.NoBaseFeeMinTipFeeCap, fd(big64(9), big64(9), big64(9)), big64(9)},
+		{"min rule, tip above fee cap: fee cap wins", feedelegation.NoBaseFeeMinTipFeeCap, fd(big64(5), big64(8), big64(5)), big64(5)},
+		{"fee cap rule, tip below fee cap: unchanged", feedelegation.NoBaseFeeGasFeeCap, fd(big64(9), big64(2), big64(9)), big64(9)},
+		{"fee cap rule, tip above fee cap: unchanged", feedelegation.NoBaseFeeGasFeeCap, fd(big64(5), big64(8), big64(5)), big64(5)},
+		{"min rule, nil tip: fee cap", feedelegation.NoBaseFeeMinTipFeeCap, fd(big64(9), nil, big64(9)), big64(9)},
+		{"fee cap rule, nil tip: fee cap", feedelegation.NoBaseFeeGasFeeCap, fd(big64(9), nil, big64(9)), big64(9)},
+		{"min rule, nil fee cap: unknown", feedelegation.NoBaseFeeMinTipFeeCap, fd(nil, big64(2), nil), nil},
+		{"fee cap rule, nil fee cap: unknown", feedelegation.NoBaseFeeGasFeeCap, fd(nil, big64(2), nil), nil},
+		{"other type, nil gas price: unknown", feedelegation.NoBaseFeeMinTipFeeCap, &model.Transaction{Type: 2}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cp, err := feedelegation.New(
+				feedelegation.WithInvalidFeePayerPolicy(feedelegation.AcceptAndMark),
+				feedelegation.WithNoBaseFeeRule(c.rule))
+			require.NoError(t, err)
+			var got *big.Int
+			require.NotPanics(t, func() { got = cp.NoBaseFeeGasPrice(c.tx) })
+			require.Equal(t, c.want, got)
+		})
+	}
+}
+
+func TestNoBaseFeeGasPriceReturnsACopy(t *testing.T) {
+	cp, err := feedelegation.New(
+		feedelegation.WithInvalidFeePayerPolicy(feedelegation.AcceptAndMark),
+		feedelegation.WithNoBaseFeeRule(feedelegation.NoBaseFeeMinTipFeeCap))
+	require.NoError(t, err)
+	tx := &model.Transaction{Type: feedelegation.TxType, GasTipCap: big.NewInt(3), GasFeeCap: big.NewInt(9)}
+	got := cp.NoBaseFeeGasPrice(tx)
+	got.SetInt64(1)
+	require.Equal(t, big.NewInt(3), tx.GasTipCap)
+}

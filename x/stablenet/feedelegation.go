@@ -20,14 +20,15 @@ type FeeDelegation = feedelegation.FeeDelegation
 // feeDelegationCapability is StableNet's fee delegation capability.
 // go-stablenet v1.0.0 checked the fee payer signature only in the transaction
 // pool, so blocks of that era hold transactions with an invalid one: they are
-// accepted and marked. Without a base fee the fee cap is the gas price (kept
-// as the indexer has always derived it).
+// accepted and marked. Without a base fee the gas price is min(tip cap, fee
+// cap), as go-stablenet gives with a base fee of zero (core/types/tx_fee_delegation.go).
+// Official networks activate London at genesis and never take this branch.
 var feeDelegationCapability = mustFeeDelegation()
 
 func mustFeeDelegation() *feedelegation.Capability {
 	c, err := feedelegation.Register(
 		feedelegation.WithInvalidFeePayerPolicy(feedelegation.AcceptAndMark),
-		feedelegation.WithNoBaseFeeRule(feedelegation.NoBaseFeeGasFeeCap),
+		feedelegation.WithNoBaseFeeRule(feedelegation.NoBaseFeeMinTipFeeCap),
 	)
 	if err != nil {
 		panic(fmt.Sprintf("stablenet: fee delegation capability: %v", err))

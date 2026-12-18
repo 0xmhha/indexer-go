@@ -15,6 +15,11 @@ import (
 // WBFT extra data, except for transactions executed by an authorized
 // account, which pay their own tip. Such transactions end with an
 // AuthorizedTxExecuted event of the AccountManager system contract.
+//
+// In a block without a base fee (a chain that has not activated London;
+// mainnet 8282 and testnet 8283 activate it at genesis) a fee delegation
+// transaction pays min(tip cap, fee cap), as go-stablenet gives with a base
+// fee of zero. Other types pay their gas price.
 
 var (
 	// AccountManagerAddress is the AccountManager system contract.
