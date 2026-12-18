@@ -281,3 +281,9 @@ SEC-06 a: 2장. b: 3장. c: 4장. SEC-07 a: 5장. b: 6장. c: 7, 8장. SEC-10 a:
 ### 이번에 하지 않은 것
 
 M3(클라이언트별 필터 상한, 사용자 결정 필요), m1, m2, m3, m5, m7, m9.
+
+### 리뷰 후 게이트
+
+- `go build ./...`, `go vet ./...`: 통과. `make lint`: 0 issues(첫 실행의 staticcheck QF1008 2건은 시험 파일의 불필요한 필드 선택자라 고쳤다).
+- `go test ./internal/lru/... ./internal/api/... ./pkg/api/... ./internal/notifications/...`: 통과. `pkg/app` 스냅샷 4개 통과.
+- `make test-ci-short`: 1차 EXIT=2. `x/arc/ingress`만 `context deadline exceeded`로 실패했다(`TestMaintenance*`, 호스트 부하 시간 초과로 판단). 단독 재실행은 ok 31s. 루트 모듈이 실패해 make가 `execwire`와 `x/stablenet/executor` 단계를 건너뛰었으므로 두 모듈을 따로 돌려 통과를 확인했다. 전체를 한 번에 돌린 EXIT=0 결과는 없다.
