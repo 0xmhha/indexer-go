@@ -1,0 +1,324 @@
+{
+  "context-dag": {
+    "allowed": {
+      "capabilities->delivery": {
+        "edges": [
+          [
+            "x/arc/preflight",
+            "internal/config"
+          ],
+          [
+            "x/stablenet/consensus/api",
+            "pkg/api/graphql"
+          ],
+          [
+            "x/stablenet/consensus/api",
+            "pkg/api/jsonrpc"
+          ],
+          [
+            "x/stablenet/feedelegation/api",
+            "pkg/api/graphql"
+          ],
+          [
+            "x/stablenet/systemcontracts/api",
+            "pkg/api/graphql"
+          ],
+          [
+            "x/stablenet/systemcontracts/api",
+            "pkg/api/jsonrpc"
+          ]
+        ],
+        "reason": "Chain API extensions and the Arc preflight read the GraphQL/JSON-RPC registries and the configuration directly; they move to registry-only interfaces when the delivery layer is split."
+      },
+      "capabilities->derived": {
+        "edges": [
+          [
+            "x/stablenet/features/feedelegation",
+            "pkg/feature"
+          ],
+          [
+            "x/stablenet/features/systemcontracts",
+            "pkg/feature"
+          ],
+          [
+            "x/stablenet/features/wbft",
+            "pkg/feature"
+          ]
+        ],
+        "reason": "StableNet feature packages implement pkg/feature handlers; the feature API belongs below the chain profiles in the target layout."
+      },
+      "capabilities->ingestion": {
+        "edges": [
+          [
+            "pkg/chains",
+            "execwire"
+          ],
+          [
+            "x/arc/collector",
+            "execwire"
+          ],
+          [
+            "x/arc/collector",
+            "execwire/configfile"
+          ],
+          [
+            "x/arc/collector",
+            "execwire/exporter"
+          ],
+          [
+            "x/arc/collector",
+            "execwire/spool"
+          ],
+          [
+            "x/arc/collector",
+            "pkg/execution"
+          ],
+          [
+            "x/arc/diagnostics",
+            "execwire"
+          ],
+          [
+            "x/arc/diagnostics",
+            "execwire/metadata"
+          ],
+          [
+            "x/arc/diagnostics",
+            "execwire/spool"
+          ],
+          [
+            "x/arc/diagnostics",
+            "pkg/execution/ingress"
+          ],
+          [
+            "x/arc/feed",
+            "pkg/capture"
+          ],
+          [
+            "x/arc/feed",
+            "pkg/source"
+          ],
+          [
+            "x/arc/feed",
+            "pkg/source/facts"
+          ],
+          [
+            "x/arc/ingress",
+            "execwire"
+          ],
+          [
+            "x/arc/ingress",
+            "execwire/checkpoint"
+          ],
+          [
+            "x/arc/ingress",
+            "execwire/exporter"
+          ],
+          [
+            "x/arc/ingress",
+            "execwire/metadata"
+          ],
+          [
+            "x/arc/ingress",
+            "execwire/retention"
+          ],
+          [
+            "x/arc/ingress",
+            "execwire/spool"
+          ],
+          [
+            "x/arc/ingress",
+            "pkg/capture"
+          ],
+          [
+            "x/arc/ingress",
+            "pkg/execution/ingress"
+          ],
+          [
+            "x/arc/ingress",
+            "pkg/source"
+          ],
+          [
+            "x/arc/ingress",
+            "pkg/window"
+          ],
+          [
+            "x/arc/nativeinput",
+            "execwire"
+          ],
+          [
+            "x/arc/nativeops",
+            "execwire"
+          ],
+          [
+            "x/arc/nativeops",
+            "execwire/configfile"
+          ],
+          [
+            "x/arc/nativeops",
+            "execwire/retention"
+          ],
+          [
+            "x/arc/nativeops",
+            "execwire/spool"
+          ],
+          [
+            "x/arc/nativestore",
+            "execwire"
+          ],
+          [
+            "x/arc/nativestore",
+            "execwire/cowstore"
+          ],
+          [
+            "x/arc/nativestore",
+            "execwire/retention"
+          ],
+          [
+            "x/arc/preflight",
+            "execwire"
+          ],
+          [
+            "x/stablenet/consensus",
+            "execwire"
+          ],
+          [
+            "x/stablenet/consensus",
+            "execwire/configfile"
+          ],
+          [
+            "x/stablenet/diagnostics",
+            "execwire"
+          ],
+          [
+            "x/stablenet/diagnostics",
+            "execwire/retention"
+          ],
+          [
+            "x/stablenet/preflight",
+            "execwire"
+          ],
+          [
+            "x/stablenet/preflight",
+            "execwire/configfile"
+          ]
+        ],
+        "reason": "Arc and StableNet native-execution code and pkg/chains use the execwire module and the execution, capture, window and source packages; the wire module is chain-neutral but sits in the ingestion context."
+      },
+      "capabilities->persistence": {
+        "edges": [
+          [
+            "x/stablenet/consensus",
+            "pkg/storage"
+          ],
+          [
+            "x/stablenet/feedelegation",
+            "pkg/storage"
+          ],
+          [
+            "x/stablenet/systemcontracts",
+            "pkg/storage"
+          ]
+        ],
+        "reason": "StableNet stores its data through pkg/storage helpers; chain code should take port interfaces only."
+      },
+      "derived->capabilities": {
+        "edges": [
+          [
+            "pkg/feature",
+            "pkg/chains"
+          ]
+        ],
+        "reason": "pkg/feature reads chain profile registries (pkg/chains)."
+      },
+      "derived->delivery": {
+        "edges": [
+          [
+            "internal/notifications",
+            "pkg/stream"
+          ]
+        ],
+        "reason": "Notifications subscribe to the change stream in pkg/stream, which the layout places in delivery."
+      },
+      "ingestion->delivery": {
+        "edges": [
+          [
+            "pkg/fetch",
+            "pkg/stream"
+          ]
+        ],
+        "reason": "The fetch pipeline relays outbox events through pkg/stream, which the layout places in delivery."
+      },
+      "ingestion->derived": {
+        "edges": [
+          [
+            "pkg/fetch",
+            "pkg/feature"
+          ],
+          [
+            "pkg/source/facts",
+            "pkg/feature"
+          ]
+        ],
+        "reason": "The fetch pipeline and the facts source call feature handlers inside the block transaction."
+      },
+      "ingestion->persistence": {
+        "edges": [
+          [
+            "pkg/fetch",
+            "pkg/storage"
+          ]
+        ],
+        "reason": "The fetch writer opens block transactions on the Pebble storage package."
+      },
+      "kernel->ingestion": {
+        "edges": [
+          [
+            "pkg/core/port",
+            "execwire"
+          ]
+        ],
+        "reason": "pkg/core/port refers to the execwire wire types in port signatures."
+      },
+      "persistence->ingestion": {
+        "edges": [
+          [
+            "pkg/storage/postgres",
+            "execwire"
+          ],
+          [
+            "pkg/storage/postgres",
+            "execwire/checkpoint"
+          ],
+          [
+            "pkg/storage/postgres",
+            "execwire/retention"
+          ],
+          [
+            "pkg/storage/postgres",
+            "pkg/execution/blobdata"
+          ],
+          [
+            "pkg/storage/postgres",
+            "pkg/execution/checkpoint"
+          ],
+          [
+            "pkg/storage/postgres",
+            "pkg/execution/ingress"
+          ],
+          [
+            "pkg/storage/postgres",
+            "pkg/execution/proofdata"
+          ],
+          [
+            "pkg/storage/postgres",
+            "pkg/window"
+          ]
+        ],
+        "reason": "The PostgreSQL adapter stores execution wire records, windows and checkpoints."
+      }
+    }
+  },
+  "import-cycles": {
+    "allowed": []
+  }
+}
