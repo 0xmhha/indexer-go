@@ -204,3 +204,36 @@ func TestJSONRPCFilterCapPerClient(t *testing.T) {
 	assert.Equal(t, 0, newFilter("192.0.2.7:4000", "198.51.100.1"))
 	assert.Equal(t, -32060, newFilter("192.0.2.7:4001", "198.51.100.2"), "a forged header from an untrusted peer is the same client")
 }
+
+// TestMultichainRPCAppliesFilterCapPerClient: /chains/{id}/rpc builds its
+// own JSON-RPC server, which gets the same per-client cap.
+func TestMultichainRPCAppliesFilterCapPerClient(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.JSONRPCMaxFiltersPerClient = 1
+	cfg.EnableRateLimit = false
+	s, err := NewServerWithOptions(cfg, zap.NewNop(), nil, &ServerOptions{Chains: oneChain{store: &filterTestStore{}}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Stop(t.Context()) })
+
+	newFilter := func(peer string) int {
+		req := httptest.NewRequest(http.MethodPost, "/chains/a/rpc",
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"eth_newBlockFilter","params":[]}`))
+		req.RemoteAddr = peer
+		w := httptest.NewRecorder()
+		s.Router().ServeHTTP(w, req)
+		var resp struct {
+			Error *struct {
+				Code int `json:"code"`
+			} `json:"error"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp), w.Body.String())
+		if resp.Error == nil {
+			return 0
+		}
+		return resp.Error.Code
+	}
+
+	assert.Equal(t, 0, newFilter("192.0.2.1:4000"))
+	assert.Equal(t, -32060, newFilter("192.0.2.1:4001"), "same client over its cap on the chain's RPC")
+	assert.Equal(t, 0, newFilter("192.0.2.2:4000"), "another client")
+}
