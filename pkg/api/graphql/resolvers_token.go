@@ -300,7 +300,7 @@ func mapTokenHolderStats(stats *port.TokenHolderStats) map[string]interface{} {
 // parseTokenPagination reads the pagination argument of the token lists:
 // limit defaults to 20 and is passed on as given (0 lists every item).
 func parseTokenPagination(p graphql.ResolveParams) PaginationParams {
-	params := PaginationParams{Limit: 20}
+	params := PaginationParams{Limit: tokenListDefaultLimit}
 	if pagination, ok := p.Args["pagination"].(map[string]interface{}); ok {
 		if l, ok := pagination["limit"].(int); ok {
 			params.Limit = l

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/language/ast"
 	"github.com/graphql-go/graphql/language/parser"
 	"github.com/graphql-go/graphql/testutil"
@@ -349,4 +350,26 @@ func TestHandlerRejectsZeroLimitAliasFlood(t *testing.T) {
 	query := zeroLimitFlood("transactions", "(pagination: {limit: 0})", "nodes { hash from to value gas nonce }")
 	out := limitResponse(t, h, jsonRequest(t, query, nil))
 	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
+}
+
+// TestPageDefaultsMatchResolvers: each pageDefaults entry equals the default
+// its resolver applies, so a change of a resolver default breaks this test.
+func TestPageDefaultsMatchResolvers(t *testing.T) {
+	assert.Equal(t, defaultListMultiplier, parsePaginationParams(graphql.ResolveParams{}, 0).Limit, "general pagination default")
+	assert.Equal(t, tokenListDefaultLimit, parseTokenPagination(graphql.ResolveParams{}).Limit)
+	want := map[string]int{
+		"tokens":                tokenListDefaultLimit,
+		"tokenHolders":          tokenListDefaultLimit,
+		"reorgs":                reorgsDefaultLimit,
+		"dynamicContractEvents": dynamicContractEventsDefaultLimit,
+	}
+	assert.Equal(t, want, pageDefaults, "every field with its own default is listed, with the resolver's value")
+}
+
+func TestQueryCostTokenListsUseTheirDefault(t *testing.T) {
+	h := newTestHandler(t)
+	_, tokens := schemaCost(t, h, `{ tokens { nodes { address } } }`, nil)
+	assert.Equal(t, 1+tokenListDefaultLimit*2, tokens)
+	_, holders := schemaCost(t, h, `{ tokenHolders(tokenAddress: "0x01") { nodes { holder } } }`, nil)
+	assert.Equal(t, 1+tokenListDefaultLimit*2, holders)
 }

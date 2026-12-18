@@ -29,7 +29,7 @@ func (s *Schema) resolveReorgs(p graphql.ResolveParams) (interface{}, error) {
 	limit, _ := p.Args["limit"].(int)
 	offset, _ := p.Args["offset"].(int)
 	if limit <= 0 || limit > 1000 {
-		limit = 20
+		limit = reorgsDefaultLimit
 	}
 	if offset < 0 {
 		offset = 0

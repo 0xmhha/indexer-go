@@ -218,9 +218,23 @@ const defaultListMultiplier = constants.DefaultPaginationLimit
 // pageDefaults lists fields whose resolver default differs from
 // defaultListMultiplier (field name -> rows). Each entry names its source.
 var pageDefaults = map[string]int{
-	"reorgs":                20,  // resolvers_reorg.go resolveReorgs: limit = 20
-	"dynamicContractEvents": 100, // resolvers_dynamic_contract.go resolveDynamicContractEvents: limit := 100
+	"tokens":                tokenListDefaultLimit,
+	"tokenHolders":          tokenListDefaultLimit,
+	"reorgs":                reorgsDefaultLimit,
+	"dynamicContractEvents": dynamicContractEventsDefaultLimit,
 }
+
+// Page defaults of resolvers that do not use parsePaginationParams. The
+// resolvers and pageDefaults share these, so one cannot change without the other
+// (TestPageDefaultsMatchResolvers).
+const (
+	// tokenListDefaultLimit: parseTokenPagination (resolvers_token.go), used by tokens and tokenHolders.
+	tokenListDefaultLimit = 20
+	// reorgsDefaultLimit: resolveReorgs (resolvers_reorg.go).
+	reorgsDefaultLimit = 20
+	// dynamicContractEventsDefaultLimit: resolveDynamicContractEvents (resolvers_dynamic_contract.go).
+	dynamicContractEventsDefaultLimit = 100
+)
 
 // defaultPageSize returns the rows an omitted limit returns for a field, or 1
 // when the field takes no page argument or is untyped (def == nil).

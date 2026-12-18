@@ -93,7 +93,7 @@ func (s *Schema) resolveDynamicContractEvents(p graphql.ResolveParams) (interfac
 	}
 
 	// Parse pagination
-	limit := 100
+	limit := dynamicContractEventsDefaultLimit
 	offset := 0
 	if pagination, ok := p.Args["pagination"].(map[string]interface{}); ok {
 		if l, ok := pagination["limit"].(int); ok && l > 0 {
