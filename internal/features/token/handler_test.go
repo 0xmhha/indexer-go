@@ -12,7 +12,6 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 
-	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
@@ -109,15 +108,10 @@ func runScenario(t *testing.T, mutate func(*feature.Block)) string {
 	return sb.String()
 }
 
-// withGethView fills the go-ethereum receipts the way the fetch pipeline does.
-func withGethView(b *feature.Block) {
-	b.GethReceipts = gethconv.ReceiptsToGeth(b.Receipts)
-}
-
 // TestHandleBlockGolden pins the stored keys and values of one
 // representative block.
 func TestHandleBlockGolden(t *testing.T) {
-	got := runScenario(t, withGethView)
+	got := runScenario(t, nil)
 	path := filepath.Join("testdata", "handle_block.golden")
 	if *update {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {

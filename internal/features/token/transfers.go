@@ -11,6 +11,8 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 )
@@ -67,10 +69,19 @@ type Transfer struct {
 	TokenID  *big.Int // ERC-721
 }
 
-// ReadTransfer reads a log as token.transfers does; false when the log is
-// no token transfer. Transfer logs of excluded (ExcludedContract; nil for
-// none) are not token transfers.
+// ReadTransfer reads a go-ethereum log as ReadModelTransfer does. It exists
+// for callers that still hold go-ethereum logs.
 func ReadTransfer(log *types.Log, excluded *common.Address) (Transfer, bool) {
+	if log == nil {
+		return Transfer{}, false
+	}
+	return ReadModelTransfer(gethconv.LogFromGeth(log), excluded)
+}
+
+// ReadModelTransfer reads a log as token.transfers does; false when the log
+// is no token transfer. Transfer logs of excluded (ExcludedContract; nil for
+// none) are not token transfers.
+func ReadModelTransfer(log *model.Log, excluded *common.Address) (Transfer, bool) {
 	if log == nil || len(log.Topics) == 0 || log.Topics[0].Hex() != port.ERC20TransferTopic {
 		return Transfer{}, false
 	}
@@ -95,9 +106,9 @@ func ReadTransfer(log *types.Log, excluded *common.Address) (Transfer, bool) {
 
 // HandleBlock indexes the token transfers of a block (ReadTransfer).
 func (t *transfers) HandleBlock(ctx context.Context, b *feature.Block) error {
-	for _, receipt := range b.GethReceipts {
+	for _, receipt := range b.Receipts {
 		for _, log := range receipt.Logs {
-			tr, ok := ReadTransfer(log, t.excluded)
+			tr, ok := ReadModelTransfer(log, t.excluded)
 			if !ok {
 				continue
 			}
