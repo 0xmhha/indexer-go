@@ -133,7 +133,10 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 	}
 
 	// Create filter
-	filterID := h.filterManager.NewFilter(LogFilterType, filter, latestHeight, decode)
+	filterID, rpcErr := h.newFilter(LogFilterType, filter, latestHeight, decode)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
 	h.advanceFilter(ctx, filterID, latestHeight)
 
 	h.logger.Debug("created new log filter",
@@ -159,7 +162,10 @@ func (h *Handler) ethNewBlockFilter(ctx context.Context, params json.RawMessage)
 	}
 
 	// Create block filter (decode=false since block filters don't return logs)
-	filterID := h.filterManager.NewFilter(BlockFilterType, nil, latestHeight, false)
+	filterID, rpcErr := h.newFilter(BlockFilterType, nil, latestHeight, false)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
 	h.advanceFilter(ctx, filterID, latestHeight)
 
 	h.logger.Debug("created new block filter",
@@ -181,7 +187,10 @@ func (h *Handler) ethNewPendingTransactionFilter(ctx context.Context, params jso
 	}
 
 	// Create pending transaction filter (decode=false since tx filters don't return logs)
-	filterID := h.filterManager.NewFilter(PendingTxFilterType, nil, latestHeight, false)
+	filterID, rpcErr := h.newFilter(PendingTxFilterType, nil, latestHeight, false)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
 
 	h.logger.Debug("created new pending transaction filter",
 		zap.String("id", filterID),
@@ -375,4 +384,14 @@ func (h *Handler) advanceFilter(ctx context.Context, id string, height uint64) {
 		hash = b.Hash
 	}
 	h.filterManager.SetPollPoint(id, height, hash)
+}
+
+// newFilter creates a filter, turning the manager's errors into JSON-RPC errors.
+func (h *Handler) newFilter(t FilterType, lf *port.LogFilter, lastBlock uint64, decode bool) (string, *Error) {
+	id, err := h.filterManager.NewFilter(t, lf, lastBlock, decode)
+	if err != nil {
+		h.logger.Error("failed to create filter", zap.Error(err))
+		return "", NewError(InternalError, "failed to create filter", nil)
+	}
+	return id, nil
 }

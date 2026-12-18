@@ -2,13 +2,16 @@ package jsonrpc
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 )
 
 // FilterType represents the type of filter
@@ -65,7 +68,6 @@ type Filter struct {
 type FilterManager struct {
 	filters     map[string]*Filter
 	mu          sync.RWMutex
-	nextID      uint64
 	timeout     time.Duration
 	cleanupDone chan struct{}
 	ctx         context.Context
@@ -73,6 +75,10 @@ type FilterManager struct {
 
 	// pendingPool tracks pending transactions for PendingTxFilterType filters
 	pendingPool *PendingPool
+
+	// randRead fills its argument with random bytes (crypto/rand.Read);
+	// tests replace it.
+	randRead func([]byte) (int, error)
 }
 
 // NewFilterManager creates a new filter manager.
@@ -81,7 +87,7 @@ func NewFilterManager(parentCtx context.Context, timeout time.Duration) *FilterM
 	ctx, cancel := context.WithCancel(parentCtx)
 	fm := &FilterManager{
 		filters:     make(map[string]*Filter),
-		nextID:      1,
+		randRead:    rand.Read,
 		timeout:     timeout,
 		cleanupDone: make(chan struct{}),
 		ctx:         ctx,
@@ -108,12 +114,16 @@ func (fm *FilterManager) SetPendingPool(pool *PendingPool) {
 	fm.pendingPool = pool
 }
 
-// NewFilter creates a new filter and returns its ID
-func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFilter, lastBlock uint64, decode bool) string {
+// NewFilter creates a new filter and returns its ID. It fails when the
+// system cannot give random bytes for the ID.
+func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFilter, lastBlock uint64, decode bool) (string, error) {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
-	id := fm.generateID()
+	id, err := fm.generateID()
+	if err != nil {
+		return "", err
+	}
 	now := time.Now()
 
 	filter := &Filter{
@@ -132,7 +142,7 @@ func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFil
 	}
 
 	fm.filters[id] = filter
-	return id
+	return id, nil
 }
 
 // GetFilter returns a snapshot of the filter with the given ID and records
@@ -289,13 +299,27 @@ func (fm *FilterManager) Close() {
 	// Only close if owned by FilterManager
 }
 
-// generateID generates a unique filter ID
-func (fm *FilterManager) generateID() string {
-	id := fm.nextID
-	fm.nextID++
-	hash := common.Hash{}
-	hash.SetBytes(common.LeftPadBytes([]byte{byte(id)}, 32))
-	return hash.Hex()
+// filterIDBytes is the entropy of a filter ID: 128 bits, so a caller cannot
+// guess another caller's ID.
+const filterIDBytes = 16
+
+// errFilterIDCollision is returned when two random IDs in a row were taken.
+var errFilterIDCollision = errors.New("jsonrpc: could not draw an unused filter id")
+
+// generateID draws a random filter ID that no active filter has, trying
+// twice. The caller holds fm.mu.
+func (fm *FilterManager) generateID() (string, error) {
+	var buf [filterIDBytes]byte
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := fm.randRead(buf[:]); err != nil {
+			return "", fmt.Errorf("jsonrpc: read random filter id: %w", err)
+		}
+		id := hexutil.Encode(buf[:])
+		if _, taken := fm.filters[id]; !taken {
+			return id, nil
+		}
+	}
+	return "", errFilterIDCollision
 }
 
 // cleanupLoop periodically removes expired filters

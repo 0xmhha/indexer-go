@@ -928,13 +928,13 @@ func TestFilterManager(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
 		defer fm.Close()
 
-		logID := fm.NewFilter(LogFilterType, &port.LogFilter{FromBlock: 0, ToBlock: 100}, 0, false)
+		logID := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{FromBlock: 0, ToBlock: 100}, 0, false)
 		assert.NotEmpty(t, logID)
 
-		blockID := fm.NewFilter(BlockFilterType, nil, 50, false)
+		blockID := mustNewFilter(t, fm, BlockFilterType, nil, 50, false)
 		assert.NotEmpty(t, blockID)
 
-		pendingID := fm.NewFilter(PendingTxFilterType, nil, 50, false)
+		pendingID := mustNewFilter(t, fm, PendingTxFilterType, nil, 50, false)
 		assert.NotEmpty(t, pendingID)
 
 		// All IDs should be different
@@ -946,7 +946,7 @@ func TestFilterManager(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
 		defer fm.Close()
 
-		filterID := fm.NewFilter(LogFilterType, &port.LogFilter{FromBlock: 10, ToBlock: 20}, 10, true)
+		filterID := mustNewFilter(t, fm, LogFilterType, &port.LogFilter{FromBlock: 10, ToBlock: 20}, 10, true)
 
 		filter, exists := fm.GetFilter(filterID)
 		assert.True(t, exists)
@@ -961,7 +961,7 @@ func TestFilterManager(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
 		defer fm.Close()
 
-		filterID := fm.NewFilter(BlockFilterType, nil, 0, false)
+		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
 
 		removed := fm.RemoveFilter(filterID)
 		assert.True(t, removed)
@@ -974,7 +974,7 @@ func TestFilterManager(t *testing.T) {
 		fm := NewFilterManager(context.Background(), 5*time.Minute)
 		defer fm.Close()
 
-		filterID := fm.NewFilter(BlockFilterType, nil, 50, false)
+		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 50, false)
 
 		fm.UpdateLastPollBlock(filterID, 100)
 
@@ -987,7 +987,7 @@ func TestFilterManager(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		fm := NewFilterManager(ctx, 5*time.Minute)
 
-		filterID := fm.NewFilter(BlockFilterType, nil, 0, false)
+		filterID := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
 		_, exists := fm.GetFilter(filterID)
 		assert.True(t, exists)
 
