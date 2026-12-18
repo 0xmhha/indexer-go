@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -183,33 +187,71 @@ func checkGolden(t *testing.T, name string, got []byte) {
 	require.Equal(t, string(want), string(got), "%s differs; run with -update only for an intended change", path)
 }
 
-// TestEnvVarTableMatchesSource keeps the table complete: every variable the
-// source reads has a row and no row names an unread variable.
+// envReadAllowedFiles lists the files that may call os.Environ: it scans the
+// whole environment for the removed event bus variables (legacyEventBusEnv).
+var envReadAllowedFiles = map[string]bool{"eventbus.go": true}
+
+// TestEnvVarTableMatchesSource keeps the table complete. It parses every
+// non-test file of the package and requires that each os.Getenv and
+// os.LookupEnv call names an INDEXER_ variable with a row in envVars, that no
+// row names a variable nothing reads, and that no other os call reads the
+// environment (os.Environ is allowed only in envReadAllowedFiles).
 func TestEnvVarTableMatchesSource(t *testing.T) {
-	var src []byte
-	for _, f := range []string{"config.go", "env.go"} {
-		if b, err := os.ReadFile(f); err == nil {
-			src = append(src, b...)
-		}
-	}
-	text := string(src)
-	var inTable []string
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+	inTable := map[string]bool{}
 	for _, v := range envVars {
-		inTable = append(inTable, v.Name)
-		require.Contains(t, text, `"`+v.Name+`"`, "%s is not read by LoadFromEnv", v.Name)
-	}
-	idx := 0
-	for {
-		i := strings.Index(text[idx:], `Getenv("INDEXER_`)
-		if i < 0 {
-			break
-		}
-		start := idx + i + len(`Getenv("`)
-		end := start + strings.Index(text[start:], `"`)
-		require.Contains(t, inTable, text[start:end], "%s is read but has no row", text[start:end])
-		idx = end
+		inTable[v.Name] = true
 	}
 	require.Len(t, envVars, 68)
+	read := map[string]bool{}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		require.NoError(t, err)
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "os" {
+				return true
+			}
+			where := fset.Position(call.Pos()).String()
+			switch sel.Sel.Name {
+			case "Getenv", "LookupEnv":
+				lit, ok := call.Args[0].(*ast.BasicLit)
+				if !ok {
+					t.Errorf("%s: os.%s with a non-literal name; add its variables to envVars and teach this test", where, sel.Sel.Name)
+					return true
+				}
+				env, _ := strconv.Unquote(lit.Value)
+				read[env] = true
+				if !inTable[env] {
+					t.Errorf("%s: %s is read but has no row in envVars", where, env)
+				}
+			case "Environ":
+				if !envReadAllowedFiles[name] {
+					t.Errorf("%s: os.Environ outside envReadAllowedFiles", where)
+				}
+			case "ExpandEnv", "Expand":
+				t.Errorf("%s: os.%s reads variables this test cannot list", where, sel.Sel.Name)
+			}
+			return true
+		})
+	}
+	for name := range inTable {
+		if !read[name] {
+			t.Errorf("%s has a row in envVars but nothing reads it", name)
+		}
+	}
 }
 
 // TestLoadFromEnvGolden pins which Config fields each variable writes and
@@ -312,4 +354,31 @@ func TestDefaultsGolden(t *testing.T) {
 	zero.SetDefaults()
 	out.Write(marshalConfig(t, zero))
 	checkGolden(t, "defaults.golden", []byte(out.String()))
+}
+
+// TestLoadUnvalidatedGolden pins the whole load path without a file:
+// defaults, the environment, then SetDefaults. The second scenario sets
+// variables to zero values, which SetDefaults must replace again.
+func TestLoadUnvalidatedGolden(t *testing.T) {
+	clearIndexerEnv(t)
+	for _, v := range envVars {
+		t.Setenv(v.Name, v.Value)
+	}
+	all, err := LoadUnvalidated("")
+	require.NoError(t, err)
+
+	clearIndexerEnv(t)
+	t.Setenv("INDEXER_WORKERS", "0")
+	t.Setenv("INDEXER_CHUNK_SIZE", "0")
+	t.Setenv("INDEXER_RPC_TIMEOUT", "0s")
+	t.Setenv("INDEXER_LOG_LEVEL", "")
+	zeros, err := LoadUnvalidated("")
+	require.NoError(t, err)
+
+	var out strings.Builder
+	out.WriteString("# every variable set\n")
+	out.Write(marshalConfig(t, all))
+	out.WriteString("# zero values reapplied by SetDefaults\n")
+	out.Write(marshalConfig(t, zeros))
+	checkGolden(t, "load-unvalidated.golden", []byte(out.String()))
 }
