@@ -161,3 +161,40 @@ func TestCopyRetentionKeepsCurrentStateAndNeedsExactRelease(t *testing.T) {
 		t.Fatal("release retry:", e)
 	}
 }
+
+func TestReleaseSyncsTheDirectoryThatHeldTheMarker(t *testing.T) {
+	o, p := fixture(t)
+	ctx := context.Background()
+	if e := Compact(ctx, o, p); e != nil {
+		t.Fatal(e)
+	}
+	pd, _ := retention.Digest(p)
+	r := retention.Receipt{Version: 1, PermitDigest: pd, Node: true, Spool: true}
+	rd, _ := retention.Digest(r)
+	release := retention.Release{Version: 1, PermitDigest: pd, ReceiptDigest: rd}
+	_, marker, _, _, e := paths(o)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = os.Lstat(marker); e != nil {
+		t.Fatal("marker must exist before release:", e)
+	}
+	var synced []string
+	h := hooks{syncDir: func(path string) error {
+		synced = append(synced, path)
+		return syncDir(path)
+	}}
+	if e = releaseRetention(ctx, o, p, r, release, h); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = os.Lstat(marker); !errors.Is(e, os.ErrNotExist) {
+		t.Fatal("marker must be gone after release:", e)
+	}
+	want := filepath.Dir(marker)
+	for _, dir := range synced {
+		if dir == want {
+			return
+		}
+	}
+	t.Fatalf("release unlinked %s but never synced its directory %s; synced %v", marker, want, synced)
+}
