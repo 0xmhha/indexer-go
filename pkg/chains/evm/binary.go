@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
@@ -67,73 +66,13 @@ func MinBig(a, b *big.Int) *big.Int {
 
 // DecodeBlockRLP implements chains.BinaryProfile.
 func (p *Profile) DecodeBlockRLP(header, body []byte) (*model.Block, error) {
-	head, fields, err := p.decodeHeader(header)
+	b, err := p.headerDecoder(header)
 	if err != nil {
 		return nil, fmt.Errorf("evm: decode header RLP: %w", err)
 	}
-	if _, err := headerNumber(head); err != nil {
+	if err := p.bodyDecoder(b, header, body); err != nil {
 		return nil, err
 	}
-	content, rest, err := rlp.SplitList(body)
-	if err != nil || len(rest) != 0 {
-		return nil, fmt.Errorf("evm: block %d: body is not an RLP list", head.Number)
-	}
-	parts, err := splitItems(content)
-	if err != nil || len(parts) < 2 || len(parts) > 3 {
-		return nil, fmt.Errorf("evm: block %d: body has %d parts: %v", head.Number, len(parts), err)
-	}
-
-	b := headerToModel(head)
-	b.Hash, err = p.hashHeader(head, fields)
-	if err != nil {
-		return nil, err
-	}
-	if fields != nil {
-		b.Ext.Set(headerFieldsKey, fields)
-	}
-	b.Size = uint64(rlp.ListSize(uint64(len(header) + len(content))))
-
-	var uncles []*types.Header
-	if err := rlp.DecodeBytes(parts[1], &uncles); err != nil {
-		return nil, fmt.Errorf("evm: block %d uncles: %w", b.Number, err)
-	}
-	b.Uncles = make([]common.Hash, len(uncles))
-	for i, u := range uncles {
-		b.Uncles[i] = p.headerHash(u)
-	}
-	if len(parts) == 3 {
-		var ws []*types.Withdrawal
-		if err := rlp.DecodeBytes(parts[2], &ws); err != nil {
-			return nil, fmt.Errorf("evm: block %d withdrawals: %w", b.Number, err)
-		}
-		b.Withdrawals = make([]model.Withdrawal, 0, len(ws))
-		for _, w := range ws {
-			b.Withdrawals = append(b.Withdrawals, model.Withdrawal{Index: w.Index, Validator: w.Validator, Address: w.Address, Amount: w.Amount})
-		}
-	}
-
-	txList, _, err := rlp.SplitList(parts[0])
-	if err != nil {
-		return nil, fmt.Errorf("evm: block %d transactions: %w", b.Number, err)
-	}
-	encs, err := txEncodings(txList)
-	if err != nil {
-		return nil, fmt.Errorf("evm: block %d transactions: %w", b.Number, err)
-	}
-	txs := make([]*model.Transaction, len(encs))
-	err = parallelFor(len(encs), func(i int) error {
-		tx, err := p.decodeTxBinary(encs[i])
-		if err != nil {
-			return fmt.Errorf("tx %d: %w", i, err)
-		}
-		tx.BlockHash, tx.BlockNumber, tx.Index = b.Hash, b.Number, uint(i)
-		txs[i] = tx
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("evm: block %d %w", b.Number, err)
-	}
-	b.Transactions = txs
 	return b, nil
 }
 
@@ -181,7 +120,7 @@ func txEncodings(list []byte) ([][]byte, error) {
 }
 
 func (p *Profile) decodeTxBinary(enc []byte) (*model.Transaction, error) {
-	if enc[0] < 0x7f {
+	if enc[0] <= 0x7f {
 		if d, ok := p.binaryTxDecoders[enc[0]]; ok {
 			return d(enc)
 		}
@@ -233,24 +172,16 @@ func (p *Profile) DeriveReceipts(b *model.Block, receipts []byte) ([]*model.Rece
 			}
 			enc = val[1:]
 		}
-		var dec receiptRLP
-		if err := rlp.DecodeBytes(enc, &dec); err != nil {
+		r, err := p.binaryReceiptDecoder(enc)
+		if err != nil {
 			return nil, fmt.Errorf("evm: block %d receipt %d: %w", b.Number, i, err)
 		}
-
-		r := &model.Receipt{
-			Type:              tx.Type,
-			CumulativeGasUsed: dec.CumulativeGasUsed,
-			GasUsed:           dec.CumulativeGasUsed,
-			Bloom:             dec.Bloom.Bytes(),
-			TxHash:            tx.Hash,
-			TxIndex:           uint(i),
-			BlockHash:         b.Hash,
-			BlockNumber:       b.Number,
-		}
-		if len(dec.PostStateOrStatus) == 1 && dec.PostStateOrStatus[0] == 1 {
-			r.Status = types.ReceiptStatusSuccessful
-		}
+		r.Type = tx.Type
+		r.GasUsed = r.CumulativeGasUsed
+		r.TxHash = tx.Hash
+		r.TxIndex = uint(i)
+		r.BlockHash = b.Hash
+		r.BlockNumber = b.Number
 		if i > 0 {
 			r.GasUsed -= out[i-1].CumulativeGasUsed
 		}
@@ -258,22 +189,23 @@ func (p *Profile) DeriveReceipts(b *model.Block, receipts []byte) ([]*model.Rece
 			addr := crypto.CreateAddress(tx.From, tx.Nonce)
 			r.ContractAddress = &addr
 		}
-		r.Logs = make([]*model.Log, 0, len(dec.Logs))
-		for _, l := range dec.Logs {
-			r.Logs = append(r.Logs, &model.Log{
-				Address: l.Address, Topics: l.Topics, Data: l.Data,
-				BlockNumber: b.Number, BlockHash: b.Hash, TxHash: tx.Hash,
-				TxIndex: uint(i), Index: logIndex,
-			})
+		for _, l := range r.Logs {
+			l.BlockNumber, l.BlockHash, l.TxHash = b.Number, b.Hash, tx.Hash
+			l.TxIndex, l.Index = uint(i), logIndex
 			logIndex++
 		}
 		r.EffectiveGasPrice = p.effectiveGasPrice(b, tx, r)
 		if tx.Type == types.BlobTxType {
 			// The blob gas used follows from the transaction. The blob gas
-			// price is not supported: it depends on the chain's blob
-			// schedule (update fraction per fork), which block data does not
-			// carry, so it is left nil.
+			// price depends on the chain's blob schedule (update fraction
+			// per fork), which block data does not carry: it stays nil
+			// unless the profile supplies a schedule.
 			r.BlobGasUsed = uint64(len(tx.BlobHashes)) * params.BlobTxBlobGasPerBlob
+			if p.blobSchedule != nil {
+				if price, ok := p.blobSchedule(b); ok {
+					r.BlobGasPrice = price
+				}
+			}
 		}
 		out[i] = r
 	}

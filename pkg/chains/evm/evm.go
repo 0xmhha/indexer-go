@@ -56,6 +56,12 @@ type Profile struct {
 	binaryTxDecoders  map[uint8]BinaryTxDecoder
 	effectiveGasPrice EffectiveGasPriceFunc
 
+	headerDecoder        HeaderDecoder
+	bodyDecoder          BodyDecoder
+	receiptDecoder       ReceiptDecoder
+	binaryReceiptDecoder BinaryReceiptDecoder
+	blobSchedule         BlobSchedule
+
 	accounting chains.NativeAccounting
 	nativeCoin *common.Address
 }
@@ -131,6 +137,10 @@ func New(id string, opts ...Option) *Profile {
 		binaryTxDecoders:  map[uint8]BinaryTxDecoder{},
 		effectiveGasPrice: LondonEffectiveGasPrice,
 	}
+	p.headerDecoder = p.defaultHeaderDecoder
+	p.bodyDecoder = p.defaultBodyDecoder
+	p.receiptDecoder = defaultReceiptDecoder
+	p.binaryReceiptDecoder = defaultBinaryReceiptDecoder
 	for _, o := range opts {
 		o(p)
 	}
@@ -336,11 +346,11 @@ func (p *Profile) DecodeReceipts(raw json.RawMessage) ([]*model.Receipt, error) 
 	}
 	out := make([]*model.Receipt, len(items))
 	err := parallelFor(len(items), func(i int) error {
-		var r types.Receipt
-		if err := r.UnmarshalJSON(items[i]); err != nil {
+		r, err := p.receiptDecoder(items[i])
+		if err != nil {
 			return fmt.Errorf("evm: receipt %d: %w", i, err)
 		}
-		out[i] = gethconv.ReceiptFromGeth(&r)
+		out[i] = r
 		return nil
 	})
 	if err != nil {
