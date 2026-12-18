@@ -199,9 +199,8 @@ func TestIsValidEmail(t *testing.T) {
 		{"user@", false},
 		{"user@example", false},
 		{"user@.", false},
-		// Note: "user@.com" passes validation as the implementation only checks
-		// for @ position and a dot after @ with content after it
-		{"user@.com", true},
+		// A domain may not start with a dot (net/mail rejects it).
+		{"user@.com", false},
 	}
 
 	for _, tt := range tests {
@@ -354,7 +353,10 @@ func TestEmailHandler_BuildMessage(t *testing.T) {
 	subject := "Test Subject"
 	body := "<html>Test Body</html>"
 
-	msg := handler.buildMessage(to, cc, subject, body)
+	msg, err := handler.buildMessage(to, cc, subject, body)
+	if err != nil {
+		t.Fatalf("buildMessage: %v", err)
+	}
 	msgStr := string(msg)
 
 	// Verify headers
@@ -389,7 +391,10 @@ func TestEmailHandler_BuildMessage_DefaultFromName(t *testing.T) {
 	}
 	handler := NewEmailHandler(config, logger)
 
-	msg := handler.buildMessage([]string{"user@example.com"}, nil, "Subject", "Body")
+	msg, err := handler.buildMessage([]string{"user@example.com"}, nil, "Subject", "Body")
+	if err != nil {
+		t.Fatalf("buildMessage: %v", err)
+	}
 	msgStr := string(msg)
 
 	if !strings.Contains(msgStr, "From: Indexer <indexer@example.com>") {

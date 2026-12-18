@@ -62,6 +62,10 @@ func (h *WebhookHandler) Validate(setting *NotificationSetting) error {
 		return fmt.Errorf("invalid webhook URL: %w", err)
 	}
 
+	if err := validateWebhookHeaders(setting.Destination.WebhookHeaders, h.config.SignatureHeader); err != nil {
+		return err
+	}
+
 	// Check allowed hosts if configured
 	if len(h.config.AllowedHosts) > 0 {
 		allowed := false
@@ -118,9 +122,7 @@ func (h *WebhookHandler) Deliver(ctx context.Context, notification *Notification
 	req.Header.Set("X-Event-Type", string(notification.EventType))
 
 	// Add custom headers
-	for key, value := range setting.Destination.WebhookHeaders {
-		req.Header.Set(key, value)
-	}
+	applyCustomHeaders(req, setting.Destination.WebhookHeaders, h.config.SignatureHeader, h.logger)
 
 	// Add signature if secret is configured
 	if setting.Destination.WebhookSecret != "" {

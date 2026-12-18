@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -767,13 +768,13 @@ func deliveryResultToMap(result *notifications.DeliveryResult) map[string]interf
 	}
 }
 
-// errAPIKeyRequired answers a notification operation without a valid API
-// key: settings hold webhook destinations and secrets, and creating one
-// makes the server send requests.
+// errAPIKeyRequired answers an operation that needs an API key without a
+// valid one: notification settings hold webhook destinations and secrets,
+// and creating one makes the server send requests.
 type errAPIKeyRequired struct{}
 
 func (errAPIKeyRequired) Error() string {
-	return "notification operations need an API key (api.keys; X-API-Key header)"
+	return "this operation needs an API key (api.keys; X-API-Key header)"
 }
 
 // Extensions implements gqlerrors.ExtendedError.
@@ -781,15 +782,38 @@ func (errAPIKeyRequired) Extensions() map[string]interface{} {
 	return map[string]interface{}{"code": "UNAUTHENTICATED"}
 }
 
-// requireAPIKey runs resolve only for requests whose API key the server
-// accepted (middleware.APIKeyIdentify).
-func requireAPIKey(resolve graphql.FieldResolveFn) graphql.FieldResolveFn {
+// errScopeRequired answers an operation whose API key lacks its scope.
+type errScopeRequired struct{ scope middleware.Scope }
+
+func (e errScopeRequired) Error() string {
+	return "this operation needs the " + string(e.scope) + " scope (api.key_scopes)"
+}
+
+// Extensions implements gqlerrors.ExtendedError.
+func (errScopeRequired) Extensions() map[string]interface{} {
+	return map[string]interface{}{"code": "FORBIDDEN"}
+}
+
+// requireScope runs resolve only for requests whose API key the server
+// accepted (middleware.APIKeyIdentify) and that holds scope. A request
+// without a key gets UNAUTHENTICATED, one whose key lacks the scope
+// FORBIDDEN.
+func requireScope(scope middleware.Scope, resolve graphql.FieldResolveFn) graphql.FieldResolveFn {
 	return func(p graphql.ResolveParams) (interface{}, error) {
-		if _, ok := middleware.APIKeyFromContext(extractContext(p.Context)); !ok {
+		switch err := middleware.RequireScope(extractContext(p.Context), scope); {
+		case err == nil:
+			return resolve(p)
+		case errors.Is(err, middleware.ErrNoAPIKey):
 			return nil, errAPIKeyRequired{}
+		default:
+			return nil, errScopeRequired{scope: scope}
 		}
-		return resolve(p)
 	}
+}
+
+// requireAPIKey is requireScope for the notification API (notify_write).
+func requireAPIKey(resolve graphql.FieldResolveFn) graphql.FieldResolveFn {
+	return requireScope(middleware.ScopeNotifyWrite, resolve)
 }
 
 // notificationsFor is the notification service as the request's API key

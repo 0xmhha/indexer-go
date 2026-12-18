@@ -111,10 +111,17 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 func (h *Handler) handleMethod(ctx context.Context, method string, params json.RawMessage) (interface{}, *Error) {
 	// Notification settings hold webhook destinations and secrets, and
 	// creating one makes the server send requests: only callers with an
-	// API key the server accepted (middleware.APIKeyIdentify) may use them.
-	if strings.HasPrefix(method, "notification_") {
-		if _, ok := middleware.APIKeyFromContext(ctx); !ok {
-			return nil, NewError(Unauthorized, "notification methods need an API key (api.keys; X-API-Key header)", nil)
+	// API key the server accepted (middleware.APIKeyIdentify) that holds
+	// notify_write may use them. ABI management changes how every log of a
+	// contract is decoded, so it needs admin_abi.
+	switch {
+	case strings.HasPrefix(method, "notification_"):
+		if rpcErr := requireScope(ctx, middleware.ScopeNotifyWrite, "notification methods"); rpcErr != nil {
+			return nil, rpcErr
+		}
+	case method == "setContractABI" || method == "deleteContractABI":
+		if rpcErr := requireScope(ctx, middleware.ScopeAdminABI, method); rpcErr != nil {
+			return nil, rpcErr
 		}
 	}
 	switch method {
@@ -615,4 +622,19 @@ func (h *Handler) receiptToJSON(receipt *types.Receipt) map[string]interface{} {
 	}
 
 	return result
+}
+
+// requireScope returns nil when the request's API key holds scope. It
+// returns Unauthorized when there is no accepted key and Forbidden when the
+// key lacks the scope.
+func requireScope(ctx context.Context, scope middleware.Scope, what string) *Error {
+	err := middleware.RequireScope(ctx, scope)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, middleware.ErrNoAPIKey):
+		return NewError(Unauthorized, what+" need an API key (api.keys; X-API-Key header)", nil)
+	default:
+		return NewError(Forbidden, what+" need the "+string(scope)+" scope (api.key_scopes)", nil)
+	}
 }

@@ -25,6 +25,10 @@ type AuthConfig struct {
 	// APIKeys is the set of valid API keys. Keys map to labels for logging.
 	APIKeys map[string]string
 
+	// KeyScopes maps a key's label to its scopes. A label without an entry
+	// holds DefaultScopes.
+	KeyScopes map[string][]Scope
+
 	// AllowedPaths are paths that bypass authentication (e.g., /health, /metrics).
 	AllowedPaths map[string]bool
 }
@@ -83,6 +87,7 @@ func APIKeyAuth(cfg AuthConfig, logger *zap.Logger) func(http.Handler) http.Hand
 
 			// Store key label in context for downstream handlers
 			ctx := context.WithValue(r.Context(), apiKeyContextKey, label)
+			ctx = WithAPIKeyScopes(ctx, scopesFor(cfg.KeyScopes, label))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -109,6 +114,13 @@ func requestAPIKey(r *http.Request) string {
 // one, and a request with an unknown key is refused (401), so a wrong key
 // is never taken for none. The operations check APIKeyFromContext.
 func APIKeyIdentify(keys map[string]string, logger *zap.Logger) func(http.Handler) http.Handler {
+	return APIKeyIdentifyScoped(keys, nil, logger)
+}
+
+// APIKeyIdentifyScoped is APIKeyIdentify that also loads each accepted
+// key's scopes (label -> scopes; a label without an entry holds
+// DefaultScopes) into the context for RequireScope.
+func APIKeyIdentifyScoped(keys map[string]string, scopes map[string][]Scope, logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			key := requestAPIKey(r)
@@ -122,7 +134,9 @@ func APIKeyIdentify(keys map[string]string, logger *zap.Logger) func(http.Handle
 				writeUnauthorized(w, "invalid API key")
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), apiKeyContextKey, label)))
+			ctx := context.WithValue(r.Context(), apiKeyContextKey, label)
+			ctx = WithAPIKeyScopes(ctx, scopesFor(scopes, label))
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

@@ -974,3 +974,60 @@ func TestNodeFeedRequiresQueuedFullStateIngest(t *testing.T) {
 	cfg.MultiChain.Chains[0].StatePrefetch = nil
 	require.NoError(t, cfg.Validate())
 }
+
+func TestAPIKeyAuthRequiresKeys(t *testing.T) {
+	cfg := &APIConfig{EnableKeyAuth: true}
+	require.Error(t, cfg.validate())
+	cfg.Keys = map[string]string{"web": strings.Repeat("k", minAPIKeyLength)}
+	require.NoError(t, cfg.validate())
+}
+
+func TestKeyScopesValidation(t *testing.T) {
+	key := strings.Repeat("k", minAPIKeyLength)
+	tests := []struct {
+		name    string
+		keys    map[string]string
+		scopes  map[string][]string
+		wantErr bool
+	}{
+		{"none", map[string]string{"ops": key}, nil, false},
+		{"valid", map[string]string{"ops": key}, map[string][]string{"ops": {"ops_admin", "admin_abi"}}, false},
+		{"empty list is allowed (no scopes)", map[string]string{"ops": key}, map[string][]string{"ops": {}}, false},
+		{"unknown scope", map[string]string{"ops": key}, map[string][]string{"ops": {"root"}}, true},
+		{"label without key", map[string]string{"ops": key}, map[string][]string{"ghost": {"ops_admin"}}, true},
+		{"no keys at all", nil, map[string][]string{"ops": {"ops_admin"}}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := (&APIConfig{Keys: tc.keys, KeyScopes: tc.scopes}).validate()
+			if tc.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+// A rejected URL is reported without its user information, path and query:
+// providers put API keys there.
+func TestValidationErrorsDoNotEchoURLSecrets(t *testing.T) {
+	const secretURL = "ftp://user:fake-pass@node.example/v2/api_key_123?token=x"
+	tests := map[string]func(c *Config){
+		"ws_endpoint":        func(c *Config) { c.RPC.WSEndpoint = secretURL },
+		"fallback_endpoints": func(c *Config) { c.RPC.FallbackEndpoints = []string{secretURL} },
+	}
+	for name, mutate := range tests {
+		t.Run(name, func(t *testing.T) {
+			cfg := NewConfig()
+			cfg.RPC.Endpoint = "http://localhost:8545"
+			mutate(cfg)
+			err := cfg.Validate()
+			require.Error(t, err)
+			for _, secret := range []string{"fake-pass", "api_key_123", "token=x"} {
+				require.NotContains(t, err.Error(), secret)
+			}
+			require.Contains(t, err.Error(), name)
+		})
+	}
+}

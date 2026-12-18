@@ -17,6 +17,7 @@ import (
 	"github.com/ethereum/go-ethereum/rpc"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/rpcpool"
 )
 
@@ -110,7 +111,7 @@ func NewClient(cfg *Config) (*Client, error) {
 		rpcClient, err = rpc.DialOptions(ctx, pool.Primary(), rpc.WithHTTPClient(&http.Client{Transport: pool}))
 	} else {
 		if len(cfg.Fallbacks) > 0 {
-			return nil, fmt.Errorf("fallback endpoints need an HTTP(S) primary endpoint, not %q", cfg.Endpoint)
+			return nil, fmt.Errorf("fallback endpoints need an HTTP(S) primary endpoint, not %q", urlredact.URL(cfg.Endpoint))
 		}
 		rpcClient, err = rpc.DialContext(ctx, cfg.Endpoint)
 	}
@@ -118,7 +119,7 @@ func NewClient(cfg *Config) (*Client, error) {
 		if pool != nil {
 			pool.Close()
 		}
-		return nil, fmt.Errorf("failed to connect to RPC endpoint: %w", err)
+		return nil, fmt.Errorf("failed to connect to RPC endpoint: %w", urlredact.Error(err))
 	}
 
 	ethClient := ethclient.NewClient(rpcClient)
@@ -138,7 +139,7 @@ func NewClient(cfg *Config) (*Client, error) {
 	}
 
 	logger.Info("connected to Ethereum RPC",
-		zap.String("endpoint", cfg.Endpoint))
+		zap.String("endpoint", urlredact.URL(cfg.Endpoint)))
 
 	return client, nil
 }

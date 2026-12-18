@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -228,10 +229,19 @@ func (s *Server) setupMiddleware() {
 		)
 	}
 
+	// CORS answers a browser's preflight (which cannot carry an API key)
+	// and marks every response to an allowed origin, so it runs before the
+	// API key middleware; the other requests still need their key.
+	if s.config.EnableCORS {
+		s.router.Use(apimiddleware.CORS(s.origins))
+	}
+
 	// API key authentication middleware (if enabled)
+	scopes, _ := s.config.keyScopes() // validated by Config.Validate
 	if s.config.EnableAPIKeyAuth {
 		authCfg := apimiddleware.AuthConfig{
-			APIKeys: s.config.APIKeys,
+			APIKeys:   s.config.APIKeys,
+			KeyScopes: scopes,
 			AllowedPaths: map[string]bool{
 				"/health":  true,
 				"/version": true,
@@ -245,13 +255,8 @@ func (s *Server) setupMiddleware() {
 	} else if len(s.config.APIKeys) > 0 {
 		// Keys identify callers of the operations that need one (the
 		// notification API); the rest of the API stays open.
-		s.router.Use(apimiddleware.APIKeyIdentify(s.config.APIKeys, s.logger))
+		s.router.Use(apimiddleware.APIKeyIdentifyScoped(s.config.APIKeys, scopes, s.logger))
 		s.logger.Info("API keys configured for protected operations", zap.Int("configured_keys", len(s.config.APIKeys)))
-	}
-
-	// CORS headers on every response to an allowed origin
-	if s.config.EnableCORS {
-		s.router.Use(apimiddleware.CORS(s.origins))
 	}
 }
 
@@ -437,6 +442,17 @@ type SubscribersResponse struct {
 // handleSubscribers handles the subscribers endpoint
 func (s *Server) handleSubscribers(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+
+	// Subscriber details are operational data: ops_admin only.
+	if err := apimiddleware.RequireScope(r.Context(), apimiddleware.ScopeOpsAdmin); err != nil {
+		status, msg := http.StatusForbidden, "the ops_admin scope is required (api.key_scopes)"
+		if errors.Is(err, apimiddleware.ErrNoAPIKey) {
+			status, msg = http.StatusUnauthorized, "an API key is required"
+		}
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+		return
+	}
 
 	// Check if EventBus is configured
 	if s.eventBus == nil {

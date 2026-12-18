@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/0xmhha/indexer-go/execwire/configfile"
+	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/feed"
 	"github.com/0xmhha/indexer-go/pkg/window"
 	"gopkg.in/yaml.v3"
@@ -295,6 +297,15 @@ type APIConfig struct {
 	// sent in the X-API-Key header. Environment: INDEXER_API_KEYS as
 	// "label:key,label:key".
 	Keys map[string]string `yaml:"keys"`
+	// KeyScopes grants scopes to a key's label (label -> scopes; scopes:
+	// public_read, agent_read, notify_write, admin_abi, admin_verify,
+	// ops_admin). A label without an entry holds notify_write only. The
+	// ABI, contract registration and /subscribers operations need
+	// admin_abi, admin_abi and ops_admin.
+	KeyScopes map[string][]string `yaml:"key_scopes"`
+	// EnableKeyAuth makes every request except /health, /version and
+	// /metrics need a valid key. It needs Keys.
+	EnableKeyAuth bool `yaml:"enable_api_key_auth"`
 	// RateLimit limits the requests of each client address.
 	RateLimit APIRateLimitConfig `yaml:"rate_limit"`
 	// GraphQL bounds what one GraphQL request may ask for.
@@ -1499,14 +1510,14 @@ func (c *Config) validateMultiChain() error {
 		}
 		seen[ch.ID] = true
 		if !strings.HasPrefix(ch.RPCEndpoint, "http://") && !strings.HasPrefix(ch.RPCEndpoint, "https://") {
-			return fmt.Errorf("multichain.chains[%d] (%s): rpc_endpoint %q is not an HTTP(S) URL", i, ch.ID, ch.RPCEndpoint)
+			return fmt.Errorf("multichain.chains[%d] (%s): rpc_endpoint %q is not an HTTP(S) URL", i, ch.ID, urlredact.URL(ch.RPCEndpoint))
 		}
 		if ch.WSEndpoint != "" && !strings.HasPrefix(ch.WSEndpoint, "ws://") && !strings.HasPrefix(ch.WSEndpoint, "wss://") {
-			return fmt.Errorf("multichain.chains[%d] (%s): ws_endpoint %q is not a WebSocket URL", i, ch.ID, ch.WSEndpoint)
+			return fmt.Errorf("multichain.chains[%d] (%s): ws_endpoint %q is not a WebSocket URL", i, ch.ID, urlredact.URL(ch.WSEndpoint))
 		}
 		for _, e := range ch.FallbackEndpoints {
 			if !strings.HasPrefix(e, "http://") && !strings.HasPrefix(e, "https://") {
-				return fmt.Errorf("multichain.chains[%d] (%s): fallback_endpoints: %q is not an HTTP(S) URL", i, ch.ID, e)
+				return fmt.Errorf("multichain.chains[%d] (%s): fallback_endpoints: %q is not an HTTP(S) URL", i, ch.ID, urlredact.URL(e))
 			}
 		}
 	}
@@ -1546,11 +1557,11 @@ func (c *Config) Validate() error {
 	}
 	for _, e := range c.RPC.FallbackEndpoints {
 		if !strings.HasPrefix(e, "http://") && !strings.HasPrefix(e, "https://") {
-			return fmt.Errorf("rpc.fallback_endpoints: %q is not an HTTP(S) URL", e)
+			return fmt.Errorf("rpc.fallback_endpoints: %q is not an HTTP(S) URL", urlredact.URL(e))
 		}
 	}
 	if c.RPC.WSEndpoint != "" && !strings.HasPrefix(c.RPC.WSEndpoint, "ws://") && !strings.HasPrefix(c.RPC.WSEndpoint, "wss://") {
-		return fmt.Errorf("rpc.ws_endpoint: %q is not a WebSocket URL", c.RPC.WSEndpoint)
+		return fmt.Errorf("rpc.ws_endpoint: %q is not a WebSocket URL", urlredact.URL(c.RPC.WSEndpoint))
 	}
 	if c.RPC.Timeout <= 0 {
 		return fmt.Errorf("RPC timeout must be positive")
@@ -1721,6 +1732,17 @@ func (a *APIConfig) validate() error {
 			return fmt.Errorf("api.keys: %q and %q have the same key", other, label)
 		}
 		seen[key] = label
+	}
+	if a.EnableKeyAuth && len(a.Keys) == 0 {
+		return fmt.Errorf("api.enable_api_key_auth needs api.keys")
+	}
+	for label, names := range a.KeyScopes {
+		if _, ok := a.Keys[label]; !ok {
+			return fmt.Errorf("api.key_scopes: %q has no key in api.keys", label)
+		}
+		if _, err := middleware.ParseScopes(names); err != nil {
+			return fmt.Errorf("api.key_scopes: %q: %w", label, err)
+		}
 	}
 	for _, p := range a.TrustedProxies {
 		if _, err := netip.ParsePrefix(p); err == nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 )
 
@@ -135,7 +136,7 @@ func logStartupInfo(log *zap.Logger, cfg *config.Config, opts StartOptions) {
 		zap.String("version", opts.Build.Version),
 		zap.String("commit", opts.Build.Commit),
 		zap.String("build_time", opts.Build.Time),
-		zap.String("rpc_endpoint", cfg.RPC.Endpoint),
+		zap.String("rpc_endpoint", urlredact.URL(cfg.RPC.Endpoint)),
 		zap.String("db_driver", cfg.Database.Driver),
 		zap.String("db_path", cfg.Database.Path),
 		zap.Uint64("start_height", cfg.Indexer.StartHeight),

@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/graphql-go/graphql"
 )
@@ -58,7 +59,7 @@ func (b *SchemaBuilder) WithDynamicContractQueries() *SchemaBuilder {
 				Description: "Contract registration input",
 			},
 		},
-		Resolve: s.resolveRegisterContract,
+		Resolve: requireScope(middleware.ScopeAdminABI, s.resolveRegisterContract),
 	}
 	b.mutations["unregisterContract"] = &graphql.Field{
 		Type:        graphql.NewNonNull(graphql.Boolean),
@@ -69,7 +70,7 @@ func (b *SchemaBuilder) WithDynamicContractQueries() *SchemaBuilder {
 				Description: "Contract address to unregister",
 			},
 		},
-		Resolve: s.resolveUnregisterContract,
+		Resolve: requireScope(middleware.ScopeAdminABI, s.resolveUnregisterContract),
 	}
 
 	return b
