@@ -71,6 +71,9 @@ func (p *Profile) DecodeBlockRLP(header, body []byte) (*model.Block, error) {
 	if err != nil {
 		return nil, fmt.Errorf("evm: decode header RLP: %w", err)
 	}
+	if _, err := headerNumber(head); err != nil {
+		return nil, err
+	}
 	content, rest, err := rlp.SplitList(body)
 	if err != nil || len(rest) != 0 {
 		return nil, fmt.Errorf("evm: block %d: body is not an RLP list", head.Number)
