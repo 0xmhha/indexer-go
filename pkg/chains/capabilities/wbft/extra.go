@@ -9,10 +9,8 @@ import (
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
-var (
-	rlpZeroUint  = []byte{0x80} // uint 0
-	rlpEmptyList = []byte{0xc0} // absent (nil) seal
-)
+// rlpEmptyList is an absent (nil) seal.
+var rlpEmptyList = []byte{0xc0}
 
 // SplitExtra decodes extra as the element list of layout l and returns the
 // elements as raw RLP values. It fails when extra is not an RLP list or does
@@ -29,13 +27,24 @@ func SplitExtra(extra []byte, l Layout) ([]rlp.RawValue, error) {
 }
 
 // FilteredExtra re-encodes the extra data with preparedSeal and committedSeal
-// cleared and round reset, keeping every other element byte for byte.
+// cleared and round reset to 0, keeping every other element byte for byte.
 func FilteredExtra(extra []byte, l Layout) ([]byte, error) {
+	return FilteredExtraForRound(extra, l, 0)
+}
+
+// FilteredExtraForRound is FilteredExtra with the round set to round instead
+// of 0. A seal signs the header filtered this way with the round it was
+// produced in.
+func FilteredExtraForRound(extra []byte, l Layout, round uint32) ([]byte, error) {
 	elems, err := SplitExtra(extra, l)
 	if err != nil {
 		return nil, err
 	}
-	elems[indexRound] = rlpZeroUint
+	encodedRound, err := rlp.EncodeToBytes(round)
+	if err != nil {
+		return nil, fmt.Errorf("encode WBFT round: %w", err)
+	}
+	elems[indexRound] = encodedRound
 	elems[indexPreparedSeal] = rlpEmptyList
 	elems[indexCommittedSeal] = rlpEmptyList
 	return rlp.EncodeToBytes(elems)

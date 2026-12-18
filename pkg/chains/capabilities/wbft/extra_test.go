@@ -146,3 +146,24 @@ func TestExtraRLPRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, wbft.StableNet.Elements())
 }
+
+func TestFilteredExtraForRound(t *testing.T) {
+	for _, l := range []wbft.Layout{wbft.Standard, wbft.StableNet} {
+		extra := encode(t, elems(l, 4, 0x10, big.NewInt(5), epoch()))
+		zero, err := wbft.FilteredExtra(extra, l)
+		require.NoError(t, err)
+		same, err := wbft.FilteredExtraForRound(extra, l, 0)
+		require.NoError(t, err)
+		require.Equal(t, zero, same)
+
+		// Round 4 is what the header already carries; only the seals go.
+		kept, err := wbft.FilteredExtraForRound(extra, l, 4)
+		require.NoError(t, err)
+		want := elems(l, 4, 0x10, big.NewInt(5), epoch())
+		want[6], want[7] = (*wbft.AggregatedSealRLP)(nil), (*wbft.AggregatedSealRLP)(nil)
+		require.Equal(t, encode(t, want), kept)
+
+		_, err = wbft.FilteredExtraForRound([]byte{0x01}, l, 4)
+		require.Error(t, err)
+	}
+}
