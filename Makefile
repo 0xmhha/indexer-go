@@ -1,4 +1,4 @@
-.PHONY: all build build-all check-chain clean test test-short test-chain test-race test-cache-lifecycle test-postgres test-slo test-examples lint lint-install coverage help
+.PHONY: all build build-all check-chain check-ast clean test test-short test-chain test-race test-cache-lifecycle test-postgres test-slo test-examples lint lint-install coverage help
 
 # Variables
 # CHAIN selects the binary: empty builds indexer (generic EVM, ./cmd/indexer),
@@ -88,6 +88,13 @@ test-ci-short:
 	cd execwire && $(GOTEST) -short -count=1 -timeout=5m ./...
 	cd x/stablenet/executor && $(GOTEST) -short -count=1 -timeout=5m ./...
 	cd x/stablenet/nativecfg && $(GOTEST) -short -count=1 -timeout=5m ./...
+
+## check-ast: Check import cycles and bounded contexts on the tools/astgraph import graph (written under build/)
+check-ast:
+	python3 -B -m unittest scripts/test_check_ast_boundaries.py
+	@mkdir -p $(BUILD_DIR)/astgraph
+	cd tools/astgraph && $(GOCMD) run . -dir ../.. -out ../../$(BUILD_DIR)/astgraph
+	python3 -B scripts/check_ast_boundaries.py --graph $(BUILD_DIR)/astgraph/graph.json
 
 ## test-ci-postgres-short: One fsync-on core publication/fence/ACK/pool smoke pass
 test-ci-postgres-short:

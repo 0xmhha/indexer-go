@@ -19,7 +19,8 @@ class Scope(unittest.TestCase):
                 self.assertEqual(scope.classify(paths), {"code": False, "arc": False, "full": False, "docs_only": True})
 
     def test_code_and_unknown_paths_are_conservative_but_go_does_not_rebuild_rust(self):
-        for path in ["pkg/app/app.go", "pkg/storage/postgres/migrations/0024.sql", "execwire/codec.go", ".github/workflows/ci.yml", "Makefile", "configs/example.yaml", "testdata/fixture.json", "unexpected-file"]:
+        for path in ["pkg/app/app.go", "pkg/storage/postgres/migrations/0024.sql", "execwire/codec.go", ".github/workflows/ci.yml", "Makefile", "configs/example.yaml", "testdata/fixture.json", "unexpected-file",
+                     "scripts/check_ast_boundaries.py", "scripts/test_check_ast_boundaries.py", "scripts/testdata/ast_boundaries.baseline.json"]:
             with self.subTest(path=path):
                 result = scope.classify([path])
                 self.assertTrue(result["code"])
