@@ -69,6 +69,12 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 		filter.ToBlock = latestHeight
 	}
 
+	// An explicit range that ends before it starts is refused, as go-ethereum
+	// does (a ToBlock of 0 is open-ended).
+	if filterParam.FromBlock != nil && filterParam.ToBlock != nil && filter.ToBlock != 0 && filter.FromBlock > filter.ToBlock {
+		return nil, errInvalidBlockRange()
+	}
+
 	// Parse address filter
 	if filterParam.Address != nil {
 		switch addr := filterParam.Address.(type) {

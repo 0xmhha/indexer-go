@@ -191,23 +191,33 @@ func TestGetLogsBlockHashKeepsOnlyThatBlock(t *testing.T) {
 	assert.Equal(t, "0x0", got[0].(map[string]interface{})["logIndex"])
 }
 
-// TestGetLogsInvertedRangeReadsNothing: from after to is empty, as on other
-// nodes, and never reaches the stores (which answer it with an error, or with
-// the open range when a toBlock of 0 meets a head that moved).
-func TestGetLogsInvertedRangeReadsNothing(t *testing.T) {
+// TestGetLogsInvertedRangeIsAnError: from after to is refused as go-ethereum
+// refuses it (-32000, "invalid block range params"), without reading the stores.
+func TestGetLogsInvertedRangeIsAnError(t *testing.T) {
 	for name, filter := range map[string]string{
-		"from after to":     `{"fromBlock":"0x20","toBlock":"0x10"}`,
-		"from above latest": `{"fromBlock":"0xc351","toBlock":"0x0"}`,
+		"from after to":                `{"fromBlock":"0x20","toBlock":"0x10"}`,
+		"from above latest, to latest": `{"fromBlock":"0xc351","toBlock":"0x0"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, store := newLogLimitServer(1)
 			defer s.Close()
-			res, err := logQuery(s, filter)
-			require.Nil(t, err)
-			assert.Empty(t, res)
+			_, err := logQuery(s, filter)
+			require.NotNil(t, err)
+			assert.Equal(t, InvalidBlockRange, err.Code)
+			assert.Equal(t, "invalid block range params", err.Message)
 			assert.Empty(t, store.calls)
 		})
 	}
+}
+
+// TestNewFilterInvertedRangeIsAnError: eth_newFilter refuses an explicit inverted range too.
+func TestNewFilterInvertedRangeIsAnError(t *testing.T) {
+	s, _ := newLogLimitServer(1)
+	defer s.Close()
+	_, err := s.HandleMethodDirect(context.Background(), "eth_newFilter", json.RawMessage(`[{"fromBlock":"0x20","toBlock":"0x10"}]`))
+	require.NotNil(t, err)
+	assert.Equal(t, InvalidBlockRange, err.Code)
+	assert.Equal(t, 0, s.handler.filterManager.FilterCount())
 }
 
 // TestGetLogsEmptyChainReadsNothing: with no indexed block the latest height is 0

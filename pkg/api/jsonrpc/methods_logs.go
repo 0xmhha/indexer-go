@@ -187,8 +187,8 @@ const (
 // range over maxLogsBlockRange blocks before reading anything and stops once
 // more than maxLogsRows logs have been read (LimitExceeded). The upper bound is
 // fixed once, here, and every read names its own range, so a head that moves
-// during the call widens nothing. An inverted range or an empty chain returns
-// no logs without a read.
+// during the call widens nothing. An empty chain returns no logs without a read,
+// and an inverted range is an error (InvalidBlockRange), as go-ethereum answers it.
 func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
 	from, to := filter.FromBlock, filter.ToBlock
 	if to == 0 {
@@ -199,11 +199,13 @@ func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([
 		}
 		to = latest
 	}
-	if to == 0 || from > to {
-		// Nothing is indexed, or the range is inverted. Neither is read: the
-		// stores answer an inverted range with an error, and would read a
-		// ToBlock of 0 as "up to latest" if the head moved meanwhile.
+	if to == 0 {
+		// Nothing is indexed. It is not read: a ToBlock of 0 would be read as
+		// "up to latest" if the head moved meanwhile.
 		return nil, nil
+	}
+	if from > to {
+		return nil, errInvalidBlockRange()
 	}
 	if to-from >= maxLogsBlockRange {
 		return nil, NewError(LimitExceeded, fmt.Sprintf("query exceeds max block range %d", maxLogsBlockRange), nil)
@@ -243,6 +245,10 @@ func logsOfBlock(logs []*model.Log, hash common.Hash) []*model.Log {
 		}
 	}
 	return kept
+}
+
+func errInvalidBlockRange() *Error {
+	return NewError(InvalidBlockRange, "invalid block range params", nil)
 }
 
 func rowLimitError() *Error {
