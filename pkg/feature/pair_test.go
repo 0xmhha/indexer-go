@@ -54,3 +54,17 @@ func TestTransactionsKeepGethViewWhenPresent(t *testing.T) {
 	require.Equal(t, uint64(2), got[1].GethTx.Nonce())
 	require.Equal(t, b.GethReceipts[0], got[1].GethReceipt)
 }
+
+// Two transactions with the same hash both pair with the receipt of that
+// hash that comes last, as before the go-ethereum view was optional.
+func TestTransactionsDuplicateHashPairWithLastReceipt(t *testing.T) {
+	h := common.Hash{7}
+	b := &feature.Block{
+		Model:    &model.Block{Transactions: []*model.Transaction{{Hash: h}, {Hash: h}}},
+		Receipts: []*model.Receipt{{TxHash: h, Status: 0}, {TxHash: h, Status: 1}},
+	}
+	got := b.Transactions()
+	require.Len(t, got, 2)
+	require.Equal(t, uint64(1), got[0].Receipt.Status)
+	require.Equal(t, uint64(1), got[1].Receipt.Status)
+}

@@ -48,3 +48,12 @@ E4-3 코드 전에 `TestTransactionsWithoutGethView`(쌍 0개)와 `TestHandleBlo
 | race count200 | 새 동시성 코드가 없어 돌리지 않았다 |
 
 PostgreSQL(`make test-postgres`)은 돌리지 않았다. 저장 코드를 바꾸지 않았다.
+
+## 리뷰 반영 (문서 주석)
+
+리뷰 결과는 mergeable이었고 동작은 바꾸지 않았다.
+
+- F1: `BinaryTxDecoder` 주석에 "유형 4 디코더는 `AuthList`를 채워야 한다"를 더했다.
+- F2: `ProcessUserOpsFromBlock`(블록 해시는 모델 `Hash`, 번들러는 모델 `From`), `IsSetCodeTransaction`, `GetSetCodeAuthorizationCount`, `ProcessModuleEventsFromBlock`의 doc을 모델 기준으로 고쳤다. `getTransactionSender` 주석은 코드대로 "모델 `From`을 돌려주고, `From`이 비어 있을 때만 영 주소"로 바로잡았다.
+- F4: 같은 해시를 가진 트랜잭션 둘이 마지막 영수증과 짝이 되는 동작을 `TestTransactionsDuplicateHashPairWithLastReceipt`로 고정했다.
+- origin/main(`5677f3b`) 위로 rebase했다.

@@ -35,7 +35,10 @@ func NewModuleProcessor(logger *zap.Logger, storage ModuleIndexer) *ModuleProces
 	}
 }
 
-// ProcessModuleEventsFromBlock processes all module events from a block's receipts
+// ProcessModuleEventsFromBlock processes all module events from a block's model
+// receipts. The block number and time come from the model block; receipts that
+// failed are skipped and every receipt is read, whether or not the block holds
+// its transaction.
 func (p *ModuleProcessor) ProcessModuleEventsFromBlock(
 	ctx context.Context,
 	block *model.Block,

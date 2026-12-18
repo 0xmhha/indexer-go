@@ -336,12 +336,14 @@ func ExtractSetCodeAuthorizationsFromTx(
 	return records
 }
 
-// IsSetCodeTransaction checks if a transaction is a SetCode transaction
+// IsSetCodeTransaction reports whether the model transaction is an EIP-7702
+// SetCode transaction, judged by its Type as the chain reports it.
 func IsSetCodeTransaction(tx *model.Transaction) bool {
 	return tx.Type == setCodeTxType
 }
 
-// GetSetCodeAuthorizationCount returns the number of authorizations in a SetCode transaction
+// GetSetCodeAuthorizationCount returns the length of the model transaction's
+// AuthList, or 0 when it is not a SetCode transaction.
 func GetSetCodeAuthorizationCount(tx *model.Transaction) int {
 	if tx.Type != setCodeTxType {
 		return 0

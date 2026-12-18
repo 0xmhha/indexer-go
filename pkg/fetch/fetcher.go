@@ -428,8 +428,10 @@ func buildReceiptMap(receipts []*model.Receipt) map[common.Hash]*model.Receipt {
 	return receiptMap
 }
 
-// getTransactionSender returns the sender the chain profile recovered for the
-// transaction: the zero address when the profile could not recover one.
+// getTransactionSender returns the transaction's model From, the sender the
+// chain profile recovered. Profiles fail decoding when recovery fails, so From
+// is set for every decoded block; it is the zero address only when From was
+// left unset. A nil transaction is not supported.
 func getTransactionSender(tx *model.Transaction) common.Address {
 	return tx.From
 }

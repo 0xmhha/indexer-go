@@ -49,6 +49,8 @@ func (p *UserOpProcessor) SetEntryPoints(entryPoints map[common.Address]userop.E
 
 // ProcessUserOpsFromBlock processes all ERC-4337 UserOperations from a block's receipts.
 // It scans all transaction receipts for known EntryPoint event logs and extracts UserOp data.
+// The recorded block hash is the model block's Hash (as the chain reports it) and the
+// bundler of each UserOperation is the transaction's model From.
 func (p *UserOpProcessor) ProcessUserOpsFromBlock(
 	ctx context.Context,
 	block *model.Block,
