@@ -218,9 +218,18 @@ api:
   #   비례한다(커서 after는 깊이와 무관하다). offset이 상한(기본 10,000)을 넘으면 저장소를 읽지
   #   않고 거절한다. GraphQL은 extensions.code: OFFSET_TOO_LARGE(extensions.offset, extensions.limit,
   #   HTTP 200), JSON-RPC는 -32602(data.code: OFFSET_TOO_LARGE), REST /v1은 HTTP 400이다. 체인 확장의
-  #   목록도 같다. 상한과 같은 값은 통과한다. 음수 offset은 0으로 읽는다. 깊은 페이지는 after
-  #   커서(pageInfo.endCursor, JSON-RPC nextCursor)나 블록 범위로 읽는다. Etherscan 호환 /api는
-  #   page/offset 인자가 없어 해당하지 않는다.
+  #   목록도 같다. 상한과 같은 값은 통과한다. JSON-RPC는 offset 키를 encoding/json처럼 대소문자
+  #   구분 없이 찾는다("OFFSET", "Offset"도 같다). 상한은 음수를 따지지 않고, 음수가 어떻게 되는지는
+  #   이전 동작 그대로 API마다 다르다. GraphQL과 대부분의 JSON-RPC 방법은 0으로 읽고, REST /v1은
+  #   HTTP 400이며, stablenet systemcontracts JSON-RPC(getProposals, getMintEvents, getBurnEvents)는
+  #   음수를 저장소에 그대로 넘긴다. 깊은 페이지는 after 커서(pageInfo.endCursor, JSON-RPC nextCursor)나
+  #   블록 범위로 읽는다. REST는 after를 받는 경로(addresses/<address>/transactions)에서만 after를
+  #   권하고 blocks, transactions는 블록 범위(numberFrom/numberTo, blockNumberFrom/blockNumberTo)를
+  #   권한다. Etherscan 호환 /api는 page/offset 인자가 없어 해당하지 않는다.
+  #   max_offset을 10,000보다 크게 올려도 블록 범위 없는 GraphQL transactions/logs의 10,000 한도는
+  #   그대로다. 그 두 질의는 offset이 10,000을 넘으면 따로 오류("offset above 10000 requires a block
+  #   range")를 낸다(extensions.code 없음). 프로그램이 만드는 pkg/api Config의 MaxOffset은 0이면
+  #   기본값(10,000), 음수이면 상한 없음이다. 설정 파일의 값은 1 이상이어야 한다.
 
   # 요청 크기와 호출 상한(고정값, 설정으로 바꾸지 않는다):
   # - 복잡도: limit를 생략하거나 0 이하로 준 페이지 필드는 그 리졸버가 돌려주는 기본
