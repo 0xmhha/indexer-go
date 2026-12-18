@@ -16,6 +16,50 @@ func (c *Config) Validate() error {
 	if err := c.validateExecution(); err != nil {
 		return err
 	}
+	if err := c.validateOperations(); err != nil {
+		return err
+	}
+	if err := c.validateNodeFeed(); err != nil {
+		return err
+	}
+	if err := c.validateRPCEndpoint(); err != nil {
+		return err
+	}
+	if err := c.validateMultiChain(); err != nil {
+		return err
+	}
+	if err := c.validateRPC(); err != nil {
+		return err
+	}
+	if err := c.validateIngestPolicy(); err != nil {
+		return err
+	}
+	if err := c.validateDatabase(); err != nil {
+		return err
+	}
+	if err := c.API.validate(); err != nil {
+		return err
+	}
+	if err := c.validateNotifications(); err != nil {
+		return err
+	}
+	if err := c.validateLog(); err != nil {
+		return err
+	}
+	if err := c.validateIndexer(); err != nil {
+		return err
+	}
+	if err := c.validateEventBus(); err != nil {
+		return err
+	}
+	if err := c.validateNode(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateOperations checks window storage, the operations guard and its observation.
+func (c *Config) validateOperations() error {
 	if err := c.WindowStorage.Validate(); err != nil {
 		return fmt.Errorf("window_storage: %w", err)
 	}
@@ -25,17 +69,29 @@ func (c *Config) Validate() error {
 	if c.Operations.Observation != nil && c.Operations.Observation.Enabled && (c.Database.Driver != DriverPostgres || c.Database.Postgres.MaxConns != 4) {
 		return fmt.Errorf("operations.observation requires PostgreSQL max_conns=4")
 	}
+	return nil
+}
+
+// validateNodeFeed checks the node feed socket.
+func (c *Config) validateNodeFeed() error {
 	if !c.MultiChainMode() && c.Source.NodeFeedSocket != "" && (!filepath.IsAbs(c.Source.NodeFeedSocket) || !c.Indexer.AcquisitionQueue || !c.Indexer.StatePrefetch || c.Source.EraDir != "" || c.DeclaredMode()) {
 		return fmt.Errorf("source.node_feed_socket requires an absolute path, full mode, acquisition_queue, state_prefetch and no era archive")
 	}
+	return nil
+}
+
+// validateRPCEndpoint checks the RPC endpoint.
+func (c *Config) validateRPCEndpoint() error {
 	// Validate RPC configuration (multichain mode reads each chain's
 	// endpoint from its entry)
 	if c.RPC.Endpoint == "" && !c.MultiChainMode() {
 		return fmt.Errorf("RPC endpoint is required")
 	}
-	if err := c.validateMultiChain(); err != nil {
-		return err
-	}
+	return nil
+}
+
+// validateRPC checks the RPC client settings.
+func (c *Config) validateRPC() error {
 	if c.RPC.RateLimit < 0 {
 		return fmt.Errorf("rpc.rate_limit must not be negative")
 	}
@@ -50,6 +106,11 @@ func (c *Config) Validate() error {
 	if c.RPC.Timeout <= 0 {
 		return fmt.Errorf("RPC timeout must be positive")
 	}
+	return nil
+}
+
+// validateIngestPolicy checks the removed ingest paths, finality and mode.
+func (c *Config) validateIngestPolicy() error {
 	if isFalse(c.Indexer.AtomicBlock) || isFalse(c.Indexer.ProfileSource) {
 		return fmt.Errorf("indexer.atomic_block: false and indexer.profile_source: false select ingest paths removed after v0.1.0; remove these settings (or run v0.1.0)")
 	}
@@ -68,7 +129,11 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("invalid indexer.mode %q, must be one of: full, declared", c.Indexer.Mode)
 	}
+	return nil
+}
 
+// validateDatabase checks the database.
+func (c *Config) validateDatabase() error {
 	// Validate database configuration
 	switch c.Database.Driver {
 	case "", DriverPebble:
@@ -88,10 +153,11 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("invalid database.driver %q, must be one of: %s, %s", c.Database.Driver, DriverPebble, DriverPostgres)
 	}
+	return nil
+}
 
-	if err := c.API.validate(); err != nil {
-		return err
-	}
+// validateNotifications checks the notification limits.
+func (c *Config) validateNotifications() error {
 	if c.Notifications.MaxSettingsPerOwner < 0 {
 		return fmt.Errorf("notifications.max_settings_per_owner cannot be negative (0 removes the limit)")
 	}
@@ -101,7 +167,11 @@ func (c *Config) Validate() error {
 	if c.Notifications.DestinationRateLimit < 0 || c.Notifications.DestinationBurst < 0 {
 		return fmt.Errorf("notifications.destination_rate_limit and destination_burst cannot be negative (a rate of 0 removes the cap)")
 	}
+	return nil
+}
 
+// validateLog checks logging.
+func (c *Config) validateLog() error {
 	// Validate log configuration
 	validLogLevels := map[string]bool{
 		"debug": true,
@@ -120,7 +190,11 @@ func (c *Config) Validate() error {
 	if !validLogFormats[c.Log.Format] {
 		return fmt.Errorf("invalid log format %q, must be one of: json, console", c.Log.Format)
 	}
+	return nil
+}
 
+// validateIndexer checks the ingest pipeline limits.
+func (c *Config) validateIndexer() error {
 	// Validate indexer configuration
 	if c.Indexer.QueueBlocks < 0 || c.Indexer.QueueBlocks > 65536 || c.Indexer.QueueMaxBytes < 0 {
 		return fmt.Errorf("invalid acquisition queue limits")
@@ -143,7 +217,11 @@ func (c *Config) Validate() error {
 	if c.Indexer.ChunkSize <= 0 {
 		return fmt.Errorf("chunk size must be positive")
 	}
+	return nil
+}
 
+// validateEventBus checks the event bus.
+func (c *Config) validateEventBus() error {
 	// Validate EventBus configuration
 	validEventBusTypes := map[string]bool{
 		"local":  true,
@@ -160,7 +238,11 @@ func (c *Config) Validate() error {
 	if c.EventBus.HistorySize < 0 {
 		return fmt.Errorf("eventbus history size cannot be negative")
 	}
+	return nil
+}
 
+// validateNode checks the node role.
+func (c *Config) validateNode() error {
 	// Validate Node configuration
 	switch c.NodeRole() {
 	case RoleAll, RoleIngest:
@@ -176,7 +258,6 @@ func (c *Config) Validate() error {
 	if c.NodeRole() != RoleAll && c.MultiChainMode() {
 		return fmt.Errorf("node.role %s is not supported in multi-chain mode yet; use %s", c.Node.Role, RoleAll)
 	}
-
 	return nil
 }
 
