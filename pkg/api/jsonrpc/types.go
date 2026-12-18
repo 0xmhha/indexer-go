@@ -37,6 +37,7 @@ const (
 	InternalError  = -32603
 	FilterNotFound = -32000 // Custom error code for filter not found
 	Unauthorized   = -32001 // A method that needs an API key was called without one
+	Forbidden      = -32002 // The API key lacks the scope the method needs
 )
 
 // NewError creates a new JSON-RPC error

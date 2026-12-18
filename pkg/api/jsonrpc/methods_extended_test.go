@@ -679,6 +679,9 @@ func TestABIMethods(t *testing.T) {
 		assert.Equal(t, 0, m["count"])
 	})
 
+	// ABI management needs a key with the admin_abi scope.
+	ctx = keyContext("abi-admin", middleware.ScopeAdminABI)
+
 	t.Run("SetContractABI_MissingParams", func(t *testing.T) {
 		_, err := server.HandleMethodDirect(ctx, "setContractABI", json.RawMessage(`[]`))
 		require.NotNil(t, err)
