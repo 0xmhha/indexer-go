@@ -145,20 +145,9 @@ func (p *Profile) DecodeHeaderRLP(raw []byte) (*model.Block, error) {
 	if len(raw) == 0 || len(raw) > 64<<10 {
 		return nil, fmt.Errorf("evm: header RLP size")
 	}
-	h, fields, e := p.decodeHeader(raw)
+	b, e := p.headerDecoder(raw)
 	if e != nil {
 		return nil, e
-	}
-	if _, e := headerNumber(h); e != nil {
-		return nil, e
-	}
-	b := headerToModel(h)
-	b.Hash, e = p.hashHeader(h, fields)
-	if e != nil {
-		return nil, e
-	}
-	if fields != nil {
-		b.Ext.Set(headerFieldsKey, fields)
 	}
 	return b, nil
 }
