@@ -105,6 +105,9 @@ func (s *Source) BlockWithReceipts(_ context.Context, n uint64) (*model.Block, [
 		return nil, nil, fmt.Errorf("era: index points block %d at block %d", n, b.Number)
 	}
 	rs, err := s.profile.DeriveReceipts(b, rb.Receipts)
+	if errors.Is(err, chains.ErrPreByzantiumReceipt) {
+		return nil, nil, fmt.Errorf("era: block %d: %w", n, err) // the receipts match; the model cannot hold them
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", source.ErrInconsistentReceipts, err)
 	}

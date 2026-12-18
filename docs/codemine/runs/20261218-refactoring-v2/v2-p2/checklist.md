@@ -75,7 +75,7 @@
 
 - [ ] h1 RED: `WithBinaryTxDecoder(0x7f, d)`의 디코더가 호출되는지 확인하는 테스트를 쓰고 실패를 확인한다.
 - [ ] h1 GREEN: `binary.go:181`을 `<=`로 고친다. 골든에 `0x7f` 입력이 없음을 확인한다.
-- [ ] h2: 사용자 결정 D9 전까지 시작하지 않는다.
+- [x] h2: 결정 D9(축소판)에 따라 비잔티움 이전 영수증을 `ErrPreByzantiumReceipt`로 멈춘다. `PostState` 필드와 블롭 가스 가격은 Phase 3B로 미룬다. 근거는 `progress-h2.md`, `review-h2.md`다.
 
 ## Phase 2 마감(검증 서브에이전트)
 

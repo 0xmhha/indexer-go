@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/semaphore"
 
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -305,6 +306,10 @@ func (f *Fetcher) runAcquired(ctx context.Context) error {
 				continue
 			}
 			err = rollbackErr
+		}
+		if errors.Is(err, chains.ErrPreByzantiumReceipt) {
+			f.logger.Error("Stopping: the block's receipts carry no status (pre-Byzantium); this indexer cannot store them", zap.Error(err))
+			return err
 		}
 		f.logger.Error("Acquisition pipeline failed", zap.Error(err))
 		if err := sleepCtx(ctx, f.config.RetryDelay); err != nil {

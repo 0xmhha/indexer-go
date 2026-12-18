@@ -329,6 +329,7 @@ WEMIX 헤더(`go-wemix/core/types/block.go:71-102`, `go-wbft/core/types/block.go
 - pre-Byzantium: `DeriveReceipts`는 `PostStateOrStatus`가 1바이트 `0x01`일 때만 성공으로 본다(`binary.go`의 `len(dec.PostStateOrStatus) == 1 && dec.PostStateOrStatus[0] == 1` 분기). 32바이트 상태 루트 영수증은 실패(`Status` 0)로 기록된다. `model.Receipt`에는 `PostState` 필드가 없다(`pkg/core/model/model.go:128` 부근에서 `Status`, `BlobGasPrice`만 확인). 고치려면 모델 필드와 저장 코덱(`codec.go`)을 추가해야 하므로 저장 형식 변경이다. Phase 3B 이후의 계약 변경으로 옮기는 것을 권고한다.
 - 블롭 가스 가격: `pkg/core/model/model.go:133`이 "소스가 계산할 수 없으면 nil(era1: 미지원)"로 정의하고, `CLAUDE.md`가 era1 블롭 가스 가격을 의도적으로 비운다고 적는다(`binary.go:267-272`의 주석도 같다). 이를 채우는 일은 `WithBlobSchedule`(P2-d의 훅)에 포크별 스케줄을 공급하는 신규 기능이다. 체인별 스케줄 데이터와 소스 간 동치 증명이 필요하다. 이번 Phase 밖으로 옮긴다.
 - 결정 D9: 두 항목을 Phase 3B 이후 별도 설계로 옮겨도 되는지 묻는다. 추천은 옮기는 것이다.
+- D9 결과(후보 C, 축소판 h2): 비잔티움 이전 영수증은 `ErrPreByzantiumReceipt`로 멈춘다. 거부는 영수증 디코딩(`DecodeReceipts`, `DeriveReceipts`)에서 하므로 영수증 Status를 쓰지 않는 경로도 같은 높이에서 멈춘다. declared 모드가 era1을 읽는 경로(`internal/source/era/logs.go`의 `BlockWithReceipts`, `Headers`)와 `evmstate`, `evmblob` 공급자가 그렇다. 이 동작은 바꾸지 않았고 허용 여부는 사용자 판단이다. 대상 체인은 제네시스부터 비잔티움이라 영향이 없다. 센티널 주석(`pkg/chains/profile.go`)과 `docs/CHAIN_CUSTOMIZATION.md`에 적었다.
 
 **이 Phase에서 하지 않는 설계서 항목**
 

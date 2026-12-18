@@ -57,6 +57,8 @@ func (*Profile) Detect(info chains.NodeInfo) bool {
 
 `BinaryProfile`은 선택 사항이다. 이를 구현한 profile만 era1 입력을 받는다. 고유 거래의 JSON decoder를 더했다면 binary decoder도 같은 규칙으로 구현하거나 해당 binary 입력을 명시적으로 거부한다. archive receipt는 실행 gasUsed·거래 위치·effective gas price 등을 복원해야 하며, JSON 경로와 같은 입력에서 대조한다. 현 EVM binary 구현은 blob gas price를 복원하지 않으므로 nil을 정확한 0으로 해석하지 않는다.
 
+비잔티움 이전 영수증(`status` 대신 32바이트 상태 루트)은 지원하지 않는다. 모델에 상태 루트 필드가 없어 틀린 `Status`로 저장할 수 없으므로, 그런 블록을 처음 읽는 높이에서 `chains.ErrPreByzantiumReceipt`로 인덱싱이 멈춘다. 건너뛰지 않고 그 아래 블록은 모두 저장된다. 영수증 상태를 쓰지 않는 읽기 경로(declared 모드의 era1 등)도 같은 높이에서 멈춘다.
+
 ## 4. Native 회계와 상태
 
 `NativeAccounting.NativeDeltas(ctx, block, receipts, env)`는 주소별 변화량을 돌려준다. `balance.native`가 이를 저장한다. 다음을 체인 규칙에 맞게 구분한다.
