@@ -2,6 +2,7 @@ package jsonrpc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -84,4 +85,40 @@ func TestFilterIDCollisionRetriesOnce(t *testing.T) {
 	_, err := fm.NewFilter(BlockFilterType, nil, 0, false)
 	require.Error(t, err)
 	assert.Equal(t, 2, fm.FilterCount(), "an existing filter is not overwritten")
+}
+
+func TestFilterCapRejectsExcess(t *testing.T) {
+	fm := newTestFilterManager(t)
+	var first string
+	for i := 0; i < maxFilters; i++ {
+		id := mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
+		if i == 0 {
+			first = id
+		}
+	}
+	_, err := fm.NewFilter(BlockFilterType, nil, 0, false)
+	require.ErrorIs(t, err, ErrTooManyFilters)
+	assert.Equal(t, maxFilters, fm.FilterCount())
+
+	// Uninstalling one makes room again; the others are untouched.
+	require.True(t, fm.RemoveFilter(first))
+	_ = mustNewFilter(t, fm, BlockFilterType, nil, 0, false)
+	assert.Equal(t, maxFilters, fm.FilterCount())
+}
+
+func TestEthNewFilterAtCapReturnsLimitExceeded(t *testing.T) {
+	s, _ := newLogLimitServer(0)
+	defer s.Close()
+	for i := 0; i < maxFilters; i++ {
+		mustNewFilter(t, s.handler.filterManager, BlockFilterType, nil, 0, false)
+	}
+	for _, method := range []string{"eth_newFilter", "eth_newBlockFilter", "eth_newPendingTransactionFilter"} {
+		params := json.RawMessage(`[]`)
+		if method == "eth_newFilter" {
+			params = json.RawMessage(`[{}]`)
+		}
+		_, err := s.HandleMethodDirect(context.Background(), method, params)
+		require.NotNil(t, err, method)
+		assert.Equal(t, LimitExceeded, err.Code, method)
+	}
 }

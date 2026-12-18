@@ -120,6 +120,9 @@ func (fm *FilterManager) NewFilter(filterType FilterType, logFilter *port.LogFil
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
+	if len(fm.filters) >= maxFilters {
+		return "", ErrTooManyFilters
+	}
 	id, err := fm.generateID()
 	if err != nil {
 		return "", err
@@ -302,6 +305,14 @@ func (fm *FilterManager) Close() {
 // filterIDBytes is the entropy of a filter ID: 128 bits, so a caller cannot
 // guess another caller's ID.
 const filterIDBytes = 16
+
+// maxFilters is the most filters a manager holds at once. Filters expire
+// after the manager's timeout, so the limit only bites while they are
+// created faster than they expire.
+const maxFilters = 4096
+
+// ErrTooManyFilters is returned by NewFilter when maxFilters filters are active.
+var ErrTooManyFilters = errors.New("jsonrpc: too many active filters")
 
 // errFilterIDCollision is returned when two random IDs in a row were taken.
 var errFilterIDCollision = errors.New("jsonrpc: could not draw an unused filter id")

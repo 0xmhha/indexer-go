@@ -3,6 +3,7 @@ package jsonrpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -389,6 +390,9 @@ func (h *Handler) advanceFilter(ctx context.Context, id string, height uint64) {
 // newFilter creates a filter, turning the manager's errors into JSON-RPC errors.
 func (h *Handler) newFilter(t FilterType, lf *port.LogFilter, lastBlock uint64, decode bool) (string, *Error) {
 	id, err := h.filterManager.NewFilter(t, lf, lastBlock, decode)
+	if errors.Is(err, ErrTooManyFilters) {
+		return "", NewError(LimitExceeded, "too many active filters", nil)
+	}
 	if err != nil {
 		h.logger.Error("failed to create filter", zap.Error(err))
 		return "", NewError(InternalError, "failed to create filter", nil)
