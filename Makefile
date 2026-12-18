@@ -1,4 +1,4 @@
-.PHONY: all build build-all check-chain clean test test-short test-chain test-race test-cache-lifecycle test-postgres test-slo test-examples lint lint-install coverage generate tools help
+.PHONY: all build build-all check-chain clean test test-short test-chain test-race test-cache-lifecycle test-postgres test-slo test-examples lint lint-install coverage help
 
 # Variables
 # CHAIN selects the binary: empty builds indexer (generic EVM, ./cmd/indexer),
@@ -25,7 +25,6 @@ GOCMD=go
 GOBUILD=$(GOCMD) build
 GOCLEAN=$(GOCMD) clean
 GOTEST=$(GOCMD) test
-GOGET=$(GOCMD) get
 GOMOD=$(GOCMD) mod
 GOFMT=$(GOCMD) fmt
 GOVET=$(GOCMD) vet
@@ -177,13 +176,6 @@ vet:
 	@echo "Running go vet..."
 	$(GOVET) ./...
 
-## generate: Generate GraphQL code
-generate:
-	@echo "Generating GraphQL code..."
-	@which gqlgen > /dev/null || (echo "gqlgen not found. Install with: make tools" && exit 1)
-	$(GOCMD) run github.com/99designs/gqlgen generate
-	@echo "Code generation complete"
-
 ## mod-download: Download dependencies
 mod-download:
 	@echo "Downloading dependencies..."
@@ -198,13 +190,6 @@ mod-tidy:
 mod-verify:
 	@echo "Verifying dependencies..."
 	$(GOMOD) verify
-
-## tools: Install development tools
-tools:
-	@echo "Installing development tools..."
-	@which gqlgen > /dev/null || $(GOGET) github.com/99designs/gqlgen
-	@$(MAKE) lint-install
-	@echo "Tools installed"
 
 ## run: Run the indexer (dev)
 run: build-dev
