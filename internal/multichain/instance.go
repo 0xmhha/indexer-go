@@ -189,10 +189,12 @@ func (ci *ChainInstance) Stop(ctx context.Context) error {
 		select {
 		case <-starting:
 		case <-ctx.Done():
+			// Do not return: the start may already have handed its indexer to
+			// the run goroutine. Take it below and close it once the run ends.
+			// If the start has not assigned it yet, it sees its cancelled
+			// runCtx under statusMu and closes the indexer itself, so exactly
+			// one side owns it. The late start leaves the status alone.
 			ci.logger.Warn("chain instance stop timed out waiting for its start to end")
-			// The late start sees its cancelled runCtx and leaves the status alone.
-			ci.setStatus(StatusStopped)
-			return nil
 		}
 	}
 

@@ -173,6 +173,36 @@ func TestStartDuringCancelledStartTailIsRefused(t *testing.T) {
 	require.EqualValues(t, 0, second.runs.Load(), "no second indexer runs after Stop")
 }
 
+// TestStopTimedOutDuringStartTailClosesIndexer: Stop runs, with an already
+// ended context, after Start has handed the indexer to the run goroutine but
+// before Start returns (fixed from the log of its last step, so the order
+// needs no sleeping). Stop gives up waiting for the start, yet the indexer
+// must still be closed once its run has ended, and the chain must hold none.
+func TestStopTimedOutDuringStartTailClosesIndexer(t *testing.T) {
+	idx := newLifecycleIndexer()
+	var ci *ChainInstance
+	var once sync.Once
+	stopErr := make(chan error, 1)
+	hook := zap.Hooks(func(e zapcore.Entry) error {
+		if e.Message == "chain instance started successfully" {
+			once.Do(func() { stopErr <- ci.Stop(cancelledContext()) })
+		}
+		return nil
+	})
+	ci = NewChainInstance(testChainConfig("stop-tail"), func(context.Context, *ChainConfig) (Indexer, error) {
+		return idx, nil
+	}, zap.New(discardCore(), hook))
+
+	require.NoError(t, ci.Start(t.Context()))
+	require.NoError(t, <-stopErr)
+
+	require.Equal(t, StatusStopped, ci.Status())
+	require.Eventually(t, func() bool { return idx.closes.Load() == 1 }, lifecycleWithin, lifecycleTick,
+		"the started indexer was never closed")
+	require.Never(t, func() bool { return idx.closes.Load() > 1 }, lifecycleNever, lifecycleTick, "closed more than once")
+	require.Nil(t, ci.runningIndexer(), "the stopped chain still holds its indexer")
+}
+
 // TestConcurrentStartStopHasNoRace: starts and stops from several
 // goroutines neither panic nor race (run with -race).
 func TestConcurrentStartStopHasNoRace(t *testing.T) {

@@ -77,7 +77,6 @@ func TestFactoryFailureAfterStopKeepsStopped(t *testing.T) {
 // up waiting for it and marked the chain Stopped. The failure is dropped.
 func TestRunFailureAfterStopKeepsStopped(t *testing.T) {
 	idx := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(), gate: make(chan struct{})}
-	stopIndexerBus(t, &idx.lifecycleIndexer)
 	var ci *ChainInstance
 	var once sync.Once
 	hook := zap.Hooks(func(e zapcore.Entry) error {
@@ -151,7 +150,6 @@ func TestRunFailureDuringStopKeepsStopping(t *testing.T) {
 // failure policy.
 func TestStaleRunFailureKeepsNewStart(t *testing.T) {
 	old := &gatedFailingIndexer{lifecycleIndexer: *newLifecycleIndexer(), gate: make(chan struct{})}
-	stopIndexerBus(t, &old.lifecycleIndexer)
 	next := newLifecycleIndexer()
 	var calls atomic.Int32
 	factory := func(context.Context, *ChainConfig) (Indexer, error) {
@@ -194,13 +192,4 @@ func TestStaleRunFailureKeepsNewStart(t *testing.T) {
 	stopCtx, cancel := context.WithTimeout(t.Context(), lifecycleWithin)
 	defer cancel()
 	require.NoError(t, ci.Stop(stopCtx))
-}
-
-// stopIndexerBus stops the event bus of an indexer whose Stop used an already
-// ended context. Such a Stop can return while Start's tail still owns the
-// start (instance.go:188-196) and then never closes the indexer, so goleak
-// would see the bus. Production code is not changed here.
-func stopIndexerBus(t *testing.T, idx *lifecycleIndexer) {
-	t.Helper()
-	t.Cleanup(idx.bus.Stop)
 }
