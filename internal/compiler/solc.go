@@ -1,7 +1,10 @@
 package compiler
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,15 +15,68 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
+)
+
+const (
+	// defaultSolcBaseURL is the official solc binary host.
+	defaultSolcBaseURL = "https://binaries.soliditylang.org"
+	// solcDownloadTimeout bounds one HTTP request of a download.
+	solcDownloadTimeout = 120 * time.Second
+	// solcListFile is the build index published beside the binaries.
+	solcListFile = "list.json"
+	// maxSolcBinaryBytes caps one compiler download (solc binaries are tens of MiB).
+	maxSolcBinaryBytes int64 = 128 << 20
+	// maxSolcListBytes caps the build index download.
+	maxSolcListBytes int64 = 8 << 20
+	// solcFileMode is the mode of an installed compiler binary.
+	solcFileMode os.FileMode = 0o755
 )
 
 // versionRegex validates solc version strings (e.g., "0.8.20", "0.8.20+commit.a1b2c3d4")
 var versionRegex = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\+commit\.[0-9a-fA-F]+)?$`)
 
+// solcWaitDelay bounds how long Wait lingers on solc's output pipes after the
+// process was killed by a deadline, so a grandchild holding a pipe cannot
+// delay the timeout error.
+const solcWaitDelay = time.Second
+
+// allowedEVMVersions lists the --evm-version values solc accepts. A value
+// outside this set is refused before solc runs so a request cannot place an
+// arbitrary string into solc's option parsing. solc rejects versions it does
+// not support itself, so the list is not split per solc version.
+var allowedEVMVersions = map[string]struct{}{
+	"homestead":        {},
+	"tangerineWhistle": {},
+	"spuriousDragon":   {},
+	"byzantium":        {},
+	"constantinople":   {},
+	"petersburg":       {},
+	"istanbul":         {},
+	"berlin":           {},
+	"london":           {},
+	"paris":            {},
+	"shanghai":         {},
+	"cancun":           {},
+	"prague":           {},
+	"osaka":            {},
+}
+
 // SolcCompiler implements the Compiler interface using solc binary
 type SolcCompiler struct {
 	config *Config
+
+	// downloadBaseURL overrides defaultSolcBaseURL; tests point it at a local server.
+	downloadBaseURL string
+	// downloadClient overrides the default download HTTP client.
+	downloadClient *http.Client
+	// maxBinaryBytes overrides maxSolcBinaryBytes when positive.
+	maxBinaryBytes int64
+	// maxListBytes overrides maxSolcListBytes when positive.
+	maxListBytes int64
+	// downloadMu serializes downloads so concurrent callers of one version fetch it once.
+	downloadMu sync.Mutex
 }
 
 // NewSolcCompiler creates a new Solidity compiler instance
@@ -79,9 +135,7 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 	args := s.buildSolcArgs(opts, sourceFile)
 
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
-	if cancel != nil {
-		defer cancel()
-	}
+	defer cancel()
 
 	output, err := s.executeSolcCommand(compileCtx, solcPath, args)
 	if err != nil {
@@ -111,13 +165,12 @@ func (s *SolcCompiler) isStandardJsonInput(sourceCode string) bool {
 // compileWithStandardJson compiles using Standard JSON Input format
 func (s *SolcCompiler) compileWithStandardJson(ctx context.Context, solcPath string, opts *CompilationOptions) (*CompilationResult, error) {
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
-	if cancel != nil {
-		defer cancel()
-	}
+	defer cancel()
 
 	// Execute solc with --standard-json flag
 	cmd := exec.CommandContext(compileCtx, solcPath, "--standard-json")
 	cmd.Stdin = strings.NewReader(opts.SourceCode)
+	cmd.WaitDelay = solcWaitDelay
 
 	output, err := cmd.Output()
 	if err != nil {
@@ -250,6 +303,17 @@ func (s *SolcCompiler) validateCompilationOptions(opts *CompilationOptions) erro
 		return err
 	}
 
+	return validateEVMVersion(opts.EVMVersion)
+}
+
+// validateEVMVersion accepts an empty value or a name from allowedEVMVersions.
+func validateEVMVersion(evmVersion string) error {
+	if evmVersion == "" {
+		return nil
+	}
+	if _, ok := allowedEVMVersions[evmVersion]; !ok {
+		return fmt.Errorf("%w: %q", ErrInvalidEVMVersion, evmVersion)
+	}
 	return nil
 }
 
@@ -341,18 +405,23 @@ func (s *SolcCompiler) buildSolcArgs(opts *CompilationOptions, sourceFile string
 	return args
 }
 
-// createCompilationContext creates a context with timeout for compilation
+// createCompilationContext creates the context a solc run uses. opts.Timeout,
+// when set, is the parent, and MaxCompilationTime is always applied on top so
+// a caller context without a deadline cannot lift the limit; the earlier
+// deadline wins. The caller must call the returned cancel function.
 func (s *SolcCompiler) createCompilationContext(ctx context.Context, opts *CompilationOptions) (context.Context, context.CancelFunc) {
+	parent := ctx
 	if opts.Timeout != nil {
-		return opts.Timeout, nil
+		parent = opts.Timeout
 	}
 
-	return context.WithTimeout(ctx, time.Duration(s.config.MaxCompilationTime)*time.Second)
+	return context.WithTimeout(parent, time.Duration(s.config.MaxCompilationTime)*time.Second)
 }
 
 // executeSolcCommand executes the solc command and returns the output
 func (s *SolcCompiler) executeSolcCommand(ctx context.Context, solcPath string, args []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, solcPath, args...)
+	cmd.WaitDelay = solcWaitDelay
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
@@ -461,66 +530,230 @@ func (s *SolcCompiler) ListVersions() ([]string, error) {
 	return versions, nil
 }
 
-// DownloadVersion downloads a specific compiler version
+// DownloadVersion downloads a specific compiler version.
+//
+// The binary is accepted only if its SHA-256 equals the value the host
+// publishes in list.json beside it, it is within maxSolcBinaryBytes, and it
+// is installed with an atomic rename so a failed or cancelled download leaves
+// no executable behind. list.json and the binary share one origin, so this
+// guards against corruption and substitution in transit, not against a
+// compromised host. If the version is already installed the call is a no-op,
+// which also lets concurrent callers of one version fetch it once.
 func (s *SolcCompiler) DownloadVersion(ctx context.Context, version string) error {
 	if err := validateVersion(version); err != nil {
 		return err
 	}
 
-	// Determine platform
-	platform := runtime.GOOS
-	if platform != "linux" && platform != "darwin" && platform != "windows" {
-		return fmt.Errorf("unsupported platform: %s", platform)
+	dir, filePrefix, ext, err := solcPlatform()
+	if err != nil {
+		return err
 	}
 
-	// Build download URL
-	// Using solc-bin repository: https://binaries.soliditylang.org/
-	baseURL := "https://binaries.soliditylang.org"
-	var downloadURL string
+	baseURL := s.baseURL()
+	if !strings.HasPrefix(baseURL, "https://") {
+		return fmt.Errorf("%w: solc download url must use https", ErrInvalidVersion)
+	}
 
-	switch platform {
+	s.downloadMu.Lock()
+	defer s.downloadMu.Unlock()
+
+	available, err := s.IsVersionAvailable(version)
+	if err != nil {
+		return fmt.Errorf("failed to check version availability: %w", err)
+	}
+	if available {
+		return nil
+	}
+
+	listURL := fmt.Sprintf("%s/%s/%s", baseURL, dir, solcListFile)
+	build, err := s.lookupBuild(ctx, listURL, filePrefix, ext, version)
+	if err != nil {
+		return err
+	}
+
+	binaryURL := fmt.Sprintf("%s/%s/%s", baseURL, dir, build.Path)
+	return s.fetchAndInstall(ctx, binaryURL, build.sum, s.getCompilerPath(version), version)
+}
+
+// solcPlatform returns the solc-bin directory, file prefix and extension of
+// the running platform.
+func solcPlatform() (dir, filePrefix, ext string, err error) {
+	switch runtime.GOOS {
 	case "linux":
-		downloadURL = fmt.Sprintf("%s/linux-amd64/solc-linux-amd64-v%s", baseURL, version)
+		return "linux-amd64", "solc-linux-amd64", "", nil
 	case "darwin":
-		downloadURL = fmt.Sprintf("%s/macosx-amd64/solc-macosx-amd64-v%s", baseURL, version)
+		return "macosx-amd64", "solc-macosx-amd64", "", nil
 	case "windows":
-		downloadURL = fmt.Sprintf("%s/windows-amd64/solc-windows-amd64-v%s.exe", baseURL, version)
+		return "windows-amd64", "solc-windows-amd64", ".exe", nil
+	default:
+		return "", "", "", fmt.Errorf("unsupported platform: %s", runtime.GOOS)
+	}
+}
+
+// solcBuild is one list.json entry resolved for download.
+type solcBuild struct {
+	Path string
+	sum  []byte
+}
+
+// lookupBuild reads list.json and returns the build for version with its checksum.
+func (s *SolcCompiler) lookupBuild(ctx context.Context, listURL, filePrefix, ext, version string) (*solcBuild, error) {
+	body, err := s.getBounded(ctx, listURL, s.listLimit())
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch solc build list: %w", err)
 	}
 
-	// Download compiler binary
-	req, err := http.NewRequestWithContext(ctx, "GET", downloadURL, nil)
-	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
+	var list struct {
+		Builds []struct {
+			Path       string `json:"path"`
+			Version    string `json:"version"`
+			Prerelease string `json:"prerelease"`
+			SHA256     string `json:"sha256"`
+		} `json:"builds"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, fmt.Errorf("failed to parse solc build list: %w", err)
 	}
 
-	httpClient := &http.Client{Timeout: 120 * time.Second}
-	resp, err := httpClient.Do(req)
+	wantPath := filePrefix + "-v" + version + ext
+	fullVersion := strings.Contains(version, "+commit.")
+	for _, b := range list.Builds {
+		matches := b.Path == wantPath
+		if !fullVersion {
+			matches = b.Version == version && b.Prerelease == "" && strings.HasPrefix(b.Path, filePrefix+"-v")
+		}
+		if !matches {
+			continue
+		}
+		sum, err := hex.DecodeString(strings.TrimPrefix(b.SHA256, "0x"))
+		if err != nil || len(sum) != sha256.Size {
+			return nil, fmt.Errorf("%w: build list has an invalid sha256 for %s", ErrChecksumMismatch, b.Path)
+		}
+		return &solcBuild{Path: b.Path, sum: sum}, nil
+	}
+
+	return nil, fmt.Errorf("%w: %s", ErrVersionNotListed, version)
+}
+
+// getBounded fetches url and reads at most limit bytes; a longer body is an error.
+func (s *SolcCompiler) getBounded(ctx context.Context, url string, limit int64) ([]byte, error) {
+	resp, err := s.get(ctx, url)
 	if err != nil {
-		return fmt.Errorf("failed to download compiler: %w", err)
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("failed to download compiler: status %d", resp.StatusCode)
-	}
-
-	// Save compiler binary
-	solcPath := s.getCompilerPath(version)
-	file, err := os.OpenFile(solcPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return fmt.Errorf("failed to create compiler file: %w", err)
+		return nil, err
 	}
-	if _, err := io.Copy(file, resp.Body); err != nil {
-		_ = file.Close()
-		return fmt.Errorf("failed to save compiler binary: %w", err)
+	if int64(len(data)) > limit {
+		return nil, ErrDownloadTooLarge
+	}
+	return data, nil
+}
+
+// get issues a GET and requires status 200. The caller closes the body.
+func (s *SolcCompiler) get(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	resp, err := s.httpClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to download compiler: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("failed to download compiler: status %d", resp.StatusCode)
+	}
+	return resp, nil
+}
+
+// fetchAndInstall downloads url into a temporary file in BinDir, checks size
+// and SHA-256, then renames it to dest. The temporary file never survives a failure.
+func (s *SolcCompiler) fetchAndInstall(ctx context.Context, url string, wantSum []byte, dest, version string) (err error) {
+	limit := s.binaryLimit()
+
+	resp, err := s.get(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.ContentLength > limit {
+		return ErrDownloadTooLarge
 	}
 
-	// The binary is complete only once the file is closed without error.
-	if err := file.Close(); err != nil {
+	// The leading dot keeps the file out of ListVersions while it is incomplete.
+	tmp, err := os.CreateTemp(s.config.BinDir, ".solc-"+version+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("failed to create temporary compiler file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	hasher := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(resp.Body, limit+1))
+	if err != nil {
 		return fmt.Errorf("failed to save compiler binary: %w", err)
 	}
+	if n > limit {
+		return ErrDownloadTooLarge
+	}
+	if !bytes.Equal(hasher.Sum(nil), wantSum) {
+		return ErrChecksumMismatch
+	}
 
+	if err = tmp.Sync(); err != nil {
+		return fmt.Errorf("failed to save compiler binary: %w", err)
+	}
+	if err = tmp.Close(); err != nil {
+		return fmt.Errorf("failed to save compiler binary: %w", err)
+	}
+	if err = os.Chmod(tmpPath, solcFileMode); err != nil {
+		return fmt.Errorf("failed to set compiler permissions: %w", err)
+	}
+	if err = os.Rename(tmpPath, dest); err != nil {
+		return fmt.Errorf("failed to install compiler binary: %w", err)
+	}
 	return nil
+}
+
+// binaryLimit returns the size limit of a compiler binary.
+func (s *SolcCompiler) binaryLimit() int64 {
+	if s.maxBinaryBytes > 0 {
+		return s.maxBinaryBytes
+	}
+	return maxSolcBinaryBytes
+}
+
+// listLimit returns the size limit of list.json.
+func (s *SolcCompiler) listLimit() int64 {
+	if s.maxListBytes > 0 {
+		return s.maxListBytes
+	}
+	return maxSolcListBytes
+}
+
+// baseURL returns the download host, honoring the test override.
+func (s *SolcCompiler) baseURL() string {
+	if s.downloadBaseURL != "" {
+		return strings.TrimRight(s.downloadBaseURL, "/")
+	}
+	return defaultSolcBaseURL
+}
+
+// httpClient returns the download client, honoring the test override.
+func (s *SolcCompiler) httpClient() *http.Client {
+	if s.downloadClient != nil {
+		return s.downloadClient
+	}
+	return &http.Client{Timeout: solcDownloadTimeout}
 }
 
 // Close releases compiler resources

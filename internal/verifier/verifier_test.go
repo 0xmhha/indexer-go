@@ -55,11 +55,6 @@ func (m *mockCompiler) Close() error {
 
 // --- Tests ---
 
-func TestConstants(t *testing.T) {
-	assert.Greater(t, MinBytecodeSimilarityThreshold, 0.9)
-	assert.Less(t, MinBytecodeSimilarityThreshold, 1.0)
-}
-
 func TestErrorSentinels(t *testing.T) {
 	assert.True(t, errors.Is(ErrBytecodeMismatch, ErrBytecodeMismatch))
 	assert.True(t, errors.Is(ErrNoDeployedCode, ErrNoDeployedCode))
@@ -164,7 +159,7 @@ func TestStripMetadata_OldPattern(t *testing.T) {
 
 func TestStripMetadata_NewPattern(t *testing.T) {
 	// New pattern: a264697066735822
-	bytecode := "6080604052" + "a264697066735822" + strings.Repeat("cd", 32) + "64736f6c634300081400"
+	bytecode := "6080604052" + "a264697066735822" + strings.Repeat("cd", 34) + "64736f6c63430008140033"
 	v := &ContractVerifier{config: &Config{}}
 
 	result := v.stripMetadata(bytecode)
@@ -182,45 +177,6 @@ func TestStripMetadata_NoMetadata(t *testing.T) {
 func TestStripMetadata_Empty(t *testing.T) {
 	v := &ContractVerifier{config: &Config{}}
 	assert.Equal(t, "", v.stripMetadata(""))
-}
-
-// --- calculateSimilarity tests ---
-
-func TestCalculateSimilarity_Identical(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	sim := v.calculateSimilarity("abcdef", "abcdef")
-	assert.Equal(t, 1.0, sim)
-}
-
-func TestCalculateSimilarity_CompletelyDifferent(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	sim := v.calculateSimilarity("aaaaaa", "bbbbbb")
-	assert.Equal(t, 0.0, sim)
-}
-
-func TestCalculateSimilarity_PartialMatch(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	// "abcd" vs "abef" → 2 match out of 4
-	sim := v.calculateSimilarity("abcd", "abef")
-	assert.InDelta(t, 0.5, sim, 0.01)
-}
-
-func TestCalculateSimilarity_DifferentLengths(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	// "abcdef" vs "abc" → 3 match out of 6 (max len)
-	sim := v.calculateSimilarity("abcdef", "abc")
-	assert.InDelta(t, 0.5, sim, 0.01)
-}
-
-func TestCalculateSimilarity_BothEmpty(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	assert.Equal(t, 1.0, v.calculateSimilarity("", ""))
-}
-
-func TestCalculateSimilarity_OneEmpty(t *testing.T) {
-	v := &ContractVerifier{config: &Config{}}
-	assert.Equal(t, 0.0, v.calculateSimilarity("abc", ""))
-	assert.Equal(t, 0.0, v.calculateSimilarity("", "abc"))
 }
 
 // --- CompareBytecode tests ---
@@ -251,8 +207,8 @@ func TestCompareBytecode_MetadataVariance(t *testing.T) {
 
 	// Same code, different metadata
 	code := "6080604052348015600e5780fd5b50"
-	deployed := code + "a264697066735822" + strings.Repeat("aa", 32) + "64736f6c634300081400"
-	compiled := code + "a264697066735822" + strings.Repeat("bb", 32) + "64736f6c634300081400"
+	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
+	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
 	match, err := v.CompareBytecode(deployed, compiled, "")
 	require.NoError(t, err)
@@ -360,13 +316,13 @@ func TestCompareBytecodeWithImmutables_DiffOnlyInImmutables(t *testing.T) {
 	assert.True(t, match)
 }
 
-func TestCompareBytecodeWithImmutables_NoRefs_FallsBackToSimilarity(t *testing.T) {
+func TestCompareBytecodeWithImmutables_NoRefs_MetadataOnlyDiff(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
 	// Very similar bytecodes (differ by just metadata)
 	code := strings.Repeat("60", 100)
-	deployed := code + "a264697066735822" + strings.Repeat("aa", 32) + "end"
-	compiled := code + "a264697066735822" + strings.Repeat("bb", 32) + "end"
+	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
+	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
 	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
 	require.NoError(t, err)
@@ -406,17 +362,17 @@ func TestCompareBytecodeWithoutMetadata_SameCodeDiffMeta(t *testing.T) {
 	assert.True(t, match)
 }
 
-func TestCompareBytecodeWithoutMetadata_HighSimilarity(t *testing.T) {
+func TestCompareBytecodeWithoutMetadata_HighSimilarityRejected(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
-	// 97% similar (above threshold)
+	// 97% similar: no longer accepted, only exact matches verify
 	base := strings.Repeat("60", 100)
 	deployed := base[:197] + "aaa" // change last 3 chars
 	compiled := base
 
 	match, err := v.compareBytecodeWithoutMetadata(deployed, compiled)
 	require.NoError(t, err)
-	assert.True(t, match)
+	assert.False(t, match)
 }
 
 func TestCompareBytecodeWithoutMetadata_LowSimilarity(t *testing.T) {
@@ -476,14 +432,6 @@ func TestHexEncoding(t *testing.T) {
 
 // --- max function test ---
 
-func TestMax(t *testing.T) {
-	assert.Equal(t, 5, max(3, 5))
-	assert.Equal(t, 5, max(5, 3))
-	assert.Equal(t, 3, max(3, 3))
-	assert.Equal(t, 0, max(0, 0))
-	assert.Equal(t, 0, max(-1, 0))
-}
-
 // --- Integration-style tests (all internal, no network) ---
 
 func TestVerificationWorkflow_MatchingBytecode(t *testing.T) {
@@ -523,8 +471,8 @@ func TestVerificationWorkflow_MetadataDifference(t *testing.T) {
 	}
 
 	// Same code, different metadata
-	deployed := code + "a264697066735822" + strings.Repeat("aa", 32) + "64736f6c634300081400"
-	compiled := code + "a264697066735822" + strings.Repeat("bb", 32) + "64736f6c634300081400"
+	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
+	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
 	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
 	require.NoError(t, err)
@@ -599,8 +547,8 @@ func TestRealWorldLikeBytecodeComparison(t *testing.T) {
 		"ffffffff16815260200190815260200160002081905550"
 
 	// Different IPFS hashes in metadata
-	metaDeployed := "a264697066735822" + fmt.Sprintf("%064x", 12345) + "64736f6c634300081400"
-	metaCompiled := "a264697066735822" + fmt.Sprintf("%064x", 67890) + "64736f6c634300081400"
+	metaDeployed := "a264697066735822" + fmt.Sprintf("%068x", 12345) + "64736f6c63430008140033"
+	metaCompiled := "a264697066735822" + fmt.Sprintf("%068x", 67890) + "64736f6c63430008140033"
 
 	deployed := coreCode + metaDeployed
 	compiled := coreCode + metaCompiled
@@ -610,7 +558,7 @@ func TestRealWorldLikeBytecodeComparison(t *testing.T) {
 	assert.True(t, match, "should match when only metadata differs")
 }
 
-func TestSimilarityThreshold_BoundaryValues(t *testing.T) {
+func TestNoSimilarityThreshold_AnyDifferenceRejected(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
 	// Generate bytecodes at various similarity levels
@@ -619,9 +567,9 @@ func TestSimilarityThreshold_BoundaryValues(t *testing.T) {
 		diffPct   float64 // percentage of differing chars
 		wantMatch bool
 	}{
-		{"1% different", 0.01, true},
-		{"5% different", 0.05, true},
-		{"7% different - boundary", 0.07, false}, // threshold is 0.93
+		{"1% different", 0.01, false},
+		{"5% different", 0.05, false},
+		{"7% different", 0.07, false},
 		{"10% different", 0.10, false},
 		{"50% different", 0.50, false},
 	}

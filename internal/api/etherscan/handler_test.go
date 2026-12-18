@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,7 +25,8 @@ import (
 // but only implements ContractVerificationReader/Writer methods used by Handler.
 
 type mockStorage struct {
-	storage.Storage // embedded nil - satisfies interface; only verification methods overridden
+	storage.Storage            // embedded nil - satisfies interface; only verification methods overridden
+	mu              sync.Mutex // verification workers write concurrently
 	verifications   map[common.Address]*port.ContractVerification
 	setErr          error
 	getErr          error
@@ -37,6 +39,8 @@ func newMockStorage() *mockStorage {
 }
 
 func (m *mockStorage) GetContractVerification(_ context.Context, address common.Address) (*port.ContractVerification, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.getErr != nil {
 		return nil, m.getErr
 	}
@@ -48,6 +52,8 @@ func (m *mockStorage) GetContractVerification(_ context.Context, address common.
 }
 
 func (m *mockStorage) IsContractVerified(_ context.Context, address common.Address) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	v, ok := m.verifications[address]
 	if !ok {
 		return false, nil
@@ -60,10 +66,14 @@ func (m *mockStorage) offsetListVerifiedContracts(_ context.Context, _, _ int) (
 }
 
 func (m *mockStorage) CountVerifiedContracts(_ context.Context) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	return len(m.verifications), nil
 }
 
 func (m *mockStorage) SetContractVerification(_ context.Context, v *port.ContractVerification) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.setErr != nil {
 		return m.setErr
 	}
@@ -72,6 +82,8 @@ func (m *mockStorage) SetContractVerification(_ context.Context, v *port.Contrac
 }
 
 func (m *mockStorage) DeleteContractVerification(_ context.Context, address common.Address) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	delete(m.verifications, address)
 	return nil
 }

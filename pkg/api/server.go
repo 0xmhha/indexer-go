@@ -52,6 +52,7 @@ type Server struct {
 	rpcServer   *jsonrpc.Server
 	chainRoutes *chainRoutes
 	queryReader port.QueryReaderLease
+	etherscan   *etherscan.Handler
 }
 
 // ServerOptions contains optional configuration for the API server
@@ -375,6 +376,7 @@ func (s *Server) setupRoutes() {
 
 	// Etherscan-compatible API endpoints (for Forge verification)
 	etherscanHandler := etherscan.NewHandler(s.storage, s.verifier, s.logger)
+	s.etherscan = etherscanHandler
 	s.router.Get("/api", etherscanHandler.ServeHTTP)
 	s.router.Post("/api", etherscanHandler.ServeHTTP)
 	s.logger.Info("Etherscan-compatible API enabled", zap.String("path", "/api"))
@@ -513,6 +515,9 @@ func (s *Server) stopBackground() {
 	}
 	if s.queryReader != nil {
 		s.queryReader.Close()
+	}
+	if s.etherscan != nil {
+		s.etherscan.Close()
 	}
 }
 

@@ -27,8 +27,10 @@ const identifierLimits = "testdata/chain-identifiers.txt"
 var chainSpecific = regexp.MustCompile(`(?i)wbft|istanbul|stablenet|stableone|stable_one|feedelegat|feepayer|fee_payer|anzeon|systemcontract|system_contract|syscontract|nativecoin|govminter|govvalidator|govmaster|govcouncil|accountmanager|blacklist|epochinfo|gastip`)
 
 // standardNames are Ethereum names that contain a chainSpecific word:
-// GasTipCap is the EIP-1559 priority fee cap, not StableNet's gas tip.
-var standardNames = regexp.MustCompile(`(?i)gastipcap`)
+// GasTipCap is the EIP-1559 priority fee cap, not StableNet's gas tip, and
+// "istanbul" alone is the Ethereum hard fork solc names in --evm-version
+// (compound names such as IstanbulExtra still count).
+var standardNames = regexp.MustCompile(`(?i)gastipcap|^istanbul$`)
 
 // isChainSpecific reports whether a name or string names a StableNet
 // concept.

@@ -20,6 +20,18 @@ var (
 	// ErrUnsupportedVersion is returned when an unsupported compiler version is requested
 	ErrUnsupportedVersion = errors.New("unsupported compiler version")
 
+	// ErrInvalidEVMVersion is returned when the EVM version is not in the allowed list
+	ErrInvalidEVMVersion = errors.New("invalid evm version")
+
+	// ErrChecksumMismatch is returned when a downloaded compiler does not match its published SHA-256
+	ErrChecksumMismatch = errors.New("compiler checksum mismatch")
+
+	// ErrDownloadTooLarge is returned when a download exceeds its size limit
+	ErrDownloadTooLarge = errors.New("compiler download too large")
+
+	// ErrVersionNotListed is returned when the build index does not list the requested version
+	ErrVersionNotListed = errors.New("compiler version not listed")
+
 	// ErrTimeout is returned when compilation times out
 	ErrTimeout = errors.New("compilation timeout")
 )
