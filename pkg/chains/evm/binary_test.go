@@ -130,3 +130,23 @@ func TestDeriveReceiptsBlobTx(t *testing.T) {
 	require.Nil(t, got[0].BlobGasPrice, "unsupported in binary decoding")
 	require.Equal(t, big.NewInt(12), got[0].EffectiveGasPrice)
 }
+
+// TestBinaryTxDecoderCoversType0x7f requires the custom binary decoder lookup
+// to include the last EIP-2718 type, 0x7f.
+func TestBinaryTxDecoderCoversType0x7f(t *testing.T) {
+	want := &model.Transaction{Type: 0x7f, Nonce: 11}
+	var got []byte
+	p := New("test", WithBinaryTxDecoder(0x7f, func(enc []byte) (*model.Transaction, error) {
+		got = enc
+		return want, nil
+	}))
+	enc := []byte{0x7f, 0xc0}
+	tx, err := p.decodeTxBinary(enc)
+	require.NoError(t, err)
+	require.Same(t, want, tx)
+	require.Equal(t, enc, got)
+
+	// Without a decoder the type stays unsupported.
+	_, err = New("test").decodeTxBinary(enc)
+	require.ErrorIs(t, err, ErrUnsupportedBinary)
+}
