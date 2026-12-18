@@ -64,13 +64,13 @@ func updateTokenHolder(ctx context.Context, q querier, h *port.TokenHolder) erro
 		if !exists {
 			return nil
 		}
-		if _, err := q.Exec(ctx, "DELETE FROM token_holders WHERE token = $1 AND holder = $2",
+		if err := queueExec(ctx, q, "DELETE FROM token_holders WHERE token = $1 AND holder = $2",
 			h.TokenAddress.Bytes(), h.HolderAddress.Bytes()); err != nil {
 			return err
 		}
 		return addHolderCount(ctx, q, h.TokenAddress, -1)
 	}
-	if _, err := q.Exec(ctx, `INSERT INTO token_holders (token, holder, balance, last_updated_at) VALUES ($1, $2, $3::numeric, $4)
+	if err := queueExec(ctx, q, `INSERT INTO token_holders (token, holder, balance, last_updated_at) VALUES ($1, $2, $3::numeric, $4)
 		ON CONFLICT (token, holder) DO UPDATE SET balance = EXCLUDED.balance, last_updated_at = EXCLUDED.last_updated_at`,
 		h.TokenAddress.Bytes(), h.HolderAddress.Bytes(), h.Balance.String(), i64(h.LastUpdatedAt)); err != nil {
 		return err
