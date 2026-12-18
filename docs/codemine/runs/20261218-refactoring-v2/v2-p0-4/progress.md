@@ -220,3 +220,64 @@ SEC-06 a: 2장. b: 3장. c: 4장. SEC-07 a: 5장. b: 6장. c: 7, 8장. SEC-10 a:
 - 부하·성능 측정(보류 항목). 속도 제한기의 LRU 뮤텍스가 읽기 경로를 직렬화하는 영향은 측정하지 않았다.
 - IPv6 /64 묶기, 필터 소유자 분리, `port.LogFilter.Limit`(계획 범위 밖).
 - `eth_getFilterChanges` 경로의 행 상한(계획 범위 밖).
+
+## 17. 리뷰 후 수정
+
+리뷰(`review.md` 2장)가 B1, M1, M2를 반려했다. main(`2858a5b`)에 rebase했고 충돌은 없었다.
+
+### B1 `toBlock` 0이 상한을 우회한다
+
+- 원인: 포트 계약은 `ToBlock` 0을 "최신까지"로 읽는다. `getLogsBounded`는 0을 블록 0으로 읽어 범위 검사를 지나갔다.
+- 시험 저장소 `rangeLogStore`도 계약대로 `ToBlock` 0을 최신으로 읽게 고쳤다. 이 때문에 앞선 시험이 놓쳤다.
+- RED(수정 전 코드, 고친 저장소):
+
+```
+--- FAIL: TestGetLogsOpenEndedToBlockIsBounded
+    toBlock_0x0, toBlock_earliest        Expected value not to be nil  (오류 없이 통과)
+    from_0_to_0, from_earliest_to_0      Should be empty, but was [[0 0]]  (저장소를 읽었다)
+    decimal_toBlock_zero                 Expected value not to be nil
+--- FAIL: TestGetLogsGenesisBlockHashIsBounded    Should be empty, but was [[0 0]]
+--- FAIL: TestGetLogsInvertedRangeIsRowBounded    (행 상한 없이 통과)
+--- FAIL: TestGetFilterLogsOpenEndedToBlockIsBounded
+    toBlock_0x0, toBlock_earliest        Expected value not to be nil
+    from_0_to_0                          Should be empty, but was [[0 0]]
+```
+
+- 수정: `to == 0`이면 최신 높이로 바꾼 뒤 범위 검사를 한다. 첫 조각을 읽기 전에 검사하므로 m4도 닫힌다. 역순 범위도 행 상한을 지난다.
+- GREEN: `go test ./pkg/api/jsonrpc` 통과.
+- 남는 점(기존 동작): 제네시스 `blockHash`는 저장소에서 `[0, 최신]`로 읽히므로 제네시스 한 블록만의 로그가 아니다. 이제 10,000블록 이내 체인에서만 응답하고 그 밖은 -32060이다. 한 블록만 읽는 일은 포트에 블록 지정 조회가 필요해 이 작업에서 고치지 않았다.
+
+### M1 0 이하 `limit`
+
+- 원인: `clampPage`가 0과 음수를 1로 올렸다. 리졸버는 0 이하를 기본 페이지(`tokens`, `tokenHolders`는 전부)로 읽는다.
+- RED:
+
+```
+--- FAIL: TestQueryCostNonPositiveLimitCostsTheDefaultPage   expected: 21 actual: 3 (pagination limit 0, -5, 변수) / actual: 2 (reorgs limit 0)
+--- FAIL: TestHandlerRejectsZeroLimitAliasFlood              expected: "QUERY_TOO_COMPLEX" actual: ""
+```
+
+- 수정: 명시한 값이 0 이하이면 `defaultPageSize`로 계산한다(`explicitPage`).
+- GREEN: `go test ./pkg/api/graphql` 통과.
+- 남는 점: `tokens`, `tokenHolders`는 `limit` 0이 저장소에서 전부 읽기다. 비용은 기본 20행으로 잡는다. 지시대로 기본 페이지를 썼다. 리졸버에서 상한을 거는 일은 이 작업에서 하지 않았다.
+
+### M2 `pageDefaults` 누락
+
+- RED(`tokens`, `tokenHolders` 항목을 뺀 상태):
+
+```
+--- FAIL: TestPageDefaultsMatchResolvers          expected 4개 항목 / actual: reorgs, dynamicContractEvents 둘뿐
+--- FAIL: TestQueryCostTokenListsUseTheirDefault  expected: 41 actual: 21 (tokens, tokenHolders)
+```
+
+- 근거: `parseTokenPagination`의 기본값 20(`resolvers_token.go`)을 `tokens`, `tokenHolders`가 쓴다.
+- 수정: `tokenListDefaultLimit`, `reorgsDefaultLimit`, `dynamicContractEventsDefaultLimit` 상수를 리졸버와 `pageDefaults`가 함께 쓴다. `TestPageDefaultsMatchResolvers`가 `pageDefaults` 전체와 일반 기본값(`parsePaginationParams`, `parseTokenPagination`)을 대조한다.
+- 한계: `reorgs`와 `dynamicContractEvents`는 기본값이 리졸버 안의 값이라 상수를 공유하는 것으로만 묶인다. 리졸버가 상수를 안 쓰게 바뀌면 시험이 못 잡는다.
+
+### m6 문서
+
+`docs/CONFIG.md`(상한 목록), `docs/API.md`(상한과 오류 코드 표), `docs/FRONTEND_MIGRATION.md`(클라이언트가 보는 것)를 썼다. m8: 10,000블록을 넘는 체인에서 `fromBlock` 없는 `eth_getLogs`는 실패하므로 범위를 지정해야 한다고 적었다.
+
+### 이번에 하지 않은 것
+
+M3(클라이언트별 필터 상한, 사용자 결정 필요), m1, m2, m3, m5, m7, m9.
