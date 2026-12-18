@@ -156,6 +156,16 @@ func TestStopJoinsMetricsTracker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), lifecycleWithin)
 	defer cancel()
 	require.NoError(t, ci.Start(ctx))
+	// The tracker subscribes inside the run goroutine; an event published
+	// before that would be lost.
+	require.Eventually(t, func() bool {
+		for _, info := range idx.bus.GetAllSubscriberInfo() {
+			if info.ID == "chain-tracker-metrics" {
+				return true
+			}
+		}
+		return false
+	}, lifecycleWithin, lifecycleTick)
 	require.True(t, idx.bus.Publish(events.NewBlockEvent(types.NewBlockWithHeader(&types.Header{}))))
 	select {
 	case <-idx.nodeEntered:
