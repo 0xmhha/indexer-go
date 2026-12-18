@@ -103,7 +103,7 @@ var _ port.BalancePrefetcher = (*Store)(nil)
 // PrefetchBalances implements port.BalancePrefetcher: one query reads and
 // locks the balance rows of the accounts the block transaction has not
 // read yet, and the transaction keeps them (balance, recorded).
-func (s *Store) PrefetchBalances(ctx context.Context, addrs []common.Address) error {
+func (s *AddressRepo) PrefetchBalances(ctx context.Context, addrs []common.Address) error {
 	bt := s.boundTx(ctx)
 	if bt == nil {
 		return nil

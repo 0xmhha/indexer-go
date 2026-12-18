@@ -47,7 +47,7 @@ func scanHolder(row pgx.CollectableRow) (*port.TokenHolder, error) {
 }
 
 // UpdateTokenHolder implements port.TokenHolderIndexWriter.
-func (s *Store) UpdateTokenHolder(ctx context.Context, h *port.TokenHolder) error {
+func (s *TokenRepo) UpdateTokenHolder(ctx context.Context, h *port.TokenHolder) error {
 	if h == nil {
 		return fmt.Errorf("token holder cannot be nil")
 	}
@@ -91,7 +91,7 @@ func addHolderCount(ctx context.Context, q querier, token common.Address, delta 
 }
 
 // UpdateTokenHolderStats implements port.TokenHolderIndexWriter.
-func (s *Store) UpdateTokenHolderStats(ctx context.Context, st *port.TokenHolderStats) error {
+func (s *TokenRepo) UpdateTokenHolderStats(ctx context.Context, st *port.TokenHolderStats) error {
 	if st == nil {
 		return fmt.Errorf("token holder stats cannot be nil")
 	}
@@ -109,7 +109,7 @@ func (s *Store) UpdateTokenHolderStats(ctx context.Context, st *port.TokenHolder
 // ProcessERC20TransferForHolders implements port.TokenHolderIndexWriter:
 // the sender's balance goes down (never below zero), the recipient's up;
 // the zero address (mint, burn) holds nothing.
-func (s *Store) ProcessERC20TransferForHolders(ctx context.Context, t *port.ERC20Transfer) error {
+func (s *TokenRepo) ProcessERC20TransferForHolders(ctx context.Context, t *port.ERC20Transfer) error {
 	if t == nil {
 		return fmt.Errorf("transfer cannot be nil")
 	}
@@ -165,13 +165,13 @@ func tokenBalance(ctx context.Context, q querier, token, holder common.Address) 
 }
 
 // GetTokenBalance implements port.TokenHolderIndexReader.
-func (s *Store) GetTokenBalance(ctx context.Context, token, holder common.Address) (*big.Int, error) {
+func (s *TokenRepo) GetTokenBalance(ctx context.Context, token, holder common.Address) (*big.Int, error) {
 	return tokenBalance(ctx, s.q(ctx), token, holder)
 }
 
 // GetTokenHolders implements port.TokenHolderIndexReader: largest balance
 // first, equal balances in holder address order.
-func (s *Store) GetTokenHolders(ctx context.Context, token common.Address, page port.Page) ([]*port.TokenHolder, string, error) {
+func (s *TokenRepo) GetTokenHolders(ctx context.Context, token common.Address, page port.Page) ([]*port.TokenHolder, string, error) {
 	return listQuery[*port.TokenHolder]{
 		list:       "holders:" + token.Hex(),
 		sql:        "SELECT " + holderColumns + " FROM token_holders WHERE token = $1",
@@ -186,7 +186,7 @@ func (s *Store) GetTokenHolders(ctx context.Context, token common.Address, page 
 }
 
 // GetHolderTokens implements port.TokenHolderIndexReader.
-func (s *Store) GetHolderTokens(ctx context.Context, holder common.Address, page port.Page) ([]*port.TokenHolder, string, error) {
+func (s *TokenRepo) GetHolderTokens(ctx context.Context, holder common.Address, page port.Page) ([]*port.TokenHolder, string, error) {
 	return listQuery[*port.TokenHolder]{
 		list:       "held:" + holder.Hex(),
 		sql:        "SELECT " + holderColumns + " FROM token_holders WHERE holder = $1",
@@ -200,7 +200,7 @@ func (s *Store) GetHolderTokens(ctx context.Context, holder common.Address, page
 
 // GetTokenHolderCount implements port.TokenHolderIndexReader: the count of
 // the token's stats, or its holders when it has none.
-func (s *Store) GetTokenHolderCount(ctx context.Context, token common.Address) (int, error) {
+func (s *TokenRepo) GetTokenHolderCount(ctx context.Context, token common.Address) (int, error) {
 	var n int
 	err := s.q(ctx).QueryRow(ctx, `SELECT COALESCE(
 		(SELECT holder_count FROM token_holder_stats WHERE token = $1),
@@ -209,7 +209,7 @@ func (s *Store) GetTokenHolderCount(ctx context.Context, token common.Address) (
 }
 
 // GetTokenHolderStats implements port.TokenHolderIndexReader.
-func (s *Store) GetTokenHolderStats(ctx context.Context, token common.Address) (*port.TokenHolderStats, error) {
+func (s *TokenRepo) GetTokenHolderStats(ctx context.Context, token common.Address) (*port.TokenHolderStats, error) {
 	var (
 		holders, transfers int32
 		last               int64
@@ -260,7 +260,7 @@ func scanMetadata(row pgx.CollectableRow) (*port.TokenMetadata, error) {
 }
 
 // SaveTokenMetadata implements port.TokenMetadataWriter.
-func (s *Store) SaveTokenMetadata(ctx context.Context, m *port.TokenMetadata) error {
+func (s *TokenRepo) SaveTokenMetadata(ctx context.Context, m *port.TokenMetadata) error {
 	if m == nil {
 		return fmt.Errorf("token metadata cannot be nil")
 	}
@@ -286,7 +286,7 @@ func (s *Store) SaveTokenMetadata(ctx context.Context, m *port.TokenMetadata) er
 }
 
 // DeleteTokenMetadata implements port.TokenMetadataWriter.
-func (s *Store) DeleteTokenMetadata(ctx context.Context, address common.Address) error {
+func (s *TokenRepo) DeleteTokenMetadata(ctx context.Context, address common.Address) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -295,7 +295,7 @@ func (s *Store) DeleteTokenMetadata(ctx context.Context, address common.Address)
 }
 
 // GetTokenMetadata implements port.TokenMetadataReader.
-func (s *Store) GetTokenMetadata(ctx context.Context, address common.Address) (*port.TokenMetadata, error) {
+func (s *TokenRepo) GetTokenMetadata(ctx context.Context, address common.Address) (*port.TokenMetadata, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+metadataColumns+" FROM token_metadata WHERE address = $1", address.Bytes())
 	if err != nil {
 		return nil, err
@@ -306,7 +306,7 @@ func (s *Store) GetTokenMetadata(ctx context.Context, address common.Address) (*
 
 // ListTokensByStandard implements port.TokenMetadataReader: in address
 // order; an empty standard lists every token.
-func (s *Store) ListTokensByStandard(ctx context.Context, standard port.TokenStandard, page port.Page) ([]*port.TokenMetadata, string, error) {
+func (s *TokenRepo) ListTokensByStandard(ctx context.Context, standard port.TokenStandard, page port.Page) ([]*port.TokenMetadata, string, error) {
 	lq := listQuery[*port.TokenMetadata]{
 		list:       "tokens:" + string(standard),
 		sql:        "SELECT " + metadataColumns + " FROM token_metadata WHERE true",
@@ -322,7 +322,7 @@ func (s *Store) ListTokensByStandard(ctx context.Context, standard port.TokenSta
 }
 
 // GetTokensCount implements port.TokenMetadataReader.
-func (s *Store) GetTokensCount(ctx context.Context, standard port.TokenStandard) (int, error) {
+func (s *TokenRepo) GetTokensCount(ctx context.Context, standard port.TokenStandard) (int, error) {
 	var n int
 	var err error
 	if standard == "" {
@@ -335,7 +335,7 @@ func (s *Store) GetTokensCount(ctx context.Context, standard port.TokenStandard)
 
 // SearchTokens implements port.TokenMetadataReader: names and symbols
 // containing the query, ignoring case; an empty query matches nothing.
-func (s *Store) SearchTokens(ctx context.Context, query string, limit int) ([]*port.TokenMetadata, error) {
+func (s *TokenRepo) SearchTokens(ctx context.Context, query string, limit int) ([]*port.TokenMetadata, error) {
 	if query == "" {
 		return nil, nil
 	}
@@ -352,3 +352,6 @@ func (s *Store) SearchTokens(ctx context.Context, query string, limit int) ([]*p
 	}
 	return pgx.CollectRows(rows, scanMetadata)
 }
+
+// TokenRepo implements the token ports (transfers, holders, metadata).
+type TokenRepo struct{ *Pool4Coordinator }

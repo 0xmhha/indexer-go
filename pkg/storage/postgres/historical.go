@@ -50,7 +50,7 @@ func defaultPage(page port.Page) port.Page {
 // indexed by time, so a stored block is found by its time without an entry
 // of its own; an entry for a block that is not stored would only be
 // skipped, so nothing is written.
-func (s *Store) SetBlockTimestamp(ctx context.Context, timestamp, height uint64) error {
+func (s *AddressRepo) SetBlockTimestamp(ctx context.Context, timestamp, height uint64) error {
 	return s.write()
 }
 
@@ -75,7 +75,7 @@ func scanBlockAtTime(row pgx.CollectableRow) (blockAtTime, error) {
 
 // GetBlocksByTimeRange implements port.HistoricalReader: in time order,
 // then by height.
-func (s *Store) GetBlocksByTimeRange(ctx context.Context, fromTime, toTime uint64, page port.Page) ([]*model.Block, string, error) {
+func (s *AddressRepo) GetBlocksByTimeRange(ctx context.Context, fromTime, toTime uint64, page port.Page) ([]*model.Block, string, error) {
 	if fromTime > toTime {
 		return nil, "", fmt.Errorf("fromTime (%d) cannot be greater than toTime (%d)", fromTime, toTime)
 	}
@@ -100,17 +100,17 @@ func (s *Store) GetBlocksByTimeRange(ctx context.Context, fromTime, toTime uint6
 }
 
 // GetBlockByTimestamp implements port.HistoricalReader.
-func (s *Store) GetBlockByTimestamp(ctx context.Context, timestamp uint64) (*model.Block, error) {
-	b, err := s.blockWhere(ctx, "time >= $1 ORDER BY time, number", bigintOf(timestamp))
+func (s *AddressRepo) GetBlockByTimestamp(ctx context.Context, timestamp uint64) (*model.Block, error) {
+	b, err := s.blocks.blockWhere(ctx, "time >= $1 ORDER BY time, number", bigintOf(timestamp))
 	if errors.Is(err, port.ErrNotFound) {
 		// Every block is earlier: the last one.
-		return s.blockWhere(ctx, "time <= $1 ORDER BY time DESC, number DESC", bigintOf(timestamp))
+		return s.blocks.blockWhere(ctx, "time <= $1 ORDER BY time DESC, number DESC", bigintOf(timestamp))
 	}
 	return b, err
 }
 
 // GetNetworkMetrics implements port.HistoricalReader.
-func (s *Store) GetNetworkMetrics(ctx context.Context, fromTime, toTime uint64) (*port.NetworkMetrics, error) {
+func (s *AddressRepo) GetNetworkMetrics(ctx context.Context, fromTime, toTime uint64) (*port.NetworkMetrics, error) {
 	if fromTime > toTime {
 		return nil, fmt.Errorf("fromTime (%d) cannot be greater than toTime (%d)", fromTime, toTime)
 	}
@@ -147,7 +147,7 @@ const addressScanBatch = 256
 // eachAddressTransaction calls fn with the entries of addr's transaction
 // list after id afterID, in list order, until fn returns false. Entries are
 // read in full batches, so fn may use the store.
-func (s *Store) eachAddressTransaction(ctx context.Context, addr common.Address, afterID int64, fn func(id int64, txHash common.Hash) (bool, error)) error {
+func (s *AddressRepo) eachAddressTransaction(ctx context.Context, addr common.Address, afterID int64, fn func(id int64, txHash common.Hash) (bool, error)) error {
 	for {
 		rows, err := s.q(ctx).Query(ctx, "SELECT id, tx_hash FROM address_transactions WHERE address = $1 AND id > $2 ORDER BY id LIMIT $3",
 			addr.Bytes(), afterID, addressScanBatch)
@@ -178,7 +178,7 @@ func (s *Store) eachAddressTransaction(ctx context.Context, addr common.Address,
 // GetTransactionsByAddressFiltered implements port.HistoricalReader: the
 // filter is applied while reading the list, Offset counts matches, and the
 // cursor continues after the last match.
-func (s *Store) GetTransactionsByAddressFiltered(ctx context.Context, addr common.Address, filter *port.TransactionFilter, page port.Page) ([]*port.TransactionWithReceipt, string, error) {
+func (s *AddressRepo) GetTransactionsByAddressFiltered(ctx context.Context, addr common.Address, filter *port.TransactionFilter, page port.Page) ([]*port.TransactionWithReceipt, string, error) {
 	if filter == nil {
 		filter = port.DefaultTransactionFilter()
 	}
@@ -206,7 +206,7 @@ func (s *Store) GetTransactionsByAddressFiltered(ctx context.Context, addr commo
 		ids []int64
 	)
 	err = s.eachAddressTransaction(ctx, addr, afterID, func(id int64, txHash common.Hash) (bool, error) {
-		m, ok, err := history.AddressTransaction(ctx, s, addr, filter, txHash)
+		m, ok, err := history.AddressTransaction(ctx, s.blocks, addr, filter, txHash)
 		if err != nil || !ok {
 			return true, err
 		}
@@ -227,8 +227,8 @@ func (s *Store) GetTransactionsByAddressFiltered(ctx context.Context, addr commo
 }
 
 // GetAddressStats implements port.HistoricalReader.
-func (s *Store) GetAddressStats(ctx context.Context, addr common.Address) (*port.AddressStats, error) {
-	return history.AddressStats(ctx, s, addr, func(yield func(common.Hash) error) error {
+func (s *AddressRepo) GetAddressStats(ctx context.Context, addr common.Address) (*port.AddressStats, error) {
+	return history.AddressStats(ctx, s.blocks, addr, func(yield func(common.Hash) error) error {
 		return s.eachAddressTransaction(ctx, addr, 0, func(_ int64, txHash common.Hash) (bool, error) {
 			return true, yield(txHash)
 		})
@@ -241,9 +241,9 @@ func (s *Store) GetAddressStats(ctx context.Context, addr common.Address) (*port
 // last snapshot before the first one past it (0 is the latest balance);
 // zero when none was recorded, unless the genesis lookup finds the
 // account's allocation (SetGenesisBalanceResolver).
-func (s *Store) GetAddressBalance(ctx context.Context, addr common.Address, blockNumber uint64) (*big.Int, error) {
+func (s *AddressRepo) GetAddressBalance(ctx context.Context, addr common.Address, blockNumber uint64) (*big.Int, error) {
 	if s.executionMode.Load() {
-		return s.executionBalance(ctx, addr, blockNumber)
+		return s.execution.executionBalance(ctx, addr, blockNumber)
 	}
 	var (
 		text string
@@ -271,7 +271,7 @@ func (s *Store) GetAddressBalance(ctx context.Context, addr common.Address, bloc
 }
 
 // HasBalanceRecord implements port.BalanceRecordChecker.
-func (s *Store) HasBalanceRecord(ctx context.Context, addr common.Address) (bool, error) {
+func (s *AddressRepo) HasBalanceRecord(ctx context.Context, addr common.Address) (bool, error) {
 	if bt := s.boundTx(ctx); bt != nil {
 		if rec, ok := bt.recorded[addr]; ok {
 			return rec, nil // prefetched, kept as the transaction writes
@@ -281,12 +281,12 @@ func (s *Store) HasBalanceRecord(ctx context.Context, addr common.Address) (bool
 }
 
 // GetBalanceHistory implements port.HistoricalReader: in write order.
-func (s *Store) GetBalanceHistory(ctx context.Context, addr common.Address, fromBlock, toBlock uint64, page port.Page) ([]port.BalanceSnapshot, string, error) {
+func (s *AddressRepo) GetBalanceHistory(ctx context.Context, addr common.Address, fromBlock, toBlock uint64, page port.Page) ([]port.BalanceSnapshot, string, error) {
 	if fromBlock > toBlock {
 		return nil, "", fmt.Errorf("fromBlock (%d) cannot be greater than toBlock (%d)", fromBlock, toBlock)
 	}
 	if s.executionMode.Load() {
-		return s.executionBalanceHistory(ctx, addr, fromBlock, toBlock, page)
+		return s.execution.executionBalanceHistory(ctx, addr, fromBlock, toBlock, page)
 	}
 	type entry struct {
 		id   int64
@@ -334,7 +334,7 @@ func (s *Store) GetBalanceHistory(ctx context.Context, addr common.Address, from
 // UpdateBalance implements port.HistoricalWriter: a delta that would make
 // the balance negative is rejected (port.ErrNegativeBalance) and changes
 // nothing.
-func (s *Store) UpdateBalance(ctx context.Context, addr common.Address, blockNumber uint64, delta *big.Int, txHash common.Hash) error {
+func (s *AddressRepo) UpdateBalance(ctx context.Context, addr common.Address, blockNumber uint64, delta *big.Int, txHash common.Hash) error {
 	if bt := s.boundTx(ctx); bt != nil {
 		if err := s.write(); err != nil {
 			return err
@@ -356,7 +356,7 @@ func (s *Store) UpdateBalance(ctx context.Context, addr common.Address, blockNum
 
 // SetBalance implements port.HistoricalWriter: a snapshot whose delta is
 // the change from the latest balance.
-func (s *Store) SetBalance(ctx context.Context, addr common.Address, blockNumber uint64, balance *big.Int) error {
+func (s *AddressRepo) SetBalance(ctx context.Context, addr common.Address, blockNumber uint64, balance *big.Int) error {
 	if bt := s.boundTx(ctx); bt != nil {
 		if err := s.write(); err != nil {
 			return err
@@ -410,8 +410,8 @@ func addSnapshot(ctx context.Context, q querier, addr common.Address, blockNumbe
 // ========== Counts and statistics ==========
 
 // GetBlockCount implements port.HistoricalReader: heights 0 to the latest.
-func (s *Store) GetBlockCount(ctx context.Context) (uint64, error) {
-	h, err := s.GetLatestHeight(ctx)
+func (s *AddressRepo) GetBlockCount(ctx context.Context) (uint64, error) {
+	h, err := s.blocks.GetLatestHeight(ctx)
 	if errors.Is(err, port.ErrNotFound) {
 		return 0, nil
 	}
@@ -423,7 +423,7 @@ func (s *Store) GetBlockCount(ctx context.Context) (uint64, error) {
 
 // GetTransactionCount implements port.HistoricalReader: the count SetBlock
 // keeps, so the table is not scanned.
-func (s *Store) GetTransactionCount(ctx context.Context) (uint64, error) {
+func (s *AddressRepo) GetTransactionCount(ctx context.Context) (uint64, error) {
 	if s.executionMode.Load() {
 		var count int64
 		err := s.q(ctx).QueryRow(ctx, "SELECT count(*) FROM exec_visible_transactions").Scan(&count)
@@ -437,32 +437,32 @@ func (s *Store) GetTransactionCount(ctx context.Context) (uint64, error) {
 }
 
 // GetTopMiners implements port.HistoricalReader.
-func (s *Store) GetTopMiners(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]port.MinerStats, error) {
-	return history.TopMiners(ctx, s, limit, fromBlock, toBlock)
+func (s *AddressRepo) GetTopMiners(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]port.MinerStats, error) {
+	return history.TopMiners(ctx, s.blocks, limit, fromBlock, toBlock)
 }
 
 // GetTokenBalances implements port.HistoricalReader (history.DescribeToken
 // names the tokens).
-func (s *Store) GetTokenBalances(ctx context.Context, addr common.Address, tokenType string) ([]port.TokenBalance, error) {
-	return history.TokenBalances(ctx, s, addr, tokenType, s.describeToken)
+func (s *AddressRepo) GetTokenBalances(ctx context.Context, addr common.Address, tokenType string) ([]port.TokenBalance, error) {
+	return history.TokenBalances(ctx, s.blocks, addr, tokenType, s.tokens.describeToken)
 }
 
 // GetGasStatsByBlockRange implements port.HistoricalReader.
-func (s *Store) GetGasStatsByBlockRange(ctx context.Context, fromBlock, toBlock uint64) (*port.GasStats, error) {
-	return history.GasStatsByBlockRange(ctx, s, fromBlock, toBlock)
+func (s *AddressRepo) GetGasStatsByBlockRange(ctx context.Context, fromBlock, toBlock uint64) (*port.GasStats, error) {
+	return history.GasStatsByBlockRange(ctx, s.blocks, fromBlock, toBlock)
 }
 
 // GetGasStatsByAddress implements port.HistoricalReader.
-func (s *Store) GetGasStatsByAddress(ctx context.Context, addr common.Address, fromBlock, toBlock uint64) (*port.AddressGasStats, error) {
-	return history.GasStatsByAddress(ctx, s, addr, fromBlock, toBlock)
+func (s *AddressRepo) GetGasStatsByAddress(ctx context.Context, addr common.Address, fromBlock, toBlock uint64) (*port.AddressGasStats, error) {
+	return history.GasStatsByAddress(ctx, s.blocks, addr, fromBlock, toBlock)
 }
 
 // GetTopAddressesByGasUsed implements port.HistoricalReader.
-func (s *Store) GetTopAddressesByGasUsed(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]port.AddressGasStats, error) {
-	return history.TopAddressesByGasUsed(ctx, s, limit, fromBlock, toBlock)
+func (s *AddressRepo) GetTopAddressesByGasUsed(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]port.AddressGasStats, error) {
+	return history.TopAddressesByGasUsed(ctx, s.blocks, limit, fromBlock, toBlock)
 }
 
 // GetTopAddressesByTxCount implements port.HistoricalReader.
-func (s *Store) GetTopAddressesByTxCount(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]port.AddressActivityStats, error) {
-	return history.TopAddressesByTxCount(ctx, s, limit, fromBlock, toBlock)
+func (s *AddressRepo) GetTopAddressesByTxCount(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]port.AddressActivityStats, error) {
+	return history.TopAddressesByTxCount(ctx, s.blocks, limit, fromBlock, toBlock)
 }
