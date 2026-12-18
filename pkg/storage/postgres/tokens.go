@@ -84,11 +84,10 @@ func updateTokenHolder(ctx context.Context, q querier, h *port.TokenHolder) erro
 // addHolderCount changes a token's holder count, never below zero,
 // creating its stats when missing.
 func addHolderCount(ctx context.Context, q querier, token common.Address, delta int) error {
-	_, err := q.Exec(ctx, `INSERT INTO token_holder_stats (token, holder_count, transfer_count, last_activity_at)
+	return queueExec(ctx, q, `INSERT INTO token_holder_stats (token, holder_count, transfer_count, last_activity_at)
 		VALUES ($1, greatest($2::integer, 0), 0, 0)
 		ON CONFLICT (token) DO UPDATE SET holder_count = greatest(token_holder_stats.holder_count + $2::integer, 0)`,
 		token.Bytes(), delta)
-	return err
 }
 
 // UpdateTokenHolderStats implements port.TokenHolderIndexWriter.
