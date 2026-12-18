@@ -50,9 +50,9 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-4 DexAggRepo (PG)
 
-- [ ] `dex.go`, `agg.go`, `records.go`의 수신자를 `*DexAggRepo`로 바꾼다. 본문 변경 0.
-- [ ] `Store`에 임베딩을 추가한다. `TestStoreMethodSetUnchanged` 통과.
-- [ ] 5.3 게이트 통과. 특히 `porttest`의 Dex, Aggregates, Records.
+- [x] `dex.go`, `agg.go`, `records.go`의 수신자를 `*DexAggRepo`로 바꾼다. 본문 변경 0.
+- [x] `Store`에 임베딩을 추가한다. `TestStoreMethodSetUnchanged` 통과.
+- [x] 5.3 게이트 통과. 특히 `porttest`의 Dex, Aggregates, Records.
 
 ## P3A-5 KVRepo, CaptureRepo (PG)
 

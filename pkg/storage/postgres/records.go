@@ -26,7 +26,7 @@ func recordPosition(r *port.Record) []string {
 }
 
 // ListRecords implements port.RecordReader.
-func (s *Store) ListRecords(ctx context.Context, table string, page port.Page) ([]*port.Record, string, error) {
+func (s *DexAggRepo) ListRecords(ctx context.Context, table string, page port.Page) ([]*port.Record, string, error) {
 	return listQuery[*port.Record]{
 		list:  "records:" + table,
 		sql:   "SELECT data FROM records WHERE tbl = $1",
@@ -38,7 +38,7 @@ func (s *Store) ListRecords(ctx context.Context, table string, page port.Page) (
 }
 
 // ListRecordsByKey implements port.RecordReader.
-func (s *Store) ListRecordsByKey(ctx context.Context, table string, key port.RecordKey, page port.Page) ([]*port.Record, string, error) {
+func (s *DexAggRepo) ListRecordsByKey(ctx context.Context, table string, key port.RecordKey, page port.Page) ([]*port.Record, string, error) {
 	return listQuery[*port.Record]{
 		list: "record-key:" + table + ":" + key.ID,
 		sql: `SELECT r.data FROM record_keys k JOIN records r USING (tbl, block_number, log_index)
@@ -51,7 +51,7 @@ func (s *Store) ListRecordsByKey(ctx context.Context, table string, key port.Rec
 }
 
 // SaveRecord implements port.RecordWriter.
-func (s *Store) SaveRecord(ctx context.Context, r *port.Record, keys []port.RecordKey) error {
+func (s *DexAggRepo) SaveRecord(ctx context.Context, r *port.Record, keys []port.RecordKey) error {
 	err := s.saveDex(ctx, "record", r, `INSERT INTO records (tbl, block_number, log_index, data) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (tbl, block_number, log_index) DO UPDATE SET data = EXCLUDED.data`,
 		r.Table, i64(r.BlockNumber), int64(r.LogIndex))
@@ -69,7 +69,7 @@ func (s *Store) SaveRecord(ctx context.Context, r *port.Record, keys []port.Reco
 }
 
 // DeleteRecords implements port.RecordWriter.
-func (s *Store) DeleteRecords(ctx context.Context, table string) error {
+func (s *DexAggRepo) DeleteRecords(ctx context.Context, table string) error {
 	if err := s.write(); err != nil {
 		return err
 	}
