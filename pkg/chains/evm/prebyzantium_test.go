@@ -2,6 +2,7 @@ package evm
 
 import (
 	"encoding/json"
+	"math/big"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -36,7 +37,7 @@ func TestPreByzantiumBinaryReceiptFails(t *testing.T) {
 func TestPreByzantiumDeriveReceiptsFails(t *testing.T) {
 	list, err := rlp.EncodeToBytes([]*types.Receipt{preByzantiumReceipt()})
 	require.NoError(t, err)
-	b := &model.Block{Number: 7, Transactions: []*model.Transaction{{Type: types.LegacyTxType}}}
+	b := &model.Block{Number: 7, Transactions: []*model.Transaction{{Type: types.LegacyTxType, GasPrice: big.NewInt(1), GasFeeCap: big.NewInt(1), GasTipCap: big.NewInt(1)}}}
 	_, err = New("test").DeriveReceipts(b, list)
 	require.ErrorIs(t, err, ErrPreByzantiumReceipt)
 	require.ErrorContains(t, err, "block 7 receipt 0")
