@@ -2,12 +2,15 @@ package graphql
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/graphql-go/graphql/language/ast"
 	"github.com/graphql-go/graphql/language/parser"
 	"github.com/graphql-go/graphql/testutil"
 	"github.com/stretchr/testify/assert"
@@ -142,4 +145,92 @@ func TestExecutionCallRangeCostIncludesDefaultsAndCoverage(t *testing.T) {
 	_, one := cost(t, `{executionCalls(address:"0x01",fromBlock:"0",toBlock:"127",limit:1){calls{ordinal} coverage{height}}}`, nil)
 	require.Equal(t, explicit, implicit, "omitted limit still executes the default page")
 	require.GreaterOrEqual(t, one, 1+128*4, "coverage can contain 128 heights even with one call")
+}
+
+// fragmentBomb builds levels fragments where each spreads the next twice;
+// the last selects one field. Walking it without memoization visits
+// 2^levels selections.
+func fragmentBomb(levels int) string {
+	var b strings.Builder
+	b.WriteString(`{ block(number: 1) { ...F0 } }`)
+	for i := 0; i < levels; i++ {
+		fmt.Fprintf(&b, ` fragment F%d on Block { ...F%d ...F%d }`, i, i+1, i+1)
+	}
+	fmt.Fprintf(&b, ` fragment F%d on Block { number }`, levels)
+	return b.String()
+}
+
+// within runs fn and fails when it does not return in d. The walker keeps
+// running in its goroutine after a timeout, so the failure is reported
+// without waiting for it.
+func within(t *testing.T, d time.Duration, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); fn() }()
+	select {
+	case <-done:
+	case <-time.After(d):
+		t.Fatalf("not finished within %v", d)
+	}
+}
+
+func TestQueryCostFragmentDAGIsLinear(t *testing.T) {
+	doc, err := parser.Parse(parser.ParseParams{Source: fragmentBomb(30)})
+	require.NoError(t, err)
+	var complexity int
+	within(t, 50*time.Millisecond, func() { _, complexity = QueryCost(doc, nil) })
+	assert.Equal(t, 1+1<<30, complexity, "block plus 2^30 leaf selections")
+}
+
+// naiveCost is the unmemoized reference: every spread is expanded again.
+func naiveCost(fragments map[string]*ast.FragmentDefinition, set *ast.SelectionSet) (depth, complexity int) {
+	if set == nil {
+		return 0, 0
+	}
+	for _, sel := range set.Selections {
+		var d, n int
+		switch s := sel.(type) {
+		case *ast.Field:
+			d, n = naiveCost(fragments, s.SelectionSet)
+			d++
+			n = 1 + n
+		case *ast.InlineFragment:
+			d, n = naiveCost(fragments, s.SelectionSet)
+		case *ast.FragmentSpread:
+			d, n = naiveCost(fragments, fragments[s.Name.Value].SelectionSet)
+		}
+		depth = max(depth, d)
+		complexity += n
+	}
+	return depth, complexity
+}
+
+func TestQueryCostFragmentMemoMatchesNaive(t *testing.T) {
+	doc, err := parser.Parse(parser.ParseParams{Source: fragmentBomb(6) +
+		` query Q { block(number: 1) { number ...F3 parent { ...F5 hash } } }`})
+	require.NoError(t, err)
+	fragments := map[string]*ast.FragmentDefinition{}
+	for _, def := range doc.Definitions {
+		if f, ok := def.(*ast.FragmentDefinition); ok {
+			fragments[f.Name.Value] = f
+		}
+	}
+	var wantD, wantC int
+	for _, def := range doc.Definitions {
+		if op, ok := def.(*ast.OperationDefinition); ok {
+			d, c := naiveCost(fragments, op.SelectionSet)
+			wantD, wantC = max(wantD, d), max(wantC, c)
+		}
+	}
+	d, c := QueryCost(doc, nil)
+	assert.Equal(t, wantD, d)
+	assert.Equal(t, wantC, c)
+}
+
+func TestHandlerRejectsFragmentBombQuickly(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 100, MaxComplexity: 5000}
+	var out map[string]interface{}
+	within(t, 200*time.Millisecond, func() { out = limitResponse(t, h, jsonRequest(t, fragmentBomb(30), nil)) })
+	assert.Equal(t, "QUERY_TOO_COMPLEX", errorCode(out))
 }
