@@ -351,7 +351,15 @@ func TestMonitorRunHaltsAndStops(t *testing.T) {
 	free := make(chan uint64, 4)
 	free <- uint64(500 * gib)
 	free <- uint64(10 * gib)
-	m, err := NewMonitor(cfg, nil, WithProbes(func(string) (uint64, error) { return <-free, nil }, func(context.Context, string, int) (int64, error) { return gib, nil }))
+	m, err := NewMonitor(cfg, nil, WithProbes(func(string) (uint64, error) {
+		// A probe started after the halt must not block on the drained channel.
+		select {
+		case v := <-free:
+			return v, nil
+		default:
+			return uint64(10 * gib), nil
+		}
+	}, func(context.Context, string, int) (int64, error) { return gib, nil }))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, m.Close()) })
 	err = m.Run(context.Background())
