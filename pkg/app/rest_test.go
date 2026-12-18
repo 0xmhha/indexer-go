@@ -88,6 +88,7 @@ func TestRESTMatchesFrontendQueries(t *testing.T) {
 	cfg.EnableRateLimit = false
 	server, err := api.NewServer(cfg, zap.NewNop(), app.storage)
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, server.Stop(context.Background())) })
 	httpSrv := httptest.NewServer(server.Router())
 	defer httpSrv.Close()
 	gql, err := graphql.NewHandler(app.storage, zap.NewNop())
