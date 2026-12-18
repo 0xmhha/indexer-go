@@ -433,7 +433,9 @@ type ResilienceConfig struct {
 
 // EventBusConfig holds EventBus configuration for distributed operations
 type EventBusConfig struct {
-	// Type is the event bus type: "local", "redis", "kafka", "hybrid"
+	// Type is the event bus type. Only "local" is wired; "redis", "kafka" and
+	// "hybrid" pass validation but are ignored and reported by
+	// UnsupportedSettings.
 	Type string `yaml:"type"`
 	// PublishBufferSize is the size of the publish buffer
 	PublishBufferSize int `yaml:"publish_buffer_size"`

@@ -45,7 +45,10 @@
 ## 4. 계획과 다른 점
 
 - `UpdateLastPendingTxIndex`와 `GetPendingPoolSize`를 지웠다. 계획은 `GetPendingPoolSize`만 호출처 확인 뒤 지우라고 했다. 앞의 것은 pool 경로에서만 불렸다.
-- `Filter.LastPendingTxIndex` 필드는 계획대로 남겼다. 이제 쓰는 곳이 없다. 지울지는 정하지 않았다.
+- `Filter.LastPendingTxIndex` 필드는 리뷰(L3) 뒤에 지웠다. 계획은 "그대로 둔다"였다. 계획의 근거는 `eth_newPendingTransactionFilter`가 쓴다는 것이었는데, 값을 쓰던 곳은 지운 pool 경로뿐이었다. 저장소 전체(`examples/` 포함)에서 코드 사용 0건을 `grep`으로 확인했고, `pkg/`는 호환을 약속하지 않는다.
+- 리뷰 L4: `FilterManager.Close`의 낡은 주석("Only close if owned by FilterManager")을 지웠다.
+- 리뷰 L2: `docs/CONFIG.md`의 미지원 설정 목록과 `eventbus.type` 설명, `config.go`의 `Type` 주석을 고쳤다. `local`만 연결돼 있고 나머지 값은 검증을 통과하되 경고만 나온다(`Validate`는 그대로, D1).
+- 리뷰 L1: 환경 변수 경고에 값이 들어가지 않는다는 단언을 테스트에 더했다. 경고가 `이름=값`을 담도록 임시로 바꾸면 실패하는 것을 확인(RED)하고 되돌렸다.
 - 동작이 두 군데 달라진다.
   - `eventbus.redis.enabled: true`인데 주소가 없는 설정은 전에는 `Validate`가 거부했다. 지금은 읽히고 경고만 한다.
   - 잘못된 `INDEXER_EVENTBUS_REDIS_DB` 값은 전에는 로딩 오류였다. 지금은 무시된다.

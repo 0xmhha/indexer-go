@@ -52,9 +52,6 @@ type Filter struct {
 	// the orphaned blocks back to the fork (see reorgSince).
 	LastPollHash common.Hash
 
-	// LastPendingTxIndex tracks the last pending tx index seen (for PendingTxFilterType)
-	LastPendingTxIndex uint64
-
 	// CreatedAt is when the filter was created
 	CreatedAt time.Time
 
@@ -320,8 +317,6 @@ func (fm *FilterManager) FilterCount() int {
 func (fm *FilterManager) Close() {
 	fm.cancel()
 	<-fm.cleanupDone
-
-	// Only close if owned by FilterManager
 }
 
 // filterIDBytes is the entropy of a filter ID: 128 bits, so a caller cannot
