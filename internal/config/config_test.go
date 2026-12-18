@@ -1008,3 +1008,26 @@ func TestKeyScopesValidation(t *testing.T) {
 		})
 	}
 }
+
+// A rejected URL is reported without its user information, path and query:
+// providers put API keys there.
+func TestValidationErrorsDoNotEchoURLSecrets(t *testing.T) {
+	const secretURL = "ftp://user:fake-pass@node.example/v2/api_key_123?token=x"
+	tests := map[string]func(c *Config){
+		"ws_endpoint":        func(c *Config) { c.RPC.WSEndpoint = secretURL },
+		"fallback_endpoints": func(c *Config) { c.RPC.FallbackEndpoints = []string{secretURL} },
+	}
+	for name, mutate := range tests {
+		t.Run(name, func(t *testing.T) {
+			cfg := NewConfig()
+			cfg.RPC.Endpoint = "http://localhost:8545"
+			mutate(cfg)
+			err := cfg.Validate()
+			require.Error(t, err)
+			for _, secret := range []string{"fake-pass", "api_key_123", "token=x"} {
+				require.NotContains(t, err.Error(), secret)
+			}
+			require.Contains(t, err.Error(), name)
+		})
+	}
+}

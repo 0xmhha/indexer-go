@@ -702,7 +702,7 @@ func (a *App) newChainIndexer(ctx context.Context, cc *multichain.ChainConfig) (
 	if cc.ChainID != 0 {
 		id, err := app.client.GetChainID(ctx)
 		if err == nil && (!id.IsUint64() || id.Uint64() != cc.ChainID) {
-			err = fmt.Errorf("node at %s serves chain id %s, configured chain_id is %d", cc.RPCEndpoint, id, cc.ChainID)
+			err = fmt.Errorf("node at %s serves chain id %s, configured chain_id is %d", urlredact.URL(cc.RPCEndpoint), id, cc.ChainID)
 		}
 		if err != nil {
 			app.closeAfterFailedStart()

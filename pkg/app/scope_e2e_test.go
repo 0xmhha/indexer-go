@@ -67,7 +67,7 @@ func TestSecurityScopesEndToEnd(t *testing.T) {
 		"abi": `[{"type":"event","name":"Transfer","inputs":[{"name":"from","type":"address","indexed":true}]}]`}}}
 	delCall := map[string]any{"jsonrpc": "2.0", "id": 2, "method": "deleteContractABI", "params": []map[string]any{{"address": "0x1234567890123456789012345678901234567890"}}}
 	createSetting := map[string]any{
-		"query": `mutation($in: CreateNotificationSettingInput!) { createNotificationSetting(input: $in) { id } }`,
+		"query":     `mutation($in: CreateNotificationSettingInput!) { createNotificationSetting(input: $in) { id } }`,
 		"variables": map[string]any{"in": map[string]any{"name": "s", "type": "STREAM", "eventTypes": []string{"BLOCK"}, "destination": map[string]any{}}},
 	}
 

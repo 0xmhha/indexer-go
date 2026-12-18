@@ -17,6 +17,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/feed"
 	"github.com/0xmhha/indexer-go/pkg/window"
 	"gopkg.in/yaml.v3"
@@ -1509,14 +1510,14 @@ func (c *Config) validateMultiChain() error {
 		}
 		seen[ch.ID] = true
 		if !strings.HasPrefix(ch.RPCEndpoint, "http://") && !strings.HasPrefix(ch.RPCEndpoint, "https://") {
-			return fmt.Errorf("multichain.chains[%d] (%s): rpc_endpoint %q is not an HTTP(S) URL", i, ch.ID, ch.RPCEndpoint)
+			return fmt.Errorf("multichain.chains[%d] (%s): rpc_endpoint %q is not an HTTP(S) URL", i, ch.ID, urlredact.URL(ch.RPCEndpoint))
 		}
 		if ch.WSEndpoint != "" && !strings.HasPrefix(ch.WSEndpoint, "ws://") && !strings.HasPrefix(ch.WSEndpoint, "wss://") {
-			return fmt.Errorf("multichain.chains[%d] (%s): ws_endpoint %q is not a WebSocket URL", i, ch.ID, ch.WSEndpoint)
+			return fmt.Errorf("multichain.chains[%d] (%s): ws_endpoint %q is not a WebSocket URL", i, ch.ID, urlredact.URL(ch.WSEndpoint))
 		}
 		for _, e := range ch.FallbackEndpoints {
 			if !strings.HasPrefix(e, "http://") && !strings.HasPrefix(e, "https://") {
-				return fmt.Errorf("multichain.chains[%d] (%s): fallback_endpoints: %q is not an HTTP(S) URL", i, ch.ID, e)
+				return fmt.Errorf("multichain.chains[%d] (%s): fallback_endpoints: %q is not an HTTP(S) URL", i, ch.ID, urlredact.URL(e))
 			}
 		}
 	}
@@ -1556,11 +1557,11 @@ func (c *Config) Validate() error {
 	}
 	for _, e := range c.RPC.FallbackEndpoints {
 		if !strings.HasPrefix(e, "http://") && !strings.HasPrefix(e, "https://") {
-			return fmt.Errorf("rpc.fallback_endpoints: %q is not an HTTP(S) URL", e)
+			return fmt.Errorf("rpc.fallback_endpoints: %q is not an HTTP(S) URL", urlredact.URL(e))
 		}
 	}
 	if c.RPC.WSEndpoint != "" && !strings.HasPrefix(c.RPC.WSEndpoint, "ws://") && !strings.HasPrefix(c.RPC.WSEndpoint, "wss://") {
-		return fmt.Errorf("rpc.ws_endpoint: %q is not a WebSocket URL", c.RPC.WSEndpoint)
+		return fmt.Errorf("rpc.ws_endpoint: %q is not a WebSocket URL", urlredact.URL(c.RPC.WSEndpoint))
 	}
 	if c.RPC.Timeout <= 0 {
 		return fmt.Errorf("RPC timeout must be positive")
