@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -150,10 +149,11 @@ func runScenario(t *testing.T, mutate func(*feature.Block)) string {
 }
 
 // TestHandleBlockGolden pins the stored keys and values and the published
-// events of one representative block. The golden file was captured before
-// the handler moved from the go-ethereum receipts to the model receipts.
+// events of one representative block. The golden file was captured while the
+// handler still read the go-ethereum receipts; the block here carries only
+// the model receipts, so the output is the same without the go-ethereum view.
 func TestHandleBlockGolden(t *testing.T) {
-	got := runScenario(t, withGethView)
+	got := runScenario(t, nil)
 	path := filepath.Join("testdata", "handle_block.golden")
 	if *update {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
@@ -166,18 +166,5 @@ func TestHandleBlockGolden(t *testing.T) {
 	}
 	if got != string(want) {
 		t.Errorf("handler output differs from %s\n--- got ---\n%s", path, got)
-	}
-}
-
-// withGethView fills the go-ethereum receipts the same way the fetcher does.
-func withGethView(b *feature.Block) {
-	for _, r := range b.Receipts {
-		gr := &types.Receipt{TxHash: r.TxHash, TransactionIndex: r.TxIndex}
-		for _, l := range r.Logs {
-			gr.Logs = append(gr.Logs, &types.Log{Address: l.Address, Topics: l.Topics, Data: l.Data,
-				BlockNumber: l.BlockNumber, BlockHash: l.BlockHash, TxHash: l.TxHash,
-				TxIndex: l.TxIndex, Index: l.Index, Removed: l.Removed})
-		}
-		b.GethReceipts = append(b.GethReceipts, gr)
 	}
 }
