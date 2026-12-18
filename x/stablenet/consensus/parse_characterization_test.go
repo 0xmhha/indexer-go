@@ -121,3 +121,12 @@ func TestParseWBFTExtraBytesMatchesHeader(t *testing.T) {
 		require.Equal(t, want, got, c.name)
 	}
 }
+
+// TestParseWBFTExtraEmptyHeader pins the error for a header without extra
+// data and without a number: it is reported, not a nil-number panic.
+func TestParseWBFTExtraEmptyHeader(t *testing.T) {
+	_, err := ParseWBFTExtra(&types.Header{})
+	if err == nil || err.Error() != "header extra data is empty" {
+		t.Fatalf("ParseWBFTExtra(empty header) error = %v, want header extra data is empty", err)
+	}
+}
