@@ -7,6 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// legacySecretMarker stands for a password; it must never reach a warning.
+const legacySecretMarker = "marker-not-a-real-password"
+
 const legacyEventBusBase = "rpc:\n  endpoint: \"http://127.0.0.1:8545\"\ndatabase:\n  path: \"/tmp/indexer-test\"\n"
 
 const legacyEventBusYAML = legacyEventBusBase + `eventbus:
@@ -56,9 +59,17 @@ func TestLegacyEventBusEnvIsReported(t *testing.T) {
 	t.Setenv("INDEXER_EVENTBUS_REDIS_ENABLED", "true")
 	t.Setenv("INDEXER_EVENTBUS_REDIS_ADDRESSES", "redis.invalid:6379")
 	t.Setenv("INDEXER_EVENTBUS_KAFKA_BROKERS", "kafka.invalid:9092")
+	t.Setenv("INDEXER_EVENTBUS_REDIS_PASSWORD", legacySecretMarker)
+	t.Setenv("INDEXER_EVENTBUS_KAFKA_SASL_PASSWORD", legacySecretMarker)
 
 	cfg := NewConfig()
 	require.NoError(t, cfg.LoadFromEnv())
 	require.Len(t, warningsMentioning(cfg, "INDEXER_EVENTBUS_REDIS_"), 1)
 	require.Len(t, warningsMentioning(cfg, "INDEXER_EVENTBUS_KAFKA_"), 1)
+	// The warning names the variables and never their values.
+	for _, w := range cfg.UnsupportedSettings() {
+		require.NotContains(t, w, legacySecretMarker)
+		require.NotContains(t, w, "redis.invalid")
+		require.NotContains(t, w, "kafka.invalid")
+	}
 }
