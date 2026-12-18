@@ -2,10 +2,9 @@ package consensus
 
 import (
 	"fmt"
-	"io"
-	"math/big"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/pkg/chains/capabilities/wbft"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
@@ -15,114 +14,18 @@ import (
 // This is a simplified version compatible with go-stablenet's SealerSet
 type SealerSet []byte
 
-// WBFTAggregatedSealRLP represents an aggregated BLS signature for RLP decoding
-// This matches the structure in go-stablenet/core/types/istanbul.go
-type WBFTAggregatedSealRLP struct {
-	Sealers   []byte // Bitmap of validators who signed
-	Signature []byte // Aggregated BLS signature (96 bytes)
-}
-
-// WBFTExtraRLP represents header extradata for WBFT protocol
-// This matches the structure in go-stablenet/core/types/istanbul.go
-type WBFTExtraRLP struct {
-	VanityData        []byte
-	RandaoReveal      []byte
-	PrevRound         uint32
-	PrevPreparedSeal  *WBFTAggregatedSealRLP
-	PrevCommittedSeal *WBFTAggregatedSealRLP
-	Round             uint32
-	PreparedSeal      *WBFTAggregatedSealRLP
-	CommittedSeal     *WBFTAggregatedSealRLP
-	GasTip            *big.Int
-	EpochInfo         *EpochInfoRLP
-}
-
-// CandidateRLP represents a validator candidate for RLP decoding
-type CandidateRLP struct {
-	Addr      []byte // Address as bytes (20 bytes)
-	Diligence uint64
-}
-
-// EpochInfoRLP represents epoch information for RLP decoding
-type EpochInfoRLP struct {
-	Candidates    []*CandidateRLP
-	Validators    []uint32
-	BLSPublicKeys [][]byte
-}
-
-// EncodeRLP implements rlp.Encoder
-func (as *WBFTAggregatedSealRLP) EncodeRLP(w io.Writer) error {
-	return rlp.Encode(w, []interface{}{
-		as.Sealers,
-		as.Signature,
-	})
-}
-
-// DecodeRLP implements rlp.Decoder
-func (as *WBFTAggregatedSealRLP) DecodeRLP(s *rlp.Stream) error {
-	var aggregatedSeal struct {
-		Sealers   []byte
-		Signature []byte
-	}
-
-	if err := s.Decode(&aggregatedSeal); err != nil {
-		return err
-	}
-	as.Sealers, as.Signature = aggregatedSeal.Sealers, aggregatedSeal.Signature
-	return nil
-}
-
-// EncodeRLP implements rlp.Encoder
-func (qst *WBFTExtraRLP) EncodeRLP(w io.Writer) error {
-	return rlp.Encode(w, []interface{}{
-		qst.VanityData,
-		qst.RandaoReveal,
-		qst.PrevRound,
-		qst.PrevPreparedSeal,
-		qst.PrevCommittedSeal,
-		qst.Round,
-		qst.PreparedSeal,
-		qst.CommittedSeal,
-		qst.GasTip,
-		qst.EpochInfo,
-	})
-}
-
-// DecodeRLP implements rlp.Decoder
-func (qst *WBFTExtraRLP) DecodeRLP(s *rlp.Stream) error {
-	// The rlp:"nil" tags match go-stablenet's WBFTExtra.DecodeRLP: absent
-	// seals, gas tip and epoch info are encoded as empty values. Without
-	// them every real header failed to decode and no WBFT data was stored.
-	var wbftExtra struct {
-		VanityData        []byte
-		RandaoReveal      []byte
-		PrevRound         uint32
-		PrevPreparedSeal  *WBFTAggregatedSealRLP `rlp:"nil"`
-		PrevCommittedSeal *WBFTAggregatedSealRLP `rlp:"nil"`
-		Round             uint32
-		PreparedSeal      *WBFTAggregatedSealRLP `rlp:"nil"`
-		CommittedSeal     *WBFTAggregatedSealRLP `rlp:"nil"`
-		GasTip            *big.Int               `rlp:"nil"`
-		EpochInfo         *EpochInfoRLP          `rlp:"nil"`
-	}
-
-	if err := s.Decode(&wbftExtra); err != nil {
-		return err
-	}
-
-	qst.VanityData = wbftExtra.VanityData
-	qst.RandaoReveal = wbftExtra.RandaoReveal
-	qst.PrevRound = wbftExtra.PrevRound
-	qst.PrevPreparedSeal = wbftExtra.PrevPreparedSeal
-	qst.PrevCommittedSeal = wbftExtra.PrevCommittedSeal
-	qst.Round = wbftExtra.Round
-	qst.PreparedSeal = wbftExtra.PreparedSeal
-	qst.CommittedSeal = wbftExtra.CommittedSeal
-	qst.GasTip = wbftExtra.GasTip
-	qst.EpochInfo = wbftExtra.EpochInfo
-
-	return nil
-}
+// The RLP shapes of the WBFT extra data live in the WBFT capability; these
+// names stay as aliases for the consensus package's users.
+type (
+	// WBFTAggregatedSealRLP represents an aggregated BLS signature for RLP decoding.
+	WBFTAggregatedSealRLP = wbft.AggregatedSealRLP
+	// WBFTExtraRLP represents header extradata for WBFT protocol.
+	WBFTExtraRLP = wbft.ExtraRLP
+	// CandidateRLP represents a validator candidate for RLP decoding.
+	CandidateRLP = wbft.CandidateRLP
+	// EpochInfoRLP represents epoch information for RLP decoding.
+	EpochInfoRLP = wbft.EpochInfoRLP
+)
 
 // ParseWBFTExtra parses WBFT Extra field from block header
 func ParseWBFTExtra(header *types.Header) (*WBFTBlockExtra, error) {

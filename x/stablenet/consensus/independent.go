@@ -8,6 +8,7 @@ import (
 	"github.com/0xmhha/indexer-go/execwire"
 	"github.com/0xmhha/indexer-go/execwire/configfile"
 	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/chains/capabilities/wbft"
 	"github.com/0xmhha/indexer-go/x/stablenet"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -282,15 +283,12 @@ func verifyIndependentSeal(ctx context.Context, h *types.Header, round uint32, s
 	if len(keys) < (2*len(vs)+3)/3 {
 		return ErrIndependent
 	}
-	var fields []rlp.RawValue
-	if err := rlp.DecodeBytes(h.Extra, &fields); err != nil || len(fields) != 10 {
+	filtered, err := wbft.FilteredExtraForRound(h.Extra, wbft.StableNet, round)
+	if err != nil {
 		return ErrIndependent
 	}
-	fields[5], _ = rlp.EncodeToBytes(round)
-	fields[6] = rlp.RawValue{0xc0}
-	fields[7] = rlp.RawValue{0xc0}
 	copyHeader := types.CopyHeader(h)
-	copyHeader.Extra, _ = rlp.EncodeToBytes(fields)
+	copyHeader.Extra = filtered
 	hash := copyHeader.Hash()
 	message := crypto.Keccak256(append(hash.Bytes(), kind))
 	signature := new(blst.P2Affine).Uncompress(seal.Signature)
