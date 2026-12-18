@@ -14,16 +14,17 @@
 
 | ID | 내용 | 문서 | 상태 |
 | --- | --- | --- | --- |
-| V2-P0-1 | 안전망 보강(goleak 8패키지, 전체 옵션 스키마 스냅샷, astgraph 기준선) | [v2-p0-1](v2-p0-1/plan.md) | READY |
+| V2-P0-1 | 안전망 보강(goleak 8패키지, 전체 옵션 스키마 스냅샷, astgraph 기준선) | [v2-p0-1](v2-p0-1/plan.md) | IMPL (리뷰 지적 수정 중) |
 | V2-P0-2 | Verifier/Compiler 보안 | [v2-p0-2](v2-p0-2/plan.md) | DONE (#272, `5a986be`) |
 | V2-P0-3 | 인증·RBAC·SMTP·SSRF·로그 마스킹 | [v2-p0-3](v2-p0-3/plan.md) | DONE (#289, `4f6a6e4`) |
 | V2-P0-4 | GraphQL·JSON-RPC·WS DoS 가드 | [v2-p0-4](v2-p0-4/plan.md) | DONE (#293, `e2d565e`) |
 | V2-P0-5 | 수집 무결성·데이터 정합성 (커밋먼트 검증 제외) | [v2-p0-5](v2-p0-5/plan.md) | DONE (#271, `d4b08d0`) |
 | V2-P0-6 | 동시성·종료·설정 버그 | [v2-p0-6](v2-p0-6/plan.md) | DONE (#273, `50fc3bf`) |
-| V2-P0-7 | JSON-RPC 필터의 클라이언트별 상한(결정 D15) | v2-p0-7 (작성 중) | IMPL |
-| V2-P1 | 데드코드 제거, App/Config 분해, AST 경계 게이트 | [v2-p1](v2-p1/plan.md) | a/b DONE (#278, `b9eba47`) |
-| V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`), e4-2 (#296), e4-4 (#298), D14 이동 (PR 대기, `progress-d14.md`) |
-| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | 0~2 DONE (#284, `5bc0e5d`) |
+| V2-P0-7 | JSON-RPC 필터의 클라이언트별 상한(결정 D15) | [v2-p0-7](v2-p0-7/plan.md) | DONE (#297, `b41c856`) |
+| V2-P0-8 | 목록 `offset` 상한(결정 D16) | [v2-p0-8](v2-p0-8/plan.md) | DONE (#299, `e011765`) |
+| V2-P1 | 데드코드 제거, App/Config 분해, AST 경계 게이트 | [v2-p1](v2-p1/plan.md) | a/b DONE (#278, `b9eba47`). 남음: c, d, e, f, g0~g4 (c와 f는 V2-P0-1 머지 뒤) |
+| V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`), e4-2 (#296, `d844dd7`), e4-4 (#298, `2fdb5b7`), D14 이동 (#300, `7a5f64a`). 남음: b (P3A가 `assembly.go`를 다 고친 뒤) |
+| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | 0~2 DONE (#284, `5bc0e5d`), 3 DONE (#301, `04a1285`), 4 IMPL. 남음: 5~13 |
 | V2-P3B | PostgreSQL 정규화, `pkg/query` (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
@@ -110,6 +111,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-18 V2-P2 D13 (A): `feature.Block`의 geth 뷰 필드는 E4 마지막 단계(E4-4)에서 지운다. e3 머지 뒤에 한다.
 - 2026-12-18 V2-P2 D14 (D): E4가 끝난 뒤 별도 순수 이동 PR로 aa 프로세서를 `pkg/fetch`에서 새 공개 패키지 `pkg/features/aa`로 옮긴다. `internal`로 옮기지 않으므로 D12가 공개로 남긴 도우미를 밖에서 계속 가져다 쓸 수 있다.
 - 2026-12-18 V2-P0-4 D15 (A): JSON-RPC 필터에 클라이언트 주소별 상한을 둔다. 값은 설정으로 바꿀 수 있고 전역 상한 4096과 함께 적용한다. 주소는 속도 제한기와 같은 기준(`trusted_proxies`)으로 정한다. 필터 하나의 크기도 막는다. 토픽은 go-ethereum v1.16.5처럼 4칸 x 칸당 1000값이고, 주소 개수 상한을 더한다. 구현은 V2-P0-7이다.
+- 2026-12-18 V2-P0-8 D16 (A): 목록 조회의 `offset`에 설정 가능한 상한(`api.max_offset`, 기본 10,000)을 둔다. 넘는 요청은 저장소를 읽기 전에 거절하고 `after` 커서를 안내한다(GraphQL `OFFSET_TOO_LARGE`, JSON-RPC -32602, REST 400).
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
