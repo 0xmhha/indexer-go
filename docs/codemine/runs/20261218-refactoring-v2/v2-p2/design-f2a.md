@@ -6,7 +6,7 @@
 
 차이는 크게 네 곳이다. 마커 위치, 락 방식, 네이티브 DB 접근 방식, 시작 차단 조건이다. 앞의 세 가지는 DB 종류가 다르고 문서가 요구해서 생긴 의도적 차이다.
 
-우연일 가능성이 있는 차이가 셋 있다. 모두 확인 안 됨이다. 안전을 깨는 버그는 찾지 못했다.
+결정이 필요한 우연 후보는 둘이다(원본 락 해제 순서, 락 파일 모드). 모두 확인 안 됨이다. 별도로 Arc `Release`의 sync 누락이 있다. 안전을 깨지는 않는다.
 
 - 기준 코드: `refactor/execwire-cowstore` (f1 적용 후). 약칭: Arc는 `x/arc/nativestore/store.go`, SN은 `x/stablenet/executor/nodestore/store.go`.
 - 같은 동작을 고정한 특성화 테스트가 두 패키지의 `store_characterization_test.go`에 있다. 이 문서의 "사실" 항목은 그 테스트가 뒷받침한다.
@@ -41,7 +41,7 @@
 | 락 모드 | 유지보수는 `LOCK_EX`, 실행은 `LOCK_SH`(`capacity_unix.go:11-12`) | `LOCK_EX` 하나(`capacity_unix.go:22`) | 다름(의도) |
 | 파일 검사 | `PrivateFile`: 정확히 0600(`capacity_unix.go:20`) | `regular`: 일반 파일, 소유자, 링크 수만 본다. 모드는 안 본다(`capacity_unix.go:18`) | 다름(우연?) |
 | 실행 소유자 둘 | 공유 가능. 읽기 전용 수집기와 공존한다 | 두 번째가 `ErrPending` | 다름(의도) |
-| 경로 검증 후 락 | `acquireRun`이 부모 identity와 `&0022` 검사 뒤 락(`store.go:464-473`) | `AcquireRun`은 바로 락(`store.go:493-497`) | 다름(우연?) |
+| 경로 검증 후 락 | `acquireRun`이 부모 identity와 `&0022` 검사 뒤 락(`store.go:464-473`) | `AcquireRun`은 바로 락(`store.go:493-497`) | 다름(의도) |
 | 락 후 시작 검사 | `CheckStart`(`store.go:478`) | `CheckStart`(`store.go:498`) | 같음 |
 | 실패 시 오류 | `ErrPending`(`capacity_unix.go:26`) | `ErrPending`(`capacity_unix.go:24`) | 같음 |
 
@@ -123,7 +123,7 @@
 | 용량 부족 | 저널 `copy` 유지, 스테이지 없음 | 같음 | 같음 |
 | TTL 자동 해제 | 없음 | 없음 | 같음 |
 
-- 사실: 아홉 개 훅마다 중단 → 저널 단계 → 같은 허가 복구 → `done` → `Release` → 시작 허용까지 두 패키지에서 같은 결과가 나온다(특성화 테스트).
+- 사실: Arc 테스트는 아홉 훅마다 중단 → 저널 단계 → 같은 허가 복구 → `done` → `Release` → 시작 허용까지 본다. SN 테스트는 다섯 훅(`copy`, `old_rename`, `new_rename`, `cleanup`, `done`)만 이 순서로 끊는다. SN의 나머지 네 훅(`intent`, `candidate`, `swap_intent`, `cleanup_intent`)은 기존 `TestCompactEveryDurableBoundaryRecoversSamePermit`가 복구까지만 본다. 이 네 훅의 `Release`는 같은 저널 단계의 훅과 같은 경로라고 보지만 직접 확인하지는 않았다.
 
 ---
 
@@ -152,13 +152,14 @@
 - Arc의 보류 의도 검사. 근거: `store.go:103-104`.
 - 예약 이름 거부. 근거: 이름을 파생하기 때문이다.
 
-우연일 가능성이 있는 차이는 셋이고 모두 확인 안 됨이다.
+결정이 필요한 우연 후보는 둘이고 모두 확인 안 됨이다. 이 둘을 고정한 단언은 각 패키지의 `store_divergence_test.go`에 모았다(그 밖에 SN의 예약 이름 허용과 보류 의도 파일 무시도 같은 파일에 있다).
 
 1. 원본 락 해제와 스왑 마커 쓰기의 순서(`Arc:277-283`, `SN:275-283`). 둘 다 안전하다.
 2. 락 파일 검사 강도: Arc는 0600, SN은 모드를 안 본다.
-3. Arc `Release`의 `syncDir(o.DataDir)`는 부모에 있는 마커 삭제를 내리지 않는다. 안전한 방향으로 실패한다.
 
-덧붙여 `AcquireRun`의 경로 검증도 Arc에만 있다(`store.go:461-472`). 이것도 근거를 못 찾았다.
+결정 대상이 아닌 결함이 하나 있다. Arc `Release`의 `syncDir(o.DataDir)`는 부모에 있는 마커 삭제를 내리지 않는다. 검토에서 계측으로 확인했다. 안전한 방향(`ErrPending`)으로 실패한다. 별도 PR에서 고친다.
+
+`AcquireRun`의 부모 identity와 `&0022` 검사는 Arc에만 있고 의도다. 리스 파일이 부모에 있어(`capacity_unix.go:14`) 쓰기 가능한 부모에서는 파일을 바꿔치기해 flock 배제를 깰 수 있기 때문이다(`docs/EXECUTION_ARC_RETENTION.md:54`).
 
 ---
 
@@ -170,7 +171,7 @@
 - 네이티브 접근을 인터페이스 하나로 맞춘다. 예: `Open`(락 확인), `Prune`, `Verify`. Arc는 어댑터를, SN은 `rawdb`를 감싼다.
 - 락 모드를 매개변수로 만든다. 공유 실행 락은 Arc만 쓴다.
 - 시작 차단 조건을 목록으로 받는다. 보류 의도 파일은 Arc만 둔다.
-- 위 "우연?" 세 건을 먼저 결정한다. 결정 전에 합치면 한쪽 동작이 조용히 바뀐다.
+- 위 "우연?" 두 건을 먼저 결정한다. 결정 전에 합치면 한쪽 동작이 조용히 바뀐다.
 - 두 패키지의 특성화 테스트와 기존 테스트가 수정 없이 통과해야 한다.
 - 합치는 PR은 훅 순서와 마커 쓰기 순서를 코드 리뷰에서 줄 단위로 대조해야 한다.
 

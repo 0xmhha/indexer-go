@@ -1,13 +1,17 @@
 # V2-P2-f2a 진행 기록
 
+> 이 문서의 커밋 해시와 기준 브랜치는 main 리베이스 전 값이다. 리베이스로 해시가 바뀌었다.
+
 ## 범위
 - 결정 D7: 두 `store.go`를 합치지 않는다. 설계서와 특성화 테스트만 만든다. 운영 코드는 바꾸지 않았다.
-- 브랜치: `test/native-store-characterization` (기준 `refactor/execwire-cowstore`).
+- 브랜치: `test/native-store-characterization` (리베이스 후 기준은 main).
 - 설계서: `v2-p2/design-f2a.md`.
 
 ## 추가한 테스트
-- `x/arc/nativestore/store_characterization_test.go` (8개 테스트)
-- `x/stablenet/executor/nodestore/store_characterization_test.go` (7개 테스트)
+- `x/arc/nativestore/store_characterization_test.go` (8개), `store_divergence_test.go` (1개)
+- `x/stablenet/executor/nodestore/store_characterization_test.go` (7개), `store_divergence_test.go` (3개)
+- divergence 파일은 설계서 4절의 결정 전 동작을 고정한다. 통합 때 바뀔 수 있다.
+- 비공개 `paths`는 테스트에서 부르지 않는다. `Status`로 같은 사실을 본다.
 - 기존 테스트와 기존 헬퍼는 수정하지 않았다. 기존 `fixture`를 재사용했다.
 
 고정한 동작:
@@ -22,7 +26,7 @@
 ## 변경 시 실패하는지 확인한 기록 (변경은 커밋하지 않았다)
 1. Arc `CheckStart`에서 보류 의도 검사를 지웠다. 결과: `TestCharacterizeArcCheckStartSeesPendingIntentInsideDataDir`가 `pending intent ignored: <nil>`로 실패했다.
 2. Arc `compact`에서 `source.Close()`와 스왑 마커 쓰기 순서를 바꿨다. 결과: `TestCharacterizeArcSourceCloseFailureKeepsCopyPhase`가 `Marker:swap`을 보고 `Marker:copy`를 기대하며 실패했다.
-3. StableNet `takeLease`를 `LOCK_SH`로 바꿨다. 결과: `TestCharacterizeStableNetLeaseIsExclusiveAndModeAgnostic`가 `second run owner admitted: <nil>`로 실패했다.
+3. StableNet `takeLease`를 `LOCK_SH`로 바꿨다. 결과: `TestCharacterizeStableNetLeaseIsExclusive`가 `second run owner admitted: <nil>`로 실패했다.
 세 변경 모두 `git checkout`으로 되돌렸다.
 
 ## 발견한 것
@@ -36,4 +40,4 @@
 - `cd x/stablenet/executor && go test -count=1 ./nodestore/...`: 통과.
 - `make test-executor-stablenet`: 통과(`-race`, 전체 executor).
 - `make test-chain CHAIN=arc`: 통과. `x/arc/ingress`와 `x/arc/nativeops` 시간 초과는 이번에 없었다.
-- 새 테스트 `-race -count=20`: Arc 통과(190초). StableNet은 기본 10분 제한에 걸려 한 번 중단됐고(`-timeout 50m`으로 재실행해 통과, 1992초).
+- 새 테스트 `-race -count=3`(검토 측정): Arc 6초, StableNet 39초. 첫 작성 때의 `-count=20`(Arc 190초, SN 1992초) 결과는 리베이스 전 코드 기준이다.
