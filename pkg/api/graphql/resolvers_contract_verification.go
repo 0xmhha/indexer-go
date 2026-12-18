@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -96,6 +97,11 @@ func (s *Schema) resolveVerifyContract(params graphql.ResolveParams) (interface{
 	// Check verifier availability
 	if s.verifier == nil {
 		return nil, fmt.Errorf("contract verifier is not configured")
+	}
+
+	// A verified contract is never verified again.
+	if err := s.refuseVerified(ctx, address); err != nil {
+		return nil, err
 	}
 
 	// Build and execute verification request
@@ -218,6 +224,22 @@ func (s *Schema) executeVerification(ctx context.Context, address common.Address
 	return result, nil
 }
 
+// errAlreadyVerified is returned when a verified contract is verified again.
+var errAlreadyVerified = errors.New("contract source code already verified")
+
+// refuseVerified returns errAlreadyVerified when the contract has a verified
+// record, so a stored record is never replaced through this path.
+func (s *Schema) refuseVerified(ctx context.Context, address common.Address) error {
+	verified, err := s.storage.IsContractVerified(ctx, address)
+	if err != nil {
+		return fmt.Errorf("check contract verification: %w", err)
+	}
+	if verified {
+		return errAlreadyVerified
+	}
+	return nil
+}
+
 // storeVerificationResult stores the verification result in the database
 func (s *Schema) storeVerificationResult(
 	ctx context.Context,
@@ -238,6 +260,11 @@ func (s *Schema) storeVerificationResult(
 		ConstructorArguments: vParams.constructorArguments,
 		VerifiedAt:           time.Now(),
 		LicenseType:          vParams.licenseType,
+	}
+
+	// Another request may have verified the address while this one compiled.
+	if err := s.refuseVerified(ctx, address); err != nil {
+		return nil, err
 	}
 
 	if err := writer.SetContractVerification(ctx, verification); err != nil {
