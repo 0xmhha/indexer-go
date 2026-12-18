@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 var updateIdentifierLimits = flag.Bool("update", false, "rewrite testdata/chain-identifiers.txt")
@@ -23,24 +24,74 @@ const identifierLimits = "testdata/chain-identifiers.txt"
 
 // chainSpecific matches identifiers and string literals that name
 // StableNet (go-stablenet) concepts: its consensus, transaction type, fee
-// rules, system contracts and their governance.
+// rules, system contracts and their governance. Other chains are matched
+// by whole word (chainWords).
 var chainSpecific = regexp.MustCompile(`(?i)wbft|istanbul|stablenet|stableone|stable_one|feedelegat|feepayer|fee_payer|anzeon|systemcontract|system_contract|syscontract|nativecoin|govminter|govvalidator|govmaster|govcouncil|accountmanager|blacklist|epochinfo|gastip`)
 
-// standardNames are Ethereum names that contain a chainSpecific word:
-// GasTipCap is the EIP-1559 priority fee cap, not StableNet's gas tip, and
+// standardNames are Ethereum names that contain a chain-specific word:
+// GasTipCap is the EIP-1559 priority fee cap, not StableNet's gas tip,
 // "istanbul" alone is the Ethereum hard fork solc names in --evm-version
-// (compound names such as IstanbulExtra still count).
-var standardNames = regexp.MustCompile(`(?i)gastipcap|^istanbul$`)
+// (compound names such as IstanbulExtra still count), and the EIP-4788
+// parent beacon block root and beacon roots contract are Ethereum's, not a
+// chain's. Both checks (chainSpecific and chainWords) ignore them.
+var standardNames = regexp.MustCompile(`(?i)gastipcap|^istanbul$|parent_?beacon_?(block_?)?root|beacon_?roots`)
 
-// isChainSpecific reports whether a name or string names a StableNet
+// chainWords are chain names too short or too common to match as a
+// substring ("arc" is inside "search" and "archive"). They count only as a
+// whole word: a camelCase or snake_case part of an identifier, or a word of
+// a string.
+var chainWords = map[string]bool{"arc": true, "wemix": true, "beacon": true}
+
+// isChainSpecific reports whether a name or string names a chain-specific
 // concept.
 func isChainSpecific(s string) bool {
-	return chainSpecific.MatchString(standardNames.ReplaceAllString(s, ""))
+	s = standardNames.ReplaceAllString(s, " ")
+	if chainSpecific.MatchString(s) {
+		return true
+	}
+	for _, w := range words(s) {
+		if chainWords[w] {
+			return true
+		}
+	}
+	return false
+}
+
+// words splits s at every non-alphanumeric character and at camelCase
+// boundaries (fooBar, ARCConfig), and lowercases the parts.
+func words(s string) []string {
+	var out []string
+	rs := []rune(s)
+	start := 0
+	flush := func(end int) {
+		if end > start {
+			out = append(out, strings.ToLower(string(rs[start:end])))
+		}
+	}
+	for i, r := range rs {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			flush(i)
+			start = i + 1
+			continue
+		}
+		if i == start {
+			continue
+		}
+		prev := rs[i-1]
+		upperAfterLower := unicode.IsUpper(r) && (unicode.IsLower(prev) || unicode.IsDigit(prev))
+		endOfAcronym := unicode.IsUpper(prev) && unicode.IsUpper(r) && i+1 < len(rs) && unicode.IsLower(rs[i+1])
+		if upperAfterLower || endOfAcronym {
+			flush(i)
+			start = i
+		}
+	}
+	flush(len(rs))
+	return out
 }
 
 // TestChainIdentifierLimits counts chain-specific identifiers and strings
-// in the production code of every package outside x/<chain>/ and
-// pkg/chains/<profile>/ and
+// in the production code of every package outside x/<chain>/,
+// pkg/chains/<profile>/ and examples/chainprofile/ and
 // requires each count to equal its recorded limit: code that names a chain
 // must move into the chain's package, behind a registry or interface the
 // upper layers depend on (refactoring of chain-specific code, S0). When a
@@ -60,6 +111,7 @@ func TestChainIdentifierLimits(t *testing.T) {
 			case strings.HasPrefix(rel, ".") && rel != ".",
 				rel == "tools", rel == "docs", rel == "e2e",
 				rel == "pkg/testchain", rel == "x", d.Name() == "testdata",
+				rel == "examples/chainprofile",                                        // a chain profile in its own module, like x/<chain>
 				strings.HasPrefix(rel, "pkg/chains/") && strings.Count(rel, "/") >= 2: // pkg/chains/<chain>/...
 				return filepath.SkipDir
 			}
@@ -101,7 +153,7 @@ func TestChainIdentifierLimits(t *testing.T) {
 		}
 		sort.Strings(pkgs)
 		var b strings.Builder
-		b.WriteString("# Chain-specific identifiers and strings per package outside x/<chain>/ and pkg/chains/<profile>/ (TestChainIdentifierLimits).\n")
+		b.WriteString("# Chain-specific identifiers and strings per package outside x/<chain>/, pkg/chains/<profile>/ and examples/chainprofile/ (TestChainIdentifierLimits).\n")
 		for _, p := range pkgs {
 			fmt.Fprintf(&b, "%s %d\n", p, counts[p])
 		}

@@ -8,7 +8,7 @@ prerequisite for every documentation or small code change.
 | Change | Default checks |
 | --- | --- |
 | Root Markdown, maintained documentation or documentation images only | Relative links, anchors and CI policy; no Go/Rust/Docker setup |
-| Go, SQL, config, workflow or unknown code path | Build/vet/lint (root, wire, StableNet native config and executor modules), one root/wire/StableNet short functional pass, examples, offline config checks and durable DB core smoke |
+| Go, SQL, config, workflow or unknown code path | Build/vet/lint (root, wire, StableNet native config and executor modules), the import-boundary gate (`make check-ast`), one root/wire/StableNet short functional pass, examples, offline config checks and durable DB core smoke |
 | Arc executor Rust/Cargo | The code checks plus pinned cached native compilation and bounded frame/read-view/unwind and four-block fixture smoke |
 | Unavailable/invalid diff | Conservative code/native checks; never assume documentation-only |
 
@@ -30,6 +30,7 @@ documentation-only changes still skip every Go job.
 ```sh
 make test-ci-short
 make test-ci-postgres-short
+make check-ast
 python3 -B -m unittest discover -s verification -p 'test_ci_*.py'
 python3 -B scripts/check_docs.py --base BASE_SHA --head HEAD_SHA
 ```
@@ -40,6 +41,29 @@ cases fail. It covers seven-part atomic visibility, failed/mandatory final fresh
 post-response generation fence, lost/exact ACK, reserved fourth connection,
 cancel/join and durable reorg recovery. Shared physical RPC budget checks remain
 in the short Go suite. No pool, RPC or commit/ACK semantics change.
+
+## Import boundary gate
+
+`make check-ast` runs once in the `lint` job, after the Go lint steps and only for code
+changes. It runs the script's own tests, builds the import graph with `tools/astgraph`
+into `build/astgraph`, and runs `scripts/check_ast_boundaries.py` on it. The gate checks
+three rules: no import cycle between packages; the six bounded contexts of the target
+architecture import only the contexts they may depend on, and the kernel imports no other
+package of the module, mapped or not; and the number of packages that belong to no context
+does not grow (a new package must be mapped in the script or recorded in the baseline).
+`--list` shows the rules, including the two that are not implemented yet; `--unmapped`
+shows the packages that belong to no context. Violations that exist today are recorded
+with a reason per context pair in `scripts/testdata/ast_boundaries.baseline.json`. The gate
+fails on any violation the baseline does not list. When a baseline entry disappears it only
+prints a note; run
+`python3 scripts/check_ast_boundaries.py --graph build/astgraph/graph.json --update-baseline`
+to shrink the file. A new group needs its reason on the command line
+(`--reason 'kernel->unmapped=why'`); without one nothing is written. `--strict` turns stale
+entries into a failure.
+
+The import-boundary Go tests stay in `pkg/chains` (`coupling_test.go`, `chain_identifiers_test.go`)
+and run with the short suite. The gate adds no `-race` or repeated runs. On a warm
+developer machine it takes about 4 to 8 seconds; the CI duration has not been measured yet.
 
 ## Request full qualification
 

@@ -97,6 +97,9 @@ jobs:
         go vet ./...
         go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...
       if: needs.scope.outputs.code == 'true'
+    - name: Import cycles and bounded contexts
+      run: make check-ast
+      if: needs.scope.outputs.code == 'true'
   test:
     needs: scope
     runs-on: ubuntu-latest
