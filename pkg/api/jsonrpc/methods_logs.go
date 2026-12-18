@@ -55,6 +55,11 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 			return nil, NewError(InternalError, "failed to get block", err.Error())
 		}
 		blockNum := block.Number
+		if blockNum == 0 {
+			// The genesis block has no logs. A range of block 0 would not say so:
+			// the stores read a ToBlock of 0 as "up to latest".
+			return []interface{}{}, nil
+		}
 		filter.FromBlock = blockNum
 		filter.ToBlock = blockNum
 	} else {
@@ -143,6 +148,10 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
+	if filterParam.BlockHash != nil {
+		// The stores filter by number; keep only the requested block's logs.
+		logs = logsOfBlock(logs, common.HexToHash(*filterParam.BlockHash))
+	}
 
 	// Check if decoding is requested
 	decode := false
@@ -176,8 +185,10 @@ const (
 // them. A ToBlock of 0 is open-ended for the stores (port.LogFilter: up to the
 // latest block), so it is bounded as the latest indexed height. It refuses a
 // range over maxLogsBlockRange blocks before reading anything and stops once
-// more than maxLogsRows logs have been read (LimitExceeded). An inverted range
-// (from > to) is read as the stores read it, and still passes the row cap.
+// more than maxLogsRows logs have been read (LimitExceeded). The upper bound is
+// fixed once, here, and every read names its own range, so a head that moves
+// during the call widens nothing. An inverted range or an empty chain returns
+// no logs without a read.
 func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
 	from, to := filter.FromBlock, filter.ToBlock
 	if to == 0 {
@@ -188,12 +199,11 @@ func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([
 		}
 		to = latest
 	}
-	if from > to {
-		logs, rpcErr := h.readLogs(ctx, filter)
-		if rpcErr == nil && len(logs) > maxLogsRows {
-			return nil, rowLimitError()
-		}
-		return logs, rpcErr
+	if to == 0 || from > to {
+		// Nothing is indexed, or the range is inverted. Neither is read: the
+		// stores answer an inverted range with an error, and would read a
+		// ToBlock of 0 as "up to latest" if the head moved meanwhile.
+		return nil, nil
 	}
 	if to-from >= maxLogsBlockRange {
 		return nil, NewError(LimitExceeded, fmt.Sprintf("query exceeds max block range %d", maxLogsBlockRange), nil)
@@ -222,6 +232,17 @@ func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([
 		}
 		start = end + 1
 	}
+}
+
+// logsOfBlock returns the logs of logs that belong to the block with hash.
+func logsOfBlock(logs []*model.Log, hash common.Hash) []*model.Log {
+	kept := make([]*model.Log, 0, len(logs))
+	for _, l := range logs {
+		if l != nil && l.BlockHash == hash {
+			kept = append(kept, l)
+		}
+	}
+	return kept
 }
 
 func rowLimitError() *Error {

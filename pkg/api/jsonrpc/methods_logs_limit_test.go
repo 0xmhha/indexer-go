@@ -27,11 +27,15 @@ type rangeLogStore struct {
 	*mockStorage
 	perBlock  int
 	fixedRows int
+	logs      []*model.Log // when set, returned for every call
 	calls     [][2]uint64
 }
 
 func (s *rangeLogStore) GetLogs(_ context.Context, f *port.LogFilter) ([]*model.Log, error) {
 	s.calls = append(s.calls, [2]uint64{f.FromBlock, f.ToBlock})
+	if s.logs != nil {
+		return s.logs, nil
+	}
 	if s.fixedRows > 0 {
 		return make([]*model.Log, s.fixedRows), nil
 	}
@@ -154,25 +158,68 @@ func TestGetLogsOpenEndedToBlockIsBounded(t *testing.T) {
 	}
 }
 
-func TestGetLogsGenesisBlockHashIsBounded(t *testing.T) {
+// TestGetLogsGenesisBlockHashReturnsNothing: the genesis block has no logs, and
+// the stores read a block number of 0 as "up to latest", so the request is
+// answered without reading them.
+func TestGetLogsGenesisBlockHashReturnsNothing(t *testing.T) {
 	s, store := newLogLimitServer(1)
 	defer s.Close()
 	genesis := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(0)})
 	store.blocksByHash = map[common.Hash]*types.Block{genesis.Hash(): genesis}
-	_, err := logQuery(s, `{"blockHash":"`+genesis.Hash().Hex()+`"}`)
-	require.NotNil(t, err)
-	assert.Equal(t, LimitExceeded, err.Code)
+	res, err := logQuery(s, `{"blockHash":"`+genesis.Hash().Hex()+`"}`)
+	require.Nil(t, err)
+	assert.Empty(t, res)
 	assert.Empty(t, store.calls)
 }
 
-// TestGetLogsInvertedRangeIsRowBounded: an inverted range still passes the row cap.
-func TestGetLogsInvertedRangeIsRowBounded(t *testing.T) {
+// TestGetLogsBlockHashKeepsOnlyThatBlock: whatever the store returns for the
+// block's number, only logs of the requested hash are answered.
+func TestGetLogsBlockHashKeepsOnlyThatBlock(t *testing.T) {
 	s, store := newLogLimitServer(0)
 	defer s.Close()
-	store.fixedRows = maxLogsRows + 1
-	_, err := logQuery(s, `{"fromBlock":"0x20","toBlock":"0x10"}`)
-	require.NotNil(t, err)
-	assert.Equal(t, LimitExceeded, err.Code)
+	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(7)})
+	store.blocksByHash = map[common.Hash]*types.Block{block.Hash(): block}
+	store.logs = []*model.Log{
+		{BlockNumber: 7, BlockHash: block.Hash(), Index: 0},
+		{BlockNumber: 7, BlockHash: common.Hash{0xaa}, Index: 1}, // a fork's block of the same height
+		{BlockNumber: 6, BlockHash: common.Hash{0xbb}, Index: 2},
+	}
+	res, err := logQuery(s, `{"blockHash":"`+block.Hash().Hex()+`"}`)
+	require.Nil(t, err)
+	got := res.([]interface{})
+	require.Len(t, got, 1)
+	assert.Equal(t, "0x0", got[0].(map[string]interface{})["logIndex"])
+}
+
+// TestGetLogsInvertedRangeReadsNothing: from after to is empty, as on other
+// nodes, and never reaches the stores (which answer it with an error, or with
+// the open range when a toBlock of 0 meets a head that moved).
+func TestGetLogsInvertedRangeReadsNothing(t *testing.T) {
+	for name, filter := range map[string]string{
+		"from after to":     `{"fromBlock":"0x20","toBlock":"0x10"}`,
+		"from above latest": `{"fromBlock":"0xc351","toBlock":"0x0"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store := newLogLimitServer(1)
+			defer s.Close()
+			res, err := logQuery(s, filter)
+			require.Nil(t, err)
+			assert.Empty(t, res)
+			assert.Empty(t, store.calls)
+		})
+	}
+}
+
+// TestGetLogsEmptyChainReadsNothing: with no indexed block the latest height is 0
+// and an open range would turn into a read of everything.
+func TestGetLogsEmptyChainReadsNothing(t *testing.T) {
+	s, store := newLogLimitServer(1)
+	defer s.Close()
+	store.latestHeight = 0
+	res, err := logQuery(s, `{"fromBlock":"0x0","toBlock":"latest"}`)
+	require.Nil(t, err)
+	assert.Empty(t, res)
+	assert.Empty(t, store.calls)
 }
 
 func TestGetFilterLogsOpenEndedToBlockIsBounded(t *testing.T) {
