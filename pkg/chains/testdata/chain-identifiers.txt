@@ -9,9 +9,6 @@ pkg/api/graphql 20
 pkg/api/jsonrpc 7
 pkg/app 1
 pkg/chains 15
-pkg/core/gethconv 4
-pkg/core/model 6
 pkg/core/port 3
 pkg/core/port/porttest 4
-pkg/execution 1
 pkg/feature 2

@@ -28,11 +28,13 @@ const identifierLimits = "testdata/chain-identifiers.txt"
 // by whole word (chainWords).
 var chainSpecific = regexp.MustCompile(`(?i)wbft|istanbul|stablenet|stableone|stable_one|feedelegat|feepayer|fee_payer|anzeon|systemcontract|system_contract|syscontract|nativecoin|govminter|govvalidator|govmaster|govcouncil|accountmanager|blacklist|epochinfo|gastip`)
 
-// standardNames are Ethereum names that contain a chainSpecific word:
-// GasTipCap is the EIP-1559 priority fee cap, not StableNet's gas tip, and
+// standardNames are Ethereum names that contain a chain-specific word:
+// GasTipCap is the EIP-1559 priority fee cap, not StableNet's gas tip,
 // "istanbul" alone is the Ethereum hard fork solc names in --evm-version
-// (compound names such as IstanbulExtra still count).
-var standardNames = regexp.MustCompile(`(?i)gastipcap|^istanbul$`)
+// (compound names such as IstanbulExtra still count), and the EIP-4788
+// parent beacon block root and beacon roots contract are Ethereum's, not a
+// chain's. Both checks (chainSpecific and chainWords) ignore them.
+var standardNames = regexp.MustCompile(`(?i)gastipcap|^istanbul$|parent_?beacon_?(block_?)?root|beacon_?roots`)
 
 // chainWords are chain names too short or too common to match as a
 // substring ("arc" is inside "search" and "archive"). They count only as a
@@ -43,7 +45,8 @@ var chainWords = map[string]bool{"arc": true, "wemix": true, "beacon": true}
 // isChainSpecific reports whether a name or string names a chain-specific
 // concept.
 func isChainSpecific(s string) bool {
-	if chainSpecific.MatchString(standardNames.ReplaceAllString(s, "")) {
+	s = standardNames.ReplaceAllString(s, " ")
+	if chainSpecific.MatchString(s) {
 		return true
 	}
 	for _, w := range words(s) {
