@@ -180,3 +180,42 @@ FAIL	github.com/0xmhha/indexer-go/internal/multichain	0.645s
 | `make test-ci-short; echo EXIT=$?` 재실행 | EXIT=0, FAIL 0건 |
 
 첫 실행의 실패는 D1과 무관하다. 이 수정은 `internal/multichain`만 바꾼다. 같은 시험을 단독으로 세 번 돌리면 모두 통과했다. 전체 시험을 병렬로 돌릴 때 dial 직후 `Stop`이 연결 등록보다 먼저 도는 창으로 보이지만 원인은 확인하지 못했다(확인 안 됨). 리뷰 3.6의 "남는 창"과 같은 계열이다. 후속으로 시험을 `Eventually`로 기다리게 하는 것을 검토할 만하다.
+
+## 리뷰 반영 (간헐 실패)
+
+`make test-ci-short`에서 `TestServerStopClosesSubscriptionEngine`가 한 번 실패한 원인을 찾아 고쳤다.
+
+### 원인: 제품 경쟁 상태다
+
+- `Handler`는 닫힘을 검사한 뒤 `ServeHTTP`로 넘긴다. `ServeHTTP`는 업그레이드를 끝내고 나서야 `subscriptionEngine()`을 부른다.
+- 이 사이에 `Close`가 끝나면 `subscriptionEngine()`은 닫힘 때문에 nil을 돌려준다. 연결은 `stream` 없이 직접 구독 경로로 남고 아무도 닫지 않는다.
+- 시험만의 문제가 아니다. dial이 돌아온 시점에 서버 쪽 `Connect`가 끝났다는 보장이 없어서 시험이 이 창을 연 것이다.
+- 증거 1: 수정 전 코드에서 시험 바이너리를 6개 동시에 `GOMAXPROCS=2`, 각 400회 돌리자 2400회 중 14회 실패했다(`stayed open ... i/o timeout`). `-count=300` 단독 실행은 통과했다.
+- 증거 2: 수정 후 같은 부하에서 2400회 중 0회 실패했다.
+
+### 수정과 RED/GREEN
+
+- `ServeHTTP`가 엔진을 얻은 뒤 엔진이 nil이고 서버가 닫혔으면 연결에 going-away 닫기 프레임을 보내고 끊는다. 닫힘은 되돌아가지 않으므로 이 판정은 `Close` 순서와 무관하게 맞다.
+- 엔진을 얻은 뒤 `Close`가 오는 경우는 `Engine.Connect`가 이미 연결을 실패 처리한다.
+- 결정적 시험 `TestSubscriptionUpgradeAfterCloseIsClosed`(`pkg/api/graphql/subscription_close_test.go`)는 `SetCheckOrigin` 콜백 안에서 `Close`를 불러 `Close`를 업그레이드 안으로 넣는다. 수정 전에는 10초 i/o timeout으로 실패(RED), 수정 후 통과(GREEN).
+- 직접 구독(`direct`) 연결 추적은 이번에도 범위 밖이다.
+
+### 2번: 호출자 ctx 취소 분기 시험
+
+- `TestCallerCancelDuringStartWithoutStopLeavesStopped`를 추가했다. 팩토리가 도는 중 호출자 ctx를 취소하고 `Stop`은 부르지 않는다.
+- 이후 상태는 `Stopped`, 인덱서는 한 번 닫히고 실행되지 않았다. 다음 `Start`는 성공한다.
+- 분기(`ci.status == StatusStarting && ci.starting == starting`)를 `false &&`로 임시로 막으면 `Starting`에 머물러 실패했다(RED). 복원 후 통과했다.
+
+### 게이트
+
+| 명령 | 결과 |
+| --- | --- |
+| `GOMAXPROCS=1 go test -race -count=200 -run '^TestSubscriptionUpgradeAfterCloseIsClosed$' ./pkg/api/graphql` | ok 1.605s |
+| `go test -race -count=200 -run '^TestSubscriptionUpgradeAfterCloseIsClosed$' ./pkg/api/graphql` | ok 1.559s |
+| `GOMAXPROCS=1 go test -race -count=200 -run '^TestServerStopClosesSubscriptionEngine$' ./pkg/api` | ok 2.697s |
+| `go test -race -count=200 -run '^TestServerStopClosesSubscriptionEngine$' ./pkg/api` | ok 2.379s |
+| `GOMAXPROCS=1 go test -race -count=200 -run '^TestCallerCancelDuringStartWithoutStopLeavesStopped$' ./internal/multichain` | ok 1.506s |
+| `go test -race -count=200 -run '^TestCallerCancelDuringStartWithoutStopLeavesStopped$' ./internal/multichain` | ok 1.373s |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `make test-ci-short; echo EXIT=$?` 1회차, 2회차 | EXIT=0, EXIT=0 (각 FAIL 0건, ok 120개) |
