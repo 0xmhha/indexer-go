@@ -23,8 +23,9 @@ import (
 // are what is stored and what identity-bearing indexes (block hash,
 // transaction hash, fee payer) are built from.
 //
-// geth and gethReceipts are a go-ethereum view of the same block for feature
-// processors that have not moved to the model yet. The view cannot represent
+// geth and gethReceipts are a go-ethereum view of the same block for the
+// event types, which are still built from go-ethereum values; features no
+// longer see it (feature.Block carries the model only). The view cannot represent
 // everything (a StableNet fee delegation transaction appears as its inner
 // transaction and the block hash is recomputed with the Ethereum rule), so
 // code that records a hash must take it from the model. Transactions and
@@ -133,7 +134,7 @@ func (f *Fetcher) runFeatures(ctx context.Context, fb *fetchedBlock) error {
 }
 
 func (fb *fetchedBlock) featureBlock() *feature.Block {
-	return &feature.Block{Model: fb.block, Receipts: fb.receipts, Geth: fb.geth, GethReceipts: fb.gethReceipts}
+	return &feature.Block{Model: fb.block, Receipts: fb.receipts}
 }
 
 // BlockAt reads block n from the node as the model (for chain rules that

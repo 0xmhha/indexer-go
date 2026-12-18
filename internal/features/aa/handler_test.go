@@ -267,25 +267,15 @@ func buildScenario(t *testing.T) *scenario {
 	}
 }
 
-// featureBlock builds the block the way the production fetcher does: the
-// go-ethereum view comes from gethconv. Without view the block holds the
-// model only.
-func featureBlock(t *testing.T, sc *scenario, withView bool) *feature.Block {
-	t.Helper()
-	if !withView {
-		return &feature.Block{Model: sc.block, Receipts: sc.receipts}
-	}
-	view, err := gethconv.BlockToGeth(sc.block)
-	require.NoError(t, err)
-	return &feature.Block{
-		Model: sc.block, Receipts: sc.receipts,
-		Geth: view, GethReceipts: gethconv.ReceiptsToGeth(sc.receipts),
-	}
+// featureBlock builds the block as the production fetcher does: the model
+// only.
+func featureBlock(sc *scenario) *feature.Block {
+	return &feature.Block{Model: sc.block, Receipts: sc.receipts}
 }
 
 // runScenario indexes the scenario block with the three features and returns
 // the account abstraction keys and values in key order.
-func runScenario(t *testing.T, withView bool) string {
+func runScenario(t *testing.T) string {
 	t.Helper()
 	if os.Getenv("INDEXER_TEST_DRIVER") == "postgres" {
 		t.Skip("pebble only: this package has no PostgreSQL test database; TestPostgresMatchesPebble in pkg/app covers driver equivalence of the stored aa data")
@@ -302,7 +292,7 @@ func runScenario(t *testing.T, withView bool) string {
 
 	pipeline, err := feature.Build([]string{EIP7702, ERC4337, ERC7579}, feature.Deps{Storage: db})
 	require.NoError(t, err)
-	b := featureBlock(t, sc, withView)
+	b := featureBlock(sc)
 	require.Len(t, b.Transactions(), 6, "the transaction without a receipt is not paired")
 	require.NoError(t, pipeline.HandleBlock(ctx, b))
 
@@ -325,7 +315,7 @@ func runScenario(t *testing.T, withView bool) string {
 // abstraction features write for one block that holds each case they treat
 // differently.
 func TestHandleBlockGolden(t *testing.T) {
-	got := runScenario(t, true)
+	got := runScenario(t)
 	path := filepath.Join("testdata", "handle_block.golden")
 	if *update {
 		require.NoError(t, os.MkdirAll("testdata", 0o755))
@@ -387,12 +377,4 @@ func TestGethViewDiffersFromModel(t *testing.T) {
 			}
 		}
 	})
-}
-
-// TestHandleBlockGoldenModelOnly runs the same block without the go-ethereum
-// view and requires the same keys and values.
-func TestHandleBlockGoldenModelOnly(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join("testdata", "handle_block.golden"))
-	require.NoError(t, err)
-	require.Equal(t, string(want), runScenario(t, false))
 }

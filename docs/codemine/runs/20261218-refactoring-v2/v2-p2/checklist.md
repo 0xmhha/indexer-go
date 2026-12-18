@@ -54,7 +54,7 @@
 - [ ] e1: `token.transfers`를 모델 로그로 바꾼다. 로그 순서와 `Index` 동치 테스트를 먼저 쓴다.
 - [ ] e2: `systemcontracts` 파서 입력을 모델 로그로 바꾼다(P0-5 머지 뒤).
 - [x] e3: `ParseWBFTExtraBytes(extra, number, time, hash)`를 추가하고 `wbft` 기능이 `b.Model.Extra`를 쓰게 한다.
-- [ ] e4: `aa.*` 프로세서 입력 타입 설계를 먼저 `progress.md`에 적고 승인 뒤 진행한다.
+- [ ] e4 (E4-0~E4-4 구현 완료, 머지 대기; `progress-e4-4.md`): `aa.*` 프로세서 입력 타입 설계를 먼저 `progress.md`에 적고 승인 뒤 진행한다.
 - [ ] e5: 사용자 결정 D6 전까지 시작하지 않는다.
 - [ ] 각 하위 작업 뒤 `grep`으로 해당 소비자의 `b.Geth*` 사용이 0건이다. `TestGolden*`, `porttest`가 통과한다.
 
