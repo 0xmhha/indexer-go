@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,15 @@ const (
 
 	// msgTooManyPending is the error returned when the job cap is reached.
 	msgTooManyPending = "too many pending verifications, retry later"
+	// msgAlreadyVerified is the Etherscan answer for a verified address.
+	msgAlreadyVerified = "Contract source code already verified"
+	// msgAlreadyPending is the error returned when the address has a pending job.
+	msgAlreadyPending = "a verification is already pending for this address"
+	// defaultMaxRetainedJobs caps all jobs kept in memory, pending or finished.
+	defaultMaxRetainedJobs = 4096
+
+	// msgCancelled is the job message when Close cancels a verification.
+	msgCancelled = "Verification cancelled: service shutting down"
 	// msgShuttingDown is the error returned after Close.
 	msgShuttingDown = "service shutting down"
 
@@ -53,7 +63,9 @@ type Handler struct {
 
 	// maxJobs is the cap on pending jobs; sem holds one slot per worker.
 	maxJobs int
-	sem     chan struct{}
+	// maxRetained caps pending and finished jobs together.
+	maxRetained int
+	sem         chan struct{}
 
 	// ctx is cancelled by Close and bounds every verification; wg tracks them.
 	ctx    context.Context
@@ -90,15 +102,16 @@ func NewHandler(store port.QueryStore, v verifier.Verifier, logger *zap.Logger) 
 func newHandlerWithLimits(store port.QueryStore, v verifier.Verifier, logger *zap.Logger, maxJobs, maxWorkers int) *Handler {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Handler{
-		storage:  store,
-		verifier: v,
-		logger:   logger,
-		jobs:     make(map[string]*VerificationJob),
-		now:      time.Now,
-		maxJobs:  maxJobs,
-		sem:      make(chan struct{}, maxWorkers),
-		ctx:      ctx,
-		cancel:   cancel,
+		storage:     store,
+		verifier:    v,
+		logger:      logger,
+		jobs:        make(map[string]*VerificationJob),
+		now:         time.Now,
+		maxJobs:     maxJobs,
+		maxRetained: defaultMaxRetainedJobs,
+		sem:         make(chan struct{}, maxWorkers),
+		ctx:         ctx,
+		cancel:      cancel,
 	}
 }
 
@@ -217,11 +230,28 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 
 	address := common.HexToAddress(addressStr)
 
+	// A verified contract is never verified again: the source of record
+	// cannot be replaced through this public endpoint.
+	if verified, err := h.storage.IsContractVerified(r.Context(), address); err != nil {
+		h.logger.Error("failed to check contract verification",
+			zap.String("address", address.Hex()),
+			zap.Error(err))
+		h.sendError(w, "Failed to check contract verification")
+		return
+	} else if verified {
+		h.sendError(w, msgAlreadyVerified)
+		return
+	}
+
 	// Generate GUID for tracking
 	guid := uuid.New().String()
 
 	job, admitErr := h.admitJob(guid, address)
 	switch {
+	case errors.Is(admitErr, errAlreadyPending):
+		w.WriteHeader(http.StatusConflict)
+		h.sendError(w, msgAlreadyPending)
+		return
 	case errors.Is(admitErr, errTooManyPending):
 		w.WriteHeader(http.StatusTooManyRequests)
 		h.sendError(w, msgTooManyPending)
@@ -233,14 +263,18 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Start verification in background; a worker slot bounds how many compile at once.
-	h.wg.Add(1)
+	// admitJob already registered it with h.wg.
 	go func() {
 		defer h.wg.Done()
+		if h.ctx.Err() != nil {
+			h.updateJobStatus(job, jobStatusFail, msgCancelled)
+			return
+		}
 		select {
 		case h.sem <- struct{}{}:
 			defer func() { <-h.sem }()
 		case <-h.ctx.Done():
-			h.updateJobStatus(job, jobStatusFail, "Verification cancelled: service shutting down")
+			h.updateJobStatus(job, jobStatusFail, msgCancelled)
 			return
 		}
 		h.processVerification(job, address, sourceCode, contractName, compilerVersion, optimizationUsed, optimizationRuns, constructorArgs, licenseType)
@@ -258,13 +292,18 @@ func jobExpired(j *VerificationJob, now time.Time) bool {
 
 var (
 	errTooManyPending = errors.New("too many pending verifications")
+	errAlreadyPending = errors.New("verification already pending for address")
 	errHandlerClosed  = errors.New("handler closed")
 )
 
-// admitJob registers a pending job unless the handler is closed or maxJobs
-// jobs are already pending. Expired finished jobs are dropped on the way.
+// admitJob registers a pending job unless the handler is closed, the address
+// already has a pending job, or the job caps are reached. It also counts the
+// job in h.wg while holding jobsMu, so Close never waits before the Add of a
+// job it let in. Expired finished jobs are dropped on the way; when the
+// retained cap is reached the oldest finished jobs go first.
 func (h *Handler) admitJob(guid string, address common.Address) (*VerificationJob, error) {
 	now := h.now()
+	addr := address.Hex()
 
 	h.jobsMu.Lock()
 	defer h.jobsMu.Unlock()
@@ -274,27 +313,57 @@ func (h *Handler) admitJob(guid string, address common.Address) (*VerificationJo
 	}
 
 	pending := 0
+	samePending := false
 	for id, j := range h.jobs {
 		switch {
 		case j.Status == jobStatusPending:
 			pending++
+			if j.Address == addr {
+				samePending = true
+			}
 		case jobExpired(j, now):
 			delete(h.jobs, id)
 		}
 	}
+	if samePending {
+		return nil, errAlreadyPending
+	}
 	if pending >= h.maxJobs {
+		return nil, errTooManyPending
+	}
+	if len(h.jobs) >= h.maxRetained && !h.evictFinishedLocked(len(h.jobs)-h.maxRetained+1) {
 		return nil, errTooManyPending
 	}
 
 	job := &VerificationJob{
 		GUID:      guid,
-		Address:   address.Hex(),
+		Address:   addr,
 		Status:    jobStatusPending,
 		Message:   "Verification in progress",
 		CreatedAt: now,
 	}
 	h.jobs[guid] = job
+	h.wg.Add(1)
 	return job, nil
+}
+
+// evictFinishedLocked removes the n finished jobs that finished earliest and
+// reports whether there were that many. The caller holds jobsMu.
+func (h *Handler) evictFinishedLocked(n int) bool {
+	finished := make([]*VerificationJob, 0, len(h.jobs))
+	for _, j := range h.jobs {
+		if j.Status != jobStatusPending {
+			finished = append(finished, j)
+		}
+	}
+	if len(finished) < n {
+		return false
+	}
+	sort.Slice(finished, func(a, b int) bool { return finished[a].FinishedAt.Before(finished[b].FinishedAt) })
+	for _, j := range finished[:n] {
+		delete(h.jobs, j.GUID)
+	}
+	return true
 }
 
 // processVerification performs the actual verification
@@ -342,6 +411,19 @@ func (h *Handler) processVerification(
 			errMsg = result.Error.Error()
 		}
 		h.updateJobStatus(job, jobStatusFail, errMsg)
+		return
+	}
+
+	// Another request or process may have verified the address while this
+	// job compiled; the earlier record stays.
+	if verified, err := h.storage.IsContractVerified(ctx, address); err != nil {
+		h.logger.Error("failed to re-check contract verification",
+			zap.String("address", address.Hex()),
+			zap.Error(err))
+		h.updateJobStatus(job, jobStatusFail, "Failed to store verification result")
+		return
+	} else if verified {
+		h.updateJobStatus(job, jobStatusFail, msgAlreadyVerified)
 		return
 	}
 
