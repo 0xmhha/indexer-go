@@ -31,7 +31,10 @@ type HeaderDecoder func(raw []byte) (*model.Block, error)
 // BodyDecoder completes b, which holds the decoded header, from the
 // consensus encoding of the block body: it sets Uncles, Withdrawals,
 // Transactions and Size. header is the encoded header (Size covers header and
-// body). Transactions need their BlockHash, BlockNumber and Index set.
+// body). Transactions need their BlockHash, BlockNumber and Index set. A
+// decoder of type 4 (EIP-7702) transactions must fill AuthList: the account
+// abstraction features read the authorizations from it and do not decode Raw
+// again.
 type BodyDecoder func(b *model.Block, header, body []byte) error
 
 // ReceiptDecoder decodes one receipt object of an eth_getBlockReceipts

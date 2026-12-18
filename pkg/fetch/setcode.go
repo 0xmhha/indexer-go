@@ -7,11 +7,16 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
+
+// setCodeTxType is the EIP-7702 transaction type. The model carries a
+// chain's type numbers as they are and has no constants for them.
+const setCodeTxType uint8 = 0x04
 
 // SetCodeIndexer defines the interface for indexing EIP-7702 SetCode transactions
 type SetCodeIndexer interface {
@@ -32,46 +37,49 @@ func NewSetCodeProcessor(logger *zap.Logger, storage SetCodeIndexer) *SetCodePro
 	}
 }
 
-// ProcessSetCodeTransaction processes a SetCode transaction and indexes its authorizations
+// ProcessSetCodeTransaction processes a SetCode transaction and indexes its
+// authorizations. The block number, hash and time come from the model block,
+// so the hash is the one the chain reports.
 func (p *SetCodeProcessor) ProcessSetCodeTransaction(
 	ctx context.Context,
-	tx *types.Transaction,
-	receipt *types.Receipt,
-	block *types.Block,
+	tx *model.Transaction,
+	receipt *model.Receipt,
+	block *model.Block,
 	txIndex uint64,
 ) error {
-	return p.ProcessSetCodeTransactionAt(ctx, tx, receipt, block.NumberU64(), block.Hash(), block.Time(), txIndex)
+	return p.ProcessSetCodeTransactionAt(ctx, tx, receipt, block.Number, block.Hash, block.Time, txIndex)
 }
 
 // ProcessSetCodeTransactionAt is ProcessSetCodeTransaction with the block
 // given by number, hash and time, so the caller supplies the hash the chain
-// reports (the go-ethereum block hash is wrong for WBFT blocks, D16).
+// reports. The authorizations are the transaction's AuthList: a decoder of
+// type 4 transactions must fill it.
 func (p *SetCodeProcessor) ProcessSetCodeTransactionAt(
 	ctx context.Context,
-	tx *types.Transaction,
-	receipt *types.Receipt,
+	tx *model.Transaction,
+	receipt *model.Receipt,
 	blockNumber uint64,
 	blockHash common.Hash,
 	blockTimestamp uint64,
 	txIndex uint64,
 ) error {
 	// Only process SetCode transactions (type 0x04)
-	if tx.Type() != types.SetCodeTxType {
+	if tx.Type != setCodeTxType {
 		return nil
 	}
 
-	authList := tx.SetCodeAuthorizations()
+	authList := tx.AuthList
 	if len(authList) == 0 {
 		p.logger.Debug("SetCode transaction has no authorizations",
-			zap.String("txHash", tx.Hash().Hex()))
+			zap.String("txHash", tx.Hash.Hex()))
 		return nil
 	}
 
 	blockTime := time.Unix(int64(blockTimestamp), 0).UTC() // stored: the same whatever the host time zone
-	txHash := tx.Hash()
+	txHash := tx.Hash
 
 	// Determine if the transaction was successful
-	txSuccess := receipt != nil && receipt.Status == types.ReceiptStatusSuccessful
+	txSuccess := receipt != nil && receipt.Status == model.ReceiptStatusSuccessful
 
 	p.logger.Debug("Processing SetCode transaction",
 		zap.String("txHash", txHash.Hex()),
@@ -149,9 +157,25 @@ func (p *SetCodeProcessor) ProcessSetCodeTransactionAt(
 	return nil
 }
 
+// copyBigInt returns a new non-nil copy of x (0 for nil). Records are stored
+// as JSON, where a nil *big.Int would become null instead of 0, and must not
+// alias the model's values.
+func copyBigInt(x *big.Int) *big.Int {
+	if x == nil {
+		return new(big.Int)
+	}
+	return new(big.Int).Set(x)
+}
+
+// authorityOf recovers the signer of an authorization.
+func authorityOf(auth model.SetCodeAuthorization) (common.Address, error) {
+	g := gethconv.AuthToGeth(auth)
+	return g.Authority()
+}
+
 // extractAuthorizationRecord extracts an authorization record from a SetCodeAuthorization
 func (p *SetCodeProcessor) extractAuthorizationRecord(
-	auth types.SetCodeAuthorization,
+	auth model.SetCodeAuthorization,
 	txHash common.Hash,
 	blockNumber uint64,
 	blockHash common.Hash,
@@ -167,16 +191,16 @@ func (p *SetCodeProcessor) extractAuthorizationRecord(
 		TxIndex:       txIndex,
 		AuthIndex:     authIndex,
 		TargetAddress: auth.Address,
-		ChainID:       auth.ChainID.ToBig(),
+		ChainID:       copyBigInt(auth.ChainID),
 		Nonce:         auth.Nonce,
 		YParity:       auth.V,
-		R:             auth.R.ToBig(),
-		S:             auth.S.ToBig(),
+		R:             copyBigInt(auth.R),
+		S:             copyBigInt(auth.S),
 		Timestamp:     blockTime,
 	}
 
 	// Recover authority address from signature
-	authority, err := auth.Authority()
+	authority, err := authorityOf(auth)
 	if err != nil {
 		p.logger.Warn("Failed to recover authority from SetCode authorization",
 			zap.String("txHash", txHash.Hex()),
@@ -206,7 +230,7 @@ func (p *SetCodeProcessor) extractAuthorizationRecord(
 // Note: Full validation (nonce check, account state) requires state access
 // which is not available in the indexer. We perform basic sanity checks only.
 func (p *SetCodeProcessor) validateAuthorization(
-	auth types.SetCodeAuthorization,
+	auth model.SetCodeAuthorization,
 	authority common.Address,
 	txSuccess bool,
 ) string {
@@ -220,7 +244,7 @@ func (p *SetCodeProcessor) validateAuthorization(
 	}
 
 	// Check signature components are valid (non-zero R and S)
-	if auth.R.IsZero() || auth.S.IsZero() {
+	if isZero(auth.R) || isZero(auth.S) {
 		return port.SetCodeErrInvalidSignature
 	}
 
@@ -234,23 +258,29 @@ func (p *SetCodeProcessor) validateAuthorization(
 	return port.SetCodeErrNone
 }
 
-// ProcessSetCodeTransactionBatch processes multiple SetCode transactions in a batch
+// isZero reports whether x is nil or 0.
+func isZero(x *big.Int) bool { return x == nil || x.Sign() == 0 }
+
+// ProcessSetCodeTransactionBatch processes multiple SetCode transactions in a
+// batch. Unlike the indexing path, it logs the error of a transaction as a
+// warning and goes on with the next one, so it always returns nil. A caller
+// that must fail the block on a storage error uses ProcessSetCodeTransaction.
 func (p *SetCodeProcessor) ProcessSetCodeTransactionBatch(
 	ctx context.Context,
-	txs []*types.Transaction,
-	receipts []*types.Receipt,
-	block *types.Block,
+	txs []*model.Transaction,
+	receipts []*model.Receipt,
+	block *model.Block,
 ) error {
 	for i, tx := range txs {
-		if tx.Type() == types.SetCodeTxType {
-			var receipt *types.Receipt
+		if tx.Type == setCodeTxType {
+			var receipt *model.Receipt
 			if i < len(receipts) {
 				receipt = receipts[i]
 			}
 			if err := p.ProcessSetCodeTransaction(ctx, tx, receipt, block, uint64(i)); err != nil {
 				// Log error but continue processing other transactions
 				p.logger.Warn("Failed to process SetCode transaction",
-					zap.String("txHash", tx.Hash().Hex()),
+					zap.String("txHash", tx.Hash.Hex()),
 					zap.Error(err))
 			}
 		}
@@ -261,22 +291,22 @@ func (p *SetCodeProcessor) ProcessSetCodeTransactionBatch(
 // ExtractSetCodeAuthorizationsFromTx extracts authorization records from a transaction
 // without saving to storage. Useful for API responses.
 func ExtractSetCodeAuthorizationsFromTx(
-	tx *types.Transaction,
+	tx *model.Transaction,
 	blockNumber uint64,
 	blockHash common.Hash,
 	txIndex uint64,
 	blockTime time.Time,
 ) []*port.SetCodeAuthorizationRecord {
-	if tx.Type() != types.SetCodeTxType {
+	if tx.Type != setCodeTxType {
 		return nil
 	}
 
-	authList := tx.SetCodeAuthorizations()
+	authList := tx.AuthList
 	if len(authList) == 0 {
 		return nil
 	}
 
-	txHash := tx.Hash()
+	txHash := tx.Hash
 	records := make([]*port.SetCodeAuthorizationRecord, 0, len(authList))
 
 	for i, auth := range authList {
@@ -287,16 +317,16 @@ func ExtractSetCodeAuthorizationsFromTx(
 			TxIndex:       txIndex,
 			AuthIndex:     i,
 			TargetAddress: auth.Address,
-			ChainID:       auth.ChainID.ToBig(),
+			ChainID:       copyBigInt(auth.ChainID),
 			Nonce:         auth.Nonce,
 			YParity:       auth.V,
-			R:             auth.R.ToBig(),
-			S:             auth.S.ToBig(),
+			R:             copyBigInt(auth.R),
+			S:             copyBigInt(auth.S),
 			Timestamp:     blockTime,
 		}
 
 		// Recover authority address
-		if authority, err := auth.Authority(); err == nil {
+		if authority, err := authorityOf(auth); err == nil {
 			record.AuthorityAddress = authority
 		}
 
@@ -307,22 +337,22 @@ func ExtractSetCodeAuthorizationsFromTx(
 }
 
 // IsSetCodeTransaction checks if a transaction is a SetCode transaction
-func IsSetCodeTransaction(tx *types.Transaction) bool {
-	return tx.Type() == types.SetCodeTxType
+func IsSetCodeTransaction(tx *model.Transaction) bool {
+	return tx.Type == setCodeTxType
 }
 
 // GetSetCodeAuthorizationCount returns the number of authorizations in a SetCode transaction
-func GetSetCodeAuthorizationCount(tx *types.Transaction) int {
-	if tx.Type() != types.SetCodeTxType {
+func GetSetCodeAuthorizationCount(tx *model.Transaction) int {
+	if tx.Type != setCodeTxType {
 		return 0
 	}
-	return len(tx.SetCodeAuthorizations())
+	return len(tx.AuthList)
 }
 
 // CalculateSetCodeIntrinsicGas calculates the intrinsic gas for a SetCode transaction
 // Formula: TxGas + (len(authList) * TxAuthTupleGas) + accessListGas + dataGas
-func CalculateSetCodeIntrinsicGas(tx *types.Transaction) uint64 {
-	if tx.Type() != types.SetCodeTxType {
+func CalculateSetCodeIntrinsicGas(tx *model.Transaction) uint64 {
+	if tx.Type != setCodeTxType {
 		return 0
 	}
 
@@ -335,11 +365,11 @@ func CalculateSetCodeIntrinsicGas(tx *types.Transaction) uint64 {
 	gas := uint64(TxGas)
 
 	// Authorization gas
-	authCount := len(tx.SetCodeAuthorizations())
+	authCount := len(tx.AuthList)
 	gas += uint64(authCount) * TxAuthTupleGas
 
 	// Access list gas (if any)
-	accessList := tx.AccessList()
+	accessList := tx.AccessList
 	if accessList != nil {
 		const (
 			TxAccessListAddressGas    = 2400 // Gas per address in access list
@@ -352,7 +382,7 @@ func CalculateSetCodeIntrinsicGas(tx *types.Transaction) uint64 {
 	}
 
 	// Data gas
-	data := tx.Data()
+	data := tx.Input
 	if len(data) > 0 {
 		const (
 			TxDataZeroGas    = 4  // Gas per zero byte
@@ -424,8 +454,8 @@ type SetCodeGasBreakdown struct {
 }
 
 // GetSetCodeGasBreakdown returns a detailed gas breakdown for a SetCode transaction
-func GetSetCodeGasBreakdown(tx *types.Transaction) *SetCodeGasBreakdown {
-	if tx.Type() != types.SetCodeTxType {
+func GetSetCodeGasBreakdown(tx *model.Transaction) *SetCodeGasBreakdown {
+	if tx.Type != setCodeTxType {
 		return nil
 	}
 
@@ -440,20 +470,20 @@ func GetSetCodeGasBreakdown(tx *types.Transaction) *SetCodeGasBreakdown {
 
 	breakdown := &SetCodeGasBreakdown{
 		BaseGas:   TxGas,
-		AuthCount: len(tx.SetCodeAuthorizations()),
+		AuthCount: len(tx.AuthList),
 	}
 
 	// Authorization gas
 	breakdown.AuthorizationGas = uint64(breakdown.AuthCount) * TxAuthTupleGas
 
 	// Access list gas
-	for _, entry := range tx.AccessList() {
+	for _, entry := range tx.AccessList {
 		breakdown.AccessListGas += TxAccessListAddressGas
 		breakdown.AccessListGas += uint64(len(entry.StorageKeys)) * TxAccessListStorageKeyGas
 	}
 
 	// Data gas
-	data := tx.Data()
+	data := tx.Input
 	for _, b := range data {
 		if b == 0 {
 			breakdown.DataGas += TxDataZeroGas
@@ -467,6 +497,3 @@ func GetSetCodeGasBreakdown(tx *types.Transaction) *SetCodeGasBreakdown {
 
 	return breakdown
 }
-
-// Ensure we use big.Int to avoid unused import error
-var _ = big.NewInt(0)

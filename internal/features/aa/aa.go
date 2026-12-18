@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/userop"
@@ -47,10 +46,10 @@ func (eip7702) Register(r feature.Registrar) error {
 	p := fetch.NewSetCodeProcessor(log, s)
 	r.OnBlock(feature.BlockHandlerFunc(func(ctx context.Context, b *feature.Block) error {
 		for _, t := range b.Transactions() {
-			if t.Tx.Type != types.SetCodeTxType {
+			if !fetch.IsSetCodeTransaction(t.Tx) {
 				continue
 			}
-			if err := p.ProcessSetCodeTransactionAt(ctx, t.GethTx, t.GethReceipt, b.Model.Number, b.Model.Hash, b.Model.Time, uint64(t.Index)); err != nil {
+			if err := p.ProcessSetCodeTransactionAt(ctx, t.Tx, t.Receipt, b.Model.Number, b.Model.Hash, b.Model.Time, uint64(t.Index)); err != nil {
 				return fmt.Errorf("SetCode transaction %s: %w", t.Tx.Hash.Hex(), err)
 			}
 		}
@@ -129,7 +128,7 @@ func (erc4337) Register(r feature.Registrar) error {
 		txs := b.Transactions()
 		bundles := make([]fetch.UserOpBundle, 0, len(txs))
 		for _, t := range txs {
-			bundles = append(bundles, fetch.UserOpBundle{Sender: t.Tx.From, Receipt: t.GethReceipt})
+			bundles = append(bundles, fetch.UserOpBundle{Sender: t.Tx.From, Receipt: t.Receipt})
 		}
 		return p.ProcessUserOps(ctx, b.Model.Number, b.Model.Hash, b.Model.Time, bundles)
 	}))
@@ -151,7 +150,7 @@ func (erc7579) Register(r feature.Registrar) error {
 	log := logger(d)
 	p := fetch.NewModuleProcessor(log, s)
 	r.OnBlock(feature.BlockHandlerFunc(func(ctx context.Context, b *feature.Block) error {
-		return p.ProcessModuleEventsFromBlock(ctx, b.Geth, b.GethReceipts)
+		return p.ProcessModuleEventsFromBlock(ctx, b.Model, b.Receipts)
 	}))
 	return nil
 }

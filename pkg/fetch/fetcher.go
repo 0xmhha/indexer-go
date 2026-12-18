@@ -15,6 +15,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
@@ -417,8 +418,8 @@ func (f *Fetcher) Run(ctx context.Context) error {
 
 // buildReceiptMap creates a map for O(1) receipt lookup by transaction hash
 // This avoids O(n²) complexity when matching transactions to receipts
-func buildReceiptMap(receipts types.Receipts) map[common.Hash]*types.Receipt {
-	receiptMap := make(map[common.Hash]*types.Receipt, len(receipts))
+func buildReceiptMap(receipts []*model.Receipt) map[common.Hash]*model.Receipt {
+	receiptMap := make(map[common.Hash]*model.Receipt, len(receipts))
 	for _, receipt := range receipts {
 		if receipt != nil {
 			receiptMap[receipt.TxHash] = receipt
@@ -427,17 +428,10 @@ func buildReceiptMap(receipts types.Receipts) map[common.Hash]*types.Receipt {
 	return receiptMap
 }
 
-// getTransactionSender extracts the sender address from a transaction
-// Returns zero address if sender cannot be determined
-func getTransactionSender(tx *types.Transaction) common.Address {
-	// Try to recover sender from transaction signature
-	// This is a simplified version - in production, you'd want proper chain ID
-	from, err := types.Sender(types.LatestSignerForChainID(tx.ChainId()), tx)
-	if err != nil {
-		// Return zero address if we can't recover sender
-		return common.Address{}
-	}
-	return from
+// getTransactionSender returns the sender the chain profile recovered for the
+// transaction: the zero address when the profile could not recover one.
+func getTransactionSender(tx *model.Transaction) common.Address {
+	return tx.From
 }
 
 // pollInterval is the wait between head checks once caught up.

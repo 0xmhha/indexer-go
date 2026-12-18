@@ -38,7 +38,9 @@ var ErrInvalidHeaderNumber = errors.New("evm: invalid header number")
 var ErrSenderMismatch = errors.New("evm: recovered sender differs from reported sender")
 
 // TxDecoder decodes one transaction JSON object of a chain-specific type into
-// the model, including hash verification and sender recovery.
+// the model, including hash verification and sender recovery. A decoder of
+// type 4 (EIP-7702) transactions must fill AuthList: the account abstraction
+// features read the authorizations from it and do not decode Raw again.
 type TxDecoder func(raw json.RawMessage) (*model.Transaction, error)
 
 // Profile is an EVM chain profile.

@@ -10,8 +10,20 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
+
+// legacyTx is a non-SetCode transaction.
+func legacyTx() *model.Transaction {
+	return &model.Transaction{
+		Type:     types.LegacyTxType,
+		Gas:      21000,
+		GasPrice: big.NewInt(1000000000),
+		To:       &common.Address{},
+		Value:    big.NewInt(0),
+	}
+}
 
 func TestNewSetCodeProcessor(t *testing.T) {
 	p := NewSetCodeProcessor(zap.NewNop(), nil)
@@ -21,13 +33,7 @@ func TestNewSetCodeProcessor(t *testing.T) {
 }
 
 func TestIsSetCodeTransaction_Legacy(t *testing.T) {
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
 	if IsSetCodeTransaction(tx) {
 		t.Error("expected legacy tx not to be SetCode")
@@ -35,14 +41,7 @@ func TestIsSetCodeTransaction_Legacy(t *testing.T) {
 }
 
 func TestIsSetCodeTransaction_DynamicFee(t *testing.T) {
-	tx := types.NewTx(&types.DynamicFeeTx{
-		Nonce:     0,
-		GasTipCap: big.NewInt(1000000000),
-		GasFeeCap: big.NewInt(2000000000),
-		Gas:       21000,
-		To:        &common.Address{},
-		Value:     big.NewInt(0),
-	})
+	tx := &model.Transaction{Type: types.DynamicFeeTxType, Gas: 21000, To: &common.Address{}, Value: big.NewInt(0)}
 
 	if IsSetCodeTransaction(tx) {
 		t.Error("expected dynamic fee tx not to be SetCode")
@@ -50,13 +49,7 @@ func TestIsSetCodeTransaction_DynamicFee(t *testing.T) {
 }
 
 func TestGetSetCodeAuthorizationCount_NonSetCode(t *testing.T) {
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
 	if GetSetCodeAuthorizationCount(tx) != 0 {
 		t.Error("expected 0 for non-SetCode tx")
@@ -64,13 +57,7 @@ func TestGetSetCodeAuthorizationCount_NonSetCode(t *testing.T) {
 }
 
 func TestExtractSetCodeAuthorizationsFromTx_NonSetCode(t *testing.T) {
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
 	result := ExtractSetCodeAuthorizationsFromTx(tx, 100, common.Hash{}, 0, time.Now())
 	if result != nil {
@@ -79,13 +66,7 @@ func TestExtractSetCodeAuthorizationsFromTx_NonSetCode(t *testing.T) {
 }
 
 func TestCalculateSetCodeIntrinsicGas_NonSetCode(t *testing.T) {
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
 	if CalculateSetCodeIntrinsicGas(tx) != 0 {
 		t.Error("expected 0 for non-SetCode tx")
@@ -93,13 +74,7 @@ func TestCalculateSetCodeIntrinsicGas_NonSetCode(t *testing.T) {
 }
 
 func TestGetSetCodeGasBreakdown_NonSetCode(t *testing.T) {
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
 	result := GetSetCodeGasBreakdown(tx)
 	if result != nil {
@@ -174,16 +149,9 @@ func TestCalculateSetCodeTxStats_ZeroAuthority(t *testing.T) {
 func TestProcessSetCodeTransaction_NonSetCode(t *testing.T) {
 	p := NewSetCodeProcessor(zap.NewNop(), nil)
 
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
-	header := &types.Header{Number: big.NewInt(1)}
-	block := types.NewBlockWithHeader(header)
+	block := &model.Block{Number: 1}
 
 	// Should return nil for non-SetCode tx
 	err := p.ProcessSetCodeTransaction(context.Background(), tx, nil, block, 0)
@@ -195,18 +163,11 @@ func TestProcessSetCodeTransaction_NonSetCode(t *testing.T) {
 func TestProcessSetCodeTransactionBatch_NoSetCodeTxs(t *testing.T) {
 	p := NewSetCodeProcessor(zap.NewNop(), nil)
 
-	tx := types.NewTx(&types.LegacyTx{
-		Nonce:    0,
-		GasPrice: big.NewInt(1000000000),
-		Gas:      21000,
-		To:       &common.Address{},
-		Value:    big.NewInt(0),
-	})
+	tx := legacyTx()
 
-	header := &types.Header{Number: big.NewInt(1)}
-	block := types.NewBlockWithHeader(header)
+	block := &model.Block{Number: 1}
 
-	err := p.ProcessSetCodeTransactionBatch(context.Background(), []*types.Transaction{tx}, nil, block)
+	err := p.ProcessSetCodeTransactionBatch(context.Background(), []*model.Transaction{tx}, nil, block)
 	if err != nil {
 		t.Errorf("expected nil error, got %v", err)
 	}
