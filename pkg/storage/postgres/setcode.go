@@ -112,7 +112,7 @@ func (s *Store) SaveSetCodeAuthorizations(ctx context.Context, records []*port.S
 			if err != nil {
 				return fmt.Errorf("marshal setcode authorization: %w", err)
 			}
-			if _, err := q.Exec(ctx, `INSERT INTO setcode_authorizations
+			if err := queueExec(ctx, q, `INSERT INTO setcode_authorizations
 				(tx_hash, auth_index, block_number, tx_index, target, authority, data) VALUES ($1, $2, $3, $4, $5, $6, $7)
 				ON CONFLICT (tx_hash, auth_index) DO UPDATE SET block_number = EXCLUDED.block_number,
 					tx_index = EXCLUDED.tx_index, target = EXCLUDED.target, authority = EXCLUDED.authority, data = EXCLUDED.data`,
@@ -199,13 +199,12 @@ func (s *Store) IncrementSetCodeStats(ctx context.Context, address common.Addres
 		if asAuthority {
 			authority = 1
 		}
-		_, err = q.Exec(ctx, `INSERT INTO setcode_stats
+		return queueExec(ctx, q, `INSERT INTO setcode_stats
 			(address, as_target_count, as_authority_count, last_activity_block, last_activity_time) VALUES ($1, $2, $3, $4, $5)
 			ON CONFLICT (address) DO UPDATE SET
 				as_target_count = setcode_stats.as_target_count + EXCLUDED.as_target_count,
 				as_authority_count = setcode_stats.as_authority_count + EXCLUDED.as_authority_count,
 				last_activity_block = EXCLUDED.last_activity_block, last_activity_time = EXCLUDED.last_activity_time`,
 			address.Bytes(), target, authority, i64(blockNumber), at)
-		return err
 	})
 }

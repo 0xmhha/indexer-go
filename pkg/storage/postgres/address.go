@@ -135,7 +135,7 @@ const internalColumns = "tx_hash, idx, block_number, type, from_addr, to_addr, v
 // replace the transaction's earlier ones.
 func (s *Store) SaveInternalTransactions(ctx context.Context, txHash common.Hash, internals []*port.InternalTransaction) error {
 	return s.inTx(ctx, func(q querier) error {
-		if _, err := q.Exec(ctx, "DELETE FROM internal_transactions WHERE tx_hash = $1", txHash.Bytes()); err != nil {
+		if err := queueExec(ctx, q, "DELETE FROM internal_transactions WHERE tx_hash = $1", txHash.Bytes()); err != nil {
 			return err
 		}
 		batch := &pgx.Batch{}
@@ -306,7 +306,7 @@ func (s *Store) SaveERC721Transfer(ctx context.Context, t *port.ERC721Transfer) 
 		return fmt.Errorf("transfer cannot be nil")
 	}
 	return s.inTx(ctx, func(q querier) error {
-		if _, err := q.Exec(ctx, `INSERT INTO erc721_transfers (tx_hash, log_index, contract, from_addr, to_addr, token_id, block_number, timestamp)
+		if err := queueExec(ctx, q, `INSERT INTO erc721_transfers (tx_hash, log_index, contract, from_addr, to_addr, token_id, block_number, timestamp)
 			VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8)
 			ON CONFLICT (tx_hash, log_index) DO UPDATE SET contract = EXCLUDED.contract, from_addr = EXCLUDED.from_addr,
 				to_addr = EXCLUDED.to_addr, token_id = EXCLUDED.token_id, block_number = EXCLUDED.block_number, timestamp = EXCLUDED.timestamp`,
@@ -314,10 +314,9 @@ func (s *Store) SaveERC721Transfer(ctx context.Context, t *port.ERC721Transfer) 
 			i64(t.BlockNumber), i64(t.Timestamp)); err != nil {
 			return err
 		}
-		_, err := q.Exec(ctx, `INSERT INTO nft_owners (contract, token_id, owner) VALUES ($1, $2::numeric, $3)
+		return queueExec(ctx, q, `INSERT INTO nft_owners (contract, token_id, owner) VALUES ($1, $2::numeric, $3)
 			ON CONFLICT (contract, token_id) DO UPDATE SET owner = EXCLUDED.owner`,
 			t.ContractAddress.Bytes(), numeric(t.TokenId), t.To.Bytes())
-		return err
 	})
 }
 
