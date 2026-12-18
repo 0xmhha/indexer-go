@@ -15,7 +15,7 @@ func (s Files) Identity(path string) (FileIdentity, error) {
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.IsDir() || st.Uid != uint32(os.Geteuid()) {
-		return FileIdentity{}, s.Unsafe
+		return FileIdentity{}, s.unsafe()
 	}
 	return FileIdentity{Device: uint64(st.Dev), Inode: st.Ino}, nil
 }
@@ -28,7 +28,7 @@ func (s Files) Regular(path string) error {
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.Mode().IsRegular() || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	return nil
 }
@@ -43,7 +43,7 @@ func (s Files) PrivateFile(path string) error {
 		return e
 	}
 	if info.Mode().Perm() != 0600 {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	return nil
 }

@@ -11,11 +11,11 @@ func (s Files) FreeBytes(path string) (uint64, error) {
 		return 0, e
 	}
 	if stat.Bsize <= 0 {
-		return 0, s.Unsafe
+		return 0, s.unsafe()
 	}
 	blocks, size := uint64(stat.Bavail), uint64(stat.Bsize)
 	if blocks > ^uint64(0)/size {
-		return 0, s.Unsafe
+		return 0, s.unsafe()
 	}
 	return blocks * size, nil
 }

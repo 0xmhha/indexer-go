@@ -135,3 +135,30 @@ func TestIdentityAndFreeBytes(t *testing.T) {
 		t.Fatalf("free = %d, %v", n, err)
 	}
 }
+
+// TestZeroFilesFailsClosed checks that a Files without a caller sentinel
+// still refuses unsafe input instead of returning a nil error.
+func TestZeroFilesFailsClosed(t *testing.T) {
+	var zero Files
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.json")
+	if err := zero.WriteJSON(file, sample{A: 1}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(file)
+	data[len(data)/2] ^= 1
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var got sample
+	if err := zero.ReadJSON(file, &got); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("tampered read error = %v, want ErrUnsafe", err)
+	}
+	link := filepath.Join(dir, "l")
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := zero.Regular(link); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("symlink error = %v, want ErrUnsafe", err)
+	}
+}

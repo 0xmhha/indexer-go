@@ -17,10 +17,23 @@ import (
 // FileIdentity names a directory by device and inode.
 type FileIdentity = retention.FileIdentity
 
+// ErrUnsafe is returned for unsafe input when Files has no Unsafe sentinel.
+var ErrUnsafe = errors.New("cowstore: unsafe input")
+
 // Files applies the shared helpers with the caller's unsafe-input sentinel.
+// The zero value is usable and reports unsafe input with ErrUnsafe.
 type Files struct {
 	// Unsafe is returned for links, foreign owners, oversized or tampered input.
 	Unsafe error
+}
+
+// unsafe returns the caller's sentinel, or ErrUnsafe for the zero value, so
+// a Files without a sentinel still fails closed.
+func (s Files) unsafe() error {
+	if s.Unsafe != nil {
+		return s.Unsafe
+	}
+	return ErrUnsafe
 }
 
 // SameDir reports whether path is still the directory id names.
@@ -59,19 +72,19 @@ func (s Files) ReadJSON(path string, v any) error {
 		return e
 	}
 	if len(data) > retention.MaxArtifact {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	var envelope sealed
 	if json.Unmarshal(data, &envelope) != nil || execwire.Hash(sha256.Sum256(envelope.Data)) != envelope.Digest || json.Unmarshal(envelope.Data, v) != nil {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	canonical, e := json.Marshal(v)
 	if e != nil || !bytes.Equal(canonical, envelope.Data) {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	outer, e := json.Marshal(envelope)
 	if e != nil || !bytes.Equal(outer, data) {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	return nil
 }
@@ -87,7 +100,7 @@ func (s Files) WriteJSON(path string, v any) error {
 		return e
 	}
 	if len(data) > retention.MaxArtifact {
-		return s.Unsafe
+		return s.unsafe()
 	}
 	dir := filepath.Dir(path)
 	f, e := os.CreateTemp(dir, ".retention-")
@@ -130,7 +143,7 @@ func (s Files) TreeBytes(ctx context.Context, path string) (uint64, error) {
 		}
 		count++
 		if count > 1<<20 {
-			return s.Unsafe
+			return s.unsafe()
 		}
 		if d.IsDir() {
 			_, e = s.Identity(p)
@@ -144,7 +157,7 @@ func (s Files) TreeBytes(ctx context.Context, path string) (uint64, error) {
 			return e
 		}
 		if info.Size() < 0 || uint64(info.Size()) > ^uint64(0)-total {
-			return s.Unsafe
+			return s.unsafe()
 		}
 		total += uint64(info.Size())
 		return nil

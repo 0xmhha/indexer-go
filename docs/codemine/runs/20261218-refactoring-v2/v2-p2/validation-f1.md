@@ -85,3 +85,10 @@
 - 실제 linux에서 테스트를 돌리지 않았다. linux의 `Statfs` 동등성은 표준 라이브러리 소스를 읽어 확인했다(검토 기록 4절).
 - `make test-race`와 PostgreSQL 테스트는 돌리지 않았다. 동시성 코드를 옮기지 않았고, 지정 명령에 없다.
 - 모듈 전체 golangci-lint(`execwire`, `x/stablenet/executor`의 `./...`)는 돌리지 않고 바뀐 패키지만 돌렸다.
+
+## 리뷰 뒤 수정
+
+- `cowstore.Files`의 영값이 fail-open이었다. `Unsafe`가 nil이면 변조된 봉인 파일을 읽어도 nil을 돌려줬다.
+- RED: `TestZeroFilesFailsClosed`가 `tampered read error = <nil>, want ErrUnsafe`로 실패했다.
+- 수정: 패키지 센티넬 `ErrUnsafe`를 두고, `Unsafe`가 nil이면 이것을 돌려준다. 호출자 두 곳은 계속 자기 센티넬을 넘기므로 동작이 같다.
+- GREEN: `go test ./...`(execwire), `x/arc/nativestore`, `nodestore`(executor 모듈) 통과. `GOOS=linux go vet ./cowstore`, `GOOS=freebsd go build ./cowstore` 통과. `make lint` 0 issues.
