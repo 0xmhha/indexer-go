@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/0xmhha/indexer-go/execwire"
+	"github.com/0xmhha/indexer-go/execwire/cowstore"
 	"github.com/0xmhha/indexer-go/execwire/retention"
 	"io"
 	"os"
@@ -42,7 +43,7 @@ func backupHash(ctx context.Context, path string) (execwire.Hash, uint64, error)
 	}
 	defer func() { _ = f.Close() }()
 	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(contextReader{ctx: ctx, r: f}, int64(backupLimit)+1))
+	n, err := io.Copy(h, io.LimitReader(cowstore.ContextReader{Ctx: ctx, R: f}, int64(backupLimit)+1))
 	if err != nil || uint64(n) > backupLimit {
 		return execwire.Hash{}, 0, errors.Join(err, ErrUnsafe)
 	}
@@ -329,7 +330,7 @@ func publishMatchedBackup(ctx context.Context, path string, p retention.Permit, 
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(out, contextReader{ctx: ctx, r: in})
+	_, copyErr := io.Copy(out, cowstore.ContextReader{Ctx: ctx, R: in})
 	if err = errors.Join(copyErr, out.Sync(), out.Close()); err != nil {
 		return err
 	}

@@ -8,21 +8,6 @@ import (
 	"path/filepath"
 )
 
-func freeBytes(path string) (uint64, error) {
-	var stat unix.Statfs_t
-	if e := unix.Statfs(path, &stat); e != nil {
-		return 0, e
-	}
-	if stat.Bsize <= 0 {
-		return 0, ErrUnsafe
-	}
-	blocks, size := uint64(stat.Bavail), uint64(stat.Bsize)
-	if blocks > ^uint64(0)/size {
-		return 0, ErrUnsafe
-	}
-	return blocks * size, nil
-}
-
 func takeLease(dataDir string) (*os.File, error) {
 	path := filepath.Join(dataDir, ".execution-retention-lock")
 	fd, e := unix.Open(path, unix.O_CREAT|unix.O_RDWR|unix.O_NOFOLLOW, 0600)
