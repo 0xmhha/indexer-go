@@ -1,9 +1,7 @@
 package app
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -16,16 +14,12 @@ import (
 	"github.com/0xmhha/indexer-go/internal/projection"
 	"github.com/0xmhha/indexer-go/pkg/capture"
 	"github.com/0xmhha/indexer-go/pkg/chainfeed/evmstate"
-	"github.com/0xmhha/indexer-go/pkg/chainfeed/evmtrace"
-	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/feed"
 	"github.com/0xmhha/indexer-go/pkg/fetch"
 	"github.com/0xmhha/indexer-go/pkg/source/facts"
-	"github.com/0xmhha/indexer-go/pkg/window"
-	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 )
 
@@ -141,231 +135,6 @@ type managedFeed struct {
 	stateSupplier    *evmstate.Supplier
 	storage          any
 	log              *zap.Logger
-}
-
-func (a *App) initManagedFeed(ctx context.Context) error {
-	c := *a.config.Source.Feed
-	p, err := feed.Open(ctx, c, a.profileSrc)
-	if err != nil {
-		return err
-	}
-	if a.profileErr != nil {
-		return a.profileErr
-	}
-	actualID, e := a.client.GetChainID(ctx)
-	if e != nil {
-		return e
-	}
-	if actualID.String() != p.Chain.ID {
-		return fmt.Errorf("feed chain identity differs from RPC chain id")
-	}
-	if a.profile.ID() != p.Profile.ID() {
-		return fmt.Errorf("feed module and selected chain profile differ")
-	}
-	db, ok := a.storage.(port.CaptureDatabase)
-	if !ok {
-		return fmt.Errorf("feed requires capture database")
-	}
-	st, err := capture.New(db, p.Chain, a.profileSrc)
-	if err != nil {
-		return err
-	}
-	// Reject authority changes before Open can finish a previously durable GC.
-	old, e := st.State(ctx)
-	if e != nil && !errors.Is(e, port.ErrNotFound) {
-		return e
-	}
-	policy := ""
-	if p.Policy != nil {
-		policy = p.Policy.ID()
-	}
-	if e == nil && ((old.FinalityPolicy != "" && old.FinalityPolicy != policy) || (old.FinalityPolicy == "" && old.Finalized != nil && policy != "")) {
-		return capture.ErrConflict
-	}
-	if err := st.Initialize(ctx, p.Plan, p.Anchor, nil); err != nil {
-		return err
-	}
-	// Bind and check the tracked-state deletion contract BEFORE raw Open can
-	// resume a durable deletion. The GC session uses the same pure verifier.
-	st = st.WithSupplementVerifier(evmstate.Verifier(p.Profile))
-	var stateDescriptor, required *model.SupplementStreamDescriptor
-	if c.StateProofs != nil {
-		d, e := c.StateProofs.Descriptor(p.Anchor)
-		if e != nil {
-			return e
-		}
-		stateDescriptor = &d
-		if d.Required {
-			required = &d
-		}
-	}
-	if err := st.BindRequiredSupplement(ctx, required); err != nil {
-		return err
-	}
-	if stateDescriptor != nil {
-		if _, err := st.InitializeSupplementStream(ctx, *stateDescriptor); err != nil {
-			return err
-		}
-	}
-	opts, err := a.config.WindowStorage.OptionsFor(c.Window, p.Chain)
-	if err != nil {
-		return err
-	}
-
-	binding, _ := json.Marshal(struct{ Volume, Root, Path, Reservation string }{opts.Volume.ID, opts.Volume.Root, opts.Path, opts.Reservation})
-	ready := false
-	key := []byte("app/feed-window/v1")
-	err = db.CaptureView(ctx, p.Chain, func(r port.CaptureReader) error {
-		old, e := r.Get(key)
-		if errors.Is(e, port.ErrNotFound) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		if !bytes.Equal(old, binding) {
-			return capture.ErrConflict
-		}
-		ready = true
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if c.InitializeVolume && !ready {
-		if err := window.InitializeVolume(opts.Volume); err != nil {
-			return err
-		}
-	}
-	var raw *window.Store
-	if c.CreateWindow && !ready {
-		state, e := st.State(ctx)
-		if e != nil {
-			return e
-		}
-		if state.Sequence != 0 || state.PendingDelete != (common.Hash{}) {
-			return capture.ErrConflict
-		}
-		raw, err = window.Create(opts)
-	} else {
-		raw, err = st.OpenWindow(ctx, opts)
-	}
-	if err != nil {
-		return err
-	}
-	if err = raw.Close(); err != nil {
-		return err
-	}
-	// This durable binding makes repeated first-start flags safe for manager/
-	// process restarts. Once recorded, missing storage is ALWAYS an Open error.
-	err = db.CaptureUpdate(ctx, p.Chain, func(w port.CaptureWriter) error {
-		old, e := w.Get(key)
-		if e == nil {
-			if !bytes.Equal(old, binding) {
-				return capture.ErrConflict
-			}
-			return nil
-		}
-		if !errors.Is(e, port.ErrNotFound) {
-			return e
-		}
-		return w.Put(key, binding)
-	})
-	if err != nil {
-		return err
-	}
-
-	m := &managedFeed{store: st, program: p, db: db, storage: a.storage, log: a.logger, session: capture.SessionConfig{Storage: a.config.WindowStorage, Instance: c.Window, Plan: p.Plan, Anchor: p.Anchor, Logger: a.logger, OnUsage: a.observeRaw}}
-	m.session.RequiredSupplement, m.session.SupplementVerifier = required, evmstate.Verifier(p.Profile)
-	m.build = func(ctx context.Context) (*fetch.Fetcher, uint64, error) {
-		return a.buildFactsFetcher(ctx, st, p, c.Consumer)
-	}
-	m.first, m.firstEpoch, err = m.build(ctx)
-	if err != nil {
-		return err
-	}
-	if c.Telemetry != nil {
-		m.telemetry, err = feedtelemetry.New(p.Anchor, p.Plan, c.Telemetry.ReceiveIntervalTarget)
-		if err != nil {
-			m.first.Close()
-			return err
-		}
-		m.releaseTelemetry, err = a.client.Pool().AttachTelemetry(m.telemetry)
-		if err != nil {
-			m.telemetry.Close()
-			m.first.Close()
-			return err
-		}
-		defer func() {
-			if a.managedFeed != m {
-				m.releaseTelemetry()
-				m.telemetry.Close()
-			}
-		}()
-	}
-	descriptor := model.ProjectionDescriptor{Version: 1, Anchor: p.Anchor, Plan: p.Plan, Workers: append([]string{}, c.Projections...)}
-	blobs := p.BlobCapability
-	descriptor.BlobCapability = &blobs
-	for _, name := range c.Projections {
-		if name == model.SourceSearchWorker {
-			descriptor.SourceSearch = &model.SourceSearchDescriptor{Version: 1, Profile: p.Profile.ID()}
-		}
-		if name == model.SourceLookupWorker {
-			descriptor.SourceLookup = &model.SourceLookupDescriptor{Version: 1, Profile: p.Profile.ID()}
-		}
-	}
-	descriptor.Telemetry = m.telemetry.Descriptor()
-	if stateDescriptor != nil {
-		d := *stateDescriptor
-		supplier, e := evmstate.New(st, p.Profile, a.client.RPCClient())
-		if e != nil {
-			m.first.Close()
-			return e
-		}
-		m.stateSupplier = supplier
-		descriptor.StateProofs = &d
-		m.extraTasks = append(m.extraTasks, func(ctx context.Context) error { return supplier.Run(ctx, d, c.StateProofs.PollInterval) })
-		if c.StateProofs.ProjectChanges {
-			changes := evmstate.ProjectionDescriptor(d)
-			if _, e := st.InitializeStateProjection(ctx, changes); e != nil {
-				m.first.Close()
-				return e
-			}
-			descriptor.StateChanges = &changes
-			m.extraTasks = append(m.extraTasks, func(ctx context.Context) error {
-				return evmstate.RunProjection(ctx, st, p.Profile, changes, c.StateProofs.PollInterval)
-			})
-		}
-	}
-	if c.CallTraces != nil {
-		d, e := c.CallTraces.Descriptor(p.Anchor, p.Profile.ID())
-		if e != nil {
-			m.first.Close()
-			return e
-		}
-		if _, e := st.InitializeSupplementStream(ctx, d); e != nil {
-			m.first.Close()
-			return e
-		}
-		supplier, e := evmtrace.New(st, p.Profile, a.client.RPCClient())
-		if e != nil {
-			m.first.Close()
-			return e
-		}
-		descriptor.CallTraces = &d
-		m.extraTasks = append(m.extraTasks, func(ctx context.Context) error { return supplier.Run(ctx, d, c.CallTraces.PollInterval) })
-	}
-	if e = m.first.ConfigureProjection(ctx, descriptor); e != nil {
-		m.first.Close()
-		return e
-	}
-
-	for _, name := range c.Projections {
-		m.extraTasks = append(m.extraTasks, func(ctx context.Context) error { return projection.Run(ctx, name, st, p.Profile, a.profileSrc) })
-	}
-	m.projection = m.project
-	a.managedFeed, a.fetcher = m, m.first
-	return nil
 }
 
 func (a *App) buildFactsFetcher(ctx context.Context, st *capture.Store, p feed.Program, consumer string) (_ *fetch.Fetcher, epoch uint64, err error) {
