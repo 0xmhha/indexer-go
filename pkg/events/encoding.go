@@ -21,7 +21,11 @@ import (
 // committed transactions use the copied fields, and the transaction and
 // receipt are stored with the block.
 
-// blockEventData is the JSON form of BlockEvent.
+// blockEventData is the JSON form of BlockEvent. Hash is the chain's block
+// hash. Header is go-ethereum's view of the header, and its JSON carries the
+// hash go-ethereum computes, which differs from Hash on chains that hash
+// headers their own way (StableNet). Decoding ignores that field; read the
+// block hash from Hash only.
 type blockEventData struct {
 	Number    uint64        `json:"number"`
 	Hash      common.Hash   `json:"hash"`
