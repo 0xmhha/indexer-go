@@ -125,6 +125,9 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	// archive through consumer interfaces.
 	s.ExecutionRepo = &ExecutionRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts, orphans: reorgs}
 	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: s, tokens: tokens, execution: s}
+	// Search reads blocks, transactions and receipts through the same
+	// port.BlockReader.
+	s.ContractRepo.blocks = s
 	return s
 }
 

@@ -170,8 +170,15 @@ func (s *ContractRepo) DeleteContractVerification(ctx context.Context, address c
 // ========== Search ==========
 
 // Search implements port.SearchReader (port.RunSearch).
-func (s *Store) Search(ctx context.Context, query string, resultTypes []string, limit int) ([]port.SearchResult, error) {
-	return port.RunSearch(ctx, s, query, resultTypes, limit)
+func (s *ContractRepo) Search(ctx context.Context, query string, resultTypes []string, limit int) ([]port.SearchResult, error) {
+	return port.RunSearch(ctx, searchSource{BlockReader: s.blocks, ContractRepo: s}, query, resultTypes, limit)
+}
+
+// searchSource is what Search hands to port.RunSearch: the block reads come
+// from the block repositories, the ABI and address counts from ContractRepo.
+type searchSource struct {
+	port.BlockReader
+	*ContractRepo
 }
 
 // CountAddressTransactions returns the number of transactions in an
@@ -185,4 +192,7 @@ func (s *ContractRepo) CountAddressTransactions(ctx context.Context, address com
 // and holds no state of its own.
 type ContractRepo struct {
 	*Pool4Coordinator
+	// blocks is the block, transaction and receipt reads Search takes
+	// (BlockRepo and TxReceiptLogRepo, wired in newStore).
+	blocks port.BlockReader
 }
