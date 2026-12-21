@@ -90,8 +90,8 @@ func (a *App) releaseSteps() []releaseStep {
 			}
 		}},
 		{stepMultichain, func(ctx context.Context) {
-			if a.multichainManager != nil {
-				if err := a.multichainManager.Stop(ctx); err != nil {
+			if a.multichain != nil {
+				if err := a.multichain.manager.Stop(ctx); err != nil {
 					a.logger.Error("Failed to stop multi-chain manager gracefully", zap.Error(err))
 				}
 				a.logger.Info("Multi-chain manager stopped")
@@ -159,9 +159,9 @@ func (a *App) Shutdown() {
 	a.runReleaseSteps(constants.DefaultShutdownTimeout)
 
 	// Log final statistics
-	if a.multichainManager != nil {
+	if a.multichain != nil {
 		// Multi-chain mode: log stats for each chain
-		metrics := a.multichainManager.GetMetrics()
+		metrics := a.multichain.manager.GetMetrics()
 		for chainID, m := range metrics {
 			a.logger.Info("Chain statistics",
 				zap.String("chainId", chainID),

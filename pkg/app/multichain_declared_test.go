@@ -66,7 +66,7 @@ func TestMultiChainDeclaredMode(t *testing.T) {
 	go func() { done <- app.Run(runCtx) }()
 	for id, sc := range map[string]*testchain.ReceiptsScenario{"a": a, "b": b} {
 		require.Eventually(t, func() bool {
-			ci, err := app.multichainManager.GetChain(id)
+			ci, err := app.multichain.manager.GetChain(id)
 			if err != nil {
 				return false
 			}
@@ -79,7 +79,7 @@ func TestMultiChainDeclaredMode(t *testing.T) {
 	contracts := map[string]string{"a": strings.ToLower(a.Settlement.Hex()), "b": strings.ToLower(b.Other.Hex())}
 	router := app.apiServer.Router()
 	for id, table := range tables {
-		store, _, ok := app.multichainManager.ChainStore(id)
+		store, _, ok := app.multichain.manager.ChainStore(id)
 		require.True(t, ok)
 		rs := store.(port.RecordReader)
 		got, _, err := rs.ListRecords(ctx, table, port.FirstPage(100))
@@ -177,7 +177,7 @@ multichain:
 			cc = cfg.MultiChain.Chains[1]
 		}
 		// The manager hands each chain App its whole entry, features included.
-		chainCfg := app.chainAppConfig(&cc)
+		chainCfg := app.newSupervisor().chainAppConfig(&cc)
 		var spec records.Spec
 		require.NoError(t, chainCfg.FeatureSettings(records.Name, &spec))
 		require.Len(t, spec.Sources, 1)

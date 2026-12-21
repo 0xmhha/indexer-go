@@ -98,10 +98,10 @@ func (a *App) initAPIServer() error {
 	if a.storage != nil {
 		store = a.storage
 	}
-	if a.multichainManager != nil {
-		serverOpts.Chains = a.multichainManager
+	if a.multichain != nil {
+		serverOpts.Chains = a.multichain.manager
 		if a.config.Notifications.Enabled {
-			serverOpts.Chains = chainNotifications{a.multichainManager}
+			serverOpts.Chains = chainNotifications{a.multichain.manager}
 		}
 	}
 	// The stream is served by the process that evaluates blocks: not by an

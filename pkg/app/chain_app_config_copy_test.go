@@ -138,7 +138,7 @@ func copyFixture(t *testing.T) (global *config.Config, child0, child1 *config.Co
 
 	a := &App{config: global}
 	cc0, cc1 := global.MultiChain.Chains[0], global.MultiChain.Chains[1]
-	return global, a.chainAppConfig(&cc0), a.chainAppConfig(&cc1)
+	return global, a.newSupervisor().chainAppConfig(&cc0), a.newSupervisor().chainAppConfig(&cc1)
 }
 
 // TestChainAppConfigSharesWithGlobal pins which references a chain's

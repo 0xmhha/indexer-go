@@ -62,7 +62,7 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 		log.Info("Multi-chain mode enabled",
 			zap.Int("configured_chains", len(cfg.MultiChain.Chains)),
 		)
-		if err := app.initMultiChainManager(); err != nil {
+		if err := app.initMultiChain(); err != nil {
 			return nil, fmt.Errorf("failed to initialize multi-chain manager: %w", err)
 		}
 	} else if cfg.NodeRole() == config.RoleAPI {

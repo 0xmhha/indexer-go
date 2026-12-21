@@ -73,11 +73,11 @@ func TestObservationAppMultiChainOwnedPostgresShutdown(t *testing.T) {
 	a := &App{config: c, logger: zap.NewNop()}
 	require.NoError(t, a.initOperations())
 	t.Cleanup(a.closeOperations)
-	first, e := a.newChainIndexer(t.Context(), &config.ChainConfig{ID: "one", Name: "one", RPCEndpoint: srv.URL()})
+	first, e := a.newSupervisor().newChainIndexer(t.Context(), &config.ChainConfig{ID: "one", Name: "one", RPCEndpoint: srv.URL()})
 	require.NoError(t, e)
 	one := first.(*chainIndexer).app
 	t.Cleanup(one.Shutdown)
-	second, e := a.newChainIndexer(t.Context(), &config.ChainConfig{ID: "two", Name: "two", RPCEndpoint: srv.URL()})
+	second, e := a.newSupervisor().newChainIndexer(t.Context(), &config.ChainConfig{ID: "two", Name: "two", RPCEndpoint: srv.URL()})
 	require.NoError(t, e)
 	two := second.(*chainIndexer).app
 	t.Cleanup(two.Shutdown)

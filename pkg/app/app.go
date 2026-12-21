@@ -17,7 +17,6 @@ import (
 	_ "github.com/0xmhha/indexer-go/internal/features/dex/api" // dex.pools, dex.trades, dex.orderbook and their GraphQL
 	"github.com/0xmhha/indexer-go/internal/features/dex/orderbook"
 	_ "github.com/0xmhha/indexer-go/internal/features/token" // token.transfers feature
-	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/observation"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
@@ -68,8 +67,8 @@ type App struct {
 	nodeFeed    *nodefeed.Source
 	managedFeed *managedFeed
 
-	// Multi-chain support
-	multichainManager *multichain.Manager
+	// multichain runs the chains of multichain mode (nil otherwise).
+	multichain *multiChainSupervisor
 
 	// Notification system
 	notificationService notifications.Service

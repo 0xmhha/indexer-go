@@ -61,9 +61,9 @@ func (a *App) run(ctx context.Context) error {
 	}
 
 	// Multi-chain mode
-	if a.multichainManager != nil {
+	if a.multichain != nil {
 		a.logger.Info("Starting multi-chain manager")
-		if err := a.multichainManager.Start(ctx); err != nil {
+		if err := a.multichain.manager.Start(ctx); err != nil {
 			return fmt.Errorf("failed to start multi-chain manager: %w", err)
 		}
 

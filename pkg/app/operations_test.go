@@ -156,7 +156,7 @@ func TestChainAppsHaveNoOwnMonitor(t *testing.T) {
 	cfg := config.NewConfig()
 	cfg.Operations = operationsConfig(t.TempDir())
 	a := &App{config: cfg, logger: zap.NewNop()}
-	chain := a.chainAppConfig(&testChainConfigForOps)
+	chain := a.newSupervisor().chainAppConfig(&testChainConfigForOps)
 	require.False(t, chain.Operations.Enabled())
 	require.Empty(t, chain.Operations.HaltFile)
 	require.True(t, a.config.Operations.Enabled(), "the root keeps its section")

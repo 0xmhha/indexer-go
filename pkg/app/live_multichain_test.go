@@ -231,7 +231,7 @@ func verifyMultiChainIsolation(t *testing.T, targets []liveRPCTarget, rate float
 		go func(a *App, ch chan error) { ch <- a.Run(runCtx) }(app, done)
 		for _, entry := range entries {
 			require.Eventually(t, func() bool {
-				idx, ok := app.multichainManager.ChainIndexer(entry.ID)
+				idx, ok := app.multichain.manager.ChainIndexer(entry.ID)
 				if !ok {
 					return false
 				}
@@ -297,7 +297,7 @@ func verifyMultiChainIsolation(t *testing.T, targets []liveRPCTarget, rate float
 			}()
 			t.Cleanup(func() { _ = conn.Close(); <-readerDone })
 			require.Eventually(t, func() bool {
-				idx, ok := app.multichainManager.ChainIndexer(entry.ID)
+				idx, ok := app.multichain.manager.ChainIndexer(entry.ID)
 				if !ok {
 					return false
 				}
@@ -309,7 +309,7 @@ func verifyMultiChainIsolation(t *testing.T, targets []liveRPCTarget, rate float
 	waitHeight := func(i int, height uint64) {
 		var previousError string
 		require.Eventually(t, func() bool {
-			ci, err := app.multichainManager.GetChain(entries[i].ID)
+			ci, err := app.multichain.manager.GetChain(entries[i].ID)
 			if err != nil {
 				return false
 			}
@@ -353,7 +353,7 @@ func verifyMultiChainIsolation(t *testing.T, targets []liveRPCTarget, rate float
 			settings := out["result"].([]any)
 			require.Len(t, settings, 1)
 			require.Equal(t, settingIDs[i], settings[0].(map[string]any)["id"])
-			idx, ok := app.multichainManager.ChainIndexer(entry.ID)
+			idx, ok := app.multichain.manager.ChainIndexer(entry.ID)
 			require.True(t, ok)
 			child := idx.(*chainIndexer).app
 			require.Equal(t, samples[i].source.Profile().ID(), child.profile.ID())
@@ -385,7 +385,7 @@ func verifyMultiChainIsolation(t *testing.T, targets []liveRPCTarget, rate float
 	for i := range samples {
 		samples[i].control.head.Store(samples[i].head - 1)
 	}
-	ci, err := app.multichainManager.GetChain(entries[0].ID)
+	ci, err := app.multichain.manager.GetChain(entries[0].ID)
 	require.NoError(t, err)
 	health := ci.HealthCheck(ctx)
 	require.False(t, health.IsHealthy)
@@ -415,7 +415,7 @@ func verifyMultiChainIsolation(t *testing.T, targets []liveRPCTarget, rate float
 	for i, s := range samples {
 		waitHeight(i, s.head)
 		readBlocks(i, s.head, s.head)
-		idx, ok := app.multichainManager.ChainIndexer(entries[i].ID)
+		idx, ok := app.multichain.manager.ChainIndexer(entries[i].ID)
 		require.True(t, ok)
 		checkLiveRPCStorage(t, ctx, idx.(*chainIndexer).app, s.source, s.from, s.head)
 		store := idx.Store()

@@ -46,18 +46,18 @@ func TestMultiChainAppliesTheChainCheck(t *testing.T) {
 	go func() { _ = app.Run(ctx) }()
 
 	require.Eventually(t, func() bool {
-		ci, err := app.multichainManager.GetChain("generic")
+		ci, err := app.multichain.manager.GetChain("generic")
 		if err != nil {
 			return false
 		}
 		h, ok := ci.IndexedHeight(ctx)
 		return ok && h == evm.Chain.Head()
 	}, time.Minute, 20*time.Millisecond)
-	ci, err := app.multichainManager.GetChain("other")
+	ci, err := app.multichain.manager.GetChain("other")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		return strings.Contains(ci.HealthCheck(ctx).LastError, refused.Error())
 	}, 10*time.Second, 20*time.Millisecond, "the refused chain reports the check")
-	_, _, ok := app.multichainManager.ChainStore("other")
+	_, _, ok := app.multichain.manager.ChainStore("other")
 	require.False(t, ok)
 }
