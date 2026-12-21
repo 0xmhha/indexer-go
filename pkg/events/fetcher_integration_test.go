@@ -52,7 +52,7 @@ func TestFetcherIntegration_EndToEnd(t *testing.T) {
 	block := types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: transactions})
 
 	// Publish BlockEvent (simulating Fetcher.FetchBlock behavior)
-	blockEvent := NewBlockEvent(block)
+	blockEvent := NewBlockEvent(modelBlock(block))
 	if !bus.Publish(blockEvent) {
 		t.Fatal("failed to publish block event")
 	}
@@ -233,7 +233,7 @@ func TestFetcherIntegration_MultipleBlocks(t *testing.T) {
 			Time:   uint64(time.Now().Unix()),
 		}
 		block := types.NewBlockWithHeader(header)
-		blockEvent := NewBlockEvent(block)
+		blockEvent := NewBlockEvent(modelBlock(block))
 
 		if !bus.Publish(blockEvent) {
 			t.Fatalf("failed to publish block %d", i)
@@ -289,7 +289,7 @@ func TestFetcherIntegration_ConcurrentSubscribers(t *testing.T) {
 			Time:   uint64(time.Now().Unix()),
 		}
 		block := types.NewBlockWithHeader(header)
-		blockEvent := NewBlockEvent(block)
+		blockEvent := NewBlockEvent(modelBlock(block))
 
 		if !bus.Publish(blockEvent) {
 			t.Fatalf("failed to publish block %d", i)

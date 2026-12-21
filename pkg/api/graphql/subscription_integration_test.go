@@ -96,7 +96,7 @@ func TestWebSocketBlockSubscription_Integration(t *testing.T) {
 
 	// 8. Publish block event via EventBus
 	testBlock := createTestBlock(12345)
-	blockEvent := events.NewBlockEvent(testBlock)
+	blockEvent := events.NewBlockEvent(blockModel(t, testBlock))
 
 	// Wait until the subscription is registered
 	waitSubscribed(t, subServer, eventBus, 1)
@@ -165,7 +165,7 @@ func TestWebSocketBlockSubscription_Integration(t *testing.T) {
 
 	// 12. Publish another block
 	testBlock2 := createTestBlock(12346)
-	blockEvent2 := events.NewBlockEvent(testBlock2)
+	blockEvent2 := events.NewBlockEvent(blockModel(t, testBlock2))
 
 	if !eventBus.Publish(blockEvent2) {
 		t.Fatal("Failed to publish second block event")
@@ -443,7 +443,7 @@ func TestWebSocketMultipleSubscriptions(t *testing.T) {
 	waitSubscribed(t, subServer, eventBus, 2)
 
 	// Publish block
-	blockEvent := events.NewBlockEvent(createTestBlock(100))
+	blockEvent := events.NewBlockEvent(blockModel(t, createTestBlock(100)))
 	eventBus.Publish(blockEvent)
 
 	// Publish transaction
@@ -722,7 +722,7 @@ func TestEventBusStats(t *testing.T) {
 	// Publish events
 	for i := 0; i < 5; i++ {
 		block := createTestBlock(uint64(i))
-		blockEvent := events.NewBlockEvent(block)
+		blockEvent := events.NewBlockEvent(blockModel(t, block))
 		eventBus.Publish(blockEvent)
 	}
 
@@ -800,7 +800,7 @@ func BenchmarkWebSocketThroughput(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		block := createTestBlock(uint64(i))
-		blockEvent := events.NewBlockEvent(block)
+		blockEvent := events.NewBlockEvent(blockModel(b, block))
 		eventBus.Publish(blockEvent)
 	}
 }

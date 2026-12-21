@@ -91,11 +91,10 @@ func (f *Fetcher) storeBlock(ctx context.Context, fb *fetchedBlock) error {
 	return f.storage.SetBlock(ctx, fb.block)
 }
 
-// blockEvent builds the block event with the chain's block hash.
+// blockEvent builds the block event from the model, with the chain's
+// block hash.
 func (f *Fetcher) blockEvent(fb *fetchedBlock) *events.BlockEvent {
-	ev := events.NewBlockEvent(fb.geth)
-	ev.Hash = fb.block.Hash
-	return ev
+	return events.NewBlockEvent(fb.block)
 }
 
 // advanceCursor sets the latest height to height if it is higher than the
