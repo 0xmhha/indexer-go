@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/stretchr/testify/assert"
@@ -114,8 +115,40 @@ func TestTokenMetadataWithUnansweredCallsIsNotKept(t *testing.T) {
 func TestStableNetNativeCoinTokenMetadata(t *testing.T) {
 	sc := testchain.BuildStableNet()
 	app := indexAll(t, sc.Chain)
+	requireNativeCoinMetadata(t, app.storage, sc.Accounts[1].Address)
+}
 
-	balances, err := app.storage.GetTokenBalances(context.Background(), sc.Accounts[1].Address, "")
+// TestAPIProcessDescribesTheNativeCoin: an API process (node.role api)
+// serving a database a StableNet ingest process indexed describes the
+// native coin adapter with the profile's metadata too. The API process has
+// no node metadata fetcher here and no stored metadata for the adapter, so
+// only the injected definition can name it.
+func TestAPIProcessDescribesTheNativeCoin(t *testing.T) {
+	postgresDSN(t)
+	sc := testchain.BuildStableNet()
+	srv := testchain.NewServer(sc.Chain)
+	defer srv.Close()
+	dir := filepath.Join(t.TempDir(), "db")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	ingest, err := NewApp(roleConfig(t, srv.URL(), dir, config.RoleIngest, "ingest"), zap.NewNop(), false, "")
+	require.NoError(t, err)
+	defer ingest.Shutdown()
+	require.NoError(t, ingest.fetcher.FetchRange(ctx, 0, sc.Chain.Head()))
+
+	api, err := NewApp(roleConfig(t, srv.URL(), dir, config.RoleAPI, "api"), zap.NewNop(), false, "")
+	require.NoError(t, err)
+	defer api.Shutdown()
+	require.Nil(t, api.fetcher, "an API process indexes nothing")
+	requireNativeCoinMetadata(t, api.storage, sc.Accounts[1].Address)
+}
+
+// requireNativeCoinMetadata requires store's token balances of holder to
+// describe the StableNet native coin adapter as WKRC with 18 decimals.
+func requireNativeCoinMetadata(t *testing.T, store port.HistoricalReader, holder common.Address) {
+	t.Helper()
+	balances, err := store.GetTokenBalances(context.Background(), holder, "")
 	require.NoError(t, err)
 	var got *port.TokenBalance
 	for i := range balances {
