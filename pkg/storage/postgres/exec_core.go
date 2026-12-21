@@ -60,7 +60,7 @@ func validateExecutionCore(p port.ExecutionPart, b *model.Block, rs []*model.Rec
 	}
 	return nil
 }
-func (s *Store) ApplyExecutionCore(ctx context.Context, w port.ExecutionWriter, b *model.Block, rs []*model.Receipt) error {
+func (s *ExecutionRepo) ApplyExecutionCore(ctx context.Context, w port.ExecutionWriter, b *model.Block, rs []*model.Receipt) error {
 	scope, _ := ctx.Value(executionPartKey{}).(*executionPartScope)
 	if scope == nil || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed
@@ -91,7 +91,7 @@ func (s *Store) ApplyExecutionCore(ctx context.Context, w port.ExecutionWriter, 
 	}
 	return port.ErrInvalidData
 }
-func (s *Store) writeExecutionReceipts(ctx context.Context, height uint64, rs []*model.Receipt) error {
+func (s *ExecutionRepo) writeExecutionReceipts(ctx context.Context, height uint64, rs []*model.Receipt) error {
 	wanted := map[common.Hash][]byte{}
 	hashes := make([][]byte, 0, len(rs))
 	for _, r := range rs {
@@ -124,7 +124,7 @@ func (s *Store) writeExecutionReceipts(ctx context.Context, height uint64, rs []
 		return err
 	}
 	for _, r := range rs {
-		if err := s.SetReceipt(ctx, r); err != nil {
+		if err := s.receipts.SetReceipt(ctx, r); err != nil {
 			return err
 		}
 	}
@@ -133,7 +133,7 @@ func (s *Store) writeExecutionReceipts(ctx context.Context, height uint64, rs []
 func sameExecutionLog(a, b *model.Log) bool {
 	return a.BlockNumber == b.BlockNumber && a.BlockHash == b.BlockHash && a.TxIndex == b.TxIndex && a.TxHash == b.TxHash && a.Index == b.Index && a.Address == b.Address && a.Removed == b.Removed && slices.Equal(a.Topics, b.Topics) && bytes.Equal(a.Data, b.Data)
 }
-func (s *Store) writeExecutionLogs(ctx context.Context, height uint64, rs []*model.Receipt) error {
+func (s *ExecutionRepo) writeExecutionLogs(ctx context.Context, height uint64, rs []*model.Receipt) error {
 	type key struct{ tx, index uint }
 	wanted := map[key]*model.Log{}
 	var logs []*model.Log
@@ -143,7 +143,7 @@ func (s *Store) writeExecutionLogs(ctx context.Context, height uint64, rs []*mod
 			logs = append(logs, l)
 		}
 	}
-	existing, err := s.GetLogsByBlock(ctx, height)
+	existing, err := s.receipts.GetLogsByBlock(ctx, height)
 	if err != nil {
 		return err
 	}
@@ -153,5 +153,5 @@ func (s *Store) writeExecutionLogs(ctx context.Context, height uint64, rs []*mod
 			return port.ErrExecutionConflict
 		}
 	}
-	return s.IndexLogs(ctx, logs)
+	return s.receipts.IndexLogs(ctx, logs)
 }

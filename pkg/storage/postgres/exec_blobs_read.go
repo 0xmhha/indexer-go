@@ -10,7 +10,7 @@ import (
 	"slices"
 )
 
-func (s *Store) ExecutionBlobs(ctx context.Context, in port.ExecutionBlobQuery) (out port.ExecutionBlobPage, err error) {
+func (s *ExecutionRepo) ExecutionBlobs(ctx context.Context, in port.ExecutionBlobQuery) (out port.ExecutionBlobPage, err error) {
 	if in.Height > math.MaxInt64 || in.Limit == 0 || in.Limit > 4 || in.After > 32 || (in.Epoch == 0) != (in.Hash == (execwire.Hash{})) || in.After > 0 && in.Epoch == 0 || in.Transaction != nil && *in.Transaction == (execwire.Hash{}) {
 		return out, port.ErrInvalidData
 	}
@@ -66,7 +66,7 @@ func (s *Store) ExecutionBlobs(ctx context.Context, in port.ExecutionBlobQuery) 
 		if r.Chain != c.Chain {
 			return port.ErrExecutionConflict
 		}
-		b, e := s.GetBlock(ctx, height)
+		b, e := s.blocks.GetBlock(ctx, height)
 		if e != nil {
 			return e
 		}

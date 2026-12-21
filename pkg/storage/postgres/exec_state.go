@@ -64,7 +64,7 @@ func validateExecutionBaseline(b port.ExecutionBaseline) ([]byte, error) {
 	}
 	return data, nil
 }
-func (s *Store) SeedExecution(ctx context.Context, b port.ExecutionBaseline) error {
+func (s *ExecutionRepo) SeedExecution(ctx context.Context, b port.ExecutionBaseline) error {
 	if s.executionReadBound(ctx) {
 		return port.ErrReadOnly
 	}
@@ -118,7 +118,7 @@ func (s *Store) SeedExecution(ctx context.Context, b port.ExecutionBaseline) err
 		}
 		bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 		bound := context.WithValue(ctx, blockTxKey{}, bt)
-		anchor, err := s.GetBlock(bound, b.Ref.Height)
+		anchor, err := s.blocks.GetBlock(bound, b.Ref.Height)
 		if err != nil {
 			return err
 		}
@@ -148,7 +148,7 @@ func (s *Store) SeedExecution(ctx context.Context, b port.ExecutionBaseline) err
 		return err
 	})
 }
-func (s *Store) ApplyExecutionState(ctx context.Context, w port.ExecutionWriter, r execwire.Result, creations ...port.ExecutionCreation) error {
+func (s *ExecutionRepo) ApplyExecutionState(ctx context.Context, w port.ExecutionWriter, r execwire.Result, creations ...port.ExecutionCreation) error {
 	scope, _ := ctx.Value(executionPartKey{}).(*executionPartScope)
 	if scope == nil || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed
@@ -203,13 +203,13 @@ func (s *Store) ApplyExecutionState(ctx context.Context, w port.ExecutionWriter,
 	}
 }
 
-func (s *Store) ExecutionAccountAt(ctx context.Context, addr execwire.Address, height uint64) (execwire.Account, error) {
+func (s *ExecutionRepo) ExecutionAccountAt(ctx context.Context, addr execwire.Address, height uint64) (execwire.Account, error) {
 	if height > math.MaxInt64 {
 		return execwire.Account{}, port.ErrInvalidData
 	}
 	a, err := scanExecutionAccount(s.q(ctx).QueryRow(ctx, "SELECT "+executionAccountAfterColumns+" FROM state_account_changes WHERE address=$1 AND height<=$2 ORDER BY height DESC,ordinal DESC LIMIT 1", addr[:], int64(height)))
 	if errors.Is(err, pgx.ErrNoRows) {
-		full, e := s.executionFullCoverage(ctx, height)
+		full, e := s.lifecycle.executionFullCoverage(ctx, height)
 		if e != nil {
 			return a, e
 		}

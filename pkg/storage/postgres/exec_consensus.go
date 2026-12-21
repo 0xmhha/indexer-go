@@ -58,8 +58,8 @@ func readConsensus(ctx context.Context, q querier) (consensusRecord, error) {
 // ConfigureExecutionConsensus must finish before source recovery/admission.
 // Once present, policy is checked even by lower-level publication calls which
 // have no configuration or verifier instance in memory.
-func (s *Store) ConfigureExecutionConsensus(ctx context.Context, policy chains.ConsensusPolicy) error {
-	if err := s.rewindWriteAllowed(ctx); err != nil {
+func (s *ExecutionRepo) ConfigureExecutionConsensus(ctx context.Context, policy chains.ConsensusPolicy) error {
+	if err := s.lifecycle.rewindWriteAllowed(ctx); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(policy)

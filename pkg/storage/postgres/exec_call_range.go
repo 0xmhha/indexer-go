@@ -19,7 +19,7 @@ type callRangeCursor struct {
 	Ordinal     uint32
 }
 
-func (s *Store) ExecutionCallRange(ctx context.Context, in port.ExecutionCallRangeQuery) (out port.ExecutionCallRangePage, err error) {
+func (s *ExecutionRepo) ExecutionCallRange(ctx context.Context, in port.ExecutionCallRangeQuery) (out port.ExecutionCallRangePage, err error) {
 	if err = in.Validate(); err != nil {
 		return out, err
 	}

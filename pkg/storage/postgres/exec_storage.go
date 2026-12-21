@@ -33,7 +33,7 @@ type executionStorageRoot struct {
 	root   execwire.Hash
 }
 
-func (s *Store) ExecutionStorageAt(ctx context.Context, addr execwire.Address, slot execwire.Word, height uint64) (execwire.Word, error) {
+func (s *ExecutionRepo) ExecutionStorageAt(ctx context.Context, addr execwire.Address, slot execwire.Word, height uint64) (execwire.Word, error) {
 	var value execwire.Word
 	if height > math.MaxInt64 {
 		return value, port.ErrInvalidData
@@ -51,7 +51,7 @@ func (s *Store) ExecutionStorageAt(ctx context.Context, addr execwire.Address, s
 		return value, nil
 	}
 	if data == nil {
-		full, e := s.executionFullCoverage(ctx, height)
+		full, e := s.lifecycle.executionFullCoverage(ctx, height)
 		if e != nil {
 			return value, e
 		}
@@ -77,7 +77,7 @@ func executionChangeMeta(r execwire.Result, step execwire.Step, addr execwire.Ad
 	}
 	return []any{int64(r.Ref.Height), int32(step.Ordinal), int64(r.Ref.Generation), r.Ref.Hash[:], time.Unix(int64(r.Time), 0).UTC(), step.TxIndex, hash, int16(step.Cause), addr[:]}
 }
-func (s *Store) writeExecutionStorage(ctx context.Context, c port.ExecutionControl, r execwire.Result, baseline bool) error {
+func (s *ExecutionRepo) writeExecutionStorage(ctx context.Context, c port.ExecutionControl, r execwire.Result, baseline bool) error {
 	bt := s.boundTx(ctx)
 	if bt == nil {
 		return port.ErrClosed
@@ -240,7 +240,7 @@ func (s *Store) writeExecutionStorage(ctx context.Context, c port.ExecutionContr
 					known = true
 				}
 				if !known {
-					full, e := s.executionFullCoverage(ctx, c.Anchor.Height)
+					full, e := s.lifecycle.executionFullCoverage(ctx, c.Anchor.Height)
 					if e != nil {
 						return e
 					}

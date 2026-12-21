@@ -52,7 +52,7 @@ func executionAccountValue(nonce, balance string, code, root []byte, extra strin
 func accountNumeric(a execwire.Account) (string, string, string) {
 	return strconv.FormatUint(a.Nonce, 10), new(big.Int).SetBytes(a.Balance[:]).String(), strconv.FormatUint(a.Extra, 10)
 }
-func (s *Store) ensureExecutionPartition(ctx context.Context, table string, height, size uint64) error {
+func (s *ExecutionRepo) ensureExecutionPartition(ctx context.Context, table string, height, size uint64) error {
 	if (table != "state_account_changes" && table != "state_storage_changes" && table != "state_storage_clears" && table != "state_contract_changes") || height > math.MaxInt64 || size == 0 || size > 1_000_000_000 {
 		return port.ErrInvalidData
 	}
@@ -71,7 +71,7 @@ func (s *Store) ensureExecutionPartition(ctx context.Context, table string, heig
 
 var executionAccountChangeColumns = []string{"height", "ordinal", "generation", "block_hash", "block_time", "tx_index", "tx_hash", "cause", "address", "existed_before", "exists_after", "nonce_before", "nonce_after", "balance_before", "balance_after", "code_hash_before", "code_hash_after", "storage_root_before", "storage_root_after", "extra_before", "extra_after", "storage_cleared", "baseline"}
 
-func (s *Store) writeExecutionAccounts(ctx context.Context, c port.ExecutionControl, r execwire.Result, baseline bool) error {
+func (s *ExecutionRepo) writeExecutionAccounts(ctx context.Context, c port.ExecutionControl, r execwire.Result, baseline bool) error {
 	bt := s.boundTx(ctx)
 	if bt == nil {
 		return port.ErrClosed

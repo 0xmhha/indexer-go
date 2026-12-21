@@ -18,7 +18,7 @@ import (
 var _ port.ExecutionCallWriter = (*Store)(nil)
 var _ port.ExecutionCallReader = (*Store)(nil)
 
-func (s *Store) ApplyExecutionCalls(ctx context.Context, r execwire.Result, b *model.Block, rs []*model.Receipt) error {
+func (s *ExecutionRepo) ApplyExecutionCalls(ctx context.Context, r execwire.Result, b *model.Block, rs []*model.Receipt) error {
 	scope, _ := ctx.Value(executionPartKey{}).(*executionPartScope)
 	if scope == nil || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed
@@ -129,7 +129,7 @@ func validateCallReceipt(ctx context.Context, q querier, p port.ExecutionPublica
 	return nil
 }
 
-func (s *Store) ExecutionCalls(ctx context.Context, in port.ExecutionCallQuery) (out port.ExecutionCallPage, err error) {
+func (s *ExecutionRepo) ExecutionCalls(ctx context.Context, in port.ExecutionCallQuery) (out port.ExecutionCallPage, err error) {
 	if in.Height > math.MaxInt64 || in.Limit == 0 || in.Limit > 256 || in.After > execwire.MaxCallFrames || (in.Epoch == 0) != (in.Hash == (execwire.Hash{})) || in.After > 0 && in.Epoch == 0 || in.Transaction != nil && *in.Transaction == (execwire.Hash{}) {
 		return out, port.ErrInvalidData
 	}
