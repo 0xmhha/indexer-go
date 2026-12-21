@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
@@ -114,16 +115,45 @@ func (c *cli) config(cmd *cobra.Command, withLocal bool) (*config.Config, error)
 	}
 	cfg, err := config.LoadUnvalidated(path)
 	if err != nil {
-		return nil, configError{fmt.Errorf("failed to load configuration: %w", err)}
+		return nil, configError{err: fmt.Errorf("failed to load configuration: %w", err)}
 	}
 	c.global.ApplyTo(cfg, changed)
 	if withLocal {
 		c.local.ApplyTo(cfg, changed)
 	}
 	if err := app.ValidateConfig(cfg); err != nil {
-		return nil, configError{fmt.Errorf("invalid configuration: %w", err)}
+		return nil, configError{err: fmt.Errorf("invalid configuration: %w", err), hint: c.missingHint(err, withLocal)}
 	}
 	return cfg, nil
+}
+
+// missingHint says, one line per setting, where the required settings err
+// reports missing can be given: the flag (when the command takes it), the
+// environment variable and the configuration file. The flags and variables
+// come from the flag definitions of cmd/flags. It is "" for other errors.
+func (c *cli) missingHint(err error, withLocal bool) string {
+	var missing *config.MissingSettingError
+	if !errors.As(err, &missing) {
+		return ""
+	}
+	var b strings.Builder
+	for _, key := range missing.Keys {
+		f, onCommand := c.global.Lookup(key)
+		if !onCommand {
+			var defined bool
+			if f, defined = c.local.Lookup(key); !defined {
+				fmt.Fprintf(&b, "Give %s in the --config file.\n", key)
+				continue
+			}
+			onCommand = withLocal
+		}
+		if onCommand {
+			fmt.Fprintf(&b, "Give %s with --%s, the %s environment variable or the --config file.\n", key, f.Name, f.Env)
+		} else {
+			fmt.Fprintf(&b, "Give %s with the %s environment variable or the --config file.\n", key, f.Env)
+		}
+	}
+	return b.String()
 }
 
 func newLogger(l config.LogConfig) (*zap.Logger, error) {

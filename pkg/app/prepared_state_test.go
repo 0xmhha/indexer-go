@@ -216,9 +216,10 @@ func TestAcquisitionQueueChainConfiguration(t *testing.T) {
 	other := a.chainAppConfig(&multichain.ChainConfig{ID: "other"})
 	require.False(t, other.Indexer.AcquisitionQueue)
 	require.Zero(t, other.Indexer.QueueBlocks)
+	cfg.RPC.Endpoint, cfg.Database.Path = "http://127.0.0.1:1", "/fake/indexer-db"
 	cfg.Indexer.StatePrefetch = false
 	cfg.Indexer.AcquisitionQueue = true
-	require.ErrorContains(t, validateConfig(cfg), "requires state_prefetch")
+	require.EqualError(t, ValidateConfig(cfg), "acquisition_queue requires state_prefetch")
 }
 
 func TestAcquisitionQueueReorgDiscardsPreparedFork(t *testing.T) {

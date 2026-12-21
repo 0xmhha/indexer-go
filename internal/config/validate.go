@@ -85,7 +85,7 @@ func (c *Config) validateRPCEndpoint() error {
 	// Validate RPC configuration (multichain mode reads each chain's
 	// endpoint from its entry)
 	if c.RPC.Endpoint == "" && !c.MultiChainMode() {
-		return fmt.Errorf("RPC endpoint is required")
+		return missing(KeyRPCEndpoint)
 	}
 	return nil
 }
@@ -138,7 +138,7 @@ func (c *Config) validateDatabase() error {
 	switch c.Database.Driver {
 	case "", DriverPebble:
 		if c.Database.Path == "" {
-			return fmt.Errorf("database path is required")
+			return missing(KeyDatabasePath)
 		}
 		if c.Database.CacheMB < 0 {
 			return fmt.Errorf("database.cache_mb cannot be negative")
@@ -293,7 +293,7 @@ func (c *Config) UnsupportedSettings() []string {
 			name string
 			set  bool
 		}{
-			{"rpc.endpoint", c.RPC.Endpoint != ""},
+			{KeyRPCEndpoint, c.RPC.Endpoint != ""},
 			{"rpc.fallback_endpoints", len(c.RPC.FallbackEndpoints) > 0}, // per chain: multichain.chains[].fallback_endpoints
 			{"rpc.ws_endpoint", c.RPC.WSEndpoint != ""},
 			{"rpc.record_dir", c.RPC.RecordDir != ""},

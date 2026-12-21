@@ -1373,38 +1373,12 @@ func (a *App) Shutdown() {
 	a.logger.Info("Application stopped")
 }
 
-// validateConfig validates the configuration
+// validateConfig checks what only the engine knows about a configuration
+// that passed Config.Validate: the databases its chains map to and the
+// read-only setting it refuses.
 func validateConfig(cfg *config.Config) error {
-	if cfg.Indexer.QueueBlocks < 0 || cfg.Indexer.QueueBlocks > 65536 || cfg.Indexer.QueueMaxBytes < 0 {
-		return fmt.Errorf("invalid acquisition queue limits")
-	}
-	if cfg.Indexer.AcquisitionQueue && !cfg.Indexer.StatePrefetch {
-		return fmt.Errorf("acquisition_queue requires state_prefetch")
-	}
-
-	if cfg.Indexer.StateBatchSize < 0 || cfg.Indexer.StateBatchSize > 64 {
-		return fmt.Errorf("state_batch_size must be between 1 and 64 (0 defaults to 1)")
-	}
-	if cfg.Indexer.StateWorkers < 0 {
-		return fmt.Errorf("state workers must not be negative")
-	}
-	if cfg.Indexer.StateMaxBytes < 0 {
-		return fmt.Errorf("state_max_bytes must not be negative")
-	}
-	if cfg.RPC.Endpoint == "" && !cfg.MultiChainMode() {
-		return fmt.Errorf("RPC endpoint is required (use --rpc flag or set in config.yaml)")
-	}
-	if cfg.Database.Path == "" && !usesPostgres(&cfg.Database) {
-		return fmt.Errorf("database path is required (use --db flag or set in config.yaml)")
-	}
 	if _, err := databases(cfg); err != nil {
 		return err
-	}
-	if cfg.Indexer.Workers <= 0 {
-		return fmt.Errorf("workers must be positive")
-	}
-	if cfg.Indexer.ChunkSize <= 0 {
-		return fmt.Errorf("batch size must be positive")
 	}
 	if cfg.Database.ReadOnly {
 		return fmt.Errorf("database.readonly is not supported: an API process opens the database read-only with node.role: %s", config.RoleAPI)

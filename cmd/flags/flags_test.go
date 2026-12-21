@@ -127,3 +127,19 @@ func TestNoSecretFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestLookupFindsRequiredSettings: each setting the configuration requires
+// has a flag, so the command line can say where to give it.
+func TestLookupFindsRequiredSettings(t *testing.T) {
+	set := NewSet(Configuration()...)
+	for key, name := range map[string]string{config.KeyRPCEndpoint: "rpc", config.KeyDatabasePath: "db"} {
+		f, ok := set.Lookup(key)
+		require.True(t, ok, key)
+		require.Equal(t, name, f.Name)
+		require.NotEmpty(t, f.Env)
+	}
+	_, ok := NewSet(Log()).Lookup(config.KeyRPCEndpoint)
+	require.False(t, ok, "a set finds only its own groups' flags")
+	_, ok = NewSet(&File{}).Lookup("config")
+	require.False(t, ok, "groups without configuration keys are skipped")
+}
