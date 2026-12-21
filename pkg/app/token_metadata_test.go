@@ -106,3 +106,28 @@ func TestTokenMetadataWithUnansweredCallsIsNotKept(t *testing.T) {
 	assert.Equal(t, "Test Token", md.Name)
 	assert.Equal(t, uint8(18), md.Decimals)
 }
+
+// TestStableNetNativeCoinTokenMetadata pins the metadata StableNet defines
+// for its NativeCoinAdapter: GetTokenBalances counts the adapter's native
+// Transfer logs as a token balance and describes it with the chain's name,
+// symbol and decimals, without stored or fetched metadata.
+func TestStableNetNativeCoinTokenMetadata(t *testing.T) {
+	sc := testchain.BuildStableNet()
+	app := indexAll(t, sc.Chain)
+
+	balances, err := app.storage.GetTokenBalances(context.Background(), sc.Accounts[1].Address, "")
+	require.NoError(t, err)
+	var got *port.TokenBalance
+	for i := range balances {
+		if balances[i].ContractAddress == testchain.NativeCoinAdapterAddress {
+			got = &balances[i]
+		}
+	}
+	require.NotNil(t, got, "the native coin adapter's Transfer logs give a token balance")
+	assert.Equal(t, "WKRC", got.Name)
+	assert.Equal(t, "WKRC", got.Symbol)
+	require.NotNil(t, got.Decimals)
+	assert.Equal(t, 18, *got.Decimals)
+	assert.Equal(t, string(port.TokenStandardERC20), got.TokenType)
+	assert.Empty(t, got.Metadata)
+}
