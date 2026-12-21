@@ -3,7 +3,7 @@
 ## 1. 결론
 
 - 선행 조건을 확인했다. P0-6(#273)이 이미 두 종료 경로를 한 목록 `releaseSteps`로 합쳐 두었다. 닫는 대상과 순서가 같다. 그래서 작업을 진행했다.
-- 먼저 종료 순서 기록 테스트를 썼다. 모드별 정상 종료 9가지와 실패 시작 10가지를 고정했다. 이 커밋은 옛 코드에서 통과한다.
+- 먼저 종료 순서 기록 테스트를 썼다. 모드별 정상 종료 9가지와 실패 시작 11가지를 고정했다. 이 커밋은 옛 코드에서 통과한다.
 - 리팩터는 종료 코드를 `shutdownCoordinator` 타입으로 모았다. `Shutdown`과 `closeAfterFailedStart`는 같은 `a.shutdown.close(a.releaseSteps(), ...)`를 부른다.
 - 닫는 함수 목록은 등록 순서의 역순이 아니다. 현재 종료 계약의 순서를 그대로 둔다(4절).
 - D2에 따라 종료만 쓰는 필드 2개를 조정자로 옮겼다. `statsDetach`, `rpcRecorder`다. 테스트 치환은 3개 파일 5줄이다.
@@ -58,7 +58,8 @@ main d40188b2의 `pkg/app/app_shutdown.go`를 읽었다. 두 경로는 같은 �
 현재 계약의 순서가 생성 순서의 역순과 다르다. 색인 프로세스의 생성 순서는 `operations`, `rpc_archive`, `storage`, `event_bus`, `notifications`, `client`, `fetcher`(피드, 노드 피드, era 포함), `order_book`, `records`/`attach_progress`, `api_server`(RPC 프록시, 검증기)다. 역순이면 다음이 깨진다.
 
 - `operations`가 맨 마지막에 닫힌다. 계약은 저장소를 닫기 전에 통계 표본 수집을 떼야 한다(`TestOperationsShutdownJoinsStatsBeforeStoreClose`).
-- `client`, `node_feed`, `era_source`, `rpc_archive`가 저장소보다 먼저 닫힌다. 계약은 저장소 뒤에 닫는다.
+- `client`, `node_feed`, `era_source`가 저장소보다 먼저 닫힌다. 계약은 저장소 뒤에 닫는다.
+- `rpc_archive`는 저장소보다 먼저 만들어진다(`app_bootstrap_steps.go:119-120`). 그래서 역순이어도 저장소 뒤에 닫히고, 이 칸은 깨지지 않는다(리뷰 R1).
 - 알림 서비스가 API 서버보다 뒤에 닫힌다. 계약은 알림이 먼저다.
 - RPC 프록시와 검증기의 순서가 뒤바뀐다.
 
@@ -106,6 +107,7 @@ main d40188b2의 `pkg/app/app_shutdown.go`를 읽었다. 두 경로는 같은 �
 | operations | 없음 |
 | storage | 없음 |
 | storage(운영 감시와 녹화 뒤) | operations, rpc_archive |
+| storage(관측만 켬, 닫힌 루프백 PostgreSQL 포트) | operations |
 | client(알림 켜짐) | notifications, detach, eventbus, storage |
 | fetcher(없는 era 디렉터리) | detach, fetcher, eventbus, storage, client |
 | API 서버(포트 0) | rpc_proxy, detach, fetcher, eventbus, storage, client |
@@ -211,3 +213,32 @@ race 묶음과 결과다.
 - 멀티체인 자식 App의 종료 순서는 기록하지 않았다. 자식은 관찰 지점을 받지 않는다. 기존 `TestObservationAppMultiChainOwnedPostgresShutdown`이 PostgreSQL에서 자식 종료를 확인한다.
 - 실행 피드의 실패 시작은 고정하지 않았다.
 - 실제 노드와 운영 설정으로는 돌리지 않았다.
+
+---
+
+## 12. 리뷰 후속
+
+### R1. 고정 칸 결정 기록
+
+- README 결정 기록에 `2026-12-21 V2-P1-g4` 한 줄을 더했다. 계획서 g4 문단 끝에 이 결정을 가리키는 문장을 붙였다.
+- 4절의 "역순이면 깨지는 것" 목록에서 `rpc_archive`를 뺐다. 이 칸은 저장소보다 먼저 만들어져 역순이어도 계약과 같다.
+
+### R2. 관측만 켠 실패 시작
+
+- `TestFailedStartReleaseOrder`에 `fails at storage with observation only`를 더했다. 기대값은 `[operations]`다.
+- 설정은 `appObservationConfig()`에 아무도 듣지 않는 루프백 포트의 PostgreSQL DSN을 준다. 저장소 열기가 실패하고, `operations` 칸은 `ownObservation` 항만으로 열린다.
+- RED: `operations` 칸의 `opened`에서 `ownObservation` 항을 지운 변이(X5)에서 새 경우만 실패했다. 기대 `[operations]`, 실제 `nil`이다.
+- GREEN: 변이를 되돌리고 `git diff --quiet`로 원본과 같음을 확인했다. 실제 코드에서 11개 경우가 모두 통과한다.
+- 이 커밋은 테스트만 바꾼다. 운영 코드는 바뀌지 않았다.
+
+| 항목 | 결과 |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `go test -count=1 ./pkg/app -run 'Shutdown\|Release\|FailedStart\|Operations\|Observation'` | ok, 9.2초. 최상위 PASS 13건, SKIP 3건(PostgreSQL 전용), FAIL 0건 |
+| `go test -count=1 -short ./pkg/app/` | ok, 195.5초 |
+| 새 경우 `GOMAXPROCS=1 go test -race -count=200` | ok, PASS 200건, `DATA RACE` 0건 |
+| 새 경우 기본 GOMAXPROCS `go test -race -count=200` | ok, PASS 200건, `DATA RACE` 0건 |
+| `python3 scripts/check_docs.py` | 0 errors(파일 4개, 상대 링크 126개) |
+| 추가한 줄의 유출 검색, `betterleaks --staged` | 0건 |
+
