@@ -13,20 +13,21 @@ import (
 // multichain.chains, defined by internal/config.
 type ChainConfig = config.ChainConfig
 
-// ManagerConfig defines the configuration for the ChainManager.
+// ManagerConfig defines the configuration for the ChainManager. Like
+// ChainConfig, whose entries it holds, it has no JSON form.
 type ManagerConfig struct {
 	// Enabled indicates whether multi-chain mode is active.
-	Enabled bool `yaml:"enabled" json:"enabled"`
+	Enabled bool `yaml:"enabled"`
 	// Chains is the list of chain configurations.
-	Chains []ChainConfig `yaml:"chains" json:"chains"`
+	Chains []ChainConfig `yaml:"chains"`
 	// HealthCheckInterval is how often to check chain health (default: 30s).
-	HealthCheckInterval time.Duration `yaml:"health_check_interval,omitempty" json:"healthCheckInterval,omitempty"`
+	HealthCheckInterval time.Duration `yaml:"health_check_interval,omitempty"`
 	// MaxUnhealthyDuration is how long a chain can be unhealthy before stopping (default: 5m).
-	MaxUnhealthyDuration time.Duration `yaml:"max_unhealthy_duration,omitempty" json:"maxUnhealthyDuration,omitempty"`
+	MaxUnhealthyDuration time.Duration `yaml:"max_unhealthy_duration,omitempty"`
 	// AutoRestart indicates whether to automatically restart failed chains.
-	AutoRestart bool `yaml:"auto_restart" json:"autoRestart"`
+	AutoRestart bool `yaml:"auto_restart"`
 	// AutoRestartDelay is the delay before auto-restarting a failed chain (default: 30s).
-	AutoRestartDelay time.Duration `yaml:"auto_restart_delay,omitempty" json:"autoRestartDelay,omitempty"`
+	AutoRestartDelay time.Duration `yaml:"auto_restart_delay,omitempty"`
 }
 
 // DefaultManagerConfig returns the default manager configuration.
