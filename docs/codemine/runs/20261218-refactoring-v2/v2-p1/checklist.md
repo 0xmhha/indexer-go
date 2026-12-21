@@ -80,10 +80,10 @@
 - [x] (g1) `multiChainSupervisor`를 추출한다. `App` 없이 만드는 테스트와 깊은 복사 특성화를 먼저 쓴다.
 - [x] (g2) `initManagedFeed`를 단계 함수와 `managedFeedAssembler`로 나눈다.
 - [x] (g3) 모드 분기 우선순위 표 테스트를 먼저 쓴다. `bootstrapStep` 목록과 `runtime` 구현으로 바꾼다.
-- [ ] (g4) P0-6 머지와 두 종료 경로의 순서 일치를 확인한다.
-- [ ] (g4) 종료 순서 기록 테스트를 먼저 쓴다. 새 케이스만 `-run`으로 지정해 `GOMAXPROCS=1 go test -race -count=200`을 한 번 통과한다.
-- [ ] (g4) `closers` 목록을 도입하고 `Shutdown`과 `closeAfterFailedStart`가 같은 목록을 쓰게 한다.
-- [ ] 종료 테스트 3종(`TestOperationsShutdownJoinsStatsBeforeStoreClose`, `TestManagedFeedAppShutdownJoinsBeforeDBClose`, `TestObservationAppMultiChainOwnedPostgresShutdown`)이 통과한다.
+- [x] (g4) P0-6 머지와 두 종료 경로의 순서 일치를 확인한다.
+- [x] (g4) 종료 순서 기록 테스트를 먼저 쓴다. 새 케이스만 `-run`으로 지정해 `GOMAXPROCS=1 go test -race -count=200`을 한 번 통과한다.
+- [x] (g4) `closers` 목록을 도입하고 `Shutdown`과 `closeAfterFailedStart`가 같은 목록을 쓰게 한다.
+- [x] 종료 테스트 3종(`TestOperationsShutdownJoinsStatsBeforeStoreClose`, `TestManagedFeedAppShutdownJoinsBeforeDBClose`, `TestObservationAppMultiChainOwnedPostgresShutdown`)이 통과한다.
 
 ## Phase 1 마감(검증 서브에이전트)
 
