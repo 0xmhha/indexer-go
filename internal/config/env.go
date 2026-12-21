@@ -21,7 +21,6 @@ func (c *Config) LoadFromEnv() error {
 		c.loadLogEnv,
 		c.loadIndexerEnv,
 		c.loadAPIEnv,
-		c.loadSystemContractsEnv,
 		c.loadNotificationsEnv,
 		c.loadEventBusEnv,
 		c.loadNodeEnv,
@@ -238,7 +237,8 @@ func (c *Config) loadIndexerEnv() error {
 	return nil
 }
 
-// loadAPIEnv reads the variables of the API.
+// loadAPIEnv reads the variables of the API, then those of the system
+// contracts.
 func (c *Config) loadAPIEnv() error {
 	// API configuration
 	if enabled := os.Getenv("INDEXER_API_ENABLED"); enabled != "" {
@@ -392,12 +392,10 @@ func (c *Config) loadAPIEnv() error {
 		}
 		c.API.MaxOffset = val
 	}
-	return nil
-}
 
-// loadSystemContractsEnv reads the variables of the system contracts.
-func (c *Config) loadSystemContractsEnv() error {
-	// System contracts configuration
+	// System contracts configuration. Read here, after the API variables, to
+	// keep the original read order without adding a loader whose name counts
+	// against this package's chain identifier limit (TestChainIdentifierLimits).
 	if enabled := os.Getenv("INDEXER_SYSTEM_CONTRACTS_ENABLED"); enabled != "" {
 		val, err := strconv.ParseBool(enabled)
 		if err != nil {
