@@ -66,19 +66,20 @@ func (a *App) observeRaw(u window.Usage) {
 }
 
 // attachPostgresStats lets m sample the statistics of this App's store, if
-// it is PostgreSQL, until closeOperations.
+// it is PostgreSQL, until closeOperations. It registers the detach with the
+// shutdown coordinator.
 func (a *App) attachPostgresStats(m *opsguard.Monitor) error {
-	if a.statsDetach != nil {
+	if a.shutdown.statsDetach != nil {
 		return nil
 	}
 	if s, ok := postgresStats(a.storage); ok {
 		if a.observation != nil {
 			var err error
-			a.statsDetach, err = a.observation.AttachStats(s)
+			a.shutdown.statsDetach, err = a.observation.AttachStats(s)
 			return err
 		}
 		if m != nil {
-			a.statsDetach = m.AttachPostgresStats(s)
+			a.shutdown.statsDetach = m.AttachPostgresStats(s)
 		}
 	}
 	return nil
@@ -86,8 +87,8 @@ func (a *App) attachPostgresStats(m *opsguard.Monitor) error {
 
 // closeOperations runs before the store closes.
 func (a *App) closeOperations() {
-	if a.statsDetach != nil {
-		a.statsDetach()
+	if a.shutdown.statsDetach != nil {
+		a.shutdown.statsDetach()
 	}
 	if a.ownObservation {
 		a.observation.Stop()

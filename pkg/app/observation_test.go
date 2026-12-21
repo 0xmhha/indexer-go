@@ -44,7 +44,7 @@ func TestObservationAppSharesCapacitySamplerAndChildClose(t *testing.T) {
 	provider := &appStatsProvider{}
 	detach, e := a.observation.AttachStats(provider)
 	require.NoError(t, e)
-	child := &App{logger: zap.NewNop(), observation: a.observation, statsDetach: detach}
+	child := &App{logger: zap.NewNop(), observation: a.observation, shutdown: shutdownCoordinator{statsDetach: detach}}
 	require.True(t, a.opsMonitor.StatsSampler().Sample(t.Context()))
 	require.EqualValues(t, 1, provider.calls.Load())
 	child.closeOperations()
@@ -85,8 +85,8 @@ func TestObservationAppMultiChainOwnedPostgresShutdown(t *testing.T) {
 	require.Same(t, a.observation, two.observation)
 	require.False(t, one.ownObservation)
 	require.False(t, two.ownObservation)
-	require.NotNil(t, one.statsDetach)
-	require.NotNil(t, two.statsDetach)
+	require.NotNil(t, one.shutdown.statsDetach)
+	require.NotNil(t, two.shutdown.statsDetach)
 	done := make(chan error, 1)
 	go func() { done <- a.observation.Run(t.Context()) }()
 	require.Eventually(t, func() bool { return a.observation.Status().Running }, 3*time.Second, time.Millisecond)

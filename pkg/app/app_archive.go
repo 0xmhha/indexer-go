@@ -48,7 +48,7 @@ func (a *App) startRPCArchive() error {
 			_ = w.Close()
 			return err
 		}
-		a.rpcRecorder, a.rpcEndpoint = w, ep
+		a.shutdown.rpcRecorder, a.rpcEndpoint = w, ep
 		a.logger.Info("Recording RPC calls", zap.String("dir", a.config.RPC.RecordDir))
 		a.config.RPC.Endpoint = ep.URL
 	}
@@ -61,11 +61,11 @@ func (a *App) stopRPCArchive() {
 		_ = a.rpcEndpoint.Close()
 		a.rpcEndpoint = nil
 	}
-	if a.rpcRecorder != nil {
-		if err := a.rpcRecorder.Close(); err != nil {
+	if a.shutdown.rpcRecorder != nil {
+		if err := a.shutdown.rpcRecorder.Close(); err != nil {
 			a.logger.Error("Failed to finish RPC recording", zap.Error(err))
 		}
-		a.rpcRecorder = nil
+		a.shutdown.rpcRecorder = nil
 	}
 }
 
