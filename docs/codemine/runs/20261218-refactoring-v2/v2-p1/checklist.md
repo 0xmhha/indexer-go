@@ -8,7 +8,7 @@
 - [x] 기준 main과 브랜치를 `progress.md`에 적는다. P0 선행 작업의 머지 여부를 확인한다.
 - [ ] plan §3 공통 명령을 기준 커밋에서 실행해 GREEN을 기록한다.
 - [x] 끝날 때 같은 명령을 다시 실행한다. 골든, 스냅샷, `porttest` 기댓값 파일에 diff가 없는지 `git diff --stat`로 확인한다.
-- [ ] 새 외부 패키지가 없는지, `go.sum`에서 모듈이 늘지 않았는지 확인한다.
+- [x] 새 외부 패키지가 없는지, `go.sum`에서 모듈이 늘지 않았는지 확인한다.
 - [x] 비밀값, DSN, 사내 URL, 티켓 번호가 없는지 `grep`한다. `git add`는 경로를 명시한다.
 
 ## V2-P1-a gqlgen 제거
@@ -17,7 +17,7 @@
 - [x] `pkg/api/graphql/schema.graphql`을 지운다.
 - [x] `tools/tools.go`를 지운다.
 - [x] `Makefile`의 `generate`, `tools`, `.PHONY` 항목을 지운다.
-- [ ] `go.mod`에서 gqlgen을 지우고 `go mod tidy`를 실행한다. 새 모듈이 없음을 확인한다.
+- [x] `go.mod`에서 gqlgen을 지우고 `go mod tidy`를 실행한다. 새 모듈이 없음을 확인한다.
 - [x] `CLAUDE.md` 27, 90, 196행을 고친다.
 - [x] `TestSchemaSnapshot`, `TestMethodsStayServed`, `TestFrontendDocuments`를 `-update` 없이 실행한다.
 - [x] `go build ./... && go vet ./... && make lint && make build-all`.

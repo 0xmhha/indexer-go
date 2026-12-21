@@ -4,7 +4,7 @@
 
 - Phase 1은 검증서 §3 Phase 1 행의 항목을 모두 충족한다고 판정한다. 미충족은 0건이다.
 - 확인하지 못한 것이 있다. 5절에 이유와 함께 적었다. 어느 것도 Phase 1 완료 조건을 깨지 않는다.
-- 낮은 위험의 발견 두 건이 있다. `go.sum`에 모듈이 하나 늘었고(6절 F1), `App`에 모듈로 뺄 수 있는 필드 묶음이 남았다(4절).
+- 낮은 위험의 발견이 있다. `App`에 모듈로 뺄 수 있는 필드 묶음이 남았다(4절). `go.sum` 변화(6절 F1)는 오케스트레이터가 모듈 그래프로 확인해 해소했다.
 
 ---
 
@@ -152,7 +152,7 @@
 
 | ID | 위험 | 내용 | 제안 |
 | --- | --- | --- | --- |
-| F1 | 낮음 | #278의 `go.sum`이 `allegro/bigcache`(`h1`과 `/go.mod`)를 새로 담았다. `go.mod`에는 `golang.org/x/net v0.44.0 // indirect`가 새로 생겼고, `golang.org/x/crypto`는 v0.37.0에서 v0.42.0으로, `mattn/go-colorable`은 v0.1.14에서 v0.1.13으로 바뀌었다(`git show b9eba47 -- go.mod go.sum`). 최상위 새 모듈은 없고 `go mod tidy`가 모듈 그래프를 다시 고른 결과다. `x/crypto`는 `validation-ab.md`가 근거를 적었다. `go-colorable`과 `bigcache`는 기록이 없다 | 체크리스트의 "`go.sum`에서 모듈이 늘지 않았는지" 두 항목은 체크하지 않았다. 온라인에서 `go mod graph`로 `go-colorable` 하향의 원인을 한 번 확인한다 |
+| F1 | 낮음 | #278의 `go.sum`이 `allegro/bigcache`(`h1`과 `/go.mod`)를 새로 담았다. `go.mod`에는 `golang.org/x/net v0.44.0 // indirect`가 새로 생겼고, `golang.org/x/crypto`는 v0.37.0에서 v0.42.0으로, `mattn/go-colorable`은 v0.1.14에서 v0.1.13으로 바뀌었다(`git show b9eba47 -- go.mod go.sum`). 최상위 새 모듈은 없고 `go mod tidy`가 모듈 그래프를 다시 고른 결과다. `x/crypto`는 `validation-ab.md`가 근거를 적었다. `go-colorable`과 `bigcache`는 기록이 없다 | 해소(오케스트레이터 확인, 아래). 체크리스트 두 항목을 체크했다 |
 | F2 | 낮음 | `internal/constants/chain.go`의 `ChainConfig`, `DefaultChainConfig`는 쓰는 곳이 없다 | 별도 정리 PR에서 지운다. Phase 1 완료 조건은 아니다 |
 | F3 | 낮음 | `execwire`에서 `x/`로 가는 import를 Go 테스트가 못 잡는다(`review-f.md` F4). 모듈 경계가 막으므로 실제 위험은 작다 | 이미 기록된 후속이다 |
 | F4 | 낮음 | `App`의 운영 감시 묶음이 남았다(5절) | P2·P3A 뒤 정리 단계에서 다룬다 |
@@ -166,8 +166,6 @@
 - **체크함**: 공통 3개(기준 기록, 골든 무변경, 비밀값 grep), P1-a 7개, P1-b 6개, Phase 1 마감 5개.
 - **체크하지 않음**
   - 공통 "plan §3 공통 명령을 기준 커밋에서 실행해 GREEN을 기록한다"는 하위 작업마다 기록 여부가 달랐다. g0~g4의 `progress-*.md`에 `make test-ci-short` 기록이 없다. 지금 기준에서 같은 명령이 GREEN임은 3절이 보인다. 그러나 하위 작업별 기록은 확인하지 못했다.
-  - 공통 "새 외부 패키지가 없는지, `go.sum`에서 모듈이 늘지 않았는지"는 F1 때문에 두었다.
-  - P1-a "`go.mod`에서 gqlgen을 지우고 `go mod tidy`를 실행한다. 새 모듈이 없음을 확인한다"도 F1 때문에 두었다.
 - P1-c~P1-g 항목은 이미 체크돼 있어 건드리지 않았다.
 - 체크리스트에 적힌 `CLAUDE.md` 27, 90, 196행 같은 줄 번호는 낡았다. 줄 번호가 아니라 뜻을 확인했다. `CLAUDE.md`와 `docs/ARCHITECTURE.md`에 `gqlgen`, `schema.graphql`, 연결되지 않은 `eventbus` 어댑터를 가리키는 문장은 남아 있지 않다. `CLAUDE.md` 설정 절의 `eventbus.redis`/`eventbus.kafka` 언급은 D1대로 "받되 버린다"는 설명이다.
 
@@ -184,3 +182,11 @@
 - 커밋마다의 `git add` 경로 명시는 사후에 볼 수 없다. 대신 열 커밋의 파일 목록에 `build/`, 로그, `.env`, 키 파일이 없음을 확인했다.
 - 비밀값 점검은 열 커밋의 추가 줄에 대한 정규식 검색이다. 걸린 것은 시험용 가짜 DSN(`fake-user:fake-pass@db.test`)과 패턴을 나열한 문서 줄뿐이었다. 호스트 이름은 0건이다. 히스토리 전체 스캔은 이 검증의 범위가 아니다.
 - 실제 노드, 운영 설정, 성능은 보지 않았다. HOLD 항목이다.
+
+## F1 해소 (오케스트레이터 확인)
+
+`edf9d9df`의 모듈 그래프(`go mod graph`, `go mod why -m`)로 확인했다. 두 변화 모두 모듈을 지운 결과이고 새 의존성이 아니다.
+
+- `allegro/bigcache`는 `go.mod`에 없고 `go.sum`에만 있다. `go mod graph`의 간선은 `github.com/VictoriaMetrics/fastcache@v1.13.0 github.com/allegro/bigcache@v1.2.1-0.20190218064605-e24eb225f156` 하나다. fastcache는 #278 전부터 있던 go-ethereum의 간접 의존성이다. `go mod why -m`의 경로는 `pkg/execution/checkpoint` → `go-ethereum/triedb/hashdb` → `fastcache` → `bigcache`(테스트)다. tidy가 이 테스트 경로의 체크섬을 새로 적었다.
+- `mattn/go-colorable` v0.1.13은 `go-ethereum@v1.16.5`와 `getsentry/sentry-go@v0.27.0`이 요구하는 버전이다. v0.1.14를 요구하던 모듈은 지운 모듈들 쪽에 있었다. 그래서 MVS가 남은 요구의 최댓값인 v0.1.13을 골랐다.
+- 최상위 새 모듈은 0개다. 그래서 공통의 "새 외부 패키지가 없는지" 항목과 P1-a의 "새 모듈이 없음" 항목을 체크했다.
