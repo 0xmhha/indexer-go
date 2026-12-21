@@ -219,6 +219,7 @@ func Register[Req, Res any](r *Registry, s Spec, h func(context.Context, Deps, R
 - 경로마다 같은 내용이 나가야 한다. 아웃박스 durable 경로는 지금 본문이 없으므로 둘 중 하나를 고른다. (a) 아웃박스 이벤트에 본문을 더한다. 아웃박스 크기와 인코딩이 바뀐다. (b) 알림을 만들 때 저장소에서 트랜잭션과 receipt를 읽는다. 알림마다 조회가 늘고, API 예약 안에서 읽어야 한다(INV-1). 고르는 것은 질문 12다.
 - 버전은 알림 설정이 정한다(예: 설정의 `payloadVersion`, 기본 v1). v1은 지금 바이트를 유지한다. 골든 `TestGoldenEventEncodings`가 v1 바이트를 고정한다.
 - 스트림(`/v1/subscriptions/stream`), webhook, Slack, 이메일이 같은 버전 규칙을 쓴다. CEL 변수(`tx.*`)는 바뀌지 않는다.
+- 블록 알림 v1 JSON에는 go-ethereum 블록 타입의 공개 필드가 `"Block":{"ReceivedAt":…,"ReceivedFrom":null}`로 나간다. 의미 없는 필드다. v2에서는 내보내지 않는다.
 - RED: StableNet `0x16` 트랜잭션의 v2 알림이 fast, durable(아웃박스), `outbox: false` 세 경로에서 같은 바이트다. 타입은 `0x16`, hash는 모델 hash다.
 
 ### 6.5 GraphQL 분해와 `TypeRegistry` (P6-8)
@@ -315,6 +316,8 @@ func Register[Req, Res any](r *Registry, s Spec, h func(context.Context, Deps, R
 **좀비 `/ws` 허브 제거(P6-20).**
 - `internal/api/websocket/`를 지우고 `EnableWebSocket`, `WebSocketPath` 설정과 `/ws` 등록을 없앤다. 설정 키를 지우면 strict YAML이 기존 설정을 거부한다. `Config.Validate`도 `EnableWebSocket`을 "하나는 켜져 있어야 한다" 검사에 쓴다(`pkg/api/config.go:182`). 지원 중단(경고 후 무시)을 한 릴리스 두고 지울지 질문 8이다.
 - 생산자가 없으므로 기능 손실은 없다(`CLAUDE.md`: "currently receives no events").
+
+**아웃박스 블록 헤더(결정 D18).** 아웃박스 블록 이벤트의 안쪽 `header`는 go-ethereum 헤더 JSON이라 `hash`가 go-ethereum 규칙 hash다(StableNet에서 바깥 `hash`와 다르다). 지금은 주석으로만 밝혔다. 이 Phase에서 아웃박스 인코딩을 바꾸는 작업이 생기면, 안쪽 헤더를 모델 헤더로 바꾸는 것을 함께 검토한다. 옛 행의 디코드를 지원해야 한다.
 
 **보류.**
 - CBOR 프레이밍과 `/v2/ws/stream` JSON 배열 엔벨로프. 새 의존성(CBOR 인코더)이 필요하다. 마이크로 배칭이 JSON 배열 프레임을 이미 낸다. CBOR는 질문 7.
