@@ -142,7 +142,7 @@ func priorityApp(t *testing.T, c runConditions) (*App, runProbes) {
 }
 
 // setRelay gives a the change stream relay of an API process.
-func setRelay(a *App, r *stream.Relay) { a.streamRelay = r }
+func setRelay(a *App, r *stream.Relay) { a.apiNode = newAPINodeRuntime(r, a.logger) }
 
 // ranBranches returns the branches whose marks a run left.
 func ranBranches(p runProbes, err error) []string {

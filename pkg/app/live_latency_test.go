@@ -71,7 +71,7 @@ func TestLiveHeadLatency(t *testing.T) {
 	go watch(func() (uint64, error) { return app.storage.GetLatestHeight(ctx) }, indexed, time.Millisecond)
 
 	runCtx, stop := context.WithTimeout(ctx, 30*time.Second)
-	app.followHeads(runCtx)
+	app.ingest().followHeads(runCtx)
 	_ = app.fetcher.Run(runCtx)
 	stop()
 	cancel()

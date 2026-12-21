@@ -9,6 +9,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
 	"github.com/0xmhha/indexer-go/internal/urlredact"
+	"github.com/0xmhha/indexer-go/pkg/fetch"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"go.uber.org/zap"
 )
@@ -60,50 +61,87 @@ func (a *App) run(ctx context.Context) error {
 		a.logger.Info("Notification service started")
 	}
 
-	// Multi-chain mode
-	if a.multichain != nil {
-		a.logger.Info("Starting multi-chain manager")
-		if err := a.multichain.manager.Start(ctx); err != nil {
-			return fmt.Errorf("failed to start multi-chain manager: %w", err)
+	return a.selectRuntime().Run(ctx)
+}
+
+// appRuntime is what a run of the App runs once it has started its
+// notifications: the mode's long-running work. Run blocks until ctx ends or
+// the work fails.
+type appRuntime interface {
+	Run(ctx context.Context) error
+	Stop()
+}
+
+// selectRuntime returns the runtime of the App's mode. The order of the
+// cases is the mode priority: multichain, the execution feed, an API node
+// (a change stream relay, or no fetcher), the managed feed, then the
+// fetcher's ingest loop. Another order gives a process another role.
+func (a *App) selectRuntime() appRuntime {
+	switch {
+	case a.multichain != nil:
+		return newMultiChainRuntime(a.multichain.manager, a.logger)
+	case a.executionFeed != nil:
+		return a.executionFeed
+	case a.apiNode != nil || a.fetcher == nil:
+		if a.apiNode != nil {
+			return a.apiNode
 		}
-
-		// Block until context is cancelled
-		<-ctx.Done()
-		return ctx.Err()
+		return newAPINodeRuntime(nil, a.logger)
+	case a.managedFeed != nil:
+		return a.managedFeed
+	default:
+		return a.ingest()
 	}
+}
 
-	if a.executionFeed != nil {
-		return a.executionFeed.Run(ctx)
-	}
-	if a.streamRelay != nil || a.fetcher == nil {
-		return a.runAPINode(ctx)
-	}
+// ingest returns the ingest loop of the App's fetcher.
+func (a *App) ingest() *ingestRuntime {
+	return newIngestRuntime(a.fetcher, a.config, a.logger, a.enableGapMode)
+}
 
-	if a.managedFeed != nil {
-		return a.managedFeed.Run(ctx)
-	}
+// ingestRuntime is the run of a single-chain indexing process without a
+// feed: the fetcher's live loop, or gap recovery.
+type ingestRuntime struct {
+	fetcher     *fetch.Fetcher
+	config      *config.Config
+	logger      *zap.Logger
+	gapRecovery bool
+}
 
+// newIngestRuntime returns the ingest loop of fetcher; gapRecovery runs
+// gap recovery instead of the live loop.
+func newIngestRuntime(fetcher *fetch.Fetcher, cfg *config.Config, logger *zap.Logger, gapRecovery bool) *ingestRuntime {
+	return &ingestRuntime{fetcher: fetcher, config: cfg, logger: logger, gapRecovery: gapRecovery}
+}
+
+// Run delivers the events committed before this start, then indexes until
+// ctx ends.
+func (r *ingestRuntime) Run(ctx context.Context) error {
 	// Single-chain mode (legacy)
 	// Deliver the events committed before this start first.
-	a.fetcher.StartRelay()
-	if a.enableGapMode {
-		if a.config.DeclaredMode() {
+	r.fetcher.StartRelay()
+	if r.gapRecovery {
+		if r.config.DeclaredMode() {
 			return errors.New("--gap-recovery reads whole blocks: it does not apply to indexer.mode declared")
 		}
-		a.logger.Info("Starting with gap recovery enabled")
-		return a.fetcher.RunWithGapRecovery(ctx)
+		r.logger.Info("Starting with gap recovery enabled")
+		return r.fetcher.RunWithGapRecovery(ctx)
 	}
 
-	a.followHeads(ctx)
-	a.logger.Info("Starting normal indexing mode")
-	return a.fetcher.Run(ctx)
+	r.followHeads(ctx)
+	r.logger.Info("Starting normal indexing mode")
+	return r.fetcher.Run(ctx)
 }
+
+// Stop does nothing: Run returns when its context ends, and the App's
+// release steps close the fetcher (stepFetcher).
+func (r *ingestRuntime) Stop() {}
 
 // followHeads subscribes to newHeads (rpc.ws_endpoint) for the live loop
 // until ctx ends.
-func (a *App) followHeads(ctx context.Context) {
-	if ws := a.config.RPC.WSEndpoint; ws != "" {
-		a.fetcher.SetHeadNotifier(sourcerpc.SubscribeHeads(ctx, ws, a.logger))
-		a.logger.Info("Following newHeads", zap.String("endpoint", urlredact.URL(ws)))
+func (r *ingestRuntime) followHeads(ctx context.Context) {
+	if ws := r.config.RPC.WSEndpoint; ws != "" {
+		r.fetcher.SetHeadNotifier(sourcerpc.SubscribeHeads(ctx, ws, r.logger))
+		r.logger.Info("Following newHeads", zap.String("endpoint", urlredact.URL(ws)))
 	}
 }

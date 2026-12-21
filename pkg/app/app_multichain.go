@@ -269,3 +269,32 @@ func (c *chainIndexer) ObserveNodeHeight(ctx context.Context, maxAge time.Durati
 	}
 	return c.app.fetcher.ObserveNodeHeight(ctx, maxAge)
 }
+
+// multiChainRuntime is the run of multichain mode: it starts the manager,
+// which starts every chain's App, and waits until the run's context ends.
+type multiChainRuntime struct {
+	manager *multichain.Manager
+	logger  *zap.Logger
+}
+
+// newMultiChainRuntime returns the runtime that starts manager.
+func newMultiChainRuntime(manager *multichain.Manager, logger *zap.Logger) *multiChainRuntime {
+	return &multiChainRuntime{manager: manager, logger: logger}
+}
+
+// Run starts the manager and blocks until ctx ends, returning ctx's error,
+// or returns the manager's start error.
+func (r *multiChainRuntime) Run(ctx context.Context) error {
+	r.logger.Info("Starting multi-chain manager")
+	if err := r.manager.Start(ctx); err != nil {
+		return fmt.Errorf("failed to start multi-chain manager: %w", err)
+	}
+
+	// Block until context is cancelled
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// Stop does nothing: Run returns when its context ends, and the App's
+// release steps stop the manager (stepMultichain).
+func (r *multiChainRuntime) Stop() {}
