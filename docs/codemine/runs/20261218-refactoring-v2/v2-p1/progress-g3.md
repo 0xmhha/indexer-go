@@ -16,6 +16,9 @@
   - `test: pin run mode priority and bootstrap step order`
   - `refactor: run bootstrap steps and mode runtimes from lists`
   - `docs: record v2-p1-g3 progress`
+- 리뷰 뒤 커밋 둘을 더했다(11절). 리뷰 기록 커밋 ff1d0675 위에 쌓았다.
+  - `refactor: inject bootstrap trace hook`
+  - `docs: record v2-p1-g3 review follow-ups`
 - 첫 커밋은 바꾸기 전 코드에서 통과한다. 단독으로 컴파일된다.
 - 새 runtime의 단위 테스트(`app_runtime_test.go`)는 타입과 같은 커밋에 넣었다. 따로 커밋하면 그 커밋이 컴파일되지 않는다.
 
@@ -41,8 +44,7 @@
 - `app_bootstrap_steps.go`의 패키지 변수 `bootstrapTrace func(step string)`과 `traceBootstrapStep(name)`이다.
 - 첫 커밋에서는 옛 `newApp`과 `initAPINode`의 각 호출 바로 앞에 `traceBootstrapStep`을 넣었다. 리팩터 뒤에는 목록 실행기 `runBootstrap`이 단계마다 부른다.
 - 운영에서는 변수가 `nil`이다. 그러면 `traceBootstrapStep`은 `nil` 비교 한 번만 하고 돌아간다. 오류, 부작용, 제어 흐름이 없다. 그래서 동작이 바뀌지 않는다.
-- 같은 패키지의 `backfillCommitHook`(`app_archive.go:74`)과 같은 방식이다.
-- 패키지 상태라서 이 변수를 쓰는 테스트는 `t.Parallel()`을 부르지 않는다. Go는 병렬 테스트를 직렬 테스트가 모두 끝난 뒤에 돌린다. 그래서 다른 테스트의 `newApp`이 끼어들지 않는다.
+- 리뷰 뒤 패키지 변수를 없앴다. 지금은 `StartOptions`의 비공개 필드 `bootstrapTrace`가 `App.bootstrapTrace`로 들어가고, `(*App).traceBootstrapStep`이 그 필드를 읽는다(11절).
 
 ---
 
@@ -241,3 +243,36 @@
 - API 프로세스의 전체 단계 목록은 PostgreSQL에서만 확인된다. Pebble 실행에서는 `serves`가 SKIP이다.
 - `docs/codemine/runs/20261218-refactoring-v2/v2-p7/plan.md:57`이 옛 이름 `initAPINode`(`role.go:42-45`)를 가리킨다. P1 범위 밖이라 고치지 않았다.
 - 실제 노드, 실제 운영 설정으로는 돌리지 않았다. 모두 `pkg/testchain`과 일회용 PostgreSQL이다.
+
+---
+
+## 11. 리뷰 후속
+
+### R1. 관찰 지점 주입
+
+- 패키지 변수 `bootstrapTrace`를 지웠다. 테스트 관찰 지점은 전역이 아니라 주입해야 한다는 Go 규칙 때문이다.
+- `StartOptions`에 비공개 필드 `bootstrapTrace func(step string)`을 더했다. `newApp`이 받는 옵션이 `StartOptions`라서 이 구조체를 그대로 썼다.
+- `newApp`이 그 값을 `App.bootstrapTrace`에 둔다. `runBootstrap`과 `traceBootstrapStep`은 `App` 메서드가 되어 그 필드를 읽는다.
+- 멀티체인의 자식 App은 `newChainApp`이 새 `StartOptions`로 만든다(`app_multichain.go:207`). 그래서 자식은 관찰 지점을 받지 않는다.
+- 운영 경로는 그대로다. 필드가 `nil`이면 아무것도 하지 않는다. 비공개 필드라 패키지 밖에서는 설정할 수 없다.
+- 테스트는 `newTracedApp`이 옵션에 기록 함수를 넣는다. 기대 단계 목록과 표 값은 바뀌지 않았다. 이제 전역 상태가 없으므로 병렬 실행 제약도 없다.
+
+### R3. 모드 선택 순서 고정
+
+- `TestBootstrapStepsMultiChainRole`에 `before the api role` 경우를 더했다. 멀티체인을 켜고 `node.role`을 `api`로 둔다. 기대값은 `wantMultiChainSteps`다.
+- 설정 검증은 이 조합을 거부한다(`internal/config/validate.go:259`). 그래서 기존 `fails at multichain` 경우처럼 검증을 통과한 설정을 받은 뒤 값을 바꾼다. `newApp`은 검증하지 않는다.
+- 변이 M5: `bootstrapSteps`에서 api 경우를 멀티체인 경우 앞으로 옮겼다. 새 경우만 실패했다(`Received unexpected error`). 되돌리고 `cmp`로 원본과 같은지 확인했다. 원래 코드에서는 통과한다.
+
+### 게이트
+
+| 항목 | 결과 |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `go test -count=1 ./pkg/app -run 'Priority\|Bootstrap\|Runtime\|Role\|ReleaseSteps\|Shutdown\|Golden'` | ok, 20.2초. PASS 28건, SKIP 3건, FAIL 0건 |
+| `go test -count=1 -short ./pkg/app/` | ok, 184.3초 |
+| `GOMAXPROCS=1 go test -race -count=200` (부트스트랩과 runtime 테스트 7개) | ok, 53.3초. PASS 1400건(7×200), `DATA RACE` 0건 |
+| 기본 GOMAXPROCS `go test -race -count=200` (같은 7개) | ok, 51.3초. PASS 1400건, `DATA RACE` 0건 |
+
+- SKIP 3건은 외부 바이너리나 PostgreSQL이 필요한 테스트다. `TestSeedPriority3E6OptInIndexerIPC`, `TestCheckpointBootstrapToolThenExecutionPublication`, `TestObservationAppMultiChainOwnedPostgresShutdown`이다.
+- 이번 후속은 PostgreSQL로 다시 돌리지 않았다. 바뀐 것은 관찰 지점 전달뿐이고, `serves` 경우는 이번에 확인하지 않았다.
