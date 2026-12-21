@@ -11,14 +11,17 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
-var _ port.Outbox = (*Store)(nil)
+// OutboxRepo holds the change-stream outbox and its consumer cursors.
+type OutboxRepo struct{ *Pool4Coordinator }
+
+var _ port.Outbox = (*OutboxRepo)(nil)
 
 // The outbox tables are not tracked for undo (migration 0006): a rollback
 // keeps entries that may have been delivered and appends the
 // reorganization's entries instead.
 
 // AppendOutbox implements port.Outbox.
-func (s *Store) AppendOutbox(ctx context.Context, entries []port.OutboxEntry) error {
+func (s *OutboxRepo) AppendOutbox(ctx context.Context, entries []port.OutboxEntry) error {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -54,7 +57,7 @@ func lastOutboxSeq(ctx context.Context, q querier) (uint64, error) {
 }
 
 // ReadOutbox implements port.Outbox; limit <= 0 reads every entry.
-func (s *Store) ReadOutbox(ctx context.Context, after uint64, limit int) ([]port.OutboxEntry, error) {
+func (s *OutboxRepo) ReadOutbox(ctx context.Context, after uint64, limit int) ([]port.OutboxEntry, error) {
 	if after >= math.MaxInt64 {
 		return nil, nil
 	}
@@ -80,12 +83,12 @@ func (s *Store) ReadOutbox(ctx context.Context, after uint64, limit int) ([]port
 }
 
 // LastOutboxSeq implements port.Outbox.
-func (s *Store) LastOutboxSeq(ctx context.Context) (uint64, error) {
+func (s *OutboxRepo) LastOutboxSeq(ctx context.Context) (uint64, error) {
 	return lastOutboxSeq(ctx, s.q(ctx))
 }
 
 // OutboxCursor implements port.Outbox.
-func (s *Store) OutboxCursor(ctx context.Context, name string) (uint64, bool, error) {
+func (s *OutboxRepo) OutboxCursor(ctx context.Context, name string) (uint64, bool, error) {
 	var seq int64
 	err := s.q(ctx).QueryRow(ctx, "SELECT seq FROM outbox_cursors WHERE name = $1", name).Scan(&seq)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -98,7 +101,7 @@ func (s *Store) OutboxCursor(ctx context.Context, name string) (uint64, bool, er
 }
 
 // SetOutboxCursor implements port.Outbox.
-func (s *Store) SetOutboxCursor(ctx context.Context, name string, seq uint64) error {
+func (s *OutboxRepo) SetOutboxCursor(ctx context.Context, name string, seq uint64) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -108,7 +111,7 @@ func (s *Store) SetOutboxCursor(ctx context.Context, name string, seq uint64) er
 }
 
 // PruneOutbox implements port.Outbox.
-func (s *Store) PruneOutbox(ctx context.Context, before uint64) error {
+func (s *OutboxRepo) PruneOutbox(ctx context.Context, before uint64) error {
 	if err := s.write(); err != nil {
 		return err
 	}

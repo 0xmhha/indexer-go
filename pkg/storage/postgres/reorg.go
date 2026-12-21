@@ -15,9 +15,38 @@ import (
 )
 
 var (
-	_ port.OrphanReader = (*Store)(nil)
-	_ port.Rollbacker   = (*Store)(nil)
+	_ port.OrphanReader = (*ReorgRepo)(nil)
+	_ port.Rollbacker   = (*ReorgRepo)(nil)
 )
+
+// ReorgRepo holds the reorganization records, the orphaned blocks and the
+// rollback. A rollback reads the blocks and receipts it archives through
+// the consumer interfaces below, so it holds neither the Store nor the
+// repositories that implement them.
+type ReorgRepo struct {
+	*Pool4Coordinator
+	blocks   reorgBlockReader
+	receipts reorgReceiptReader
+}
+
+// reorgBlockReader is the part of the block reads a rollback needs.
+type reorgBlockReader interface {
+	GetLatestHeight(ctx context.Context) (uint64, error)
+	GetBlock(ctx context.Context, height uint64) (*model.Block, error)
+}
+
+// reorgReceiptReader is the part of the receipt reads a rollback needs.
+type reorgReceiptReader interface {
+	GetReceipt(ctx context.Context, hash common.Hash) (*model.Receipt, error)
+}
+
+// orphanArchiver is what the execution rewind takes from the ReorgRepo: it
+// archives a block, about to be rolled back in tx, as an orphan of rec.
+type orphanArchiver interface {
+	archiveOrphan(txCtx context.Context, tx pgx.Tx, h uint64, rec *port.Reorg, first bool) (*port.OrphanedBlock, error)
+}
+
+var _ orphanArchiver = (*ReorgRepo)(nil)
 
 // metaReorgSeq is the meta row of the last reorganization's sequence; it is
 // written by rollback transactions, so no undo restores it.
@@ -26,21 +55,21 @@ const metaReorgSeq = "reorg_seq"
 // SetOrphanRetention sets how many reorganization records are kept with
 // their orphaned blocks; 0 keeps all. Older ones are deleted when a
 // rollback records a new one.
-func (s *Store) SetOrphanRetention(n uint64) { s.orphanRetention.Store(n) }
+func (s *ReorgRepo) SetOrphanRetention(n uint64) { s.orphanRetention.Store(n) }
 
 // RollbackTo implements port.Rollbacker: the blocks above to are rolled
 // back newest first, one transaction each, which archives the block as an
 // orphan, runs onUndo and restores the rows it changed (undo_block); the
 // first records the reorganization. If a block in the range has no undo,
 // nothing changes.
-func (s *Store) RollbackTo(ctx context.Context, to uint64, onUndo port.UndoHook) (*port.Reorg, error) {
+func (s *ReorgRepo) RollbackTo(ctx context.Context, to uint64, onUndo port.UndoHook) (*port.Reorg, error) {
 	if s.executionMode.Load() {
 		return nil, port.ErrInvalidData
 	}
 	if err := s.write(); err != nil {
 		return nil, err
 	}
-	latest, err := s.GetLatestHeight(ctx)
+	latest, err := s.blocks.GetLatestHeight(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -58,13 +87,13 @@ func (s *Store) RollbackTo(ctx context.Context, to uint64, onUndo port.UndoHook)
 	}
 
 	rec := &port.Reorg{OldHead: latest, ForkNumber: to, DetectedAt: uint64(time.Now().Unix())}
-	if fork, err := s.GetBlock(ctx, to); err == nil {
+	if fork, err := s.blocks.GetBlock(ctx, to); err == nil {
 		rec.ForkHash = fork.Hash
 	} else if !errors.Is(err, port.ErrNotFound) {
 		return nil, fmt.Errorf("read fork block %d: %w", to, err)
 	}
 	for h := latest; h > to; h-- {
-		b, err := s.GetBlock(ctx, h)
+		b, err := s.blocks.GetBlock(ctx, h)
 		if err != nil {
 			return nil, fmt.Errorf("read block %d to roll back: %w", h, err)
 		}
@@ -88,7 +117,7 @@ func (s *Store) RollbackTo(ctx context.Context, to uint64, onUndo port.UndoHook)
 }
 
 // undoBlock rolls block h back in one transaction.
-func (s *Store) undoBlock(ctx context.Context, h uint64, rec *port.Reorg, first bool, onUndo port.UndoHook) (*port.OrphanedBlock, error) {
+func (s *ReorgRepo) undoBlock(ctx context.Context, h uint64, rec *port.Reorg, first bool, onUndo port.UndoHook) (*port.OrphanedBlock, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -128,8 +157,8 @@ func (s *Store) undoBlock(ctx context.Context, h uint64, rec *port.Reorg, first 
 
 // archiveOrphan writes block h, about to be rolled back in tx, as an orphan
 // of rec, and rec itself when first.
-func (s *Store) archiveOrphan(txCtx context.Context, tx pgx.Tx, h uint64, rec *port.Reorg, first bool) (*port.OrphanedBlock, error) {
-	b, err := s.GetBlock(txCtx, h)
+func (s *ReorgRepo) archiveOrphan(txCtx context.Context, tx pgx.Tx, h uint64, rec *port.Reorg, first bool) (*port.OrphanedBlock, error) {
+	b, err := s.blocks.GetBlock(txCtx, h)
 	if err != nil {
 		return nil, fmt.Errorf("read block %d to archive: %w", h, err)
 	}
@@ -140,7 +169,7 @@ func (s *Store) archiveOrphan(txCtx context.Context, tx pgx.Tx, h uint64, rec *p
 	}
 	receipts := [][]byte{}
 	for _, t := range b.Transactions {
-		r, err := s.GetReceipt(txCtx, t.Hash)
+		r, err := s.receipts.GetReceipt(txCtx, t.Hash)
 		if err != nil {
 			return nil, fmt.Errorf("read receipt of %s in block %d: %w", t.Hash.Hex(), h, err)
 		}
@@ -192,7 +221,7 @@ func (s *Store) archiveOrphan(txCtx context.Context, tx pgx.Tx, h uint64, rec *p
 
 // GetReorgs implements port.OrphanReader: newest first; Limit <= 0 lists
 // every record.
-func (s *Store) GetReorgs(ctx context.Context, page port.Page) ([]*port.Reorg, string, error) {
+func (s *ReorgRepo) GetReorgs(ctx context.Context, page port.Page) ([]*port.Reorg, string, error) {
 	return listQuery[*port.Reorg]{
 		list:       "reorgs",
 		sql:        "SELECT data FROM reorgs WHERE true",
@@ -216,7 +245,7 @@ func scanReorg(row pgx.CollectableRow) (*port.Reorg, error) {
 }
 
 // GetReorg implements port.OrphanReader.
-func (s *Store) GetReorg(ctx context.Context, seq uint64) (*port.Reorg, error) {
+func (s *ReorgRepo) GetReorg(ctx context.Context, seq uint64) (*port.Reorg, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT data FROM reorgs WHERE seq = $1", i64(seq))
 	if err != nil {
 		return nil, err
@@ -252,7 +281,7 @@ func scanOrphan(row pgx.CollectableRow) (*port.OrphanedBlock, error) {
 }
 
 // GetOrphanedBlock implements port.OrphanReader.
-func (s *Store) GetOrphanedBlock(ctx context.Context, hash common.Hash) (*port.OrphanedBlock, error) {
+func (s *ReorgRepo) GetOrphanedBlock(ctx context.Context, hash common.Hash) (*port.OrphanedBlock, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+orphanColumns+" FROM orphaned_blocks WHERE hash = $1", hash.Bytes())
 	if err != nil {
 		return nil, err
@@ -262,7 +291,7 @@ func (s *Store) GetOrphanedBlock(ctx context.Context, hash common.Hash) (*port.O
 }
 
 // GetOrphanedBlocksAt implements port.OrphanReader: by block hash.
-func (s *Store) GetOrphanedBlocksAt(ctx context.Context, height uint64) ([]*port.OrphanedBlock, error) {
+func (s *ReorgRepo) GetOrphanedBlocksAt(ctx context.Context, height uint64) ([]*port.OrphanedBlock, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+orphanColumns+" FROM orphaned_blocks WHERE number = $1 ORDER BY hash", i64(height))
 	if err != nil {
 		return nil, err
@@ -271,7 +300,7 @@ func (s *Store) GetOrphanedBlocksAt(ctx context.Context, height uint64) ([]*port
 }
 
 // GetOrphanedTransaction implements port.OrphanReader: by block hash.
-func (s *Store) GetOrphanedTransaction(ctx context.Context, txHash common.Hash) ([]*port.OrphanedBlock, error) {
+func (s *ReorgRepo) GetOrphanedTransaction(ctx context.Context, txHash common.Hash) ([]*port.OrphanedBlock, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT `+orphanColumns+` FROM orphaned_blocks
 		WHERE hash IN (SELECT block_hash FROM orphaned_transactions WHERE tx_hash = $1) ORDER BY hash`, txHash.Bytes())
 	if err != nil {
@@ -282,7 +311,7 @@ func (s *Store) GetOrphanedTransaction(ctx context.Context, txHash common.Hash) 
 
 // DropUndo deletes the undo of a height, making the block impossible to
 // roll back (as the Pebble store's DropUndo).
-func (s *Store) DropUndo(ctx context.Context, height uint64) error {
+func (s *ReorgRepo) DropUndo(ctx context.Context, height uint64) error {
 	return s.inTx(ctx, func(q querier) error {
 		if _, err := q.Exec(ctx, "DELETE FROM undo_log WHERE height = $1", i64(height)); err != nil {
 			return err

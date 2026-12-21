@@ -66,6 +66,12 @@ type Store struct {
 	*AddressRepo
 	*BlockRepo
 	*TxReceiptLogRepo
+	*ReorgRepo
+	*OutboxRepo
+
+	// orphans is how the execution rewind archives the blocks it rolls
+	// back (the ReorgRepo); ExecutionRepo takes it as a field.
+	orphans orphanArchiver
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -107,10 +113,13 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	c := &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
 	tokens := &TokenRepo{Pool4Coordinator: c}
 	blocks := &BlockRepo{Pool4Coordinator: c}
+	receipts := &TxReceiptLogRepo{Pool4Coordinator: c, blocks: blocks}
+	reorgs := &ReorgRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts}
 	s := &Store{Pool4Coordinator: c, DexAggRepo: &DexAggRepo{Pool4Coordinator: c},
 		KVRepo: &KVRepo{Pool4Coordinator: c}, CaptureRepo: &CaptureRepo{Pool4Coordinator: c},
 		AARepo: &AARepo{Pool4Coordinator: c}, ContractRepo: &ContractRepo{Pool4Coordinator: c},
-		TokenRepo: tokens, BlockRepo: blocks, TxReceiptLogRepo: &TxReceiptLogRepo{Pool4Coordinator: c, blocks: blocks}}
+		TokenRepo: tokens, BlockRepo: blocks, TxReceiptLogRepo: receipts,
+		ReorgRepo: reorgs, OutboxRepo: &OutboxRepo{Pool4Coordinator: c}, orphans: reorgs}
 	// The address reads take the block reads (which span BlockRepo and
 	// TxReceiptLogRepo: history.Source needs GetReceiptsByBlockNumber and
 	// port.BlockReader needs GetTransaction) and the execution balances
