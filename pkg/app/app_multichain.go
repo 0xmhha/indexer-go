@@ -18,36 +18,77 @@ import (
 	"go.uber.org/zap"
 )
 
-// initMultiChainManager creates the manager of multichain mode. It starts
-// every enabled chain with newChainIndexer.
-func (a *App) initMultiChainManager() error {
+// chainAppFactory builds the App of one chain of multichain mode from its
+// configuration, logger and chain profile ("" detects it from the node).
+type chainAppFactory func(cfg *config.Config, log *zap.Logger, adapter string) (*App, error)
+
+// multiChainSupervisor runs multichain mode: it creates the manager, gives
+// each chain its configuration and builds the chain's App with the factory.
+// The manager reports chain failures to the failure policy.
+type multiChainSupervisor struct {
+	config        *config.Config
+	logger        *zap.Logger
+	newChild      chainAppFactory
+	failurePolicy multichain.FailurePolicy
+
+	// manager is set by initManager and nil before or after it fails.
+	manager *multichain.Manager
+}
+
+// newMultiChainSupervisor returns a supervisor of cfg's chains. It creates
+// no manager; initManager does.
+func newMultiChainSupervisor(cfg *config.Config, log *zap.Logger, newChild chainAppFactory, policy multichain.FailurePolicy) *multiChainSupervisor {
+	return &multiChainSupervisor{config: cfg, logger: log, newChild: newChild, failurePolicy: policy}
+}
+
+// initMultiChain assembles the supervisor of multichain mode and creates its
+// manager. The App keeps the supervisor only when the manager exists.
+func (a *App) initMultiChain() error {
+	s := a.newSupervisor()
+	if err := s.initManager(); err != nil {
+		return err
+	}
+	a.multichain = s
+	return nil
+}
+
+// newSupervisor returns a supervisor whose chain Apps borrow this App's
+// operations monitor and observation, and whose failures go to its
+// failure policy.
+func (a *App) newSupervisor() *multiChainSupervisor {
+	return newMultiChainSupervisor(a.config, a.logger, a.newChainApp, a.chainFailure)
+}
+
+// initManager creates the manager of multichain mode. It starts every
+// enabled chain with newChainIndexer.
+func (s *multiChainSupervisor) initManager() error {
 	// The manager fills defaults in place: it gets copies, so the
 	// configuration's entries stay as written.
-	chainConfigs := slices.Clone(a.config.MultiChain.Chains)
+	chainConfigs := slices.Clone(s.config.MultiChain.Chains)
 	for i := range chainConfigs {
 		cc := &chainConfigs[i]
-		cc.Workers = orDefault(cc.Workers, a.config.Indexer.Workers)
-		cc.BatchSize = orDefault(cc.BatchSize, a.config.Indexer.ChunkSize)
-		cc.RPCTimeout = orDefault(cc.RPCTimeout, a.config.RPC.Timeout)
+		cc.Workers = orDefault(cc.Workers, s.config.Indexer.Workers)
+		cc.BatchSize = orDefault(cc.BatchSize, s.config.Indexer.ChunkSize)
+		cc.RPCTimeout = orDefault(cc.RPCTimeout, s.config.RPC.Timeout)
 	}
 
 	managerConfig := &multichain.ManagerConfig{
 		Enabled:              true,
 		Chains:               chainConfigs,
-		HealthCheckInterval:  a.config.MultiChain.HealthCheckInterval,
-		MaxUnhealthyDuration: a.config.MultiChain.MaxUnhealthyDuration,
-		AutoRestart:          a.config.MultiChain.AutoRestart,
-		AutoRestartDelay:     a.config.MultiChain.AutoRestartDelay,
+		HealthCheckInterval:  s.config.MultiChain.HealthCheckInterval,
+		MaxUnhealthyDuration: s.config.MultiChain.MaxUnhealthyDuration,
+		AutoRestart:          s.config.MultiChain.AutoRestart,
+		AutoRestartDelay:     s.config.MultiChain.AutoRestartDelay,
 	}
 
-	manager, err := multichain.NewManager(managerConfig, a.newChainIndexer, a.logger)
+	manager, err := multichain.NewManager(managerConfig, s.newChainIndexer, s.logger)
 	if err != nil {
 		return fmt.Errorf("failed to create multi-chain manager: %w", err)
 	}
-	manager.SetFailurePolicy(a.chainFailure)
+	manager.SetFailurePolicy(s.failurePolicy)
 
-	a.multichainManager = manager
-	a.logger.Info("Multi-chain manager created",
+	s.manager = manager
+	s.logger.Info("Multi-chain manager created",
 		zap.Int("chains", len(chainConfigs)),
 	)
 
@@ -92,8 +133,8 @@ func chainFeatures(shared, chain map[string]config.FeatureConfig) map[string]con
 // archives) are off; the manager's App serves the API. Each chain runs its
 // own notification service over its own database, so a setting watches
 // the chain it was created under (/chains/{id}/).
-func (a *App) chainAppConfig(cc *config.ChainConfig) *config.Config {
-	cfg := *a.config
+func (s *multiChainSupervisor) chainAppConfig(cc *config.ChainConfig) *config.Config {
+	cfg := *s.config
 	// The root App owns capacity monitoring and the halt latch.
 	cfg.Operations = opsguard.Config{}
 	cfg.RPC.Endpoint = cc.RPCEndpoint
@@ -103,14 +144,14 @@ func (a *App) chainAppConfig(cc *config.ChainConfig) *config.Config {
 	cfg.RPC.WSEndpoint = cc.WSEndpoint
 	cfg.RPC.FallbackEndpoints = cc.FallbackEndpoints
 	cfg.RPC.RecordDir = ""
-	cfg.RPC.Timeout = orDefault(cc.RPCTimeout, a.config.RPC.Timeout)
+	cfg.RPC.Timeout = orDefault(cc.RPCTimeout, s.config.RPC.Timeout)
 	cfg.Source = config.SourceConfig{NodeFeedSocket: cc.NodeFeedSocket, Feed: cc.Feed}
 	if cc.Feed == nil {
 		cfg.WindowStorage = window.Layout{}
 	}
-	cfg.Database = chainDatabase(a.config.Database, cc.ID)
+	cfg.Database = chainDatabase(s.config.Database, cc.ID)
 	cfg.Indexer.StartHeight = cc.StartHeight
-	cfg.Indexer.Workers = orDefault(cc.Workers, a.config.Indexer.Workers)
+	cfg.Indexer.Workers = orDefault(cc.Workers, s.config.Indexer.Workers)
 	if cc.StatePrefetch != nil {
 		cfg.Indexer.StatePrefetch = *cc.StatePrefetch
 	}
@@ -126,8 +167,8 @@ func (a *App) chainAppConfig(cc *config.ChainConfig) *config.Config {
 	if cc.QueueMaxBytes != nil {
 		cfg.Indexer.QueueMaxBytes = *cc.QueueMaxBytes
 	}
-	cfg.Indexer.ChunkSize = orDefault(cc.BatchSize, a.config.Indexer.ChunkSize)
-	cfg.Features = chainFeatures(a.config.Features, cc.Features)
+	cfg.Indexer.ChunkSize = orDefault(cc.BatchSize, s.config.Indexer.ChunkSize)
+	cfg.Features = chainFeatures(s.config.Features, cc.Features)
 	cfg.MultiChain = config.MultiChainConfig{}
 	cfg.API.Enabled = false // the manager's App serves every chain's API, notifications included
 	cfg.Verifier.Enabled = false
@@ -137,21 +178,14 @@ func (a *App) chainAppConfig(cc *config.ChainConfig) *config.Config {
 // newChainIndexer builds one chain of multichain mode
 // (multichain.IndexerFactory): an App of its own over the chain's database,
 // so chains never share storage keys (D4).
-func (a *App) newChainIndexer(ctx context.Context, cc *config.ChainConfig) (multichain.Indexer, error) {
+func (s *multiChainSupervisor) newChainIndexer(ctx context.Context, cc *config.ChainConfig) (multichain.Indexer, error) {
 	profile := cc.AdapterType
 	if profile == "auto" {
 		profile = "" // detected from the node
 	}
-	app, err := newApp(a.chainAppConfig(cc), a.logger.With(zap.String("chain", cc.ID)), StartOptions{GapRecovery: a.enableGapMode, Adapter: profile, CheckChain: a.checkChain})
+	app, err := s.newChild(s.chainAppConfig(cc), s.logger.With(zap.String("chain", cc.ID)), profile)
 	if err != nil {
 		return nil, err
-	}
-	// Set before the manager runs the chain, which starts its sessions.
-	app.rawObserver = a.rawObserver
-	app.observation = a.observation // borrowed, never started/stopped by this child
-	if err := app.attachPostgresStats(a.opsMonitor); err != nil {
-		app.closeAfterFailedStart()
-		return nil, fmt.Errorf("observation source: %w", err)
 	}
 	if cc.ChainID != 0 {
 		id, err := app.client.GetChainID(ctx)
@@ -164,6 +198,24 @@ func (a *App) newChainIndexer(ctx context.Context, cc *config.ChainConfig) (mult
 		}
 	}
 	return &chainIndexer{app: app}, nil
+}
+
+// newChainApp is the root App's chainAppFactory: the chain's App shares the
+// root's runtime flags, raw usage observer, observation and operations
+// monitor.
+func (a *App) newChainApp(cfg *config.Config, log *zap.Logger, adapter string) (*App, error) {
+	app, err := newApp(cfg, log, StartOptions{GapRecovery: a.enableGapMode, Adapter: adapter, CheckChain: a.checkChain})
+	if err != nil {
+		return nil, err
+	}
+	// Set before the manager runs the chain, which starts its sessions.
+	app.rawObserver = a.rawObserver
+	app.observation = a.observation // borrowed, never started/stopped by this child
+	if err := app.attachPostgresStats(a.opsMonitor); err != nil {
+		app.closeAfterFailedStart()
+		return nil, fmt.Errorf("observation source: %w", err)
+	}
+	return app, nil
 }
 
 // chainIndexer runs one chain's App for the multichain manager.

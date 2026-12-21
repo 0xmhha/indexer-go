@@ -138,7 +138,7 @@ func TestMultiChainNotifications(t *testing.T) {
 	}
 
 	require.Eventually(t, func() bool {
-		ci, err := app.multichainManager.GetChain("b")
+		ci, err := app.multichain.manager.GetChain("b")
 		if err != nil {
 			return false
 		}

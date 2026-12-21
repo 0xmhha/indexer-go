@@ -90,7 +90,7 @@ func BenchmarkHeadObservationQuota(b *testing.B) {
 		go func() { done <- app.Run(ctx) }()
 		b.Cleanup(cleanup)
 		require.Eventually(b, func() bool {
-			ci, err := app.multichainManager.GetChain("head-bench")
+			ci, err := app.multichain.manager.GetChain("head-bench")
 			if err != nil {
 				return false
 			}

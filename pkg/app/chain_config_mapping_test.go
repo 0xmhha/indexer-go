@@ -92,8 +92,8 @@ func TestMultiChainManagerChainConfigs(t *testing.T) {
 
 	cfg := mappingConfig()
 	a := &App{config: cfg, logger: zap.NewNop()}
-	require.NoError(t, a.initMultiChainManager())
-	got := managedChains(t, a.multichainManager)
+	require.NoError(t, a.initMultiChain())
+	got := managedChains(t, a.multichain.manager)
 	require.Len(t, got, 2)
 
 	defaulted := map[string]any{
@@ -131,10 +131,10 @@ func TestMultiChainManagerChainConfigs(t *testing.T) {
 func TestChainAppConfigMapsEveryChainField(t *testing.T) {
 	cfg := mappingConfig()
 	a := &App{config: cfg, logger: zap.NewNop()}
-	require.NoError(t, a.initMultiChainManager())
-	cc := managedChains(t, a.multichainManager)[0]
+	require.NoError(t, a.initMultiChain())
+	cc := managedChains(t, a.multichain.manager)[0]
 	entry := cfg.MultiChain.Chains[0]
-	child := a.chainAppConfig(&cc)
+	child := a.newSupervisor().chainAppConfig(&cc)
 
 	mapped := map[string]func(){
 		"Feed":              func() { require.Same(t, entry.Feed, child.Source.Feed) },

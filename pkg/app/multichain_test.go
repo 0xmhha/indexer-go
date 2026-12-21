@@ -118,7 +118,7 @@ func TestMultiChainIndexesEachChainIntoItsOwnDatabase(t *testing.T) {
 	heads := map[string]uint64{"evm": evm.Chain.Head(), "stablenet": snet.Chain.Head()}
 	for id, head := range heads {
 		require.Eventually(t, func() bool {
-			ci, err := app.multichainManager.GetChain(id)
+			ci, err := app.multichain.manager.GetChain(id)
 			if err != nil {
 				return false
 			}
@@ -131,7 +131,7 @@ func TestMultiChainIndexesEachChainIntoItsOwnDatabase(t *testing.T) {
 	router := app.apiServer.Router()
 	hashes := map[string]string{}
 	for id := range heads {
-		store, _, ok := app.multichainManager.ChainStore(id)
+		store, _, ok := app.multichain.manager.ChainStore(id)
 		require.True(t, ok)
 		b, err := store.GetBlock(ctx, 1)
 		require.NoError(t, err)
@@ -205,14 +205,14 @@ func TestMultiChainRejectsWrongChainID(t *testing.T) {
 	go func() { _ = app.Run(ctx) }()
 
 	require.Eventually(t, func() bool {
-		ci, err := app.multichainManager.GetChain("ok")
+		ci, err := app.multichain.manager.GetChain("ok")
 		if err != nil {
 			return false
 		}
 		h, ok := ci.IndexedHeight(ctx)
 		return ok && h == sc.Chain.Head()
 	}, time.Minute, 20*time.Millisecond)
-	ci, err := app.multichainManager.GetChain("wrong")
+	ci, err := app.multichain.manager.GetChain("wrong")
 	require.NoError(t, err)
 	// The chains start concurrently: the wrong chain's check may end after
 	// the other chain indexed everything.
@@ -220,7 +220,7 @@ func TestMultiChainRejectsWrongChainID(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return strings.Contains(ci.HealthCheck(ctx).LastError, want)
 	}, 10*time.Second, 20*time.Millisecond, "the wrong chain reports %q", want)
-	_, _, ok := app.multichainManager.ChainStore("wrong")
+	_, _, ok := app.multichain.manager.ChainStore("wrong")
 	require.False(t, ok)
 }
 
@@ -296,7 +296,7 @@ func TestMultiChainFailsOverToFallbackEndpoints(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- app.Run(runCtx) }()
 	require.Eventually(t, func() bool {
-		ci, err := app.multichainManager.GetChain("evm")
+		ci, err := app.multichain.manager.GetChain("evm")
 		if err != nil {
 			return false
 		}

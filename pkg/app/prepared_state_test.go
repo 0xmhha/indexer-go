@@ -183,18 +183,18 @@ func TestPreparedStateChainConfiguration(t *testing.T) {
 	cc := &config.ChainConfig{ID: "test", RPCEndpoint: "http://localhost"}
 	on := true
 	cc.CoalesceReads = &on
-	require.True(t, a.chainAppConfig(cc).RPC.CoalesceReads)
+	require.True(t, a.newSupervisor().chainAppConfig(cc).RPC.CoalesceReads)
 	require.False(t, cfg.RPC.CoalesceReads)
-	require.True(t, a.chainAppConfig(cc).Indexer.StatePrefetch)
-	require.Equal(t, 3, a.chainAppConfig(cc).Indexer.StateWorkers)
-	require.Equal(t, 16, a.chainAppConfig(cc).Indexer.StateBatchSize)
+	require.True(t, a.newSupervisor().chainAppConfig(cc).Indexer.StatePrefetch)
+	require.Equal(t, 3, a.newSupervisor().chainAppConfig(cc).Indexer.StateWorkers)
+	require.Equal(t, 16, a.newSupervisor().chainAppConfig(cc).Indexer.StateBatchSize)
 	single := 1
 	cc.StateBatchSize = &single
-	require.Equal(t, 1, a.chainAppConfig(cc).Indexer.StateBatchSize)
+	require.Equal(t, 1, a.newSupervisor().chainAppConfig(cc).Indexer.StateBatchSize)
 	require.Equal(t, 16, cfg.Indexer.StateBatchSize, "batch overrides must not change other chains")
 	off := false
 	cc.StatePrefetch = &off
-	require.False(t, a.chainAppConfig(cc).Indexer.StatePrefetch)
+	require.False(t, a.newSupervisor().chainAppConfig(cc).Indexer.StatePrefetch)
 	require.True(t, cfg.Indexer.StatePrefetch, "a per-chain override must not change other chains")
 }
 
@@ -206,13 +206,13 @@ func TestAcquisitionQueueChainConfiguration(t *testing.T) {
 	on, blocks, bytes := true, 256, int64(256<<20)
 	a := &App{config: cfg}
 	cc := &config.ChainConfig{ID: "arc-testnet", RPCEndpoint: "http://localhost", AcquisitionQueue: &on, QueueBlocks: &blocks, QueueMaxBytes: &bytes}
-	arc := a.chainAppConfig(cc)
+	arc := a.newSupervisor().chainAppConfig(cc)
 	require.True(t, arc.Indexer.AcquisitionQueue)
 	require.Equal(t, blocks, arc.Indexer.QueueBlocks)
 	require.Equal(t, bytes, arc.Indexer.QueueMaxBytes)
 	require.Equal(t, float64(5), float64(arc.RPC.RateLimit))
 	require.False(t, cfg.Indexer.AcquisitionQueue)
-	other := a.chainAppConfig(&config.ChainConfig{ID: "other"})
+	other := a.newSupervisor().chainAppConfig(&config.ChainConfig{ID: "other"})
 	require.False(t, other.Indexer.AcquisitionQueue)
 	require.Zero(t, other.Indexer.QueueBlocks)
 	cfg.RPC.Endpoint, cfg.Database.Path = "http://127.0.0.1:1", "/fake/indexer-db"

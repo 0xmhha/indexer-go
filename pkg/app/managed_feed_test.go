@@ -210,7 +210,7 @@ func TestManagedFeedFourChainIsolation(t *testing.T) {
 	cancel, done := runFeedApp(t, a)
 	for id, c := range chains {
 		require.Eventually(t, func() bool {
-			idx, ok := a.multichainManager.ChainIndexer(id)
+			idx, ok := a.multichain.manager.ChainIndexer(id)
 			if !ok {
 				return false
 			}
@@ -241,7 +241,7 @@ func TestManagedFeedFourChainIsolation(t *testing.T) {
 			continue
 		}
 		require.Eventually(t, func() bool {
-			idx, ok := a.multichainManager.ChainIndexer(id)
+			idx, ok := a.multichain.manager.ChainIndexer(id)
 			if !ok {
 				return false
 			}

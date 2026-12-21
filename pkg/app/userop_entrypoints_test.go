@@ -175,14 +175,14 @@ func TestMultiChainEntryPoints(t *testing.T) {
 	stores := map[string]port.UserOpIndexReader{}
 	for id, sc := range map[string]*entryPointScenario{"a": a, "b": b} {
 		require.Eventually(t, func() bool {
-			ci, err := app.multichainManager.GetChain(id)
+			ci, err := app.multichain.manager.GetChain(id)
 			if err != nil {
 				return false
 			}
 			h, ok := ci.IndexedHeight(ctx)
 			return ok && h >= sc.Chain.Head()
 		}, time.Minute, 20*time.Millisecond, "chain %s indexed", id)
-		store, _, ok := app.multichainManager.ChainStore(id)
+		store, _, ok := app.multichain.manager.ChainStore(id)
 		require.True(t, ok)
 		stores[id] = store.(port.UserOpIndexReader)
 	}
