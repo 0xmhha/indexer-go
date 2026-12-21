@@ -255,6 +255,13 @@
 
 - [ ] 질문 7 결정 전에는 시작하지 않는다.
 
+## P6-23 알림 페이로드 v2 (D17)
+
+- [ ] 질문 12 결정 전에는 시작하지 않는다.
+- [ ] RED: StableNet `0x16` 트랜잭션의 v2 알림이 fast, durable(아웃박스), `outbox: false`에서 같은 바이트이고, 타입 `0x16`과 모델 hash를 싣는다는 테스트가 실패한다.
+- [ ] v1 페이로드 바이트가 바뀌지 않는다: `go test ./pkg/app -run TestGoldenEventEncodings`(Pebble, PostgreSQL).
+- [ ] 스트림, webhook, Slack, 이메일이 같은 버전 규칙을 쓴다. `docs/CONFIG.md`의 알림 절에 v1과 v2를 함께 적는다.
+
 ## 마무리 (모든 하위 작업 공통)
 
 - [ ] `gofmt`, `go vet`, `GOTOOLCHAIN=go1.26.8 make lint`.

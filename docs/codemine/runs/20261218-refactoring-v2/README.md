@@ -113,6 +113,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-18 V2-P0-4 D15 (A): JSON-RPC 필터에 클라이언트 주소별 상한을 둔다. 값은 설정으로 바꿀 수 있고 전역 상한 4096과 함께 적용한다. 주소는 속도 제한기와 같은 기준(`trusted_proxies`)으로 정한다. 필터 하나의 크기도 막는다. 토픽은 go-ethereum v1.16.5처럼 4칸 x 칸당 1000값이고, 주소 개수 상한을 더한다. 구현은 V2-P0-7이다.
 - 2026-12-18 V2-P0-8 D16 (A): 목록 조회의 `offset`에 설정 가능한 상한(`api.max_offset`, 기본 10,000)을 둔다. 넘는 요청은 저장소를 읽기 전에 거절하고 `after` 커서를 안내한다(GraphQL `OFFSET_TOO_LARGE`, JSON-RPC -32602, REST 400).
 - 2026-12-21 V2-P1-g4: 종료의 `closers`는 역순 등록 목록이 아니라 `releaseSteps()`의 고정 칸 17개와 `opened` 검사로 둔다. 생성 순서의 역순은 종료 계약(통계 분리 뒤 저장소 닫기, 저장소 뒤 노드 클라이언트와 아카이브 닫기 등)을 바꾸므로, 순수 구조 변경인 g4에 맞지 않는다. 칸 순서를 바꾸려면 따로 검토한다. `orderBook`은 실행 중인 서비스 핸들이라 `App`에 남긴다.
+- 2026-12-21 V2-P2-e5 D17 (A): 알림 `payload.data`의 `Tx`, `Receipt`는 지금 동작을 그대로 두고 문서화한다. 체인의 값은 바깥 필드(`Hash`, `From`, `To`, `Value`)에 있고, `Tx`, `Receipt`는 참고용이다(`docs/CONFIG.md`). fast path와 `outbox: false`는 go-ethereum 형식 보기를 싣고(StableNet `0x16`은 타입 `0x2`, 다른 hash), 아웃박스 durable 경로는 `null`이다. 체인 기준 본문을 싣는 페이로드(후보 C)는 Phase 6 버전 API에서 새 버전으로 설계한다(`v2-p6/plan.md` P6-23). 후보 B(두 필드 제거)는 fast path 웹훅 수신자에게 깨지는 변경이라 고르지 않았다.
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
