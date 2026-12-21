@@ -106,8 +106,8 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-12 ExecutionRepo 3/3 (PG, race)
 
-- [ ] 보존·수집·원본 삭제·검사 파일을 옮긴다. 본문 변경 0.
-- [ ] `exec_retention_test.go`, `exec_raw_deletion_test.go`, `exec_ingress_test.go`, `exec_inspection_test.go` 통과.
+- [x] 보존·수집·원본 삭제·검사 파일을 옮긴다. 본문 변경 0.
+- [x] `exec_retention_test.go`, `exec_raw_deletion_test.go`, `exec_ingress_test.go`, `exec_inspection_test.go` 통과.
 
 ## P3A-13 퍼사드 정리 (PG, race)
 

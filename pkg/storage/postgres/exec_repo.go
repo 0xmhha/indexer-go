@@ -6,9 +6,9 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
-// ExecutionRepo holds the execution-mode storage methods: the state, read,
-// visibility and write queries here, retention and ingress in the files that
-// still hang off Store. It reaches the pool only through the coordinator.
+// ExecutionRepo holds the execution-mode storage methods: state, reads,
+// visibility, writes, retention, raw deletion, ingress and inspection. It
+// reaches the pool only through the coordinator.
 type ExecutionRepo struct {
 	*Pool4Coordinator
 	blocks   executionBlocks

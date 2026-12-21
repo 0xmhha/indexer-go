@@ -68,7 +68,7 @@ func readIngressOwner(ctx context.Context, q querier) (o port.ExecutionIngressOw
 
 // ConfigureExecutionIngress finishes before API exposure even when execution
 // configuration is removed. API roles inspect ownership without adopting it.
-func (s *Store) ConfigureExecutionIngress(ctx context.Context, policy *port.ExecutionIngressPolicy, readOnly bool) error {
+func (s *ExecutionRepo) ConfigureExecutionIngress(ctx context.Context, policy *port.ExecutionIngressPolicy, readOnly bool) error {
 	if policy != nil {
 		if err := policy.Validate(); err != nil {
 			return err
@@ -151,7 +151,7 @@ func (s *Store) ConfigureExecutionIngress(ctx context.Context, policy *port.Exec
 	})
 }
 
-func (s *Store) BindExecutionIngress(ctx context.Context, binding port.ExecutionIngressBinding) error {
+func (s *ExecutionRepo) BindExecutionIngress(ctx context.Context, binding port.ExecutionIngressBinding) error {
 	digest, err := binding.Digest()
 	if err != nil {
 		return err
@@ -188,7 +188,7 @@ func (s *Store) BindExecutionIngress(ctx context.Context, binding port.Execution
 	})
 }
 
-func (s *Store) ExecutionIngressOwner(ctx context.Context) (port.ExecutionIngressOwner, error) {
+func (s *ExecutionRepo) ExecutionIngressOwner(ctx context.Context) (port.ExecutionIngressOwner, error) {
 	return readIngressOwner(ctx, s.q(ctx))
 }
 

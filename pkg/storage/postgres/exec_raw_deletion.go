@@ -52,7 +52,7 @@ func readRawTicket(ctx context.Context, q querier, store execwire.Hash, segment 
 }
 
 // ExecutionRawDeletion observes durable evidence only; it grants no live lease.
-func (s *Store) ExecutionRawDeletion(ctx context.Context, id execwire.Hash) (ingress.RawDeletionTicket, error) {
+func (s *ExecutionRepo) ExecutionRawDeletion(ctx context.Context, id execwire.Hash) (ingress.RawDeletionTicket, error) {
 	if id == (execwire.Hash{}) {
 		return ingress.RawDeletionTicket{}, port.ErrInvalidData
 	}
@@ -61,7 +61,7 @@ func (s *Store) ExecutionRawDeletion(ctx context.Context, id execwire.Hash) (ing
 
 // Commit on a second connection of the SAME pool4 before unlink. The outer
 // E3 EX lease stays live; its callback transaction cannot commit before IO.
-func (s *Store) persistRawTicket(ctx context.Context, p retention.Permit, e ingress.RawDeletion, complete bool) error {
+func (s *ExecutionRepo) persistRawTicket(ctx context.Context, p retention.Permit, e ingress.RawDeletion, complete bool) error {
 	data, digest, err := e.Bytes(p)
 	if err != nil {
 		return err
@@ -106,7 +106,7 @@ func (s *Store) persistRawTicket(ctx context.Context, p retention.Permit, e ingr
 	})
 }
 
-func (s *Store) WithExecutionRawDeletion(ctx context.Context, p retention.Permit, e ingress.RawDeletion, apply func(context.Context) error) error {
+func (s *ExecutionRepo) WithExecutionRawDeletion(ctx context.Context, p retention.Permit, e ingress.RawDeletion, apply func(context.Context) error) error {
 	if apply == nil {
 		return port.ErrInvalidData
 	}
@@ -144,7 +144,7 @@ func (s *Store) WithExecutionRawDeletion(ctx context.Context, p retention.Permit
 
 // Recovery checks BEFORE OpenOwnedChecked may unlink. Evidence is usable only
 // inside the exact live synchronous E3 callback, never as an archived permit.
-func (s *Store) CheckExecutionRawDeletion(ctx context.Context, p retention.Permit, e ingress.RawDeletion, r window.DeletionRecord) error {
+func (s *ExecutionRepo) CheckExecutionRawDeletion(ctx context.Context, p retention.Permit, e ingress.RawDeletion, r window.DeletionRecord) error {
 	if ctx == nil {
 		return port.ErrClosed
 	}
