@@ -10,6 +10,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/0xmhha/indexer-go/internal/storage/history"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -45,7 +47,7 @@ func numeric(v *big.Int) string {
 const creationColumns = "contract_address, creator, tx_hash, block_number, timestamp, bytecode_size"
 
 // SaveContractCreation implements port.AddressIndexWriter.
-func (s *Store) SaveContractCreation(ctx context.Context, c *port.ContractCreation) error {
+func (s *AddressRepo) SaveContractCreation(ctx context.Context, c *port.ContractCreation) error {
 	if c == nil {
 		return fmt.Errorf("contract creation cannot be nil")
 	}
@@ -75,7 +77,7 @@ func scanCreation(row pgx.CollectableRow) (*port.ContractCreation, error) {
 }
 
 // GetContractCreation implements port.AddressIndexReader.
-func (s *Store) GetContractCreation(ctx context.Context, contract common.Address) (*port.ContractCreation, error) {
+func (s *AddressRepo) GetContractCreation(ctx context.Context, contract common.Address) (*port.ContractCreation, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+creationColumns+" FROM contract_creations WHERE contract_address = $1", contract.Bytes())
 	if err != nil {
 		return nil, err
@@ -85,7 +87,7 @@ func (s *Store) GetContractCreation(ctx context.Context, contract common.Address
 }
 
 // GetContractsByCreator implements port.AddressIndexReader.
-func (s *Store) GetContractsByCreator(ctx context.Context, creator common.Address, page port.Page) ([]common.Address, string, error) {
+func (s *AddressRepo) GetContractsByCreator(ctx context.Context, creator common.Address, page port.Page) ([]common.Address, string, error) {
 	cs, next, err := listQuery[*port.ContractCreation]{
 		list: "creator:" + creator.Hex(),
 		sql:  "SELECT " + creationColumns + " FROM contract_creations WHERE creator = $1",
@@ -108,7 +110,7 @@ func (s *Store) GetContractsByCreator(ctx context.Context, creator common.Addres
 
 // ListContracts implements port.AddressIndexReader: newest deployment
 // first.
-func (s *Store) ListContracts(ctx context.Context, page port.Page) ([]*port.ContractCreation, string, error) {
+func (s *AddressRepo) ListContracts(ctx context.Context, page port.Page) ([]*port.ContractCreation, string, error) {
 	return listQuery[*port.ContractCreation]{
 		list: "contracts",
 		sql:  "SELECT " + creationColumns + " FROM contract_creations WHERE true",
@@ -121,7 +123,7 @@ func (s *Store) ListContracts(ctx context.Context, page port.Page) ([]*port.Cont
 }
 
 // GetContractsCount implements port.AddressIndexReader.
-func (s *Store) GetContractsCount(ctx context.Context) (int, error) {
+func (s *AddressRepo) GetContractsCount(ctx context.Context) (int, error) {
 	var n int
 	err := s.q(ctx).QueryRow(ctx, "SELECT count(*) FROM contract_creations").Scan(&n)
 	return n, err
@@ -133,7 +135,7 @@ const internalColumns = "tx_hash, idx, block_number, type, from_addr, to_addr, v
 
 // SaveInternalTransactions implements port.AddressIndexWriter: the calls
 // replace the transaction's earlier ones.
-func (s *Store) SaveInternalTransactions(ctx context.Context, txHash common.Hash, internals []*port.InternalTransaction) error {
+func (s *AddressRepo) SaveInternalTransactions(ctx context.Context, txHash common.Hash, internals []*port.InternalTransaction) error {
 	return s.inTx(ctx, func(q querier) error {
 		if err := queueExec(ctx, q, "DELETE FROM internal_transactions WHERE tx_hash = $1", txHash.Bytes()); err != nil {
 			return err
@@ -190,7 +192,7 @@ func scanInternal(row pgx.CollectableRow) (*port.InternalTransaction, error) {
 }
 
 // GetInternalTransactions implements port.AddressIndexReader.
-func (s *Store) GetInternalTransactions(ctx context.Context, txHash common.Hash) ([]*port.InternalTransaction, error) {
+func (s *AddressRepo) GetInternalTransactions(ctx context.Context, txHash common.Hash) ([]*port.InternalTransaction, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+internalColumns+" FROM internal_transactions WHERE tx_hash = $1 ORDER BY idx", txHash.Bytes())
 	if err != nil {
 		return nil, err
@@ -199,7 +201,7 @@ func (s *Store) GetInternalTransactions(ctx context.Context, txHash common.Hash)
 }
 
 // GetInternalTransactionsByAddress implements port.AddressIndexReader.
-func (s *Store) GetInternalTransactionsByAddress(ctx context.Context, address common.Address, isFrom bool, page port.Page) ([]*port.InternalTransaction, string, error) {
+func (s *AddressRepo) GetInternalTransactionsByAddress(ctx context.Context, address common.Address, isFrom bool, page port.Page) ([]*port.InternalTransaction, string, error) {
 	col, side := "to_addr", "to"
 	if isFrom {
 		col, side = "from_addr", "from"
@@ -221,7 +223,7 @@ func (s *Store) GetInternalTransactionsByAddress(ctx context.Context, address co
 const erc20Columns = "contract, from_addr, to_addr, value::text, tx_hash, block_number, log_index, timestamp"
 
 // SaveERC20Transfer implements port.AddressIndexWriter.
-func (s *Store) SaveERC20Transfer(ctx context.Context, t *port.ERC20Transfer) error {
+func (s *AddressRepo) SaveERC20Transfer(ctx context.Context, t *port.ERC20Transfer) error {
 	if t == nil {
 		return fmt.Errorf("transfer cannot be nil")
 	}
@@ -264,7 +266,7 @@ func erc20Key(t *port.ERC20Transfer) []string {
 }
 
 // GetERC20Transfer implements port.AddressIndexReader.
-func (s *Store) GetERC20Transfer(ctx context.Context, txHash common.Hash, logIndex uint) (*port.ERC20Transfer, error) {
+func (s *AddressRepo) GetERC20Transfer(ctx context.Context, txHash common.Hash, logIndex uint) (*port.ERC20Transfer, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+erc20Columns+" FROM erc20_transfers WHERE tx_hash = $1 AND log_index = $2", txHash.Bytes(), int64(logIndex))
 	if err != nil {
 		return nil, err
@@ -274,7 +276,7 @@ func (s *Store) GetERC20Transfer(ctx context.Context, txHash common.Hash, logInd
 }
 
 // GetERC20TransfersByToken implements port.AddressIndexReader.
-func (s *Store) GetERC20TransfersByToken(ctx context.Context, token common.Address, page port.Page) ([]*port.ERC20Transfer, string, error) {
+func (s *AddressRepo) GetERC20TransfersByToken(ctx context.Context, token common.Address, page port.Page) ([]*port.ERC20Transfer, string, error) {
 	return listQuery[*port.ERC20Transfer]{
 		list: "erc20:token:" + token.Hex(),
 		sql:  "SELECT " + erc20Columns + " FROM erc20_transfers WHERE contract = $1",
@@ -283,7 +285,7 @@ func (s *Store) GetERC20TransfersByToken(ctx context.Context, token common.Addre
 }
 
 // GetERC20TransfersByAddress implements port.AddressIndexReader.
-func (s *Store) GetERC20TransfersByAddress(ctx context.Context, address common.Address, isFrom bool, page port.Page) ([]*port.ERC20Transfer, string, error) {
+func (s *AddressRepo) GetERC20TransfersByAddress(ctx context.Context, address common.Address, isFrom bool, page port.Page) ([]*port.ERC20Transfer, string, error) {
 	col, side := "to_addr", "to"
 	if isFrom {
 		col, side = "from_addr", "from"
@@ -301,7 +303,7 @@ const erc721Columns = "contract, from_addr, to_addr, token_id::text, tx_hash, bl
 
 // SaveERC721Transfer implements port.AddressIndexWriter: the transfer, and
 // its recipient as the token's owner (the zero address once burned).
-func (s *Store) SaveERC721Transfer(ctx context.Context, t *port.ERC721Transfer) error {
+func (s *AddressRepo) SaveERC721Transfer(ctx context.Context, t *port.ERC721Transfer) error {
 	if t == nil {
 		return fmt.Errorf("transfer cannot be nil")
 	}
@@ -345,7 +347,7 @@ func erc721Key(t *port.ERC721Transfer) []string {
 }
 
 // GetERC721Transfer implements port.AddressIndexReader.
-func (s *Store) GetERC721Transfer(ctx context.Context, txHash common.Hash, logIndex uint) (*port.ERC721Transfer, error) {
+func (s *AddressRepo) GetERC721Transfer(ctx context.Context, txHash common.Hash, logIndex uint) (*port.ERC721Transfer, error) {
 	rows, err := s.q(ctx).Query(ctx, "SELECT "+erc721Columns+" FROM erc721_transfers WHERE tx_hash = $1 AND log_index = $2", txHash.Bytes(), int64(logIndex))
 	if err != nil {
 		return nil, err
@@ -355,7 +357,7 @@ func (s *Store) GetERC721Transfer(ctx context.Context, txHash common.Hash, logIn
 }
 
 // GetERC721TransfersByToken implements port.AddressIndexReader.
-func (s *Store) GetERC721TransfersByToken(ctx context.Context, token common.Address, page port.Page) ([]*port.ERC721Transfer, string, error) {
+func (s *AddressRepo) GetERC721TransfersByToken(ctx context.Context, token common.Address, page port.Page) ([]*port.ERC721Transfer, string, error) {
 	return listQuery[*port.ERC721Transfer]{
 		list: "erc721:token:" + token.Hex(),
 		sql:  "SELECT " + erc721Columns + " FROM erc721_transfers WHERE contract = $1",
@@ -364,7 +366,7 @@ func (s *Store) GetERC721TransfersByToken(ctx context.Context, token common.Addr
 }
 
 // GetERC721TransfersByAddress implements port.AddressIndexReader.
-func (s *Store) GetERC721TransfersByAddress(ctx context.Context, address common.Address, isFrom bool, page port.Page) ([]*port.ERC721Transfer, string, error) {
+func (s *AddressRepo) GetERC721TransfersByAddress(ctx context.Context, address common.Address, isFrom bool, page port.Page) ([]*port.ERC721Transfer, string, error) {
 	col, side := "to_addr", "to"
 	if isFrom {
 		col, side = "from_addr", "from"
@@ -377,7 +379,7 @@ func (s *Store) GetERC721TransfersByAddress(ctx context.Context, address common.
 }
 
 // GetERC721Owner implements port.AddressIndexReader.
-func (s *Store) GetERC721Owner(ctx context.Context, token common.Address, tokenID *big.Int) (common.Address, error) {
+func (s *AddressRepo) GetERC721Owner(ctx context.Context, token common.Address, tokenID *big.Int) (common.Address, error) {
 	var owner []byte
 	err := s.q(ctx).QueryRow(ctx, "SELECT owner FROM nft_owners WHERE contract = $1 AND token_id = $2::numeric",
 		token.Bytes(), numeric(tokenID)).Scan(&owner)
@@ -389,7 +391,7 @@ func (s *Store) GetERC721Owner(ctx context.Context, token common.Address, tokenI
 
 // GetNFTsByOwner implements port.AddressIndexReader: in contract and token
 // id order.
-func (s *Store) GetNFTsByOwner(ctx context.Context, owner common.Address, page port.Page) ([]*port.NFTOwnership, string, error) {
+func (s *AddressRepo) GetNFTsByOwner(ctx context.Context, owner common.Address, page port.Page) ([]*port.NFTOwnership, string, error) {
 	if owner == (common.Address{}) {
 		return nil, "", nil // burned tokens have no owner
 	}
@@ -416,4 +418,35 @@ func (s *Store) GetNFTsByOwner(ctx context.Context, owner common.Address, page p
 			return []string{hexOf(n.ContractAddress.Bytes()), n.TokenId.String()}
 		},
 	}.run(ctx, s.q(ctx), page)
+}
+
+// AddressRepo implements the address ports: the address index, balances and
+// the historical reads.
+type AddressRepo struct {
+	*Pool4Coordinator
+	// blocks, tokens and execution are the other repositories' methods the
+	// address reads call; newStore supplies them.
+	blocks    addressBlockSource
+	tokens    tokenDescriber
+	execution executionBalances
+}
+
+// addressBlockSource is the block reads the statistics and time queries
+// of AddressRepo use: the history source and the block lookup by a time
+// condition.
+type addressBlockSource interface {
+	history.Source
+	blockWhere(ctx context.Context, where string, arg any) (*model.Block, error)
+}
+
+// tokenDescriber fills in a token balance's metadata (TokenRepo).
+type tokenDescriber interface {
+	describeToken(ctx context.Context, tb *port.TokenBalance)
+}
+
+// executionBalances reads balances in execution mode, where the execution
+// journal is their only authority.
+type executionBalances interface {
+	executionBalance(ctx context.Context, addr common.Address, height uint64) (*big.Int, error)
+	executionBalanceHistory(ctx context.Context, addr common.Address, from, to uint64, page port.Page) ([]port.BalanceSnapshot, string, error)
 }

@@ -34,7 +34,7 @@ func (s *Pool4Coordinator) SetTokenMetadataFetcher(fetcher port.TokenMetadataFet
 }
 
 // describeToken fills in a token balance's metadata (history.DescribeToken).
-func (s *Store) describeToken(ctx context.Context, tb *port.TokenBalance) {
+func (s *TokenRepo) describeToken(ctx context.Context, tb *port.TokenBalance) {
 	history.DescribeToken(ctx, tb, s, s.tokenFetcher, s.logger)
 }
 
@@ -56,7 +56,7 @@ func (s *Pool4Coordinator) SetGenesisBalanceResolver(source port.BalanceSource) 
 // genesisBalance performs the lookup for GetAddressBalance, which found
 // balance (zero) for addr at blockNumber. Failures are logged and balance is
 // returned.
-func (s *Store) genesisBalance(ctx context.Context, addr common.Address, blockNumber uint64, balance *big.Int) *big.Int {
+func (s *AddressRepo) genesisBalance(ctx context.Context, addr common.Address, blockNumber uint64, balance *big.Int) *big.Int {
 	if blockNumber >= port.GenesisLookupMaxBlock {
 		return balance
 	}
