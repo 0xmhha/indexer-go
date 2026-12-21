@@ -86,9 +86,9 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-9 ReorgRepo, OutboxRepo (PG)
 
-- [ ] `reorg.go`(10)를 `*ReorgRepo`로. `outbox.go`(6)를 `*OutboxRepo`로.
-- [ ] `archiveOrphan`(`ExecutionRepo`가 부름)의 소비 쪽 인터페이스를 둔다.
-- [ ] `TestRollbackRestoresEveryTable`, `TestEveryTableIsUndoTracked`와 리오그 E2E(`pkg/app`)가 통과한다.
+- [x] `reorg.go`(10)를 `*ReorgRepo`로. `outbox.go`(6)를 `*OutboxRepo`로.
+- [x] `archiveOrphan`(`ExecutionRepo`가 부름)의 소비 쪽 인터페이스를 둔다.
+- [x] `TestRollbackRestoresEveryTable`, `TestEveryTableIsUndoTracked`와 리오그 E2E(`pkg/app`)가 통과한다.
 
 ## P3A-10 ExecutionRepo 1/3 (PG, race)
 
