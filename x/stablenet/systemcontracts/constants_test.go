@@ -2,31 +2,7 @@ package systemcontracts
 
 import (
 	"testing"
-
-	"github.com/ethereum/go-ethereum/common"
 )
-
-func TestGetSystemContractTokenMetadata(t *testing.T) {
-	// Test NativeCoinAdapter should have metadata
-	metadata := GetSystemContractTokenMetadata(NativeCoinAdapterAddress)
-	if metadata == nil {
-		t.Error("NativeCoinAdapter should have token metadata")
-	} else {
-		if metadata.Name == "" {
-			t.Error("metadata Name should not be empty")
-		}
-		if metadata.Symbol == "" {
-			t.Error("metadata Symbol should not be empty")
-		}
-	}
-
-	// Test random address should return nil
-	randomAddr := common.HexToAddress("0x1234567890123456789012345678901234567890")
-	metadata = GetSystemContractTokenMetadata(randomAddr)
-	if metadata != nil {
-		t.Error("random address should not have token metadata")
-	}
-}
 
 func TestSystemContractAddresses(t *testing.T) {
 	// Verify the map contains expected addresses

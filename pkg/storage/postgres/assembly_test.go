@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -172,4 +173,29 @@ func TestTokenMetadataFetched(t *testing.T) {
 		assert.Equal(t, 6, *tb.Decimals)
 	}
 	assert.Equal(t, int32(1), f.calls.Load(), "the second description reads the stored metadata")
+}
+
+// TestKnownTokensComeFirst: the token metadata the chain profile defines
+// (SetKnownTokens) describes its token before stored or fetched metadata,
+// and only in the store it was given to.
+func TestKnownTokensComeFirst(t *testing.T) {
+	ctx := context.Background()
+	token := common.HexToAddress("0x71")
+	with, without := newTestStore(t), newTestStore(t)
+	with.SetKnownTokens(map[common.Address]chains.KnownToken{token: {Name: "Known", Symbol: "KN", Decimals: 2}})
+	f := &fakeTokenFetcher{}
+	with.SetTokenMetadataFetcher(f)
+	without.SetTokenMetadataFetcher(f)
+
+	tb := &port.TokenBalance{ContractAddress: token}
+	with.describeToken(ctx, tb)
+	assert.Equal(t, "Known", tb.Name)
+	assert.Equal(t, "KN", tb.Symbol)
+	require.NotNil(t, tb.Decimals)
+	assert.Equal(t, 2, *tb.Decimals)
+	assert.Equal(t, int32(0), f.calls.Load(), "a known token is not fetched")
+
+	tb = &port.TokenBalance{ContractAddress: token}
+	without.describeToken(ctx, tb)
+	assert.Equal(t, "Fetched", tb.Name, "another store does not see the definition")
 }

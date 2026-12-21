@@ -14,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -59,6 +60,10 @@ type PebbleStorage struct {
 	// Optional token metadata fetcher for on-demand fetching from chain
 	// When set, GetTokenBalances will fetch metadata from chain if not found in DB
 	tokenMetadataFetcher port.TokenMetadataFetcher
+
+	// knownTokens is the token metadata the chain profile defines
+	// (SetKnownTokens); nil for none.
+	knownTokens map[common.Address]chains.KnownToken
 }
 
 // NewPebbleStorage creates a new PebbleDB storage

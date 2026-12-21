@@ -48,6 +48,7 @@ func (a *App) apiNodeSteps() []bootstrapStep {
 		}},
 		{bootClient, func(context.Context) error { return a.initClient() }},
 		{bootConnection, a.testConnection},
+		{bootKnownTokens, func(context.Context) error { return a.configureKnownTokens() }},
 		{bootGenesisResolver, func(context.Context) error {
 			if g, ok := a.storage.(storage.GenesisBalanceConfigurer); ok {
 				g.SetGenesisBalanceResolver(a.client)

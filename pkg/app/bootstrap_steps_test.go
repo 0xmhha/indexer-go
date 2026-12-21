@@ -21,12 +21,12 @@ var (
 	wantIngestSteps = []string{
 		"operations", "mode", "rpc_archive", "storage", "event_bus",
 		"notifications", "client", "notification_chain", "connection",
-		"storage_complete", "fetcher", "notification_stream",
+		"known_tokens", "storage_complete", "fetcher", "notification_stream",
 		"order_book", "records", "attach_progress", "api_server",
 	}
 	wantAPISteps = []string{
 		"operations", "mode", "storage", "event_bus", "notifications",
-		"client", "connection", "genesis_resolver", "change_stream",
+		"client", "connection", "known_tokens", "genesis_resolver", "change_stream",
 		"order_book", "records", "attach_progress", "api_server",
 	}
 	wantMultiChainSteps = []string{"operations", "mode", "multichain", "api_server"}

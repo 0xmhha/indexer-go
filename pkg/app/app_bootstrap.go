@@ -111,6 +111,7 @@ func (a *App) testConnection(ctx context.Context) error {
 	}
 
 	a.logger.Info("Connected to chain", zap.String("chain_id", chainID.String()))
+	a.chainID = chainID
 	if svc, ok := a.notificationService.(interface{ SetChainID(uint64) }); ok && chainID.IsUint64() {
 		svc.SetChainID(chainID.Uint64())
 	}
@@ -226,6 +227,30 @@ func (a *App) configureNotificationsForChain() {
 	if addr, ok := chains.NativeCoinContract(a.profile); ok {
 		svc.SetNonTokenTransferContracts(addr)
 	}
+}
+
+// configureKnownTokens gives the store the token metadata the chain
+// profile defines on the node's chain (chains.KnownTokenProfile), which
+// GetTokenBalances uses before stored or fetched metadata. It runs after the
+// profile is selected and the chain id read, before the API serves reads.
+func (a *App) configureKnownTokens() error {
+	if a.profile == nil || a.chainID == nil {
+		return nil
+	}
+	if !a.chainID.IsUint64() {
+		a.logger.Warn("Chain id does not fit 64 bits: no chain-defined token metadata", zap.String("chain_id", a.chainID.String()))
+		return nil
+	}
+	known := chains.KnownTokensOf(a.profile, a.chainID.Uint64())
+	if len(known) == 0 {
+		return nil
+	}
+	s, ok := a.storage.(storage.KnownTokensConfigurer)
+	if !ok {
+		return fmt.Errorf("chain profile %s defines token metadata the %T store cannot take", a.profile.ID(), a.storage)
+	}
+	s.SetKnownTokens(known)
+	return nil
 }
 
 // initNotificationService initializes the notification service if enabled

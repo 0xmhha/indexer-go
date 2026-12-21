@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"math/big"
 	"sync"
 
 	_ "github.com/0xmhha/indexer-go/internal/api/indexing"
@@ -55,6 +56,10 @@ type App struct {
 	fetcher    *fetch.Fetcher
 	apiServer  *api.Server
 	rpcProxy   *rpcproxy.Proxy
+
+	// chainID is the node's chain id, read by the connection step (nil
+	// before it).
+	chainID *big.Int
 
 	// RPC archive (internal/source/replay): a local endpoint that records calls to
 	// the node or replays a recorded archive.

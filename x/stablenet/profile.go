@@ -6,6 +6,9 @@ package stablenet
 import (
 	"strings"
 
+	"github.com/ethereum/go-ethereum/common"
+
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/chains/evm"
 )
@@ -27,6 +30,19 @@ func Detect(info chains.NodeInfo) bool {
 	return strings.Contains(v, "gstable") || strings.Contains(v, "stablenet") || strings.Contains(v, "stableone")
 }
 
+// KnownTokens returns the token metadata StableNet defines on every
+// StableNet chain: its native coin, exposed as the NativeCoinAdapter token
+// contract (chains.KnownTokenProfile).
+func KnownTokens(uint64) map[common.Address]chains.KnownToken {
+	return map[common.Address]chains.KnownToken{
+		NativeCoinAdapterAddress: {
+			Name:     constants.DefaultNativeTokenName,
+			Symbol:   constants.DefaultNativeTokenSymbol,
+			Decimals: constants.DefaultNativeTokenDecimals,
+		},
+	}
+}
+
 // New returns the StableNet profile.
 func New() *evm.Profile {
 	return evm.New(ID,
@@ -39,6 +55,7 @@ func New() *evm.Profile {
 		evm.WithEffectiveGasPrice(EffectiveGasPrice),
 		evm.WithNativeAccounting(NewAccounting()),
 		evm.WithNativeCoinContract(NativeCoinAdapterAddress),
+		evm.WithKnownTokens(KnownTokens),
 	)
 }
 
