@@ -1,4 +1,4 @@
-# V2-P3A 진행 기록 (P3A-0 ~ P3A-2)
+# V2-P3A 진행 기록 (P3A-0 ~ P3A-2, 마감은 맨 아래)
 
 브랜치 `refactor/postgres-batch-lookups`, 처음 기준 main `5a986be`(검토 때 `226c714`로, PR 전에 최신 main으로 rebase했다. 아래 커밋 해시는 처음 값이다). 범위는 `pkg/storage/postgres`와 이 문서뿐이다. P3A-3 이후(Coordinator 추출, 메서드 이동)는 시작하지 않았다.
 
@@ -92,3 +92,64 @@ PostgreSQL 테스트는 모두 `scripts/test-postgres.sh`의 일회용 컨테이
 ## 검토 뒤 정리
 
 - 풀 가드 `TestOnlyOnePoolIsCreated`가 식별자 `pgxpool`만 보던 것을 import 경로로 판정하게 고쳤다. 이름을 바꾼 import(`pp "github.com/jackc/pgx/v5/pgxpool"`)와 dot import도 잡는다.
+
+## P3A 마감 (P3A-13)
+
+P3A-3부터 P3A-13까지의 기록은 `progress-3.md`부터 `progress-13.md`에 있다. 여기에는 마감 상태만 적는다.
+
+### Tested Source
+
+- 브랜치 `refactor/postgres-store-facade`, 마지막 커밋 `501209e0`(문서 커밋 앞의 코드 상태는 `e522cd52`). 기준 main `55ca71a1`(#321).
+- 기준 main에서는 `Store`에 본문 있는 메서드가 `Search` 하나 남아 있었다.
+
+### 명령
+
+- `go build ./...`, `go vet ./...`, `GOTOOLCHAIN=go1.26.8 make lint`
+- `scripts/test-postgres.sh ./pkg/storage/postgres/... -timeout=45m -v` (일반과 `-race`)
+- `scripts/test-postgres.sh ./pkg/app -run '^TestPostgresMatchesPebble$'`
+- `go test ./pkg/app -run '^(TestGoldenKeyspace|TestGoldenKeyspaceStableNet|TestGoldenKeysHaveRegisteredOwners)$'`
+- `make test-ci-postgres-short`, `go test -count=1 ./pkg/storage/...`, `make check-ast`
+
+### 건수와 Skip
+
+- 일반 실행: PASS 627, FAIL 0, SKIP 1. `-race`도 같다.
+- SKIP 1건은 `TestMeasureReservedReaderWake`다. 기준 때부터 있던 Skip이다.
+- `TestPortContracts`(PG)는 변경 전후 모두 PASS 383이다.
+- 스모크는 11개 PASS, skip 0이다. 골든 3종은 Pebble에서 PASS 3이다(PG 드라이버에서는 의도적으로 Skip).
+
+### RED에서 GREEN
+
+- `TestStoreIsFacadeOnly`가 `Search`가 `Store`에 있는 커밋에서 `Should be empty, but was [contracts.go: Search]`로 실패했다.
+- `Search`를 옮긴 뒤 통과한다. `TestStoreMethodSetUnchanged`와 `TestRepositoriesDoNotTouchPool`은 수정 없이 통과한다.
+
+### 증명하지 않은 것
+
+- `-count=200` 반복은 P3A-13에서 돌리지 않았다. 새 동시성 코드가 없다.
+- `pkg/app` 전체 PostgreSQL 스위트와 실제 노드·peer를 쓰는 검증은 돌리지 않았다.
+- 이 작업은 동작 보존 리팩토링이다. 성능을 새로 측정하지 않았다.
+- `ContractRepo`와 `AddressRepo`는 조립된 `Store`를 인터페이스 값으로 받는다. `Store`를 타입으로 들고 있지는 않지만 실제 값은 `*Store`다.
+
+### 저장소별 메서드 수
+
+`grep -h "^func (.* \*\?<타입>) "`로 비테스트 파일에서 센 값이다.
+
+| 타입 | 전체 | 공개 |
+| --- | --- | --- |
+| `Pool4Coordinator` | 25 | 10 |
+| `DexAggRepo` | 27 | 26 |
+| `KVRepo` | 9 | 9 |
+| `CaptureRepo` | 10 | 8 |
+| `AARepo` | 52 | 49 |
+| `ContractRepo` | 13 | 13 |
+| `TokenRepo` | 15 | 14 |
+| `AddressRepo` | 44 | 41 |
+| `BlockRepo` | 11 | 10 |
+| `TxReceiptLogRepo` | 17 | 16 |
+| `ReorgRepo` | 10 | 8 |
+| `OutboxRepo` | 6 | 6 |
+| `ExecutionRepo` | 67 | 49 |
+| `Store` | 0 | 0 |
+| 합계 | 306 | 259 |
+
+- 공개 메서드 합계 259는 `testdata/store-methods.txt`의 259줄과 같다.
+

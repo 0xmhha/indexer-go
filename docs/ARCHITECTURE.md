@@ -87,6 +87,10 @@ Feature는 블록 context에 묶인 저장소로 쓰고, 자기 설정·의존 �
 - 두 저장소는 같은 포트 계약을 구현하며 블록·기능의 쓰기를 원자적으로 처리한다. schema migration은 PostgreSQL을 열 때 적용한다.
 - Reorg는 fork 지점까지 되돌리고 orphan을 보존한다. 최근 128블록의 undo를 유지하며 API로 reorg/orphan 정보를 제공한다. feature rollback hook은 이벤트를 철회할 수 있다.
 - PostgreSQL은 결과를 즉시 읽지 않는 쓰기를 batch로 모으고 잔액을 미리 읽는다. 삽입형 표는 `undo_height`로, 다른 변경은 trigger 기반 `undo_log`로 되돌린다. [undo 설계](analysis/postgres-undo-design.md) 참조.
+- PostgreSQL `Store`는 메서드를 직접 선언하지 않는 퍼사드다. `Pool4Coordinator`와 저장소 12개를 임베딩하고 포트 메서드는 거기서 승격된다(`TestStoreIsFacadeOnly`, `TestStoreMethodSetUnchanged`).
+  - `Pool4Coordinator`는 `max_conns=4`인 연결 풀 하나, schema, 읽기 전용 여부, API 예약 조회 연결, 실행 모드 플래그, 블록 트랜잭션 도우미를 소유한다. 풀은 이 타입의 메서드로만 접근하고 예외는 `TestRepositoriesDoNotTouchPool`이 표로 고정한다.
+  - 저장소는 `BlockRepo`(블록·높이), `TxReceiptLogRepo`(거래·영수증·로그), `ReorgRepo`(reorg·orphan·rollback), `OutboxRepo`(outbox·소비자 위치), `AddressRepo`(주소 색인·잔액·이력 조회), `TokenRepo`(토큰 전송·보유자·메타데이터), `ContractRepo`(ABI·검증·검색), `AARepo`(UserOperation·SetCode·모듈), `DexAggRepo`(DEX·집계·records), `KVRepo`(키-값·feature 상태), `CaptureRepo`(capture feed·내구성 확인·용량), `ExecutionRepo`(실행 모드)다.
+  - 저장소끼리는 `newStore`가 넣어 주는 작은 소비자 인터페이스로만 부른다. 예를 들어 `ReorgRepo`는 블록·영수증 읽기와 orphan 보관 대상을, `AddressRepo`는 블록 조회·토큰 설명·실행 잔액을, `ContractRepo`는 `port.BlockReader`를 받는다. 블록 읽기가 두 저장소에 걸치는 `AddressRepo`와 `ContractRepo`에는 조립된 `Store`가 인터페이스 값으로 들어간다.
 - Durable 이벤트는 outbox sequence와 소비자 위치로 재개한다. 구독 엔진은 직렬화 결과를 공유하고 연결마다 bounded queue를 둔다. 과부하 연결은 재개 위치를 포함한 오류로 종료한다.
 - 정상 종료에서는 writer·outbox relay를 먼저 join하고 EventBus를 종료한다. EventBus는 새 publish를 차단한 뒤 이미 수락한 큐를 처리하고 구독을 닫는다. 구독별 buffer가 가득 찼을 때의 기존 nonblocking/drop 정책은 유지한다. 이 정상 종료 계약을 프로세스 강제 종료나 외부 소비자의 durable ACK와 동일하게 취급하지 않는다.
 - 운영에 연결된 버스는 `pkg/events`의 프로세스 내 버스뿐이다. 연결되지 않았던 Redis/Kafka 어댑터(`internal/eventbus`)는 제거했다.
