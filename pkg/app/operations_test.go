@@ -85,7 +85,7 @@ func TestPostgresStatsFollowTheStore(t *testing.T) {
 	a, err := NewApp(cfg, zap.NewNop(), false, "")
 	require.NoError(t, err)
 	t.Cleanup(a.Shutdown)
-	require.Equal(t, testOnPostgres(), a.statsDetach != nil, "only a PostgreSQL store has statistics")
+	require.Equal(t, testOnPostgres(), a.shutdown.statsDetach != nil, "only a PostgreSQL store has statistics")
 	if s, ok := postgresStats(a.storage); ok {
 		n, err := s.DatabaseBytes(context.Background())
 		require.NoError(t, err)

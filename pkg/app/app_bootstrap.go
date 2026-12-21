@@ -42,6 +42,7 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 		forceAdapterType: opts.Adapter,
 		checkChain:       opts.CheckChain,
 		bootstrapTrace:   opts.bootstrapTrace,
+		shutdown:         shutdownCoordinator{trace: opts.releaseTrace},
 	}
 	// A failed start releases what it opened (the database lock above all),
 	// so the caller can retry in the same process.

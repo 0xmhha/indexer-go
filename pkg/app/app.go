@@ -59,7 +59,6 @@ type App struct {
 	// RPC archive (internal/source/replay): a local endpoint that records calls to
 	// the node or replays a recorded archive.
 	rpcEndpoint *replay.Endpoint
-	rpcRecorder *replay.Writer
 	rpcReplay   *replay.Server
 	// eraSource serves history from era1 archives (source.era_dir).
 	eraSource   *era.Source
@@ -83,12 +82,10 @@ type App struct {
 
 	// opsMonitor halts the process on capacity (operations.capacity); only
 	// the root App owns one. rawObserver receives raw window usage.
-	// statsDetach stops the monitor sampling this App's PostgreSQL store.
 	opsMonitor     *opsguard.Monitor
 	observation    *observation.Runtime
 	ownObservation bool
 	rawObserver    func(window.Usage)
-	statsDetach    func()
 	haltMu         sync.Mutex
 	haltRun        context.CancelCauseFunc
 
@@ -100,6 +97,10 @@ type App struct {
 	// bootstrapTrace receives the name of each bootstrap step as it starts
 	// (StartOptions.bootstrapTrace; nil: no tracing).
 	bootstrapTrace func(step string)
+
+	// shutdown closes the App's resources (Shutdown, closeAfterFailedStart)
+	// and holds the handles only closing needs.
+	shutdown shutdownCoordinator
 }
 
 // NewApp creates and initializes a new application instance

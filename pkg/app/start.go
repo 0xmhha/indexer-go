@@ -44,6 +44,10 @@ type StartOptions struct {
 	// it starts. Tests set it; it is nil otherwise, and chain Apps of
 	// multichain mode never get it.
 	bootstrapTrace func(step string)
+	// releaseTrace, when set, receives the name of each release step that
+	// has something to release, as it runs (Shutdown, or the release after
+	// a failed start). Tests set it; chain Apps never get it.
+	releaseTrace func(step string)
 }
 
 // ChainCheck accepts or refuses the chain a run connects to: info is what
