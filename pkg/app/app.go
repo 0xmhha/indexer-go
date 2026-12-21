@@ -34,7 +34,6 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/fetch"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"github.com/0xmhha/indexer-go/pkg/storage"
-	"github.com/0xmhha/indexer-go/pkg/stream"
 	"github.com/0xmhha/indexer-go/pkg/window"
 	"go.uber.org/zap"
 )
@@ -76,9 +75,9 @@ type App struct {
 	// Contract verification
 	contractVerifier verifier.Verifier
 
-	// streamRelay feeds the event bus of an API process from the change
-	// stream (node.role api, role.go).
-	streamRelay *stream.Relay
+	// apiNode feeds the event bus of an API process from the change stream
+	// (node.role api, role.go); nil when the process has no change stream.
+	apiNode *apiNodeRuntime
 	// orderBook keeps the DEX order books (dex.orderbook), nil when off.
 	orderBook *orderbook.Service
 
@@ -98,6 +97,9 @@ type App struct {
 	forceAdapterType string
 	// checkChain refuses a node the binary is not built for (nil: any).
 	checkChain ChainCheck
+	// bootstrapTrace receives the name of each bootstrap step as it starts
+	// (StartOptions.bootstrapTrace; nil: no tracing).
+	bootstrapTrace func(step string)
 }
 
 // NewApp creates and initializes a new application instance

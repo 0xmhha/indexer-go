@@ -41,6 +41,7 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 		enableGapMode:    opts.GapRecovery,
 		forceAdapterType: opts.Adapter,
 		checkChain:       opts.CheckChain,
+		bootstrapTrace:   opts.bootstrapTrace,
 	}
 	// A failed start releases what it opened (the database lock above all),
 	// so the caller can retry in the same process.
@@ -49,93 +50,9 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 			app.closeAfterFailedStart()
 		}
 	}()
-	if err := app.initOperations(); err != nil {
+	if err := app.runBootstrap(context.Background(), app.bootstrapSteps()); err != nil {
 		return nil, err
 	}
-
-	ctx := context.Background()
-
-	if cfg.MultiChainMode() {
-		// Every chain runs its own pipeline into its own database
-		// (<database.path>/chains/<id>, refactoring plan R2-8); this App
-		// only manages them and serves their APIs.
-		log.Info("Multi-chain mode enabled",
-			zap.Int("configured_chains", len(cfg.MultiChain.Chains)),
-		)
-		if err := app.initMultiChain(); err != nil {
-			return nil, fmt.Errorf("failed to initialize multi-chain manager: %w", err)
-		}
-	} else if cfg.NodeRole() == config.RoleAPI {
-		log.Info("Single-chain mode", zap.String("role", config.RoleAPI))
-		if err := app.initAPINode(ctx); err != nil {
-			return nil, err
-		}
-	} else {
-		log.Info("Single-chain mode", zap.String("role", cfg.NodeRole()))
-
-		if err := app.startRPCArchive(); err != nil {
-			return nil, err
-		}
-
-		// Initialize storage
-		if err := app.initStorageOnly(ctx); err != nil {
-			return nil, err
-		}
-
-		app.initEventBus()
-
-		// Initialize notification service if enabled
-		if err := app.initNotificationService(); err != nil {
-			return nil, fmt.Errorf("failed to initialize notification service: %w", err)
-		}
-
-		// Initialize Ethereum client
-		if err := app.initClient(); err != nil {
-			return nil, err
-		}
-		app.configureNotificationsForChain()
-
-		// Test connection and get chain ID
-		if err := app.testConnection(ctx); err != nil {
-			return nil, err
-		}
-
-		// Complete storage initialization with client
-		if err := app.completeStorageInit(ctx); err != nil {
-			return nil, err
-		}
-
-		// Initialize fetcher
-		if err := app.initFetcher(ctx); err != nil {
-			return nil, err
-		}
-
-		// Notifications consume the change stream (R3-5) when events are
-		// recorded in the outbox.
-		if err := app.streamNotifications(); err != nil {
-			return nil, err
-		}
-	}
-	if !cfg.MultiChainMode() {
-		if err := app.initOrderBook(ctx); err != nil {
-			return nil, err
-		}
-		if err := app.initRecords(); err != nil {
-			return nil, err
-		}
-		if app.fetcher != nil {
-			// Routes tell "not indexed yet" from "indexing is behind" (fetch.IndexingOf).
-			fetch.AttachProgress(app.storage, app.fetcher)
-		}
-	}
-
-	// Initialize API server if enabled
-	if cfg.API.Enabled {
-		if err := app.initAPIServer(); err != nil {
-			return nil, err
-		}
-	}
-
 	return app, nil
 }
 
