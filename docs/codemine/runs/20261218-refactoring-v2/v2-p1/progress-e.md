@@ -96,3 +96,46 @@
 - plan은 e1과 e2를 다른 PR로 하라고 했다. 이번 작업 지시는 한 브랜치였다. 커밋을 나눠 두었다.
 - 옛 `multichain.ChainConfig` JSON 골든은 첫 커밋에서 만들고 세 번째 커밋에서 지웠다. 내보내는 곳이 없는 JSON이기 때문이다.
 - 매핑 테스트는 매니저 내부 필드를 `unsafe`로 읽는다. 바꾸기 전 코드에 접근자가 없었고, 운영 코드를 먼저 바꾸지 않으려고 이렇게 했다.
+
+## 7. 리뷰 반영 (review-e.md)
+
+리뷰 결론은 머지 가능이었다. 낮음 1과 낮음 2를 고쳤다. 낮음 3은 후속으로 남긴다.
+
+### 낮음 1: `ChainConfig.Validate` 문구와 순서 고정
+
+- 커밋: `test: pin ChainConfig.Validate messages and check order`
+- `internal/config/chain_validate_cases_test.go`에 경우 표를 두었다. 19건이다.
+  - 오류 경로 11건: 큐 한도 3건, `state_batch_size` 2건, id 없음, 잘못된 id, name, `rpc_endpoint`, `chain_id`, `adapter_type`.
+  - 인접한 두 검사를 함께 깨뜨리는 쌍 8건. 쌍마다 서로 다른 필드 둘을 깨뜨린다.
+- `internal/config/chain_validate_test.go`가 표를 `EqualError`로 비교한다. 기본값 채우기도 따로 본다.
+- 기대 문구는 바꾸기 전 코드로 확인했다.
+  - 74cf7283을 `git archive`로 `$TMPDIR` 아래 임시 폴더에 풀었다.
+  - 표 파일을 `package` 줄만 바꿔 그 트리의 `internal/multichain`에 넣었다. 표는 `ChainConfig` 필드 이름만 쓰므로 그대로 컴파일된다.
+  - 그 트리에서 옛 `multichain.ChainConfig.Validate`로 표를 돌렸다. 19건 모두 표의 문구와 같았다.
+  - 저장소에는 표만 커밋했다. 임시 트리와 확인용 테스트는 커밋하지 않았다.
+- 변이 결과
+  - M2b(`state_batch_size` 문구에서 `(0 defaults to 1)`을 뺌): 4건 실패한다.
+  - M3a(name 검사를 id 검사 앞으로): `id empty before name`, `id invalid before name` 2건 실패한다.
+  - 두 변이 모두 되돌렸다. `git diff`가 비어 있음을 확인했다.
+
+### 낮음 2: `ManagerConfig`의 JSON 태그
+
+- 커밋: `refactor: drop JSON tags from multichain.ManagerConfig`
+- `ManagerConfig`를 인코딩하는 곳은 운영 코드, 테스트, 문서 어디에도 없다. `grep`으로 확인했다.
+- JSON 태그 여섯 개를 지웠다. YAML 태그는 그대로다.
+- `internal/multichain/config_nojson_test.go`가 `ManagerConfig`와 `ChainConfig` 둘 다 JSON 태그가 없음을 확인한다.
+- 내보내는 응답과 스냅샷은 바뀌지 않았다. `chains-response.json`, `TestSchemaSnapshot`, `TestMethodsStayServed`, `TestFrontendDocuments`가 `-update` 없이 통과했다.
+
+### 낮음 3: 매핑 테스트의 `unsafe` (후속)
+
+- `managedChains`는 매니저의 비공개 필드 `config`를 `reflect.NewAt`과 `unsafe.Pointer`로 읽는다.
+- 후속 작업: `initMultiChainManager`에서 `ManagerConfig`를 만드는 부분을 순수 함수로 뽑는다. 그러면 `unsafe` 없이 같은 것을 검사할 수 있다. 운영 코드 변경이라 이번에는 하지 않았다.
+
+### 게이트
+
+- `go build ./...`, `go vet ./...`: 통과
+- `GOTOOLCHAIN=go1.26.8 make lint`: 0 issues
+- `go test -count=1 ./internal/config/... ./internal/multichain/... ./cmd/... ./pkg/api/... ./internal/api/...`: 20개 패키지 중 16개 ok, 4개는 테스트 파일 없음
+- `pkg/app` 대상 테스트 13개(`TestChainFeaturesFromYAML` 포함): 모두 통과. 전체 스위트는 돌리지 않았다.
+- `make check-ast`: 새 위반 0, 사라진 기준선 0
+- 추가 줄에서 경로, 호스트 이름(`hostname` 출력), 사용자 이름을 찾았다. 0건이다.
