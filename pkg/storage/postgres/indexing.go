@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) ReadIndexingPage(ctx context.Context, after string, limit int) (out port.IndexingPage, err error) {
+func (s *BlockRepo) ReadIndexingPage(ctx context.Context, after string, limit int) (out port.IndexingPage, err error) {
 	if s.boundTx(ctx) != nil {
 		return out, port.ErrInvalidData
 	}

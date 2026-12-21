@@ -26,7 +26,7 @@ const metaTransactionCount = "transaction_count"
 
 // SetBlock implements port.BlockWriter: the block (with its transactions)
 // and every transaction with its location.
-func (s *Store) SetBlock(ctx context.Context, b *model.Block) error {
+func (s *BlockRepo) SetBlock(ctx context.Context, b *model.Block) error {
 	if b == nil {
 		return fmt.Errorf("block cannot be nil")
 	}
@@ -104,16 +104,16 @@ func writeBlockTransactions(ctx context.Context, q querier, b *model.Block, immu
 }
 
 // GetBlock implements port.BlockReader.
-func (s *Store) GetBlock(ctx context.Context, height uint64) (*model.Block, error) {
+func (s *BlockRepo) GetBlock(ctx context.Context, height uint64) (*model.Block, error) {
 	return s.blockWhere(ctx, "number = $1", i64(height))
 }
 
 // GetBlockByHash implements port.BlockReader.
-func (s *Store) GetBlockByHash(ctx context.Context, hash common.Hash) (*model.Block, error) {
+func (s *BlockRepo) GetBlockByHash(ctx context.Context, hash common.Hash) (*model.Block, error) {
 	return s.blockWhere(ctx, "hash = $1", hash.Bytes())
 }
 
-func (s *Store) blockWhere(ctx context.Context, where string, arg any) (*model.Block, error) {
+func (s *BlockRepo) blockWhere(ctx context.Context, where string, arg any) (*model.Block, error) {
 	var data []byte
 	if err := s.q(ctx).QueryRow(ctx, "SELECT data FROM exec_visible_blocks WHERE "+where+" LIMIT 1", arg).Scan(&data); err != nil {
 		return nil, notFound(err)
@@ -125,7 +125,7 @@ func (s *Store) blockWhere(ctx context.Context, where string, arg any) (*model.B
 }
 
 // GetBlocks implements port.BlockReader.
-func (s *Store) GetBlocks(ctx context.Context, start, end uint64) ([]*model.Block, error) {
+func (s *BlockRepo) GetBlocks(ctx context.Context, start, end uint64) ([]*model.Block, error) {
 	if start > end {
 		return nil, nil
 	}
@@ -152,7 +152,7 @@ func (s *Store) GetBlocks(ctx context.Context, start, end uint64) ([]*model.Bloc
 }
 
 // GetLatestHeight implements port.Reader.
-func (s *Store) GetLatestHeight(ctx context.Context) (uint64, error) {
+func (s *BlockRepo) GetLatestHeight(ctx context.Context) (uint64, error) {
 	v, err := s.metaUint(ctx, metaLatestHeight)
 	if err != nil {
 		return 0, err
@@ -161,7 +161,7 @@ func (s *Store) GetLatestHeight(ctx context.Context) (uint64, error) {
 }
 
 // SetLatestHeight implements port.Writer.
-func (s *Store) SetLatestHeight(ctx context.Context, height uint64) error {
+func (s *BlockRepo) SetLatestHeight(ctx context.Context, height uint64) error {
 	return s.setMetaUint(ctx, metaLatestHeight, height)
 }
 
@@ -189,7 +189,7 @@ func (s *Pool4Coordinator) setMetaUint(ctx context.Context, name string, v uint6
 }
 
 // HasBlock implements port.Reader.
-func (s *Store) HasBlock(ctx context.Context, height uint64) (bool, error) {
+func (s *BlockRepo) HasBlock(ctx context.Context, height uint64) (bool, error) {
 	return s.exists(ctx, "SELECT EXISTS (SELECT 1 FROM exec_visible_blocks WHERE number = $1)", i64(height))
 }
 
@@ -201,10 +201,18 @@ func (s *Pool4Coordinator) exists(ctx context.Context, sql string, args ...any) 
 
 // DeleteBlock implements port.Writer: the block and its hash and time
 // entries; its transactions and receipts stay, as in the Pebble store.
-func (s *Store) DeleteBlock(ctx context.Context, height uint64) error {
+func (s *BlockRepo) DeleteBlock(ctx context.Context, height uint64) error {
 	if err := s.write(); err != nil {
 		return err
 	}
 	err := s.execLater(ctx, "DELETE FROM blocks WHERE number = $1", i64(height))
 	return err
+}
+
+// BlockRepo serves the block ports: writing and reading blocks, the indexed
+// height, the latest block window and the indexing progress page. It shares
+// the coordinator's pool and transaction helpers and holds no state of its
+// own.
+type BlockRepo struct {
+	*Pool4Coordinator
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // AddTransactionToAddressIndex implements port.Writer.
-func (s *Store) AddTransactionToAddressIndex(ctx context.Context, addr common.Address, txHash common.Hash) error {
+func (s *AddressRepo) AddTransactionToAddressIndex(ctx context.Context, addr common.Address, txHash common.Hash) error {
 	if err := s.write(); err != nil {
 		return err
 	}
@@ -20,16 +20,16 @@ func (s *Store) AddTransactionToAddressIndex(ctx context.Context, addr common.Ad
 }
 
 // GetTransactionsByAddress implements port.Reader.
-func (s *Store) GetTransactionsByAddress(ctx context.Context, addr common.Address, page port.Page) ([]common.Hash, string, error) {
+func (s *AddressRepo) GetTransactionsByAddress(ctx context.Context, addr common.Address, page port.Page) ([]common.Hash, string, error) {
 	return s.transactionsByAddress(ctx, addr, false, page)
 }
 
 // GetTransactionsByAddressNewestFirst implements port.AddressTransactionsNewestFirst.
-func (s *Store) GetTransactionsByAddressNewestFirst(ctx context.Context, addr common.Address, page port.Page) ([]common.Hash, string, error) {
+func (s *AddressRepo) GetTransactionsByAddressNewestFirst(ctx context.Context, addr common.Address, page port.Page) ([]common.Hash, string, error) {
 	return s.transactionsByAddress(ctx, addr, true, page)
 }
 
-func (s *Store) transactionsByAddress(ctx context.Context, addr common.Address, newestFirst bool, page port.Page) ([]common.Hash, string, error) {
+func (s *AddressRepo) transactionsByAddress(ctx context.Context, addr common.Address, newestFirst bool, page port.Page) ([]common.Hash, string, error) {
 	list, cmp, order := "addrtx:"+addr.Hex(), ">", "id"
 	if newestFirst {
 		list, cmp, order = "addrtx-desc:"+addr.Hex(), "<", "id DESC"

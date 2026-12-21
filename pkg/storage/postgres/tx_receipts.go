@@ -14,7 +14,7 @@ import (
 )
 
 // SetReceipt implements port.BlockWriter.
-func (s *Store) SetReceipt(ctx context.Context, r *model.Receipt) error {
+func (s *TxReceiptLogRepo) SetReceipt(ctx context.Context, r *model.Receipt) error {
 	if r == nil {
 		return fmt.Errorf("receipt cannot be nil")
 	}
@@ -41,7 +41,7 @@ func (s *Store) SetReceipt(ctx context.Context, r *model.Receipt) error {
 }
 
 // GetTransaction implements port.BlockReader.
-func (s *Store) GetTransaction(ctx context.Context, hash common.Hash) (*model.Transaction, *port.TxLocation, error) {
+func (s *TxReceiptLogRepo) GetTransaction(ctx context.Context, hash common.Hash) (*model.Transaction, *port.TxLocation, error) {
 	var (
 		data      []byte
 		number    int64
@@ -61,7 +61,7 @@ func (s *Store) GetTransaction(ctx context.Context, hash common.Hash) (*model.Tr
 }
 
 // GetReceipt implements port.BlockReader.
-func (s *Store) GetReceipt(ctx context.Context, hash common.Hash) (*model.Receipt, error) {
+func (s *TxReceiptLogRepo) GetReceipt(ctx context.Context, hash common.Hash) (*model.Receipt, error) {
 	var data []byte
 	if err := s.q(ctx).QueryRow(ctx, "SELECT data FROM exec_visible_receipts WHERE tx_hash = $1", hash.Bytes()).Scan(&data); err != nil {
 		return nil, notFound(err)
@@ -107,7 +107,7 @@ type storedTransaction struct {
 // hashes. Items are in input order; an unreadable hash leaves a nil item
 // and the error returned is the one of the lowest input index. A failed
 // query leaves every item nil.
-func (s *Store) GetTransactions(ctx context.Context, hashes []common.Hash) ([]*model.Transaction, []*port.TxLocation, error) {
+func (s *TxReceiptLogRepo) GetTransactions(ctx context.Context, hashes []common.Hash) ([]*model.Transaction, []*port.TxLocation, error) {
 	txs := make([]*model.Transaction, len(hashes))
 	locs := make([]*port.TxLocation, len(hashes))
 	var first error
@@ -148,7 +148,7 @@ func (s *Store) GetTransactions(ctx context.Context, hashes []common.Hash) ([]*m
 }
 
 // GetReceipts implements port.Reader, batched like GetTransactions.
-func (s *Store) GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error) {
+func (s *TxReceiptLogRepo) GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error) {
 	out := make([]*model.Receipt, len(hashes))
 	var first error
 	offset := 0
@@ -207,7 +207,7 @@ func collectStored[V any](rows pgx.Rows, scan func(pgx.Rows) (common.Hash, V, er
 }
 
 // GetReceiptsByBlockHash implements port.Reader.
-func (s *Store) GetReceiptsByBlockHash(ctx context.Context, blockHash common.Hash) ([]*model.Receipt, error) {
+func (s *TxReceiptLogRepo) GetReceiptsByBlockHash(ctx context.Context, blockHash common.Hash) ([]*model.Receipt, error) {
 	var number int64
 	if err := s.q(ctx).QueryRow(ctx, "SELECT number FROM exec_visible_blocks WHERE hash = $1 LIMIT 1", blockHash.Bytes()).Scan(&number); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -220,7 +220,7 @@ func (s *Store) GetReceiptsByBlockHash(ctx context.Context, blockHash common.Has
 
 // GetReceiptsByBlockNumber implements port.Reader: the receipts of the
 // stored block's transactions, in transaction order.
-func (s *Store) GetReceiptsByBlockNumber(ctx context.Context, blockNumber uint64) ([]*model.Receipt, error) {
+func (s *TxReceiptLogRepo) GetReceiptsByBlockNumber(ctx context.Context, blockNumber uint64) ([]*model.Receipt, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT r.data FROM exec_visible_blocks b
 		JOIN exec_visible_transactions t ON t.block_hash = b.hash AND t.block_number = b.number
 		JOIN exec_visible_receipts r ON r.tx_hash = t.hash
@@ -244,7 +244,7 @@ func (s *Store) GetReceiptsByBlockNumber(ctx context.Context, blockNumber uint64
 }
 
 // GetMissingReceipts implements port.Reader.
-func (s *Store) GetMissingReceipts(ctx context.Context, blockNumber uint64) ([]common.Hash, error) {
+func (s *TxReceiptLogRepo) GetMissingReceipts(ctx context.Context, blockNumber uint64) ([]common.Hash, error) {
 	rows, err := s.q(ctx).Query(ctx, `SELECT t.hash FROM exec_visible_blocks b
 		JOIN exec_visible_transactions t ON t.block_hash = b.hash AND t.block_number = b.number
 		WHERE b.number = $1 AND NOT EXISTS (SELECT 1 FROM exec_visible_receipts r WHERE r.tx_hash = t.hash)
@@ -256,12 +256,12 @@ func (s *Store) GetMissingReceipts(ctx context.Context, blockNumber uint64) ([]c
 }
 
 // HasTransaction implements port.Reader.
-func (s *Store) HasTransaction(ctx context.Context, hash common.Hash) (bool, error) {
+func (s *TxReceiptLogRepo) HasTransaction(ctx context.Context, hash common.Hash) (bool, error) {
 	return s.exists(ctx, "SELECT EXISTS (SELECT 1 FROM exec_visible_transactions WHERE hash = $1)", hash.Bytes())
 }
 
 // HasReceipt implements port.Reader.
-func (s *Store) HasReceipt(ctx context.Context, hash common.Hash) (bool, error) {
+func (s *TxReceiptLogRepo) HasReceipt(ctx context.Context, hash common.Hash) (bool, error) {
 	return s.exists(ctx, "SELECT EXISTS (SELECT 1 FROM exec_visible_receipts WHERE tx_hash = $1)", hash.Bytes())
 }
 
@@ -306,3 +306,17 @@ func sendBatch(ctx context.Context, q querier, b *pgx.Batch) error {
 }
 
 func itoa(v int) string { return strconv.Itoa(v) }
+
+// TxReceiptLogRepo serves the transaction, receipt and log ports. It shares
+// the coordinator's pool and transaction helpers; newStore supplies the
+// block reads it calls.
+type TxReceiptLogRepo struct {
+	*Pool4Coordinator
+	blocks blockReader
+}
+
+// blockReader is the block read GetLogs uses to bound a range by the indexed
+// height (BlockRepo).
+type blockReader interface {
+	GetLatestHeight(ctx context.Context) (uint64, error)
+}

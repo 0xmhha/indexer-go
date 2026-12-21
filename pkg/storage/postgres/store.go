@@ -64,6 +64,8 @@ type Store struct {
 	*ContractRepo
 	*TokenRepo
 	*AddressRepo
+	*BlockRepo
+	*TxReceiptLogRepo
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -104,12 +106,15 @@ type Pool4Coordinator struct {
 func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	c := &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
 	tokens := &TokenRepo{Pool4Coordinator: c}
+	blocks := &BlockRepo{Pool4Coordinator: c}
 	s := &Store{Pool4Coordinator: c, DexAggRepo: &DexAggRepo{Pool4Coordinator: c},
 		KVRepo: &KVRepo{Pool4Coordinator: c}, CaptureRepo: &CaptureRepo{Pool4Coordinator: c},
 		AARepo: &AARepo{Pool4Coordinator: c}, ContractRepo: &ContractRepo{Pool4Coordinator: c},
-		TokenRepo: tokens}
-	// The block reads and the execution balances are still methods of
-	// Store; the address reads take them through their consumer interfaces.
+		TokenRepo: tokens, BlockRepo: blocks, TxReceiptLogRepo: &TxReceiptLogRepo{Pool4Coordinator: c, blocks: blocks}}
+	// The address reads take the block reads (which span BlockRepo and
+	// TxReceiptLogRepo: history.Source needs GetReceiptsByBlockNumber and
+	// port.BlockReader needs GetTransaction) and the execution balances
+	// (still methods of Store) through their consumer interfaces.
 	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: s, tokens: tokens, execution: s}
 	return s
 }
