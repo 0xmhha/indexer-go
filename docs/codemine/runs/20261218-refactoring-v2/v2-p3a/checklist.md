@@ -77,12 +77,12 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-8 TxReceiptLogRepo, BlockRepo (PG)
 
-- [ ] `blocks.go`를 블록 부분과 거래·영수증 부분의 두 파일로 가른다. 가르기 전 커밋에서 파일 이동만 한다.
-- [ ] 블록 메서드와 `block_window.go`, `indexing.go`를 `*BlockRepo`로.
-- [ ] 거래·영수증 메서드와 `logs.go`(7)를 `*TxReceiptLogRepo`로. 블록 조회가 필요하면 `blockReader` 인터페이스를 주입한다.
-- [ ] `AddTransactionToAddressIndex`, `GetTransactionsByAddress*`는 `AddressRepo`에 둔다.
-- [ ] `TestTransactionCount`, `TestQueryObservations`가 통과한다.
-- [ ] 5.3 게이트 통과.
+- [x] `blocks.go`를 블록 부분과 거래·영수증 부분의 두 파일로 가른다. 가르기 전 커밋에서 파일 이동만 한다.
+- [x] 블록 메서드와 `block_window.go`, `indexing.go`를 `*BlockRepo`로.
+- [x] 거래·영수증 메서드와 `logs.go`(7)를 `*TxReceiptLogRepo`로. 블록 조회가 필요하면 `blockReader` 인터페이스를 주입한다.
+- [x] `AddTransactionToAddressIndex`, `GetTransactionsByAddress*`는 `AddressRepo`에 둔다.
+- [x] `TestTransactionCount`, `TestQueryObservations`가 통과한다.
+- [x] 5.3 게이트 통과.
 
 ## P3A-9 ReorgRepo, OutboxRepo (PG)
 

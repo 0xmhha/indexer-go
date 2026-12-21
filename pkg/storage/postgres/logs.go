@@ -28,7 +28,7 @@ const logColumns = "address, topics, data, block_number, block_hash, tx_hash, tx
 const chainOrder = " ORDER BY block_number, tx_index, log_index"
 
 // IndexLogs implements port.LogWriter.
-func (s *Store) IndexLogs(ctx context.Context, logs []*model.Log) error {
+func (s *TxReceiptLogRepo) IndexLogs(ctx context.Context, logs []*model.Log) error {
 	for _, l := range logs {
 		if l == nil {
 			return fmt.Errorf("log cannot be nil")
@@ -47,7 +47,7 @@ func (s *Store) IndexLogs(ctx context.Context, logs []*model.Log) error {
 }
 
 // IndexLog implements port.LogWriter.
-func (s *Store) IndexLog(ctx context.Context, l *model.Log) error {
+func (s *TxReceiptLogRepo) IndexLog(ctx context.Context, l *model.Log) error {
 	return s.IndexLogs(ctx, []*model.Log{l})
 }
 
@@ -78,18 +78,18 @@ func queueLog(b *pgx.Batch, l *model.Log) {
 }
 
 // GetLogsByBlock implements port.LogReader.
-func (s *Store) GetLogsByBlock(ctx context.Context, blockNumber uint64) ([]*model.Log, error) {
+func (s *TxReceiptLogRepo) GetLogsByBlock(ctx context.Context, blockNumber uint64) ([]*model.Log, error) {
 	return s.queryLogs(ctx, "SELECT "+logColumns+" FROM exec_visible_logs WHERE block_number = $1"+chainOrder, i64(blockNumber))
 }
 
 // GetLogsByAddress implements port.LogReader.
-func (s *Store) GetLogsByAddress(ctx context.Context, address common.Address, fromBlock, toBlock uint64) ([]*model.Log, error) {
+func (s *TxReceiptLogRepo) GetLogsByAddress(ctx context.Context, address common.Address, fromBlock, toBlock uint64) ([]*model.Log, error) {
 	return s.queryLogs(ctx, "SELECT "+logColumns+" FROM exec_visible_logs WHERE address = $1 AND block_number BETWEEN $2 AND $3"+chainOrder,
 		address.Bytes(), i64(fromBlock), i64(toBlock))
 }
 
 // GetLogsByTopic implements port.LogReader.
-func (s *Store) GetLogsByTopic(ctx context.Context, topic common.Hash, topicIndex int, fromBlock, toBlock uint64) ([]*model.Log, error) {
+func (s *TxReceiptLogRepo) GetLogsByTopic(ctx context.Context, topic common.Hash, topicIndex int, fromBlock, toBlock uint64) ([]*model.Log, error) {
 	if topicIndex < 0 || topicIndex > 3 {
 		return nil, fmt.Errorf("topic index %d out of range [0, 3]", topicIndex)
 	}
@@ -100,14 +100,14 @@ func (s *Store) GetLogsByTopic(ctx context.Context, topic common.Hash, topicInde
 
 // GetLogs implements port.LogReader: ToBlock 0 means the latest height,
 // and logs above the latest height are not returned.
-func (s *Store) GetLogs(ctx context.Context, filter *port.LogFilter) ([]*model.Log, error) {
+func (s *TxReceiptLogRepo) GetLogs(ctx context.Context, filter *port.LogFilter) ([]*model.Log, error) {
 	if filter == nil {
 		return nil, fmt.Errorf("filter cannot be nil")
 	}
 	if filter.ToBlock != 0 && filter.FromBlock > filter.ToBlock {
 		return nil, fmt.Errorf("invalid block range: from %d > to %d", filter.FromBlock, filter.ToBlock)
 	}
-	latest, err := s.GetLatestHeight(ctx)
+	latest, err := s.blocks.GetLatestHeight(ctx)
 	if errors.Is(err, port.ErrNotFound) {
 		return nil, nil // nothing indexed
 	}
@@ -151,7 +151,7 @@ func (s *Store) GetLogs(ctx context.Context, filter *port.LogFilter) ([]*model.L
 	return s.queryLogs(ctx, "SELECT "+logColumns+" FROM exec_visible_logs WHERE "+strings.Join(where, " AND ")+chainOrder, args...)
 }
 
-func (s *Store) queryLogs(ctx context.Context, sql string, args ...any) ([]*model.Log, error) {
+func (s *TxReceiptLogRepo) queryLogs(ctx context.Context, sql string, args ...any) ([]*model.Log, error) {
 	rows, err := s.q(ctx).Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err

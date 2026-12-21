@@ -12,6 +12,9 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
+// defaultPageLimit is the page size of lists asked for no limit.
+const defaultPageLimit = 100
+
 // A page cursor names its list and holds the sort key of the last item
 // returned, so a list continues after it with a keyset query, and a cursor
 // of one list is refused by another (port.Page).

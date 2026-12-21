@@ -15,7 +15,7 @@ var _ port.LatestBlockWindowReader = (*Store)(nil)
 // GetLatestBlockWindow combines the dependent tip/range reads in one statement
 // snapshot and one protocol exchange. It uses the existing transaction/API
 // reader selection, without reserving another connection or caching the tip.
-func (s *Store) GetLatestBlockWindow(ctx context.Context, offset, limit int) (uint64, []*model.Block, error) {
+func (s *BlockRepo) GetLatestBlockWindow(ctx context.Context, offset, limit int) (uint64, []*model.Block, error) {
 	if offset < 0 || limit <= 0 {
 		return 0, nil, fmt.Errorf("invalid block window: offset %d, limit %d", offset, limit)
 	}
