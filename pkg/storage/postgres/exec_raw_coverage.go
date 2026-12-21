@@ -21,7 +21,7 @@ type rawDatasetProof struct {
 	payload, reference execwire.Hash
 }
 
-func (s *Store) validateRawDeletion(ctx context.Context, p retention.Permit, e ingress.RawDeletion) error {
+func (s *ExecutionRepo) validateRawDeletion(ctx context.Context, p retention.Permit, e ingress.RawDeletion) error {
 	o, err := readIngressOwner(ctx, s.q(ctx))
 	if err != nil {
 		return err

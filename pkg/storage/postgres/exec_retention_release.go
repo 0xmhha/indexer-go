@@ -12,7 +12,7 @@ import (
 // WithExecutionRetentionRelease holds the existing E3 EX lock after completion
 // while the owner releases exact filesystem receipts. The synchronous callback
 // issues no RPC and joins owned children before returning. It creates no pool.
-func (s *Store) WithExecutionRetentionRelease(ctx context.Context, p retention.Permit, r retention.Receipt, apply func(context.Context) error) error {
+func (s *ExecutionRepo) WithExecutionRetentionRelease(ctx context.Context, p retention.Permit, r retention.Receipt, apply func(context.Context) error) error {
 	if err := s.rewindWriteAllowed(ctx); err != nil {
 		return err
 	}

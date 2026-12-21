@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) ApplyExecutionIngress(ctx context.Context, a port.ExecutionIngressArchive) error {
+func (s *ExecutionRepo) ApplyExecutionIngress(ctx context.Context, a port.ExecutionIngressArchive) error {
 	scope, _ := ctx.Value(executionPartKey{}).(*executionPartScope)
 	if scope == nil || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed
@@ -93,7 +93,7 @@ func requireIngressPart(ctx context.Context, q querier, p port.ExecutionPart) er
 
 // Private coverage observation for the existing retention coordinator. It
 // grants no deletion permit. Public API admission retains its own read fence.
-func (s *Store) ExecutionIngressArchive(ctx context.Context, p port.ExecutionPart) (port.ExecutionIngressArchive, error) {
+func (s *ExecutionRepo) ExecutionIngressArchive(ctx context.Context, p port.ExecutionPart) (port.ExecutionIngressArchive, error) {
 	var empty port.ExecutionIngressArchive
 	if p.Writer != port.ExecutionBlocks || p.Ref.Generation == 0 || p.Ref.Generation > math.MaxInt64 || p.Ref.Height == 0 || p.Ref.Height > math.MaxInt64 || p.Ref.Hash == (execwire.Hash{}) || p.Parent == (execwire.Hash{}) || p.Digest == (execwire.Hash{}) {
 		return empty, port.ErrInvalidData

@@ -13,7 +13,7 @@ import (
 )
 
 // InspectExecutionIngress borrows this Store's existing pool; never opens one.
-func (s *Store) InspectExecutionIngress(ctx context.Context) (out ingress.Inspection, err error) {
+func (s *ExecutionRepo) InspectExecutionIngress(ctx context.Context) (out ingress.Inspection, err error) {
 	if err = ctx.Err(); err != nil {
 		return out, err
 	}

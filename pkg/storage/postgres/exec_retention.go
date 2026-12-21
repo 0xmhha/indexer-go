@@ -15,7 +15,7 @@ import (
 
 // ExecutionRetentionStatus is diagnostic; pending authority remains in the DB,
 // not in the separately observed source/request file. The last receipt is bounded.
-func (s *Store) ExecutionRetentionStatus(ctx context.Context) (p retention.Permit, pending bool, receipt *retention.Receipt, err error) {
+func (s *ExecutionRepo) ExecutionRetentionStatus(ctx context.Context) (p retention.Permit, pending bool, receipt *retention.Receipt, err error) {
 	return readRetention(ctx, s.q(ctx))
 }
 func readRetention(ctx context.Context, q querier) (p retention.Permit, pending bool, receipt *retention.Receipt, err error) {
@@ -54,7 +54,7 @@ func readRetention(ctx context.Context, q querier) (p retention.Permit, pending 
 // may remove source files. An uncertain commit is never permission to delete.
 // The exclusive admission lock drains existing read/part/publication leases;
 // the committed pending record then replaces that transient connection lock.
-func (s *Store) BeginExecutionRetention(ctx context.Context, r retention.Request, fresh func(context.Context) error) (p retention.Permit, err error) {
+func (s *ExecutionRepo) BeginExecutionRetention(ctx context.Context, r retention.Request, fresh func(context.Context) error) (p retention.Permit, err error) {
 	if err = s.rewindWriteAllowed(ctx); err != nil {
 		return
 	}
@@ -160,7 +160,7 @@ func (s *Store) BeginExecutionRetention(ctx context.Context, r retention.Request
 // CompleteExecutionRetention clears only the exact durable permit after BOTH
 // filesystem receipts have been verified by the offline producer. It never
 // infers success from missing paths or expires an interrupted deletion.
-func (s *Store) CompleteExecutionRetention(ctx context.Context, p retention.Permit, r retention.Receipt, fresh func(context.Context) error) error {
+func (s *ExecutionRepo) CompleteExecutionRetention(ctx context.Context, p retention.Permit, r retention.Receipt, fresh func(context.Context) error) error {
 	if err := s.rewindWriteAllowed(ctx); err != nil {
 		return err
 	}
@@ -204,7 +204,7 @@ func (s *Store) CompleteExecutionRetention(ctx context.Context, p retention.Perm
 		return s.retentionFresh(ctx, tx, p, false, fresh)
 	})
 }
-func (s *Store) retentionFresh(ctx context.Context, tx pgx.Tx, p retention.Permit, pending bool, fresh func(context.Context) error) error {
+func (s *ExecutionRepo) retentionFresh(ctx context.Context, tx pgx.Tx, p retention.Permit, pending bool, fresh func(context.Context) error) error {
 	// All maintenance DML is flushed before this separate uncached canonical read.
 	bound := context.WithValue(ctx, blockTxKey{}, &blockTx{owner: s.Pool4Coordinator, tx: tx})
 	if err := fresh(bound); err != nil {
@@ -235,11 +235,11 @@ func (s *Store) retentionFresh(ctx context.Context, tx pgx.Tx, p retention.Permi
 // WithExecutionRetention owns a synchronous live lease in addition to the
 // durable pending fence. Only a current pending permit can launch a producer;
 // completed/stale artifact files never authorize a second collection.
-func (s *Store) WithExecutionRetention(ctx context.Context, p retention.Permit, apply func(context.Context) error) error {
+func (s *ExecutionRepo) WithExecutionRetention(ctx context.Context, p retention.Permit, apply func(context.Context) error) error {
 	return s.withExecutionRetention(ctx, p, false, apply)
 }
 
-func (s *Store) withExecutionRetention(ctx context.Context, p retention.Permit, rawRecovery bool, apply func(context.Context) error) error {
+func (s *ExecutionRepo) withExecutionRetention(ctx context.Context, p retention.Permit, rawRecovery bool, apply func(context.Context) error) error {
 	if err := s.rewindWriteAllowed(ctx); err != nil {
 		return err
 	}
@@ -289,7 +289,7 @@ func (s *Store) withExecutionRetention(ctx context.Context, p retention.Permit, 
 // against the exact live publication under the caller's E3 lease. Receipt bytes
 // alone never establish authority. SQL backup installation and WAL replay remain
 // external operations; this validates admission without opening another pool.
-func (s *Store) ValidateExecutionBackup(ctx context.Context, p retention.Permit, r retention.IndexerBackup) error {
+func (s *ExecutionRepo) ValidateExecutionBackup(ctx context.Context, p retention.Permit, r retention.IndexerBackup) error {
 	if r.Validate(p) != nil {
 		return retention.ErrUnsafe
 	}
@@ -323,7 +323,7 @@ func (s *Store) ValidateExecutionBackup(ctx context.Context, p retention.Permit,
 
 // CheckExecutionRestore retains the final NEW canonical read followed by the
 // exact generation/publication fence in the same E3 transaction.
-func (s *Store) CheckExecutionRestore(ctx context.Context, p retention.Permit, fresh func(context.Context) error) error {
+func (s *ExecutionRepo) CheckExecutionRestore(ctx context.Context, p retention.Permit, fresh func(context.Context) error) error {
 	if fresh == nil {
 		return retention.ErrUnsafe
 	}
