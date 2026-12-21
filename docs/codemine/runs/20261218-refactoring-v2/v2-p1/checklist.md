@@ -76,7 +76,7 @@
 ## V2-P1-g App 분해
 
 - [ ] 사용자 결정 D2를 받는다.
-- [ ] (g0) 파일 이동만 한다. `git diff -M`으로 확인하고 `pkg/app` 전체 테스트를 통과한다.
+- [x] (g0) 파일 이동만 한다. `git diff -M`으로 확인하고 `pkg/app` 전체 테스트를 통과한다.
 - [ ] (g1) `multiChainSupervisor`를 추출한다. `App` 없이 만드는 테스트와 깊은 복사 특성화를 먼저 쓴다.
 - [ ] (g2) `initManagedFeed`를 단계 함수와 `managedFeedAssembler`로 나눈다.
 - [ ] (g3) 모드 분기 우선순위 표 테스트를 먼저 쓴다. `bootstrapStep` 목록과 `runtime` 구현으로 바꾼다.
