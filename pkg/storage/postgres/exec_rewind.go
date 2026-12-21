@@ -248,7 +248,7 @@ func (s *Store) resumeExecutionRewind(ctx context.Context, onUndo port.UndoHook,
 			rec.Removed = append(rec.Removed, port.BlockRef{Number: h, Hash: b.Hash})
 		}
 		for h := marker.From.Height; h > marker.Target.Height; h-- {
-			ob, err := s.archiveOrphan(bound, tx, h, rec, h == marker.From.Height)
+			ob, err := s.orphans.archiveOrphan(bound, tx, h, rec, h == marker.From.Height)
 			if err != nil {
 				return nil, err
 			}
