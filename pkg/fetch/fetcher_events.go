@@ -57,6 +57,9 @@ func blockEvents(fb *fetchedBlock) []events.Event {
 // fast path of notifications evaluates its events without waiting for the
 // commit. OfferBlock must not block; Active reports whether anything
 // observes now, so blocks are not turned into events for nobody.
+// The events share the block's decoded model transactions and receipts,
+// which the tap reads while the writer stores the block: nothing may
+// change the decoded model once it is offered.
 type BlockTap interface {
 	Active() bool
 	OfferBlock(height uint64, evs []events.Event)

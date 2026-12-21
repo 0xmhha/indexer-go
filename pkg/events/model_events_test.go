@@ -3,6 +3,7 @@ package events
 import (
 	"encoding/json"
 	"math/big"
+	"sync"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -113,4 +114,31 @@ func TestBlockTransactionEventWithoutValue(t *testing.T) {
 	data, err := json.Marshal(te)
 	require.NoError(t, err)
 	require.Contains(t, string(data), `"Receipt":null`)
+}
+
+// TestBlockTransactionEventSharedReaders: the bus hands one event to every
+// subscriber, so Transaction and MarshalJSON must only read it. Run with
+// -race: a view cached in the event would be a data race.
+func TestBlockTransactionEventSharedReaders(t *testing.T) {
+	const readers = 8
+	b, r := chainSpecificBlock()
+	te := NewBlockTransactionEvent(b.Transactions[0], r, b.Number, b.Hash, 0)
+	want, err := json.Marshal(te)
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	results := make([][]byte, readers)
+	for i := range readers {
+		wg.Go(func() {
+			if te.Transaction() == nil {
+				return
+			}
+			results[i], _ = json.Marshal(te)
+		})
+	}
+	wg.Wait()
+	for i, got := range results {
+		require.Equal(t, string(want), string(got), "reader %d", i)
+	}
+	require.Nil(t, te.Tx, "readers leave the event as built")
 }

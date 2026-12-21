@@ -171,3 +171,9 @@
 M3은 이 브랜치 전에는 어떤 테스트도 잡지 못했을 변이다. `transactions()`는 이제 이벤트만 쓴다. 새 골든이 이 빈틈을 메웠다.
 
 M4는 바이트를 바꾸지 않는다. `MarshalEvent`는 헤더만 쓰고, `types.Block`의 JSON에는 `ReceivedAt`, `ReceivedFrom`만 나온다. 메모리만 다르다. 단위 테스트가 잡으므로 충분하다.
+
+## 후속 처리 (머지 전)
+
+- F1: `pkg/events/model_events_test.go`에 `TestBlockTransactionEventSharedReaders`를 넣었다. 고루틴 8개가 같은 이벤트에 `Transaction()`과 `json.Marshal`을 부른다. `-race -count=200`이 `GOMAXPROCS=1`과 기본값에서 통과했다. M5(`Transaction()`이 `e.Tx`에 캐시)를 다시 넣으면 `-race -count=20`에서 실패했다.
+- F4: `pkg/fetch/fetcher_events.go`의 `BlockTap` 주석에 불변식을 적었다. 탭에 넘긴 뒤에는 디코드한 모델을 바꾸지 않는다.
+- F2, F3, F5, F6, F7은 정보성으로 남긴다.
