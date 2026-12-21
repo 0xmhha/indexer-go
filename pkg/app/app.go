@@ -100,6 +100,9 @@ type App struct {
 	// bootstrapTrace receives the name of each bootstrap step as it starts
 	// (StartOptions.bootstrapTrace; nil: no tracing).
 	bootstrapTrace func(step string)
+	// releaseTrace receives the name of each release step that has
+	// something to release (StartOptions.releaseTrace; nil: no tracing).
+	releaseTrace func(step string)
 }
 
 // NewApp creates and initializes a new application instance

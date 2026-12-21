@@ -13,9 +13,11 @@ import (
 )
 
 // releaseStep is one named step of releasing the App's resources.
+// opened reports whether the step has something to release.
 type releaseStep struct {
-	name string
-	do   func(ctx context.Context)
+	name   string
+	opened func() bool
+	do     func(ctx context.Context)
 }
 
 // Names of the release steps, in the order releaseSteps runs them.
@@ -48,17 +50,17 @@ const (
 // closes after both.
 func (a *App) releaseSteps() []releaseStep {
 	return []releaseStep{
-		{stepExecutionFeed, func(context.Context) {
+		{stepExecutionFeed, func() bool { return a.executionFeed != nil }, func(context.Context) {
 			if a.executionFeed != nil {
 				a.executionFeed.Stop()
 			}
 		}},
-		{stepManagedFeed, func(context.Context) {
+		{stepManagedFeed, func() bool { return a.managedFeed != nil }, func(context.Context) {
 			if a.managedFeed != nil {
 				a.managedFeed.Stop()
 			}
 		}},
-		{stepNotifications, func(ctx context.Context) {
+		{stepNotifications, func() bool { return a.notificationService != nil }, func(ctx context.Context) {
 			if a.notificationService != nil {
 				if err := a.notificationService.Stop(ctx); err != nil {
 					a.logger.Error("Failed to stop notification service gracefully", zap.Error(err))
@@ -66,14 +68,14 @@ func (a *App) releaseSteps() []releaseStep {
 				a.logger.Info("Notification service stopped")
 			}
 		}},
-		{stepAPIServer, func(ctx context.Context) {
+		{stepAPIServer, func() bool { return a.apiServer != nil }, func(ctx context.Context) {
 			if a.apiServer != nil {
 				if err := a.apiServer.Stop(ctx); err != nil {
 					a.logger.Error("Failed to stop API server gracefully", zap.Error(err))
 				}
 			}
 		}},
-		{stepRPCProxy, func(context.Context) {
+		{stepRPCProxy, func() bool { return a.rpcProxy != nil }, func(context.Context) {
 			if a.rpcProxy != nil {
 				if err := a.rpcProxy.Stop(); err != nil {
 					a.logger.Error("Failed to stop RPC Proxy gracefully", zap.Error(err))
@@ -81,7 +83,7 @@ func (a *App) releaseSteps() []releaseStep {
 				a.logger.Info("RPC Proxy stopped")
 			}
 		}},
-		{stepVerifier, func(context.Context) {
+		{stepVerifier, func() bool { return a.contractVerifier != nil }, func(context.Context) {
 			if a.contractVerifier != nil {
 				if err := a.contractVerifier.Close(); err != nil {
 					a.logger.Error("Failed to close contract verifier", zap.Error(err))
@@ -89,7 +91,7 @@ func (a *App) releaseSteps() []releaseStep {
 				a.logger.Info("Contract verifier stopped")
 			}
 		}},
-		{stepMultichain, func(ctx context.Context) {
+		{stepMultichain, func() bool { return a.multichain != nil }, func(ctx context.Context) {
 			if a.multichain != nil {
 				if err := a.multichain.manager.Stop(ctx); err != nil {
 					a.logger.Error("Failed to stop multi-chain manager gracefully", zap.Error(err))
@@ -97,23 +99,23 @@ func (a *App) releaseSteps() []releaseStep {
 				a.logger.Info("Multi-chain manager stopped")
 			}
 		}},
-		{stepOrderBook, func(context.Context) { a.closeOrderBook() }},
-		{stepOperations, func(context.Context) { a.closeOperations() }},
-		{stepDetach, func(context.Context) {
+		{stepOrderBook, func() bool { return a.orderBook != nil }, func(context.Context) { a.closeOrderBook() }},
+		{stepOperations, func() bool { return a.statsDetach != nil || a.ownObservation || a.opsMonitor != nil }, func(context.Context) { a.closeOperations() }},
+		{stepDetach, func() bool { return a.storage != nil }, func(context.Context) {
 			records.Detach(a.storage)
 			fetch.DetachProgress(a.storage)
 		}},
-		{stepFetcher, func(context.Context) {
+		{stepFetcher, func() bool { return a.fetcher != nil }, func(context.Context) {
 			if a.fetcher != nil {
 				a.fetcher.Close()
 			}
 		}},
-		{stepEventBus, func(context.Context) {
+		{stepEventBus, func() bool { return a.eventBus != nil }, func(context.Context) {
 			if a.eventBus != nil {
 				a.eventBus.Stop()
 			}
 		}},
-		{stepStorage, func(context.Context) {
+		{stepStorage, func() bool { return a.storage != nil }, func(context.Context) {
 			if a.storage == nil {
 				return
 			}
@@ -128,27 +130,31 @@ func (a *App) releaseSteps() []releaseStep {
 				a.logger.Error("Failed to close storage", zap.Error(err))
 			}
 		}},
-		{stepNodeFeed, func(context.Context) {
+		{stepNodeFeed, func() bool { return a.nodeFeed != nil }, func(context.Context) {
 			if a.nodeFeed != nil {
 				a.nodeFeed.Close()
 			}
 		}},
-		{stepClient, func(context.Context) {
+		{stepClient, func() bool { return a.client != nil }, func(context.Context) {
 			if a.client != nil {
 				a.client.Close()
 			}
 		}},
-		{stepRPCArchive, func(context.Context) { a.stopRPCArchive() }},
-		{stepEraSource, func(context.Context) { a.closeEraSource() }},
+		{stepRPCArchive, func() bool { return a.rpcEndpoint != nil || a.rpcRecorder != nil }, func(context.Context) { a.stopRPCArchive() }},
+		{stepEraSource, func() bool { return a.eraSource != nil }, func(context.Context) { a.closeEraSource() }},
 	}
 }
 
 // runReleaseSteps runs releaseSteps in order under a context bounded by
-// timeout.
+// timeout. The release trace, if any, receives each step that has
+// something to release before it runs.
 func (a *App) runReleaseSteps(timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	for _, step := range a.releaseSteps() {
+		if a.releaseTrace != nil && step.opened() {
+			a.releaseTrace(step.name)
+		}
 		step.do(ctx)
 	}
 }
