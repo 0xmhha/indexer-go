@@ -20,7 +20,7 @@ type ExecutionBootstrapInfo struct {
 	Digest         []byte
 }
 
-func (s *Store) ExecutionBootstrapStatus(ctx context.Context) (v ExecutionBootstrapInfo, err error) {
+func (s *ExecutionRepo) ExecutionBootstrapStatus(ctx context.Context) (v ExecutionBootstrapInfo, err error) {
 	err = s.q(ctx).QueryRow(ctx, "SELECT coverage,start_mode,bootstrap_digest FROM exec_control WHERE id").Scan(&v.Coverage, &v.Mode, &v.Digest)
 	return v, notFound(err)
 }
@@ -28,7 +28,7 @@ func (s *Store) ExecutionBootstrapStatus(ctx context.Context) (v ExecutionBootst
 // BootstrapExecution is an offline-only operation. The schema must be empty and
 // no application may be running against it. It never resets existing data.
 // All staged records roll back on proof/root/EOF/cancellation/fresh failure.
-func (s *Store) BootstrapExecution(ctx context.Context, r io.Reader, m format.Manifest, p chains.HeaderCodec, fresh func(context.Context, execwire.Ref) error) (out checkpoint.Report, err error) {
+func (s *ExecutionRepo) BootstrapExecution(ctx context.Context, r io.Reader, m format.Manifest, p chains.HeaderCodec, fresh func(context.Context, execwire.Ref) error) (out checkpoint.Report, err error) {
 	if err = s.rewindWriteAllowed(ctx); err != nil {
 		return out, err
 	}
@@ -59,7 +59,7 @@ func (s *Store) BootstrapExecution(ctx context.Context, r io.Reader, m format.Ma
 				}
 				blockTime = b.Time
 				// A checkpoint authenticates its header and state, not historical body or receipts.
-				if e = s.SetBlock(bound, b); e != nil {
+				if e = s.blocks.SetBlock(bound, b); e != nil {
 					return e
 				}
 				if _, e = tx.Exec(ctx, `INSERT INTO exec_control(id,chain_id,genesis,anchor_generation,anchor_height,anchor_hash,anchor_root,generation,visible_height,visible_hash,visible_root,partition_blocks,coverage,start_mode) VALUES(true,$1,$2,1,$3,$4,$5,1,$3,$4,$5,$6,$7,$8)`, m.Chain.ID, m.Chain.Genesis[:], int64(m.Ref.Height), m.Ref.Hash[:], m.Root[:], int64(cfg.PartitionBlocks), m.Coverage, m.Mode); e != nil {
@@ -70,7 +70,7 @@ func (s *Store) BootstrapExecution(ctx context.Context, r io.Reader, m format.Ma
 						return e
 					}
 				}
-				return s.SetLatestHeight(bound, m.Ref.Height)
+				return s.blocks.SetLatestHeight(bound, m.Ref.Height)
 			case "account":
 				a := execwire.AccountChange{Address: v.Address, Before: *v.Account, After: *v.Account, Baseline: true}
 				step := execwire.Step{Cause: execwire.Baseline, TxIndex: -1, Accounts: []execwire.AccountChange{a}}
@@ -179,7 +179,7 @@ func emptyExecutionBootstrap(ctx context.Context, tx pgx.Tx) error {
 	}
 	return nil
 }
-func (s *Store) executionFullCoverage(ctx context.Context, height uint64) (bool, error) {
+func (s *ExecutionRepo) executionFullCoverage(ctx context.Context, height uint64) (bool, error) {
 	var full bool
 	err := s.q(ctx).QueryRow(ctx, `SELECT COALESCE((SELECT coverage='full' AND baseline_digest IS NOT NULL AND anchor_height<=$1 FROM exec_control WHERE id),false)`, int64(height)).Scan(&full)
 	return full, err

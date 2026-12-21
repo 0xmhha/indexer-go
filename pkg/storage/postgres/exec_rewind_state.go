@@ -8,7 +8,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 )
 
-func (s *Store) rewindExecutionState(ctx context.Context, height uint64) error {
+func (s *ExecutionRepo) rewindExecutionState(ctx context.Context, height uint64) error {
 	q := s.q(ctx)
 	// Preserve unknown coverage rather than manufacturing a new baseline from a
 	// current row. Existing before-images require a surviving history prefix.

@@ -36,10 +36,10 @@ func scanExecutionRewind(row pgx.Row) (port.ExecutionRewind, error) {
 	copy(r.Root[:], targetRoot)
 	return r, nil
 }
-func (s *Store) ExecutionRewindStatus(ctx context.Context) (port.ExecutionRewind, error) {
+func (s *ExecutionRepo) ExecutionRewindStatus(ctx context.Context) (port.ExecutionRewind, error) {
 	return scanExecutionRewind(s.q(ctx).QueryRow(ctx, executionRewindSQL))
 }
-func (s *Store) rewindWriteAllowed(ctx context.Context) error {
+func (s *ExecutionRepo) rewindWriteAllowed(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func validateExecutionRewind(ctx context.Context, tx pgx.Tx, c port.ExecutionCon
 	}
 	return nil
 }
-func (s *Store) BeginExecutionRewind(ctx context.Context, target execwire.Ref, root execwire.Hash) (port.ExecutionRewind, error) {
+func (s *ExecutionRepo) BeginExecutionRewind(ctx context.Context, target execwire.Ref, root execwire.Hash) (port.ExecutionRewind, error) {
 	var marker port.ExecutionRewind
 	if err := s.rewindWriteAllowed(ctx); err != nil {
 		return marker, err
@@ -184,10 +184,10 @@ func (s *Store) BeginExecutionRewind(ctx context.Context, target execwire.Ref, r
 	})
 	return marker, err
 }
-func (s *Store) ResumeExecutionRewind(ctx context.Context, onUndo port.UndoHook, fresh func(context.Context, execwire.Ref) error) (*port.Reorg, error) {
+func (s *ExecutionRepo) ResumeExecutionRewind(ctx context.Context, onUndo port.UndoHook, fresh func(context.Context, execwire.Ref) error) (*port.Reorg, error) {
 	return s.resumeExecutionRewind(ctx, onUndo, fresh, nil)
 }
-func (s *Store) resumeExecutionRewind(ctx context.Context, onUndo port.UndoHook, fresh func(context.Context, execwire.Ref) error, phase func(string) error) (*port.Reorg, error) {
+func (s *ExecutionRepo) resumeExecutionRewind(ctx context.Context, onUndo port.UndoHook, fresh func(context.Context, execwire.Ref) error, phase func(string) error) (*port.Reorg, error) {
 	if err := s.rewindWriteAllowed(ctx); err != nil {
 		return nil, err
 	}
@@ -295,7 +295,7 @@ func (s *Store) resumeExecutionRewind(ctx context.Context, onUndo port.UndoHook,
 			return nil, err
 		}
 	}
-	if err := s.SetLatestHeight(bound, marker.Target.Height); err != nil {
+	if err := s.blocks.SetLatestHeight(bound, marker.Target.Height); err != nil {
 		return nil, err
 	}
 	if _, err := bt.q().Exec(ctx, "UPDATE meta SET value=int8send((SELECT count(*) FROM transactions)) WHERE name=$1", metaTransactionCount); err != nil {

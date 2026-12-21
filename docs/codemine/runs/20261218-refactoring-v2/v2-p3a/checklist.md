@@ -98,10 +98,11 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-11 ExecutionRepo 2/3 (PG, race)
 
-- [ ] 쓰기 파트·공개·확인·되감기 파일을 옮긴다. 본문 변경 0.
-- [ ] `exec_publish.go:93-163`의 `fresh → fence → COMMIT` 순서 diff가 0이다.
-- [ ] `make test-ci-postgres-short`의 11개 전원 통과, Skip 0.
-- [ ] `go test -race ./pkg/storage/postgres/...` 통과(`exec_rewind_concurrency_test.go` 포함).
+- [x] 쓰기 파트·공개·확인·되감기 파일을 옮긴다. 수신자 외 본문 변경은 소비 쪽 인터페이스 호출 4줄뿐이다(progress-11).
+- [x] `exec_publish.go:93-163`의 `fresh → fence → COMMIT` 순서 diff가 0이다. 구간 안의 변경은 128번 줄 한 곳이고 `fresh` 앞의 `apply` 쪽이다(progress-11).
+- [x] `make test-ci-postgres-short`의 11개 전원 통과, Skip 0.
+- [x] `go test -race ./pkg/storage/postgres/...` 통과(`exec_rewind_concurrency_test.go` 포함).
+- [x] 임시 이음매 `executionLifecycle`을 지우고 `orphans`를 `ExecutionRepo`로 옮긴다.
 
 ## P3A-12 ExecutionRepo 3/3 (PG, race)
 

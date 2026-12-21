@@ -14,7 +14,7 @@ import (
 
 var _ port.ExecutionPublisher = (*Store)(nil)
 
-func (s *Store) CommitExecution(ctx context.Context, p port.ExecutionPublication, apply, fresh func(context.Context) error) (bool, error) {
+func (s *ExecutionRepo) CommitExecution(ctx context.Context, p port.ExecutionPublication, apply, fresh func(context.Context) error) (bool, error) {
 	if s.executionReadBound(ctx) {
 		return false, port.ErrReadOnly
 	}
@@ -125,7 +125,7 @@ func (s *Store) CommitExecution(ctx context.Context, p port.ExecutionPublication
 		if err := apply(bound); err != nil {
 			return false, err
 		}
-		if err := s.SetLatestHeight(bound, p.Ref.Height); err != nil {
+		if err := s.blocks.SetLatestHeight(bound, p.Ref.Height); err != nil {
 			return false, err
 		}
 		if _, err := bt.q().Exec(ctx, "INSERT INTO exec_publications(generation,height,hash,parent,digest,root,call_traces,blob_sidecars,state_proofs) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)", int64(p.Ref.Generation), int64(p.Ref.Height), p.Ref.Hash[:], p.Parent[:], p.Digest[:], p.Root[:], p.CallTraces, p.Blobs, p.StateProofs); err != nil {

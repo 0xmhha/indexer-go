@@ -11,7 +11,7 @@ import (
 
 var _ port.ExecutionConfirmer = (*Store)(nil)
 
-func (s *Store) ConfirmExecution(ctx context.Context, payload []byte, fresh func(context.Context, execwire.Ref) error) (bool, error) {
+func (s *ExecutionRepo) ConfirmExecution(ctx context.Context, payload []byte, fresh func(context.Context, execwire.Ref) error) (bool, error) {
 	if s.executionReadBound(ctx) {
 		return false, port.ErrReadOnly
 	}
