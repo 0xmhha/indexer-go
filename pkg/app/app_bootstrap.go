@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/client"
@@ -237,17 +238,27 @@ func (a *App) configureKnownTokens() error {
 	if a.profile == nil || a.chainID == nil {
 		return nil
 	}
-	if !a.chainID.IsUint64() {
-		a.logger.Warn("Chain id does not fit 64 bits: no chain-defined token metadata", zap.String("chain_id", a.chainID.String()))
-		return nil
+	return injectKnownTokens(a.storage, a.profile, a.chainID)
+}
+
+// injectKnownTokens gives store the token metadata profile defines on the
+// chain chainID. A profile that defines none changes nothing. When it
+// defines some, a chain id over 64 bits or a store that cannot take them
+// is an error: the definitions would otherwise be lost without notice.
+func injectKnownTokens(store storage.Storage, profile chains.Profile, chainID *big.Int) error {
+	if !chainID.IsUint64() {
+		if !chains.DefinesKnownTokens(profile) {
+			return nil
+		}
+		return fmt.Errorf("chain profile %s defines token metadata per 64-bit chain id; the node's chain id %s does not fit", profile.ID(), chainID)
 	}
-	known := chains.KnownTokensOf(a.profile, a.chainID.Uint64())
+	known := chains.KnownTokensOf(profile, chainID.Uint64())
 	if len(known) == 0 {
 		return nil
 	}
-	s, ok := a.storage.(storage.KnownTokensConfigurer)
+	s, ok := store.(storage.KnownTokensConfigurer)
 	if !ok {
-		return fmt.Errorf("chain profile %s defines token metadata the %T store cannot take", a.profile.ID(), a.storage)
+		return fmt.Errorf("chain profile %s defines token metadata the %T store cannot take", profile.ID(), store)
 	}
 	s.SetKnownTokens(known)
 	return nil

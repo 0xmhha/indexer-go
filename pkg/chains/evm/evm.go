@@ -127,6 +127,10 @@ func WithKnownTokens(f func(chainID uint64) map[common.Address]chains.KnownToken
 	return func(p *Profile) { p.knownTokens = f }
 }
 
+// DefinesKnownTokens implements chains.KnownTokensDefiner: whether
+// WithKnownTokens was given.
+func (p *Profile) DefinesKnownTokens() bool { return p.knownTokens != nil }
+
 // KnownTokens implements chains.KnownTokenProfile. The returned map is a
 // copy the caller owns.
 func (p *Profile) KnownTokens(chainID uint64) map[common.Address]chains.KnownToken {

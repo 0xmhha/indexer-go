@@ -31,4 +31,8 @@ func TestWithKnownTokens(t *testing.T) {
 
 	require.Nil(t, chains.KnownTokensOf(New("plain"), 1))
 	require.Nil(t, chains.KnownTokensOf(nil, 1))
+
+	require.True(t, chains.DefinesKnownTokens(p))
+	require.False(t, chains.DefinesKnownTokens(New("plain")), "without the option the profile defines none")
+	require.False(t, chains.DefinesKnownTokens(nil))
 }

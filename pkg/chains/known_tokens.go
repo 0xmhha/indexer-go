@@ -21,6 +21,27 @@ type KnownTokenProfile interface {
 	KnownTokens(chainID uint64) map[common.Address]KnownToken
 }
 
+// KnownTokensDefiner is implemented by KnownTokenProfiles that can tell,
+// without a chain id, whether they define token metadata on any chain at
+// all (evm.Profile: whether evm.WithKnownTokens was given). A profile that
+// embeds one and overrides KnownTokens must override DefinesKnownTokens too.
+type KnownTokensDefiner interface {
+	DefinesKnownTokens() bool
+}
+
+// DefinesKnownTokens reports whether p may define token metadata on some
+// chain: p is a KnownTokenProfile and, if it is a KnownTokensDefiner, says
+// it does.
+func DefinesKnownTokens(p Profile) bool {
+	if _, ok := p.(KnownTokenProfile); !ok {
+		return false
+	}
+	if d, ok := p.(KnownTokensDefiner); ok {
+		return d.DefinesKnownTokens()
+	}
+	return true
+}
+
 // KnownTokensOf returns the token metadata p defines on the chain chainID,
 // nil when p is nil or defines none.
 func KnownTokensOf(p Profile, chainID uint64) map[common.Address]KnownToken {
