@@ -14,7 +14,7 @@
 
 | ID | 내용 | 문서 | 상태 |
 | --- | --- | --- | --- |
-| V2-P0-1 | 안전망 보강(goleak 8패키지, 전체 옵션 스키마 스냅샷, astgraph 기준선) | [v2-p0-1](v2-p0-1/plan.md) | IMPL (리뷰 지적 수정 중) |
+| V2-P0-1 | 안전망 보강(goleak 8패키지, 전체 옵션 스키마 스냅샷, astgraph 기준선) | [v2-p0-1](v2-p0-1/plan.md) | DONE (#303, `84f89ab`) |
 | V2-P0-2 | Verifier/Compiler 보안 | [v2-p0-2](v2-p0-2/plan.md) | DONE (#272, `5a986be`) |
 | V2-P0-3 | 인증·RBAC·SMTP·SSRF·로그 마스킹 | [v2-p0-3](v2-p0-3/plan.md) | DONE (#289, `4f6a6e4`) |
 | V2-P0-4 | GraphQL·JSON-RPC·WS DoS 가드 | [v2-p0-4](v2-p0-4/plan.md) | DONE (#293, `e2d565e`) |
@@ -22,15 +22,15 @@
 | V2-P0-6 | 동시성·종료·설정 버그 | [v2-p0-6](v2-p0-6/plan.md) | DONE (#273, `50fc3bf`) |
 | V2-P0-7 | JSON-RPC 필터의 클라이언트별 상한(결정 D15) | [v2-p0-7](v2-p0-7/plan.md) | DONE (#297, `b41c856`) |
 | V2-P0-8 | 목록 `offset` 상한(결정 D16) | [v2-p0-8](v2-p0-8/plan.md) | DONE (#299, `e011765`) |
-| V2-P1 | 데드코드 제거, App/Config 분해, AST 경계 게이트 | [v2-p1](v2-p1/plan.md) | a/b DONE (#278, `b9eba47`). 남음: c, d, e, f, g0~g4 (c와 f는 V2-P0-1 머지 뒤) |
-| V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`), e4-2 (#296, `d844dd7`), e4-4 (#298, `2fdb5b7`), D14 이동 (#300, `7a5f64a`). 남음: b (P3A가 `assembly.go`를 다 고친 뒤) |
-| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | 0~2 DONE (#284, `5bc0e5d`), 3 DONE (#301, `04a1285`), 4 IMPL. 남음: 5~13 |
+| V2-P1 | 데드코드 제거, App/Config 분해, AST 경계 게이트 | [v2-p1](v2-p1/plan.md) | a/b DONE (#278, `b9eba47`), f (#308, `68d04a3`), c (#309, `d492863`), d (#311, `550c5ff`), e (#314, `b7d5820`), g0 (#316, `503dff5`), g1 (#318, `5df333f`), g2 (#320, `4a8b35f`), g3 (#322, `d40188b`). 남음: g4 (IMPL) |
+| V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`), e4-2 (#296, `d844dd7`), e4-4 (#298, `2fdb5b7`), D14 이동 (#300, `7a5f64a`). 남음: b (IMPL, P3A 완료 뒤 시작) |
+| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | DONE. 0~2 (#284, `5bc0e5d`), 3 (#301, `04a1285`), 4 (#304, `402ede5`), 5 (#306, `1a9004b`), 6 (#310, `c5168e9`), 7 (#312, `74cf728`), 8 (#313, `01f5ba4`), 9 (#315, `fd7d8a4`), 10 (#317, `9a233c3`), 11 (#319, `fbc2364`), 12 (#321, `55ca71a`), 13 (#323, `e06b250`) |
 | V2-P3B | PostgreSQL 정규화, `pkg/query` (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
-| V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`) | 이 README의 후속 목록 | DONE |
+| V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`), Pebble 열기 실패 때 디스크 검사 고루틴 정리(DONE #305, `82c256f`), `ChainInstance.Stop` 시간 초과 뒤 인덱서 닫기(DONE #307, `5d99d30`) | 이 README의 후속 목록 | DONE |
 | V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | 아직 없음 | HOLD (리팩토링 뒤 사용자 방향으로 설계) |
 | V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 
@@ -124,7 +124,12 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
 - (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.
 - (처리됨, #305 `82c256f`) `pkg/storage` goleak 도입 중 발견: `pebble.Open`이 실패하면 Pebble이 만든 디스크 상태 검사 파일시스템의 고루틴이 프로세스가 끝날 때까지 남는다. `NewPebbleStorage`가 래퍼를 직접 만들어 `opts.FS`로 넘기고, Open 실패 때와 `PebbleStorage.Close`에서 닫는다. 멀티체인에서 열기에 실패한 체인을 다시 시작할 때마다 고루틴이 하나씩 늘던 문제다.
-- (처리됨) `ChainInstance.Stop`이 ctx 만료로 Start의 끝을 기다리다 포기하면, 이미 `Indexer`를 넘겨받은 run 고루틴의 인덱서를 닫지 않았다. 이제 포기한 경로도 `Indexer`를 가져가 run이 끝난 뒤 닫는다. `TestStopTimedOutDuringStartTailClosesIndexer`가 고정하고, #303의 `stopIndexerBus` 우회는 뺐다.
+- (처리됨, #307 `5d99d30`) `ChainInstance.Stop`이 ctx 만료로 Start의 끝을 기다리다 포기하면, 이미 `Indexer`를 넘겨받은 run 고루틴의 인덱서를 닫지 않았다. 이제 포기한 경로도 `Indexer`를 가져가 run이 끝난 뒤 닫는다. `TestStopTimedOutDuringStartTailClosesIndexer`가 고정하고, #303의 `stopIndexerBus` 우회는 뺐다.
+
+- P1-g1 특성화에서 발견(잠재 위험, 운영 코드에 쓰는 곳 없음): `chainAppConfig`가 설정을 얕게 복사한다(`cfg := *s.config`). `API.AllowedOrigins`, `TrustedProxies`, `Keys`, `KeyScopes`, `Notifications.OperatorLabels` 등은 전역 설정과 다른 체인이 같은 배열과 맵을 쓰고, `RPC.FallbackEndpoints`와 `Source.Feed`는 체인 항목과 같은 것을 쓴다. 한 체인이 이 값을 고치면 다른 체인에도 보인다. 깊은 복사나 읽기 전용 보장을 V2-P0-6의 후속으로 정한다.
+- P1-e 후속: `ManagerConfig` 매핑 테스트가 `reflect`와 `unsafe`로 비공개 필드를 읽는다. `ManagerConfig`를 만드는 코드를 순수 함수로 빼면 `unsafe` 없이 시험할 수 있다.
+- P3A-13 후속: `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 인터페이스 값으로 들어간다. 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`에 나뉘어 있어서다. 두 저장소를 묶는 작은 어댑터를 두면 저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일이 없어진다.
+- P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준
 
