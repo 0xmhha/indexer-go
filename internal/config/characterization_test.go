@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -116,7 +117,27 @@ func marshalConfig(t *testing.T, c *Config) []byte {
 	t.Helper()
 	b, err := json.MarshalIndent(c, "", "  ")
 	require.NoError(t, err)
-	return append(b, '\n')
+	return append(hideHostname(t, b), '\n')
+}
+
+// hostnamePlaceholder stands for the machine's host name, the default of
+// node.id, so the goldens do not depend on (or record) the machine that
+// generated them.
+const hostnamePlaceholder = "HOSTNAME"
+
+// hideHostname replaces the JSON string of this machine's host name with
+// hostnamePlaceholder.
+func hideHostname(t *testing.T, b []byte) []byte {
+	t.Helper()
+	h, err := os.Hostname()
+	if err != nil || h == "" {
+		return b
+	}
+	quoted, err := json.Marshal(h)
+	require.NoError(t, err)
+	placeholder, err := json.Marshal(hostnamePlaceholder)
+	require.NoError(t, err)
+	return bytes.ReplaceAll(b, quoted, placeholder)
 }
 
 // flatten returns the leaf values of a JSON document by path.

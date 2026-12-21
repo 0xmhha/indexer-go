@@ -139,7 +139,7 @@ INDEXER_EVENTBUS_SUBSCRIBER_BUFFER_SIZE=22
 INDEXER_EVENTBUS_HISTORY_SIZE=33
   .EventBus.HistorySize: 100 -> 33
 INDEXER_NODE_ID=node-test
-  .Node.ID: "WM-IT-25-0220ui-Macmini.local" -> "node-test"
+  .Node.ID: "HOSTNAME" -> "node-test"
 INDEXER_NODE_ROLE=ingest
   .Node.Role: "all" -> "ingest"
 INDEXER_NODE_PRIORITY=3

@@ -389,7 +389,7 @@
     "Kafka": null
   },
   "Node": {
-    "ID": "WM-IT-25-0220ui-Macmini.local",
+    "ID": "HOSTNAME",
     "Role": "all",
     "Priority": 1
   },
