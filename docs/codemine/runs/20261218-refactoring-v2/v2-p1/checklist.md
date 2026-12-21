@@ -5,31 +5,31 @@
 
 ## 공통(모든 하위 작업의 시작과 끝)
 
-- [ ] 기준 main과 브랜치를 `progress.md`에 적는다. P0 선행 작업의 머지 여부를 확인한다.
+- [x] 기준 main과 브랜치를 `progress.md`에 적는다. P0 선행 작업의 머지 여부를 확인한다.
 - [ ] plan §3 공통 명령을 기준 커밋에서 실행해 GREEN을 기록한다.
-- [ ] 끝날 때 같은 명령을 다시 실행한다. 골든, 스냅샷, `porttest` 기댓값 파일에 diff가 없는지 `git diff --stat`로 확인한다.
-- [ ] 새 외부 패키지가 없는지, `go.sum`에서 모듈이 늘지 않았는지 확인한다.
-- [ ] 비밀값, DSN, 사내 URL, 티켓 번호가 없는지 `grep`한다. `git add`는 경로를 명시한다.
+- [x] 끝날 때 같은 명령을 다시 실행한다. 골든, 스냅샷, `porttest` 기댓값 파일에 diff가 없는지 `git diff --stat`로 확인한다.
+- [x] 새 외부 패키지가 없는지, `go.sum`에서 모듈이 늘지 않았는지 확인한다.
+- [x] 비밀값, DSN, 사내 URL, 티켓 번호가 없는지 `grep`한다. `git add`는 경로를 명시한다.
 
 ## V2-P1-a gqlgen 제거
 
-- [ ] `grep -rn "schema.graphql\|gqlgen"`으로 `docs/`와 `.git/` 밖 일치를 기록한다.
-- [ ] `pkg/api/graphql/schema.graphql`을 지운다.
-- [ ] `tools/tools.go`를 지운다.
-- [ ] `Makefile`의 `generate`, `tools`, `.PHONY` 항목을 지운다.
-- [ ] `go.mod`에서 gqlgen을 지우고 `go mod tidy`를 실행한다. 새 모듈이 없음을 확인한다.
-- [ ] `CLAUDE.md` 27, 90, 196행을 고친다.
-- [ ] `TestSchemaSnapshot`, `TestMethodsStayServed`, `TestFrontendDocuments`를 `-update` 없이 실행한다.
-- [ ] `go build ./... && go vet ./... && make lint && make build-all`.
+- [x] `grep -rn "schema.graphql\|gqlgen"`으로 `docs/`와 `.git/` 밖 일치를 기록한다.
+- [x] `pkg/api/graphql/schema.graphql`을 지운다.
+- [x] `tools/tools.go`를 지운다.
+- [x] `Makefile`의 `generate`, `tools`, `.PHONY` 항목을 지운다.
+- [x] `go.mod`에서 gqlgen을 지우고 `go mod tidy`를 실행한다. 새 모듈이 없음을 확인한다.
+- [x] `CLAUDE.md` 27, 90, 196행을 고친다.
+- [x] `TestSchemaSnapshot`, `TestMethodsStayServed`, `TestFrontendDocuments`를 `-update` 없이 실행한다.
+- [x] `go build ./... && go vet ./... && make lint && make build-all`.
 
 ## V2-P1-b eventbus 제거
 
-- [ ] `internal/eventbus` import가 `pkg/api/health.go` 하나뿐임을 `grep`으로 다시 확인한다.
-- [ ] `pkg/api/health.go`를 지우고 빌드한다.
-- [ ] `internal/eventbus/`를 지운다.
-- [ ] `go mod tidy`로 go-redis와 kafka-go를 지운다. `grep -rn "go-redis\|kafka-go" go.mod go.sum`이 0건이다.
-- [ ] `CLAUDE.md:45,101`, `docs/ARCHITECTURE.md:92`를 고친다.
-- [ ] `make test-ci-short`, `make test-examples`, `make build-all`.
+- [x] `internal/eventbus` import가 `pkg/api/health.go` 하나뿐임을 `grep`으로 다시 확인한다.
+- [x] `pkg/api/health.go`를 지우고 빌드한다.
+- [x] `internal/eventbus/`를 지운다.
+- [x] `go mod tidy`로 go-redis와 kafka-go를 지운다. `grep -rn "go-redis\|kafka-go" go.mod go.sum`이 0건이다.
+- [x] `CLAUDE.md:45,101`, `docs/ARCHITECTURE.md:92`를 고친다.
+- [x] `make test-ci-short`, `make test-examples`, `make build-all`.
 
 ## V2-P1-c pending pool 외
 
@@ -87,8 +87,8 @@
 
 ## Phase 1 마감(검증 서브에이전트)
 
-- [ ] `go build ./... && go vet ./...`, `GOTOOLCHAIN=go1.26.8 make lint`.
-- [ ] `make test-ci-short && make test-ci-postgres-short && make test-examples`.
-- [ ] `go.mod`에 go-redis, kafka-go, gqlgen이 없다.
-- [ ] `check_ast_boundaries.py` 신규 위반 0건.
-- [ ] 검증서 §3 Phase 1 행의 항목마다 증거를 `validation.md`에 적는다.
+- [x] `go build ./... && go vet ./...`, `GOTOOLCHAIN=go1.26.8 make lint`.
+- [x] `make test-ci-short && make test-ci-postgres-short && make test-examples`.
+- [x] `go.mod`에 go-redis, kafka-go, gqlgen이 없다.
+- [x] `check_ast_boundaries.py` 신규 위반 0건.
+- [x] 검증서 §3 Phase 1 행의 항목마다 증거를 `validation.md`에 적는다.
