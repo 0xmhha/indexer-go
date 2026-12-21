@@ -19,7 +19,8 @@ const storeMethodsFile = "testdata/store-methods.txt"
 // line per method, name and signature. The Store is split into
 // repositories behind an unchanged facade, so callers (port assertions,
 // pkg/app, the inspection commands) must see the same methods. The file is
-// generated once from the unsplit Store and is not edited afterwards.
+// regenerated with -update-store-methods only for an intended change of the
+// surface, never to make an accidental change pass.
 func TestStoreMethodSetUnchanged(t *testing.T) {
 	typ := reflect.TypeOf((*Store)(nil))
 	var lines []string
