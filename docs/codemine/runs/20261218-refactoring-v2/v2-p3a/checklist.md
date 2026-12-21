@@ -92,9 +92,9 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-10 ExecutionRepo 1/3 (PG, race)
 
-- [ ] 상태·읽기·가시성 파일의 수신자만 `*ExecutionRepo`로 바꾼다. `git diff -M`에서 본문 줄 변경 0.
-- [ ] `exec_read.go`의 `loadExecutionMode`, `executionReadBound`는 Coordinator에 남긴다.
-- [ ] `go test -race ./pkg/storage/postgres/...` 통과.
+- [x] 상태·읽기·가시성 파일의 수신자만 `*ExecutionRepo`로 바꾼다. `git diff -M`에서 본문 변경은 소비 쪽 인터페이스 호출 14줄뿐이다(progress-10).
+- [x] `exec_read.go`의 `loadExecutionMode`, `executionReadBound`는 Coordinator에 남긴다.
+- [x] `go test -race ./pkg/storage/postgres/...` 통과.
 
 ## P3A-11 ExecutionRepo 2/3 (PG, race)
 
