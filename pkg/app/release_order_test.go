@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -264,6 +265,18 @@ func TestFailedStartReleaseOrder(t *testing.T) {
 			fileDatabase(t, cfg)
 			return cfg
 		}, "failed to create storage", []string{stepOperations, stepRPCArchive}},
+		{"storage with observation only", func(t *testing.T) *config.Config {
+			// Observation without capacity monitoring: the App owns the
+			// observation runtime, and nothing else opens the operations
+			// step. The store is a PostgreSQL server nothing listens on.
+			cfg := appObservationConfig()
+			cfg.RPC.Endpoint = srv.URL()
+			cfg.API.Enabled = false
+			cfg.Database.Path = filepath.Join(t.TempDir(), "db")
+			cfg.Database.Postgres.DSN = "postgres://indexer@" + strings.TrimPrefix(closedEndpoint(t), "http://") + "/indexer?sslmode=disable&connect_timeout=1"
+			cfg.Database.Postgres.Schema = "release_observation"
+			return cfg
+		}, "failed to create storage", []string{stepOperations}},
 		{"client", func(t *testing.T) *config.Config {
 			cfg := single(t, config.RoleIngest)
 			cfg.RPC.Endpoint = closedEndpoint(t)
