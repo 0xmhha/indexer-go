@@ -16,7 +16,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/config"
-	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/declared"
 	"github.com/0xmhha/indexer-go/pkg/features/records"
@@ -177,7 +176,8 @@ multichain:
 		if id == "b" {
 			cc = cfg.MultiChain.Chains[1]
 		}
-		chainCfg := app.chainAppConfig(&multichain.ChainConfig{ID: cc.ID, RPCEndpoint: cc.RPCEndpoint, ChainID: cc.ChainID})
+		// The manager hands each chain App its whole entry, features included.
+		chainCfg := app.chainAppConfig(&cc)
 		var spec records.Spec
 		require.NoError(t, chainCfg.FeatureSettings(records.Name, &spec))
 		require.Len(t, spec.Sources, 1)

@@ -72,7 +72,7 @@ func mappingConfig() *config.Config {
 
 // managedChains returns the chain configurations a manager starts. The
 // manager keeps them unexported; a test reads them in place.
-func managedChains(t *testing.T, m *multichain.Manager) []multichain.ChainConfig {
+func managedChains(t *testing.T, m *multichain.Manager) []config.ChainConfig {
 	t.Helper()
 	f := reflect.ValueOf(m).Elem().FieldByName("config")
 	require.True(t, f.IsValid(), "multichain.Manager has no config field")
@@ -118,9 +118,7 @@ func TestMultiChainManagerChainConfigs(t *testing.T) {
 		}
 		for j := range ev.NumField() {
 			name := ev.Type().Field(j).Name
-			// The chain's features reach its App through its id
-			// (chainFeatureOverrides), not through the manager.
-			require.True(t, carried[name] || name == "Features", "field %s does not reach the manager", name)
+			require.True(t, carried[name], "field %s does not reach the manager", name)
 		}
 	}
 	require.Equal(t, []config.ChainConfig{fullChainEntry(), defaultedChainEntry()}, cfg.MultiChain.Chains,

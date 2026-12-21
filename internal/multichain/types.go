@@ -56,17 +56,19 @@ type SyncProgress struct {
 }
 
 // ChainInfo contains read-only information about a registered chain.
+//
+// It has no JSON form: the API chooses what to serve of it.
 type ChainInfo struct {
-	ID          string      `json:"id"`
-	Name        string      `json:"name"`
-	ChainID     uint64      `json:"chainId"`
-	RPCEndpoint string      `json:"rpcEndpoint"`
-	WSEndpoint  string      `json:"wsEndpoint,omitempty"`
-	AdapterType string      `json:"adapterType"`
-	Status      ChainStatus `json:"status"`
-	StartHeight uint64      `json:"startHeight"`
-	CreatedAt   time.Time   `json:"createdAt"`
-	StartedAt   *time.Time  `json:"startedAt,omitempty"`
+	ID          string
+	Name        string
+	ChainID     uint64
+	RPCEndpoint string
+	WSEndpoint  string
+	AdapterType string
+	Status      ChainStatus
+	StartHeight uint64
+	CreatedAt   time.Time
+	StartedAt   *time.Time
 }
 
 // ChainMetrics contains operational metrics for a chain.

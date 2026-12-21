@@ -196,7 +196,7 @@ func (c *Config) validateLog() error {
 // validateIndexer checks the ingest pipeline limits.
 func (c *Config) validateIndexer() error {
 	// Validate indexer configuration
-	if c.Indexer.QueueBlocks < 0 || c.Indexer.QueueBlocks > 65536 || c.Indexer.QueueMaxBytes < 0 {
+	if c.Indexer.QueueBlocks < 0 || c.Indexer.QueueBlocks > maxQueueBlocks || c.Indexer.QueueMaxBytes < 0 {
 		return fmt.Errorf("invalid acquisition queue limits")
 	}
 	if c.Indexer.AcquisitionQueue && !c.Indexer.StatePrefetch {

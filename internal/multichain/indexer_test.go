@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -130,10 +131,10 @@ func TestManagerChainStore(t *testing.T) {
 
 func TestChainIDValidation(t *testing.T) {
 	for _, id := range []string{"stablenet", "eth-mainnet", "chain_1", "a.b", "1"} {
-		require.True(t, ValidChainID(id), id)
+		require.True(t, config.ValidChainID(id), id)
 	}
 	for _, id := range []string{"", ".", "..", "../x", "a/b", `a\b`, ".hidden", "a b", "-x"} {
-		require.False(t, ValidChainID(id), id)
+		require.False(t, config.ValidChainID(id), id)
 		cfg := testChainConfig(id)
 		require.Error(t, cfg.Validate(), id)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
@@ -37,7 +38,7 @@ func (c listedChains) ListChains() []*multichain.ChainInfo { return c }
 func TestChainsResponseJSON(t *testing.T) {
 	on, off := true, false
 	blocks, bytesMax, batch := 128, int64(1<<20), 8
-	full := multichain.ChainConfig{
+	full := config.ChainConfig{
 		Feed:              &feed.Config{Module: "fake-module", Window: "fake-window"},
 		NodeFeedSocket:    "/fake/node-feed.sock",
 		CoalesceReads:     &on,
@@ -59,13 +60,13 @@ func TestChainsResponseJSON(t *testing.T) {
 		BatchSize:         9,
 		RPCTimeout:        11 * time.Second,
 	}
-	bare := multichain.ChainConfig{ID: "bare-chain", Name: "Bare Chain", RPCEndpoint: "not a url", ChainID: 1}
+	bare := config.ChainConfig{ID: "bare-chain", Name: "Bare Chain", RPCEndpoint: "not a url", ChainID: 1}
 
 	// Fixed times: the golden must not depend on when the test runs.
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	started := created.Add(time.Minute)
 	var infos listedChains
-	for i, cfg := range []multichain.ChainConfig{full, bare} {
+	for i, cfg := range []config.ChainConfig{full, bare} {
 		info := multichain.NewChainInstance(&cfg, nil, zap.NewNop()).Info()
 		info.CreatedAt = created
 		if i == 0 {

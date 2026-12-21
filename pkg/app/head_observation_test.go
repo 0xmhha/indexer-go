@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
 	"github.com/stretchr/testify/require"
@@ -50,7 +51,7 @@ func TestHeadObservationProductionHealthIsFresh(t *testing.T) {
 	app := newPreparedApp(t, proxy.URL, filepath.Join(t.TempDir(), "db"), true, 0)
 	t.Cleanup(app.Shutdown)
 	idx := &chainIndexer{app: app}
-	ci := multichain.NewChainInstance(&multichain.ChainConfig{ID: "head-test"}, nil, zap.NewNop())
+	ci := multichain.NewChainInstance(&config.ChainConfig{ID: "head-test"}, nil, zap.NewNop())
 	ci.Indexer = idx
 	head, err := idx.NodeHeight(t.Context())
 	require.NoError(t, err)

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/config"
-	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/nodefeed"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
@@ -240,10 +239,10 @@ func TestNodeFeedPerChainSettings(t *testing.T) {
 	cfg.RPC.RateLimit = 5
 	cfg.Source.NodeFeedSocket = "/tmp/global.sock"
 	app := &App{config: cfg}
-	child := app.chainAppConfig(&multichain.ChainConfig{ID: "arc", RPCEndpoint: "http://localhost", NodeFeedSocket: "/tmp/arc.sock"})
+	child := app.chainAppConfig(&config.ChainConfig{ID: "arc", RPCEndpoint: "http://localhost", NodeFeedSocket: "/tmp/arc.sock"})
 	require.Equal(t, "/tmp/arc.sock", child.Source.NodeFeedSocket)
 	require.Equal(t, float64(5), child.RPC.RateLimit)
-	other := app.chainAppConfig(&multichain.ChainConfig{ID: "other", RPCEndpoint: "http://localhost"})
+	other := app.chainAppConfig(&config.ChainConfig{ID: "other", RPCEndpoint: "http://localhost"})
 	require.Empty(t, other.Source.NodeFeedSocket)
 	require.Equal(t, "/tmp/global.sock", cfg.Source.NodeFeedSocket)
 }

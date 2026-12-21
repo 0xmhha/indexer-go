@@ -15,14 +15,13 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/config"
-	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
 	"github.com/0xmhha/indexer-go/pkg/capture"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
 	"github.com/0xmhha/indexer-go/pkg/window"
 )
 
-var testChainConfigForOps = multichain.ChainConfig{ID: "arc", Name: "arc", RPCEndpoint: "http://127.0.0.1:1", ChainID: 1}
+var testChainConfigForOps = config.ChainConfig{ID: "arc", Name: "arc", RPCEndpoint: "http://127.0.0.1:1", ChainID: 1}
 
 // impossibleFree is more free space than any test filesystem has.
 const impossibleFree = int64(1) << 60

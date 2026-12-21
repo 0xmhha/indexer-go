@@ -277,17 +277,47 @@ func (cr *chainRoutes) close() {
 	}
 }
 
+// chainResponse is one chain of GET /chains. Its fields are the whole
+// response: a chain configuration or status field is served only when it
+// is copied here (chainResponseOf).
+type chainResponse struct {
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	ChainID     uint64                 `json:"chainId"`
+	RPCEndpoint string                 `json:"rpcEndpoint"`
+	WSEndpoint  string                 `json:"wsEndpoint,omitempty"`
+	AdapterType string                 `json:"adapterType"`
+	Status      multichain.ChainStatus `json:"status"`
+	StartHeight uint64                 `json:"startHeight"`
+	CreatedAt   time.Time              `json:"createdAt"`
+	StartedAt   *time.Time             `json:"startedAt,omitempty"`
+}
+
+// chainResponseOf returns the served form of a chain. Node URLs keep only
+// their scheme and host: their user information, path and query often
+// carry credentials (many providers put the API key in the path or the
+// query).
+func chainResponseOf(info *multichain.ChainInfo) chainResponse {
+	return chainResponse{
+		ID:          info.ID,
+		Name:        info.Name,
+		ChainID:     info.ChainID,
+		RPCEndpoint: redactURL(info.RPCEndpoint),
+		WSEndpoint:  redactURL(info.WSEndpoint),
+		AdapterType: info.AdapterType,
+		Status:      info.Status,
+		StartHeight: info.StartHeight,
+		CreatedAt:   info.CreatedAt,
+		StartedAt:   info.StartedAt,
+	}
+}
+
 // list answers GET /chains with the registered chains.
-// list describes the registered chains. Node URLs keep only their scheme
-// and host: their user information, path and query often carry
-// credentials (many providers put the API key in the path or the query).
 func (cr *chainRoutes) list(w http.ResponseWriter, _ *http.Request) {
 	infos := cr.chains.ListChains()
-	out := make([]multichain.ChainInfo, len(infos))
+	out := make([]chainResponse, len(infos))
 	for i, info := range infos {
-		out[i] = *info
-		out[i].RPCEndpoint = redactURL(info.RPCEndpoint)
-		out[i].WSEndpoint = redactURL(info.WSEndpoint)
+		out[i] = chainResponseOf(info)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
