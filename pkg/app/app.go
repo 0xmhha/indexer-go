@@ -97,6 +97,9 @@ type App struct {
 	forceAdapterType string
 	// checkChain refuses a node the binary is not built for (nil: any).
 	checkChain ChainCheck
+	// bootstrapTrace receives the name of each bootstrap step as it starts
+	// (StartOptions.bootstrapTrace; nil: no tracing).
+	bootstrapTrace func(step string)
 }
 
 // NewApp creates and initializes a new application instance

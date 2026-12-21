@@ -39,6 +39,11 @@ type StartOptions struct {
 	// runs once the profile is selected, for every chain of the process.
 	CheckChain ChainCheck
 	Build      BuildInfo
+
+	// bootstrapTrace, when set, receives the name of each bootstrap step as
+	// it starts. Tests set it; it is nil otherwise, and chain Apps of
+	// multichain mode never get it.
+	bootstrapTrace func(step string)
 }
 
 // ChainCheck accepts or refuses the chain a run connects to: info is what

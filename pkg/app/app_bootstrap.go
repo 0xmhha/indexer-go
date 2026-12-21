@@ -41,6 +41,7 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 		enableGapMode:    opts.GapRecovery,
 		forceAdapterType: opts.Adapter,
 		checkChain:       opts.CheckChain,
+		bootstrapTrace:   opts.bootstrapTrace,
 	}
 	// A failed start releases what it opened (the database lock above all),
 	// so the caller can retry in the same process.
@@ -49,7 +50,7 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 			app.closeAfterFailedStart()
 		}
 	}()
-	if err := runBootstrap(context.Background(), app.bootstrapSteps()); err != nil {
+	if err := app.runBootstrap(context.Background(), app.bootstrapSteps()); err != nil {
 		return nil, err
 	}
 	return app, nil

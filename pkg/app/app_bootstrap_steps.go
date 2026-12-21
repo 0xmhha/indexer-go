@@ -33,15 +33,12 @@ const (
 	bootAPIServer          = "api_server"
 )
 
-// bootstrapTrace is an observation point for tests: when set, it receives
-// the name of each bootstrap step as the step starts. It is nil in
-// production, where tracing does nothing.
-var bootstrapTrace func(step string)
-
-// traceBootstrapStep reports that the bootstrap step name starts.
-func traceBootstrapStep(name string) {
-	if bootstrapTrace != nil {
-		bootstrapTrace(name)
+// traceBootstrapStep reports that the bootstrap step name starts to the
+// App's bootstrap trace, an observation point for tests. Without one
+// (production) it does nothing.
+func (a *App) traceBootstrapStep(name string) {
+	if a.bootstrapTrace != nil {
+		a.bootstrapTrace(name)
 	}
 }
 
@@ -55,9 +52,9 @@ type bootstrapStep struct {
 
 // runBootstrap runs steps in order and stops at the first that fails,
 // returning its error. The caller releases what the steps opened.
-func runBootstrap(ctx context.Context, steps []bootstrapStep) error {
+func (a *App) runBootstrap(ctx context.Context, steps []bootstrapStep) error {
 	for _, step := range steps {
-		traceBootstrapStep(step.name)
+		a.traceBootstrapStep(step.name)
 		if err := step.run(ctx); err != nil {
 			return err
 		}

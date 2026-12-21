@@ -32,26 +32,17 @@ var (
 	wantMultiChainSteps = []string{"operations", "mode", "multichain", "api_server"}
 )
 
-// traceBootstrap records the bootstrap steps newApp starts until the test
-// ends. The tests that use it do not run in parallel: the trace is package
-// state.
-func traceBootstrap(t *testing.T) *[]string {
-	t.Helper()
-	var steps []string
-	bootstrapTrace = func(step string) { steps = append(steps, step) }
-	t.Cleanup(func() { bootstrapTrace = nil })
-	return &steps
-}
-
-// newTracedApp runs newApp and returns the steps it started.
+// newTracedApp runs newApp with a bootstrap trace and returns the steps it
+// started.
 func newTracedApp(t *testing.T, cfg *config.Config, opts StartOptions) ([]string, *App, error) {
 	t.Helper()
-	steps := traceBootstrap(t)
+	var steps []string
+	opts.bootstrapTrace = func(step string) { steps = append(steps, step) }
 	a, err := newApp(cfg, zap.NewNop(), opts)
 	if a != nil {
 		t.Cleanup(a.Shutdown)
 	}
-	return append([]string(nil), *steps...), a, err
+	return steps, a, err
 }
 
 // singleChainConfig is a single-chain configuration of role reading the
@@ -191,6 +182,16 @@ func TestBootstrapStepsMultiChainRole(t *testing.T) {
 	}
 	t.Run("starts", func(t *testing.T) {
 		steps, a, err := newTracedApp(t, multi(t), StartOptions{})
+		require.NoError(t, err)
+		require.NotNil(t, a.multichain)
+		require.Equal(t, wantMultiChainSteps, steps)
+	})
+	t.Run("before the api role", func(t *testing.T) {
+		// Validation refuses node.role api in multichain mode; newApp does
+		// not validate, so the mode order decides: multichain comes first.
+		cfg := multi(t)
+		cfg.Node.Role = config.RoleAPI
+		steps, a, err := newTracedApp(t, cfg, StartOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, a.multichain)
 		require.Equal(t, wantMultiChainSteps, steps)
