@@ -8,7 +8,7 @@ import (
 
 var _ port.ExecutionStateReader = (*Store)(nil)
 
-func (s *Store) executionStatePoint(ctx context.Context) (port.ExecutionStatePoint, error) {
+func (s *ExecutionRepo) executionStatePoint(ctx context.Context) (port.ExecutionStatePoint, error) {
 	c, err := s.ExecutionStatus(ctx)
 	if err != nil {
 		return port.ExecutionStatePoint{}, err
@@ -24,7 +24,7 @@ func (s *Store) executionStatePoint(ctx context.Context) (port.ExecutionStatePoi
 	}
 	return port.ExecutionStatePoint{Ref: c.Visible, Root: c.Root}, nil
 }
-func (s *Store) VisibleExecutionAccount(ctx context.Context, addr execwire.Address) (v port.ExecutionAccountView, err error) {
+func (s *ExecutionRepo) VisibleExecutionAccount(ctx context.Context, addr execwire.Address) (v port.ExecutionAccountView, err error) {
 	err = s.ReadSnapshot(ctx, func(ctx context.Context) error {
 		var err error
 		v.ExecutionStatePoint, err = s.executionStatePoint(ctx)
@@ -36,7 +36,7 @@ func (s *Store) VisibleExecutionAccount(ctx context.Context, addr execwire.Addre
 	})
 	return v, err
 }
-func (s *Store) VisibleExecutionStorage(ctx context.Context, addr execwire.Address, slot execwire.Word) (v port.ExecutionStorageView, err error) {
+func (s *ExecutionRepo) VisibleExecutionStorage(ctx context.Context, addr execwire.Address, slot execwire.Word) (v port.ExecutionStorageView, err error) {
 	err = s.ReadSnapshot(ctx, func(ctx context.Context) error {
 		var err error
 		v.ExecutionStatePoint, err = s.executionStatePoint(ctx)
@@ -48,7 +48,7 @@ func (s *Store) VisibleExecutionStorage(ctx context.Context, addr execwire.Addre
 	})
 	return v, err
 }
-func (s *Store) VisibleExecutionCode(ctx context.Context, addr execwire.Address) (v port.ExecutionCodeView, err error) {
+func (s *ExecutionRepo) VisibleExecutionCode(ctx context.Context, addr execwire.Address) (v port.ExecutionCodeView, err error) {
 	err = s.ReadSnapshot(ctx, func(ctx context.Context) error {
 		var err error
 		v.ExecutionStatePoint, err = s.executionStatePoint(ctx)

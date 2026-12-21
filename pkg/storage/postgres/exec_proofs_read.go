@@ -11,7 +11,7 @@ import (
 
 var _ port.ExecutionProofReader = (*Store)(nil)
 
-func (s *Store) ExecutionProof(ctx context.Context, in port.ExecutionProofQuery) (out port.ExecutionProofView, err error) {
+func (s *ExecutionRepo) ExecutionProof(ctx context.Context, in port.ExecutionProofQuery) (out port.ExecutionProofView, err error) {
 	if in.Height > math.MaxInt64 || (in.Epoch == 0) != (in.Hash == (execwire.Hash{})) {
 		return out, port.ErrInvalidData
 	}
@@ -57,7 +57,7 @@ func (s *Store) ExecutionProof(ctx context.Context, in port.ExecutionProofQuery)
 		if e != nil {
 			return e
 		}
-		block, e := s.GetBlock(ctx, in.Height)
+		block, e := s.blocks.GetBlock(ctx, in.Height)
 		if e != nil {
 			return e
 		}

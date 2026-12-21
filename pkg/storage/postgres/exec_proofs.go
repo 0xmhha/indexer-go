@@ -15,7 +15,7 @@ import (
 
 var _ port.ExecutionProofWriter = (*Store)(nil)
 
-func (s *Store) ApplyExecutionProofs(ctx context.Context, chain execwire.Chain, r execwire.Result) error {
+func (s *ExecutionRepo) ApplyExecutionProofs(ctx context.Context, chain execwire.Chain, r execwire.Result) error {
 	scope, _ := ctx.Value(executionPartKey{}).(*executionPartScope)
 	if scope == nil || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed

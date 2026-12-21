@@ -32,7 +32,7 @@ func (s *Pool4Coordinator) executionReadBound(ctx context.Context) bool {
 
 // ReadSnapshot borrows the existing API reservation or pool; it opens no extra
 // pool. Execution mode is selected before API startup, never hot-enabled.
-func (s *Store) ReadSnapshot(ctx context.Context, read func(context.Context) error) error {
+func (s *ExecutionRepo) ReadSnapshot(ctx context.Context, read func(context.Context) error) error {
 	if read == nil {
 		return port.ErrInvalidData
 	}
@@ -79,7 +79,7 @@ func (s *Store) ReadSnapshot(ctx context.Context, read func(context.Context) err
 
 // executionReadConnection reuses an API reservation when supplied. The caller
 // must finish its transaction before returning this synchronous connection loan.
-func (s *Store) executionReadConnection(ctx context.Context) (*pgxpool.Conn, func(), error) {
+func (s *ExecutionRepo) executionReadConnection(ctx context.Context) (*pgxpool.Conn, func(), error) {
 	if reader, ok := ctx.Value(queryReaderKey{}).(*reservedQueryReader); ok && reader.owner == s.Pool4Coordinator {
 		return reader.acquire(ctx)
 	}

@@ -34,7 +34,7 @@ func validExecutionCode(code execwire.Code) error {
 	}
 	return nil
 }
-func (s *Store) ExecutionCodeAt(ctx context.Context, addr execwire.Address, height uint64) ([]byte, error) {
+func (s *ExecutionRepo) ExecutionCodeAt(ctx context.Context, addr execwire.Address, height uint64) ([]byte, error) {
 	if height > math.MaxInt64 {
 		return nil, port.ErrInvalidData
 	}
@@ -42,7 +42,7 @@ func (s *Store) ExecutionCodeAt(ctx context.Context, addr execwire.Address, heig
 	var hash []byte
 	err := s.q(ctx).QueryRow(ctx, "SELECT active_after,code_hash_after FROM state_contract_changes WHERE address=$1 AND height<=$2 ORDER BY height DESC,ordinal DESC LIMIT 1", addr[:], int64(height)).Scan(&active, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		full, e := s.executionFullCoverage(ctx, height)
+		full, e := s.lifecycle.executionFullCoverage(ctx, height)
 		if e != nil {
 			return nil, e
 		}
@@ -105,7 +105,7 @@ func executionCreationProofs(r execwire.Result, proofs []port.ExecutionCreation)
 	return out, nil
 }
 
-func (s *Store) writeExecutionContracts(ctx context.Context, c port.ExecutionControl, r execwire.Result, baseline bool, creations []port.ExecutionCreation) error {
+func (s *ExecutionRepo) writeExecutionContracts(ctx context.Context, c port.ExecutionControl, r execwire.Result, baseline bool, creations []port.ExecutionCreation) error {
 	bt := s.boundTx(ctx)
 	if bt == nil {
 		return port.ErrClosed

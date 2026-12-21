@@ -76,7 +76,7 @@ func scanActiveExecutionControl(row pgx.Row) (port.ExecutionControl, error) {
 	}
 	return c, err
 }
-func (s *Store) InitExecution(ctx context.Context, cfg port.ExecutionConfig) error {
+func (s *ExecutionRepo) InitExecution(ctx context.Context, cfg port.ExecutionConfig) error {
 	if s.executionReadBound(ctx) {
 		return port.ErrReadOnly
 	}
@@ -114,7 +114,7 @@ func (s *Store) InitExecution(ctx context.Context, cfg port.ExecutionConfig) err
 		}
 		bt := &blockTx{owner: s.Pool4Coordinator, tx: tx}
 		bound := context.WithValue(ctx, blockTxKey{}, bt)
-		block, err := s.GetBlock(bound, cfg.Anchor.Height)
+		block, err := s.blocks.GetBlock(bound, cfg.Anchor.Height)
 		if errors.Is(err, port.ErrNotFound) {
 			return port.ErrExecutionCoverage
 		}
@@ -124,7 +124,7 @@ func (s *Store) InitExecution(ctx context.Context, cfg port.ExecutionConfig) err
 		if execwire.Hash(block.Hash) != cfg.Anchor.Hash || execwire.Hash(block.StateRoot) != cfg.AnchorRoot {
 			return port.ErrExecutionConflict
 		}
-		if h, err := s.GetLatestHeight(bound); err == nil && h != cfg.Anchor.Height {
+		if h, err := s.blocks.GetLatestHeight(bound); err == nil && h != cfg.Anchor.Height {
 			return port.ErrExecutionConflict
 		} else if err != nil && !errors.Is(err, port.ErrNotFound) {
 			return err
@@ -140,7 +140,7 @@ func (s *Store) InitExecution(ctx context.Context, cfg port.ExecutionConfig) err
 				return err
 			}
 		}
-		if err := s.SetLatestHeight(bound, cfg.Anchor.Height); err != nil {
+		if err := s.blocks.SetLatestHeight(bound, cfg.Anchor.Height); err != nil {
 			return err
 		}
 		return bt.flush(ctx)
@@ -150,7 +150,7 @@ func (s *Store) InitExecution(ctx context.Context, cfg port.ExecutionConfig) err
 	}
 	return err
 }
-func (s *Store) ExecutionStatus(ctx context.Context) (port.ExecutionControl, error) {
+func (s *ExecutionRepo) ExecutionStatus(ctx context.Context) (port.ExecutionControl, error) {
 	return scanExecutionControl(s.q(ctx).QueryRow(ctx, executionControlSQL))
 }
 func scanExecutionPart(row pgx.Row) (port.ExecutionPart, error) {
@@ -170,14 +170,14 @@ func scanExecutionPart(row pgx.Row) (port.ExecutionPart, error) {
 
 const executionPartColumns = "writer,generation,height,hash,parent,digest"
 
-func (s *Store) ExecutionCursor(ctx context.Context, writer port.ExecutionWriter) (port.ExecutionPart, error) {
+func (s *ExecutionRepo) ExecutionCursor(ctx context.Context, writer port.ExecutionWriter) (port.ExecutionPart, error) {
 	if !validExecutionWriter(writer) {
 		return port.ExecutionPart{}, port.ErrInvalidData
 	}
 	p, err := scanExecutionPart(s.q(ctx).QueryRow(ctx, "SELECT "+executionPartColumns+" FROM exec_cursors WHERE writer=$1", string(writer)))
 	return p, notFound(err)
 }
-func (s *Store) ExecutionParts(ctx context.Context, height uint64) ([]port.ExecutionPart, error) {
+func (s *ExecutionRepo) ExecutionParts(ctx context.Context, height uint64) ([]port.ExecutionPart, error) {
 	c, err := s.ExecutionStatus(ctx)
 	if err != nil {
 		return nil, err

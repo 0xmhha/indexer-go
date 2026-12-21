@@ -16,7 +16,7 @@ var _ port.ExecutionBalanceJournal = (*Store)(nil)
 
 // ValidateExecutionBalances accepts only a complete, exact journal inside the
 // candidate publication transaction. Seven part proofs are checked by its owner.
-func (s *Store) ValidateExecutionBalances(ctx context.Context, height uint64, hash common.Hash, changes []port.ExecutionBalanceChange) error {
+func (s *ExecutionRepo) ValidateExecutionBalances(ctx context.Context, height uint64, hash common.Hash, changes []port.ExecutionBalanceChange) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (s *Store) ValidateExecutionBalances(ctx context.Context, height uint64, ha
 
 // Execution balances have one authority. Even a stale/poisoned legacy projection
 // cannot override the as-of-visible journal. No genesis RPC fallback is used.
-func (s *Store) executionBalance(ctx context.Context, addr common.Address, height uint64) (balance *big.Int, err error) {
+func (s *ExecutionRepo) executionBalance(ctx context.Context, addr common.Address, height uint64) (balance *big.Int, err error) {
 	err = s.ReadSnapshot(ctx, func(ctx context.Context) error {
 		point, e := s.executionStatePoint(ctx)
 		if e != nil {
@@ -92,7 +92,7 @@ func (s *Store) executionBalance(ctx context.Context, addr common.Address, heigh
 	return balance, err
 }
 
-func (s *Store) executionBalanceHistory(ctx context.Context, addr common.Address, from, to uint64, page port.Page) (out []port.BalanceSnapshot, next string, err error) {
+func (s *ExecutionRepo) executionBalanceHistory(ctx context.Context, addr common.Address, from, to uint64, page port.Page) (out []port.BalanceSnapshot, next string, err error) {
 	err = s.ReadSnapshot(ctx, func(ctx context.Context) error {
 		point, e := s.executionStatePoint(ctx)
 		if e != nil {

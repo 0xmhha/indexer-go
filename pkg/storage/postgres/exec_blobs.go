@@ -17,7 +17,7 @@ import (
 var _ port.ExecutionBlobWriter = (*Store)(nil)
 var _ port.ExecutionBlobReader = (*Store)(nil)
 
-func (s *Store) ApplyExecutionBlobs(ctx context.Context, chain execwire.Chain, r execwire.Result, b *model.Block) error {
+func (s *ExecutionRepo) ApplyExecutionBlobs(ctx context.Context, chain execwire.Chain, r execwire.Result, b *model.Block) error {
 	scope, _ := ctx.Value(executionPartKey{}).(*executionPartScope)
 	if scope == nil || !scope.active.Load() || s.boundTx(ctx) == nil {
 		return port.ErrClosed

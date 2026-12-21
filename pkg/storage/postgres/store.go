@@ -68,6 +68,7 @@ type Store struct {
 	*TxReceiptLogRepo
 	*ReorgRepo
 	*OutboxRepo
+	*ExecutionRepo
 
 	// orphans is how the execution rewind archives the blocks it rolls
 	// back (the ReorgRepo); ExecutionRepo takes it as a field.
@@ -124,6 +125,10 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	// TxReceiptLogRepo: history.Source needs GetReceiptsByBlockNumber and
 	// port.BlockReader needs GetTransaction) and the execution balances
 	// (still methods of Store) through their consumer interfaces.
+	// The execution methods that moved take blocks and receipts through
+	// consumer interfaces, and the rewind and coverage checks of the files
+	// still on Store (executionLifecycle) until those move too.
+	s.ExecutionRepo = &ExecutionRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts, lifecycle: s}
 	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: s, tokens: tokens, execution: s}
 	return s
 }
