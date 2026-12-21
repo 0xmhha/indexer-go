@@ -204,8 +204,12 @@ func ConvertTx(tx *types.Transaction) (*model.Transaction, error) {
 	return m, nil
 }
 
-// BlockToGeth converts a stored block for a legacy read method.
-func BlockToGeth(m *model.Block) (*types.Block, error) {
+// HeaderToGeth converts a block's header for a legacy read method or an
+// event. The header's Hash() follows the Ethereum rule, which is not the
+// chain's block hash for every chain (StableNet WBFT headers): take the hash
+// from the model. Header extensions the go-ethereum header has no field for
+// (evm.header) are left out.
+func HeaderToGeth(m *model.Block) *types.Header {
 	h := &types.Header{
 		ParentHash:       m.ParentHash,
 		UncleHash:        m.UncleHash,
@@ -232,6 +236,12 @@ func BlockToGeth(m *model.Block) (*types.Block, error) {
 	if h.Difficulty == nil {
 		h.Difficulty = new(big.Int)
 	}
+	return h
+}
+
+// BlockToGeth converts a stored block for a legacy read method.
+func BlockToGeth(m *model.Block) (*types.Block, error) {
+	h := HeaderToGeth(m)
 	body := types.Body{Transactions: make([]*types.Transaction, 0, len(m.Transactions))}
 	for i, mt := range m.Transactions {
 		tx, err := TxToGeth(mt)
