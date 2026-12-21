@@ -24,7 +24,7 @@
 | V2-P0-8 | 목록 `offset` 상한(결정 D16) | [v2-p0-8](v2-p0-8/plan.md) | DONE (#299, `e011765`) |
 | V2-P1 | 데드코드 제거, App/Config 분해, AST 경계 게이트 | [v2-p1](v2-p1/plan.md) | DONE a/b (#278, `b9eba47`), f (#308, `68d04a3`), c (#309, `d492863`), d (#311, `550c5ff`), e (#314, `b7d5820`), g0 (#316, `503dff5`), g1 (#318, `5df333f`), g2 (#320, `4a8b35f`), g3 (#322, `d40188b`), g4 (#325, `edf9d9d`). 마감 검증 통과([validation](v2-p1/validation.md)) |
 | V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`), e4-2 (#296, `d844dd7`), e4-4 (#298, `2fdb5b7`), D14 이동 (#300, `7a5f64a`), e3 (#295, `5677f3b`), b (#327, `b3b2958`), e5 (#328, `635154a`). 함께 머지: 결정·e4 설계 기록 (#280, `2858a5b`), Arc 마커 동기화 (#290, `21fd02f`). 마감 검증 통과([validation](v2-p2/validation.md)) |
-| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | DONE. 0~2 (#284, `5bc0e5d`), 3 (#301, `04a1285`), 4 (#304, `402ede5`), 5 (#306, `1a9004b`), 6 (#310, `c5168e9`), 7 (#312, `74cf728`), 8 (#313, `01f5ba4`), 9 (#315, `fd7d8a4`), 10 (#317, `9a233c3`), 11 (#319, `fbc2364`), 12 (#321, `55ca71a`), 13 (#323, `e06b250`) |
+| V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | DONE. 0~2 (#284, `5bc0e5d`), 3 (#301, `04a1285`), 4 (#304, `402ede5`), 5 (#306, `1a9004b`), 6 (#310, `c5168e9`), 7 (#312, `74cf728`), 8 (#313, `01f5ba4`), 9 (#315, `fd7d8a4`), 10 (#317, `9a233c3`), 11 (#319, `fbc2364`), 12 (#321, `55ca71a`), 13 (#323, `e06b250`). 마감 검증: 검증서 §3 항목 8개 중 7개 충족. 미충족 1개는 `TestPool4NonStarvationUnderQueryEngine`이며 계획 §9대로 P3B-9에서 만든다([closing-validation](v2-p3a/closing-validation.md)) |
 | V2-P3B | PostgreSQL 정규화, `pkg/query` (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
@@ -132,6 +132,8 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - P1-g1 특성화에서 발견(잠재 위험, 운영 코드에 쓰는 곳 없음): `chainAppConfig`가 설정을 얕게 복사한다(`cfg := *s.config`). `API.AllowedOrigins`, `TrustedProxies`, `Keys`, `KeyScopes`, `Notifications.OperatorLabels` 등은 전역 설정과 다른 체인이 같은 배열과 맵을 쓰고, `RPC.FallbackEndpoints`와 `Source.Feed`는 체인 항목과 같은 것을 쓴다. 한 체인이 이 값을 고치면 다른 체인에도 보인다. 깊은 복사나 읽기 전용 보장을 V2-P0-6의 후속으로 정한다.
 - P1-e 후속: `ManagerConfig` 매핑 테스트가 `reflect`와 `unsafe`로 비공개 필드를 읽는다. `ManagerConfig`를 만드는 코드를 순수 함수로 빼면 `unsafe` 없이 시험할 수 있다.
 - P3A-13 후속: `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 인터페이스 값으로 들어간다. 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`에 나뉘어 있어서다. 두 저장소를 묶는 작은 어댑터를 두면 저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일이 없어진다.
+- P3A 마감 검증 후속: `knownTokens`와 `tokenFetcher` 필드가 아직 `Pool4Coordinator`에 있다. `TokenRepo`로 옮긴다(#327 리뷰 I1과 같은 항목). `TestStoreIsFacadeOnly`는 저장소 필드가 `*Store`를 들고 있는지 보지 않는다. 위 어댑터 작업과 함께 게이트를 보강한다(의견).
+- P3A 마감 검증 후속: 단계 4~13에는 `review-N.md`와 `validation-N.md`가 없다. 소급해 쓸지 `closing-validation.md`로 갈음할지 정한다.
 - P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
 - `App`의 운영 감시 필드 묶음(`opsMonitor`, `observation`, `ownObservation`, `rawObserver`, `haltMu`, `haltRun`과 `shutdown.statsDetach`)이 다섯 파일에 흩어져 있다. 다음 분해 후보다 (V2-P1 마감 검증).
 - `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증).

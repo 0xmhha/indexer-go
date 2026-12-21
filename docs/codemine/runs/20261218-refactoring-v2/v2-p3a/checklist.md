@@ -7,36 +7,36 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 ## P3A-0 증명 도구 (PG)
 
 - [ ] 착수 때 `git rev-parse HEAD`가 `1d6f8ee` 이후 main인지 확인하고 `plan.md` 2장의 숫자(306, 259, 62, 275)를 다시 센다.
-- [ ] `Open`(`store.go:85-136`)에서 `Store` 조립을 `newStore(pool, schema, opts)`로 뽑는다. 동작 변경 없음.
-- [ ] 테스트 전용 `countingTracer`(`QueryTracer`와 `BatchTracer`)와 `openCountingStore`를 만든다. 운영 코드의 `queryObserver`는 건드리지 않는다.
-- [ ] `TestStoreMethodSetUnchanged`와 `testdata/store-methods.txt`(HEAD 기준 공개 메서드 259개)를 만든다.
-- [ ] `TestOnlyOnePoolIsCreated`(AST)를 만든다.
-- [ ] RED 테스트를 쓴다. `TestGetTransactionsOneRoundTrip`, `TestGetReceiptsOneRoundTrip`, `TestSingleWritesShareOneBatch`. 실제로 실패하는 출력(100회, 건수만큼)을 `progress.md`에 붙인다.
-- [ ] HEAD에서 `porttest.Run`, `TestPostgresMatchesPebble`, 골든 3종, 스모크 11개를 돌려 기준 통과 수와 Skip 수를 기록한다.
+- [x] `Open`(`store.go:85-136`)에서 `Store` 조립을 `newStore(pool, schema, opts)`로 뽑는다. 동작 변경 없음.
+- [x] 테스트 전용 `countingTracer`(`QueryTracer`와 `BatchTracer`)와 `openCountingStore`를 만든다. 운영 코드의 `queryObserver`는 건드리지 않는다.
+- [x] `TestStoreMethodSetUnchanged`와 `testdata/store-methods.txt`(HEAD 기준 공개 메서드 259개)를 만든다.
+- [x] `TestOnlyOnePoolIsCreated`(AST)를 만든다.
+- [x] RED 테스트를 쓴다. `TestGetTransactionsOneRoundTrip`, `TestGetReceiptsOneRoundTrip`, `TestSingleWritesShareOneBatch`. 실제로 실패하는 출력(100회, 건수만큼)을 `progress.md`에 붙인다.
+- [x] HEAD에서 `porttest.Run`, `TestPostgresMatchesPebble`, 골든 3종, 스모크 11개를 돌려 기준 통과 수와 Skip 수를 기록한다.
 
 ## P3A-1 배치 조회 (PG)
 
-- [ ] 옛 루프 구현을 `batch_reference_test.go`에 복사한다.
-- [ ] `TestBatchReadsMatchLoop`, `TestBatchReadsFirstErrorByIndex`를 쓴다(중복, 누락, 손상 `data`, 빈 입력, 10,001개).
-- [ ] `GetTransactions`를 `ANY($1)` 한 쿼리로 바꾼다(`blocks.go:250`). `exec_visible_transactions` 뷰를 쓴다.
-- [ ] `GetReceipts`를 바꾼다(`blocks.go:268`). `exec_visible_receipts` 뷰를 쓴다.
-- [ ] `maxHashesPerQuery = 10000` 상수와 doc comment를 쓴다.
-- [ ] RED 테스트가 GREEN이 되는 출력(1회)을 기록한다.
-- [ ] `porttest` `BatchReads`, `BatchReadsReportMissing`이 통과한다.
-- [ ] 호출부 `unbounded_queries.go:147`, `resolvers_address.go:129`의 동작이 그대로임을 `pkg/api/graphql` 테스트로 확인한다.
+- [x] 옛 루프 구현을 `batch_reference_test.go`에 복사한다.
+- [x] `TestBatchReadsMatchLoop`, `TestBatchReadsFirstErrorByIndex`를 쓴다(중복, 누락, 손상 `data`, 빈 입력, 10,001개).
+- [x] `GetTransactions`를 `ANY($1)` 한 쿼리로 바꾼다(`blocks.go:250`). `exec_visible_transactions` 뷰를 쓴다.
+- [x] `GetReceipts`를 바꾼다(`blocks.go:268`). `exec_visible_receipts` 뷰를 쓴다.
+- [x] `maxHashesPerQuery = 10000` 상수와 doc comment를 쓴다.
+- [x] RED 테스트가 GREEN이 되는 출력(1회)을 기록한다.
+- [x] `porttest` `BatchReads`, `BatchReadsReportMissing`이 통과한다.
+- [x] 호출부 `unbounded_queries.go:147`, `resolvers_address.go:129`의 동작이 그대로임을 `pkg/api/graphql` 테스트로 확인한다.
 
 ## P3A-2 queueExec (PG)
 
-- [ ] `queueExec`를 `pending.go`에 만든다(`sendBatch`의 `pendingTx` 분기와 같은 방식).
-- [ ] `TestQueueExecReadsOwnWrites`, `TestQueueExecOutsideBlockTxIsAtomic`, `TestQueueExecErrorFailsCommit`을 쓴다.
-- [ ] `userop.go:112`를 바꾼다.
-- [ ] `setcode.go:115`, `setcode.go:202`를 바꾼다.
-- [ ] `tokens.go:67, 73, 87, 151`을 바꾼다.
-- [ ] `address.go:138, 309, 317`을 바꾼다.
-- [ ] 결과를 읽는 `Exec`(`blocks.go:54-59`, `exec_contracts.go:129`, `capture.go:270`)를 바꾸지 않았음을 `git diff`로 확인한다.
-- [ ] `TestSingleWritesShareOneBatch`가 GREEN이다. 지점별 왕복 전후 수를 표로 기록한다. 늘어난 지점이 0이어야 한다.
-- [ ] 오류 시점 차이를 호출부에서 찾는다. 오류 문자열이나 메서드 이름에 의존하는 곳을 `grep`으로 확인하고 결과를 기록한다.
-- [ ] `TestExecutionPublicationPostFreshGenerationFenceAndQueuedError`와 `opsguard` 분류 테스트가 통과한다.
+- [x] `queueExec`를 `pending.go`에 만든다(`sendBatch`의 `pendingTx` 분기와 같은 방식).
+- [x] `TestQueueExecReadsOwnWrites`, `TestQueueExecOutsideBlockTxIsAtomic`, `TestQueueExecErrorFailsCommit`을 쓴다.
+- [x] `userop.go:112`를 바꾼다.
+- [x] `setcode.go:115`, `setcode.go:202`를 바꾼다.
+- [x] `tokens.go:67, 73, 87, 151`을 바꾼다.
+- [x] `address.go:138, 309, 317`을 바꾼다.
+- [x] 결과를 읽는 `Exec`(`blocks.go:54-59`, `exec_contracts.go:129`, `capture.go:270`)를 바꾸지 않았음을 `git diff`로 확인한다.
+- [x] `TestSingleWritesShareOneBatch`가 GREEN이다. 지점별 왕복 전후 수를 표로 기록한다. 늘어난 지점이 0이어야 한다.
+- [x] 오류 시점 차이를 호출부에서 찾는다. 오류 문자열이나 메서드 이름에 의존하는 곳을 `grep`으로 확인하고 결과를 기록한다.
+- [x] `TestExecutionPublicationPostFreshGenerationFenceAndQueuedError`와 `opsguard` 분류 테스트가 통과한다.
 
 ## P3A-3 Coordinator 추출 (PG, race)
 
