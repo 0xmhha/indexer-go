@@ -30,25 +30,32 @@ func (a *App) initAPINode(ctx context.Context) error {
 	if a.config.Verifier.Enabled {
 		a.logger.Warn("verifier.enabled is ignored by an API process: contract verification stores its results")
 	}
+	traceBootstrapStep(bootStorage)
 	if err := a.initStorageOnly(ctx); err != nil {
 		return err
 	}
+	traceBootstrapStep(bootEventBus)
 	a.initEventBus()
 	// The notification API (settings, history): the service is not started
 	// here, the indexing process delivers and reloads the settings.
+	traceBootstrapStep(bootNotifications)
 	if err := a.initNotificationService(); err != nil {
 		return fmt.Errorf("failed to initialize notification service: %w", err)
 	}
+	traceBootstrapStep(bootClient)
 	if err := a.initClient(); err != nil {
 		return err
 	}
+	traceBootstrapStep(bootConnection)
 	if err := a.testConnection(ctx); err != nil {
 		return err
 	}
+	traceBootstrapStep(bootGenesisResolver)
 	if g, ok := a.storage.(storage.GenesisBalanceConfigurer); ok {
 		g.SetGenesisBalanceResolver(a.client)
 	}
 
+	traceBootstrapStep(bootChangeStream)
 	ob, ok := a.storage.(port.Outbox)
 	if !ok || !a.config.EventBus.Outbox || a.eventBus == nil {
 		a.logger.Warn("No change stream: GraphQL subscriptions of this API process receive no events (eventbus.outbox)")
