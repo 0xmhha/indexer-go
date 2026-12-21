@@ -25,7 +25,7 @@ func scanExecutionReorgCheck(row pgx.Row) (port.ExecutionReorgCheck, error) {
 	copy(c.Root[:], root)
 	return c, nil
 }
-func (s *Store) BeginExecutionReorgCheck(ctx context.Context) (port.ExecutionReorgCheck, error) {
+func (s *ExecutionRepo) BeginExecutionReorgCheck(ctx context.Context) (port.ExecutionReorgCheck, error) {
 	var result port.ExecutionReorgCheck
 	if err := s.rewindWriteAllowed(ctx); err != nil {
 		return result, err
@@ -69,6 +69,6 @@ func (s *Store) BeginExecutionReorgCheck(ctx context.Context) (port.ExecutionReo
 	})
 	return result, err
 }
-func (s *Store) ExecutionReorgCheckStatus(ctx context.Context) (port.ExecutionReorgCheck, error) {
+func (s *ExecutionRepo) ExecutionReorgCheckStatus(ctx context.Context) (port.ExecutionReorgCheck, error) {
 	return scanExecutionReorgCheck(s.q(ctx).QueryRow(ctx, executionReorgCheckSQL))
 }

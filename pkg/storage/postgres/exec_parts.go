@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) WriteExecutionPart(ctx context.Context, p port.ExecutionPart, apply func(context.Context) error) error {
+func (s *ExecutionRepo) WriteExecutionPart(ctx context.Context, p port.ExecutionPart, apply func(context.Context) error) error {
 	if s.executionReadBound(ctx) {
 		return port.ErrReadOnly
 	}

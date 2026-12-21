@@ -51,7 +51,7 @@ func (s *ExecutionRepo) ExecutionStorageAt(ctx context.Context, addr execwire.Ad
 		return value, nil
 	}
 	if data == nil {
-		full, e := s.lifecycle.executionFullCoverage(ctx, height)
+		full, e := s.executionFullCoverage(ctx, height)
 		if e != nil {
 			return value, e
 		}
@@ -240,7 +240,7 @@ func (s *ExecutionRepo) writeExecutionStorage(ctx context.Context, c port.Execut
 					known = true
 				}
 				if !known {
-					full, e := s.lifecycle.executionFullCoverage(ctx, c.Anchor.Height)
+					full, e := s.executionFullCoverage(ctx, c.Anchor.Height)
 					if e != nil {
 						return e
 					}

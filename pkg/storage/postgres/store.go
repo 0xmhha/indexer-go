@@ -69,10 +69,6 @@ type Store struct {
 	*ReorgRepo
 	*OutboxRepo
 	*ExecutionRepo
-
-	// orphans is how the execution rewind archives the blocks it rolls
-	// back (the ReorgRepo); ExecutionRepo takes it as a field.
-	orphans orphanArchiver
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -120,15 +116,14 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 		KVRepo: &KVRepo{Pool4Coordinator: c}, CaptureRepo: &CaptureRepo{Pool4Coordinator: c},
 		AARepo: &AARepo{Pool4Coordinator: c}, ContractRepo: &ContractRepo{Pool4Coordinator: c},
 		TokenRepo: tokens, BlockRepo: blocks, TxReceiptLogRepo: receipts,
-		ReorgRepo: reorgs, OutboxRepo: &OutboxRepo{Pool4Coordinator: c}, orphans: reorgs}
+		ReorgRepo: reorgs, OutboxRepo: &OutboxRepo{Pool4Coordinator: c}}
 	// The address reads take the block reads (which span BlockRepo and
 	// TxReceiptLogRepo: history.Source needs GetReceiptsByBlockNumber and
 	// port.BlockReader needs GetTransaction) and the execution balances
 	// (still methods of Store) through their consumer interfaces.
-	// The execution methods that moved take blocks and receipts through
-	// consumer interfaces, and the rewind and coverage checks of the files
-	// still on Store (executionLifecycle) until those move too.
-	s.ExecutionRepo = &ExecutionRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts, lifecycle: s}
+	// The execution methods that moved take blocks, receipts and the orphan
+	// archive through consumer interfaces.
+	s.ExecutionRepo = &ExecutionRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts, orphans: reorgs}
 	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: s, tokens: tokens, execution: s}
 	return s
 }
