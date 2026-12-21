@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/storage/history"
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -33,9 +34,15 @@ func (s *Pool4Coordinator) SetTokenMetadataFetcher(fetcher port.TokenMetadataFet
 	s.tokenFetcher = fetcher
 }
 
+// SetKnownTokens sets the token metadata the chain profile defines, which
+// GetTokenBalances uses before stored metadata (storage.KnownTokensConfigurer).
+func (s *Pool4Coordinator) SetKnownTokens(known map[common.Address]chains.KnownToken) {
+	s.knownTokens = known
+}
+
 // describeToken fills in a token balance's metadata (history.DescribeToken).
 func (s *TokenRepo) describeToken(ctx context.Context, tb *port.TokenBalance) {
-	history.DescribeToken(ctx, tb, s, s.tokenFetcher, s.logger)
+	history.DescribeToken(ctx, tb, s.knownTokens, s, s.tokenFetcher, s.logger)
 }
 
 // ========== Genesis allocation ==========

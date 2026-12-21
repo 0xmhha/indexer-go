@@ -3,9 +3,6 @@ package systemcontracts
 import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
-
-	"github.com/0xmhha/indexer-go/internal/constants"
-	"github.com/0xmhha/indexer-go/pkg/chains"
 )
 
 // System Contract Addresses for StableOne chain
@@ -56,36 +53,6 @@ func GetSystemContractName(addr common.Address) string {
 		return name
 	}
 	return ""
-}
-
-// SystemContractTokenMetadata contains pre-defined metadata for system contracts
-type SystemContractTokenMetadata struct {
-	Name     string
-	Symbol   string
-	Decimals int
-}
-
-// SystemContractTokenMetadataMap maps system contract addresses to their token metadata
-var SystemContractTokenMetadataMap = map[common.Address]SystemContractTokenMetadata{
-	NativeCoinAdapterAddress: {
-		Name:     constants.DefaultNativeTokenName,
-		Symbol:   constants.DefaultNativeTokenSymbol,
-		Decimals: constants.DefaultNativeTokenDecimals,
-	},
-}
-
-func init() {
-	for addr, m := range SystemContractTokenMetadataMap {
-		chains.RegisterKnownToken(addr, chains.KnownToken{Name: m.Name, Symbol: m.Symbol, Decimals: m.Decimals})
-	}
-}
-
-// GetSystemContractTokenMetadata returns token metadata for a system contract
-func GetSystemContractTokenMetadata(addr common.Address) *SystemContractTokenMetadata {
-	if metadata, ok := SystemContractTokenMetadataMap[addr]; ok {
-		return &metadata
-	}
-	return nil
 }
 
 // =============================================================================

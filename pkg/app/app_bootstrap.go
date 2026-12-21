@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/client"
@@ -111,6 +112,7 @@ func (a *App) testConnection(ctx context.Context) error {
 	}
 
 	a.logger.Info("Connected to chain", zap.String("chain_id", chainID.String()))
+	a.chainID = chainID
 	if svc, ok := a.notificationService.(interface{ SetChainID(uint64) }); ok && chainID.IsUint64() {
 		svc.SetChainID(chainID.Uint64())
 	}
@@ -226,6 +228,40 @@ func (a *App) configureNotificationsForChain() {
 	if addr, ok := chains.NativeCoinContract(a.profile); ok {
 		svc.SetNonTokenTransferContracts(addr)
 	}
+}
+
+// configureKnownTokens gives the store the token metadata the chain
+// profile defines on the node's chain (chains.KnownTokenProfile), which
+// GetTokenBalances uses before stored or fetched metadata. It runs after the
+// profile is selected and the chain id read, before the API serves reads.
+func (a *App) configureKnownTokens() error {
+	if a.profile == nil || a.chainID == nil {
+		return nil
+	}
+	return injectKnownTokens(a.storage, a.profile, a.chainID)
+}
+
+// injectKnownTokens gives store the token metadata profile defines on the
+// chain chainID. A profile that defines none changes nothing. When it
+// defines some, a chain id over 64 bits or a store that cannot take them
+// is an error: the definitions would otherwise be lost without notice.
+func injectKnownTokens(store storage.Storage, profile chains.Profile, chainID *big.Int) error {
+	if !chainID.IsUint64() {
+		if !chains.DefinesKnownTokens(profile) {
+			return nil
+		}
+		return fmt.Errorf("chain profile %s defines token metadata per 64-bit chain id; the node's chain id %s does not fit", profile.ID(), chainID)
+	}
+	known := chains.KnownTokensOf(profile, chainID.Uint64())
+	if len(known) == 0 {
+		return nil
+	}
+	s, ok := store.(storage.KnownTokensConfigurer)
+	if !ok {
+		return fmt.Errorf("chain profile %s defines token metadata the %T store cannot take", profile.ID(), store)
+	}
+	s.SetKnownTokens(known)
+	return nil
 }
 
 // initNotificationService initializes the notification service if enabled

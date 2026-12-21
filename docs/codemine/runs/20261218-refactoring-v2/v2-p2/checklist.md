@@ -24,11 +24,11 @@
 
 ## V2-P2-b KnownToken 격리
 
-- [ ] 사용자 결정 D5를 받는다.
-- [ ] RED: 두 프로필이 같은 주소에 다른 정의를 두는 멀티체인 테스트.
-- [ ] 결정한 키로 `RegisterKnownToken`/조회 API를 바꾸고 `x/stablenet/systemcontracts/constants.go:79`의 등록을 옮긴다.
-- [ ] `history.DescribeToken`이 주입된 조회 함수를 쓰게 한다. `pkg/storage/pebble_helpers.go:18`, `pkg/storage/postgres/assembly.go:36`의 변경은 최소로 하고 P3A에 알린다.
-- [ ] `known_tokens_test.go`, `porttest`, `token_metadata_test.go`가 통과한다.
+- [x] 사용자 결정 D5를 받는다. 근거: [README](../README.md) "2026-12-18 V2-P2 D5".
+- [x] RED: 두 프로필이 같은 주소에 다른 정의를 두는 멀티체인 테스트.
+- [x] 결정한 키로 `RegisterKnownToken`/조회 API를 바꾸고 `x/stablenet/systemcontracts/constants.go:79`의 등록을 옮긴다.
+- [x] `history.DescribeToken`이 주입된 조회 함수를 쓰게 한다. `pkg/storage/pebble_helpers.go:18`, `pkg/storage/postgres/assembly.go:36`의 변경은 최소로 하고 P3A에 알린다.
+- [x] `known_tokens_test.go`, `porttest`, `token_metadata_test.go`가 통과한다.
 
 ## V2-P2-c wbft capability
 

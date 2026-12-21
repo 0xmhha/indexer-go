@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"runtime"
 	"sync"
@@ -64,8 +65,9 @@ type Profile struct {
 	binaryReceiptDecoder BinaryReceiptDecoder
 	blobSchedule         BlobSchedule
 
-	accounting chains.NativeAccounting
-	nativeCoin *common.Address
+	accounting  chains.NativeAccounting
+	nativeCoin  *common.Address
+	knownTokens func(chainID uint64) map[common.Address]chains.KnownToken
 }
 
 // Option configures a Profile.
@@ -117,6 +119,25 @@ func (p *Profile) NativeCoinContract() (common.Address, bool) {
 		return common.Address{}, false
 	}
 	return *p.nativeCoin, true
+}
+
+// WithKnownTokens declares the token metadata the chain defines itself
+// (chains.KnownTokenProfile): f returns it for a chain id, nil for none.
+func WithKnownTokens(f func(chainID uint64) map[common.Address]chains.KnownToken) Option {
+	return func(p *Profile) { p.knownTokens = f }
+}
+
+// DefinesKnownTokens implements chains.KnownTokensDefiner: whether
+// WithKnownTokens was given.
+func (p *Profile) DefinesKnownTokens() bool { return p.knownTokens != nil }
+
+// KnownTokens implements chains.KnownTokenProfile. The returned map is a
+// copy the caller owns.
+func (p *Profile) KnownTokens(chainID uint64) map[common.Address]chains.KnownToken {
+	if p.knownTokens == nil {
+		return nil
+	}
+	return maps.Clone(p.knownTokens(chainID))
 }
 
 // NativeAccounting implements chains.AccountingProfile.

@@ -22,6 +22,7 @@ const (
 	bootClient             = "client"
 	bootNotificationChain  = "notification_chain"
 	bootConnection         = "connection"
+	bootKnownTokens        = "known_tokens"
 	bootStorageComplete    = "storage_complete"
 	bootFetcher            = "fetcher"
 	bootNotificationStream = "notification_stream"
@@ -128,6 +129,7 @@ func (a *App) ingestSteps() []bootstrapStep {
 		{bootClient, func(context.Context) error { return a.initClient() }},
 		{bootNotificationChain, func(context.Context) error { a.configureNotificationsForChain(); return nil }},
 		{bootConnection, a.testConnection},
+		{bootKnownTokens, func(context.Context) error { return a.configureKnownTokens() }},
 		{bootStorageComplete, a.completeStorageInit},
 		{bootFetcher, a.initFetcher},
 		// Notifications consume the change stream (R3-5) when events are

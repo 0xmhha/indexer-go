@@ -560,15 +560,16 @@ type TokenMetadataStore interface {
 }
 
 // DescribeToken fills in a token balance's name, symbol, decimals, type and
-// metadata, from the first source that has them: the metadata a chain
-// registered (chains.RegisterKnownToken), the stored metadata, or the node
-// through fetcher (when not nil), whose answer is stored for later reads.
-func DescribeToken(ctx context.Context, tb *port.TokenBalance, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
+// metadata, from the first source that has them: known, the metadata the
+// store's chain profile defines (chains.KnownTokenProfile; nil for none),
+// the stored metadata, or the node through fetcher (when not nil), whose
+// answer is stored for later reads.
+func DescribeToken(ctx context.Context, tb *port.TokenBalance, known map[common.Address]chains.KnownToken, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
 	contract := tb.ContractAddress
-	if known, ok := chains.KnownTokenOf(contract); ok {
-		tb.Name = known.Name
-		tb.Symbol = known.Symbol
-		decimals := known.Decimals
+	if t, ok := known[contract]; ok {
+		tb.Name = t.Name
+		tb.Symbol = t.Symbol
+		decimals := t.Decimals
 		tb.Decimals = &decimals
 		return
 	}
