@@ -28,7 +28,7 @@ pkg/
     graphql/                    GraphQL (graphql-go, hand-written schema)
     jsonrpc/                    JSON-RPC (HTTP POST, filters; no eth_subscribe)
   events/                       In-process EventBus used in production
-  chains/                       Adapter interfaces and registries (profiles, aliases, accounting, known tokens); chains.Selectable checks --adapter/adapter_type
+  chains/                       Adapter interfaces and registries (profiles, aliases, accounting; known tokens come from profiles through chains.KnownTokenProfile); chains.Selectable checks --adapter/adapter_type
     evm/                        Generic EVM adapter and its options (WithTxDecoder, WithHeaderHasher, ...); the only profile pkg/app links
   startup/                      Startup steps registered by linked-in chain packages (run once the single-chain store is open)
   fetch/                        Block ingestion: one pipeline (parallel fetch, in-order indexing, one storage transaction per block) for the live loop and gap recovery

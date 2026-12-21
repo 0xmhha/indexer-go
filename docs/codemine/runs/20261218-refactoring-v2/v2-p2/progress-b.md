@@ -2,11 +2,12 @@
 
 ## 브랜치와 커밋
 
-- 브랜치: `refactor/known-tokens-per-profile` (기준 main `e06b2506`, P3A는 #323까지 머지됨)
-- `ef70df2c` test: StableNet 네이티브 코인 토큰 메타데이터를 고정한다.
-- `3c6c24dc` test: 알려진 토큰이 자기 체인에만 보이는지 요구한다(RED).
-- `6ee02b8f` refactor: 프로필이 체인별로 알려진 토큰을 정의한다.
-- 이 문서 커밋은 별도다.
+- 브랜치: `refactor/known-tokens-per-profile`. 처음 기준은 main `e06b2506`(#323)이고, 리뷰 뒤 `e9f234a4`(#326)로 rebase했다.
+- `fd06916d` test: StableNet 네이티브 코인 토큰 메타데이터를 고정한다.
+- `d61e1386` test: 알려진 토큰이 자기 체인에만 보이는지 요구한다(RED).
+- `1bff61b4` refactor: 프로필이 체인별로 알려진 토큰을 정의한다.
+- `84a6d251` docs: 이 문서의 첫 판. `7904f2d0`은 리뷰어의 리뷰·검증 기록이다.
+- 리뷰 후속 커밋은 아래 "리뷰 후속"에 적는다.
 
 ## 결정
 
@@ -73,6 +74,65 @@
 - 계획의 RED 예시는 현행 API로 두 번 등록해 panic을 보이는 형태였다. 대신 선택 인터페이스를 구조적으로 구현한 테스트 프로필을 썼다. 현행 코드에서도 컴파일되고, 구현 뒤에도 테스트를 고치지 않는다.
 - 체크리스트의 "P3A에 알린다"는 P3A가 이미 머지되어 해당하지 않는다. `assembly.go` 변경은 메서드 하나와 인자 하나다.
 
+## 리뷰 후속
+
+[review-b.md](review-b.md)의 지적을 반영했다. 커밋은 `439f6102`(test), `fc8b0042`(fix), `116e8492`(test, L4 주석), 그리고 이 문서와 함께 들어간 docs 커밋이다.
+
+### rebase
+
+- `origin/main` `edf9d9df`로 rebase했다. #324(문서, `CLAUDE.md` 포함)와 #325(`pkg/app` shutdown coordinator)가 그 사이에 머지됐다.
+- 충돌은 없었다. git이 다섯 커밋을 그대로 옮겼다.
+- 후속 커밋을 만든 뒤 `e9f234a4`(#326, 문서만 바꿈)로 한 번 더 rebase했다. 이번에도 충돌은 없었다. #326이 바꾼 README와 `v2-p1/` 파일은 이 브랜치가 건드리지 않았다.
+- `wantIngestSteps`와 `wantAPISteps`에 `known_tokens`가 남아 있음을 확인했다. `app_shutdown.go`는 건드리지 않았다.
+
+### M1: API 역할 행위 테스트
+
+- `TestAPIProcessDescribesTheNativeCoin`을 더했다. StableNet 시나리오를 인제스트 프로세스로 색인하고, 같은 PostgreSQL DB를 API 프로세스(`node.role: api`)로 연다. `GetTokenBalances`가 `0x…1000`을 WKRC, WKRC, 18로 돌려줘야 한다.
+- PostgreSQL 전용이다. Pebble은 API 역할을 허용하지 않는다. `INDEXER_TEST_POSTGRES`가 없으면 건너뛴다.
+- 실제 코드에서 PASS했다.
+- 리뷰어의 변이 2(`NodeRole() == RoleAPI`이면 주입을 건너뜀)를 넣자 FAIL했다. Name과 Symbol이 `""`로 나왔다. 변이를 되돌리고 `git diff --quiet`로 확인했다.
+- 특성화 테스트와 단언을 공유하도록 `requireNativeCoinMetadata` 도우미로 뽑았다.
+
+### L1: 64비트를 넘는 체인 ID
+
+- 주입을 `injectKnownTokens(store, profile, chainID)`로 뽑았다. `configureKnownTokens`는 이것을 부른다.
+- 프로필이 토큰을 정의하는데 체인 ID가 `uint64`에 들지 않으면 시작을 멈춘다. 경고만 남기던 동작을 바꿨다.
+- 토큰을 정의하지 않는 프로필은 그대로 시작한다. 예전에 남던 경고 한 줄은 이제 남지 않는다.
+- "정의하는가"는 체인 ID 없이 물어야 한다. 그래서 `chains.KnownTokensDefiner`(`DefinesKnownTokens() bool`)와 `chains.DefinesKnownTokens(p)`를 더했다. `evm.Profile`은 `WithKnownTokens`를 받았는지로 답한다.
+- 이 질문은 64비트를 넘는 경우에만 쓴다. 보통 체인 ID에서는 `KnownTokens` 답만 본다. 그래서 `evm.Profile`을 포함하고 `KnownTokens`만 바꾼 프로필도 보통 체인에서는 그대로 동작한다. 테스트 프로필은 문서대로 `DefinesKnownTokens`도 덮어쓴다.
+- 테스트: `TestInjectKnownTokens`에서 StableNet 프로필과 2^64 체인 ID는 "does not fit" 오류를 낸다. generic EVM 프로필은 두 체인 ID 모두 오류가 없다. `TestWithKnownTokens`가 `DefinesKnownTokens`를 확인한다.
+- 변이(오류 대신 `return nil`)를 넣으면 `TestInjectKnownTokens`가 FAIL했다. 되돌린 뒤 PASS했다.
+
+### L3: 저장소가 맵을 받지 못할 때
+
+- `TestInjectKnownTokens`가 `SetKnownTokens`가 없는 저장소(`struct{ storage.Storage }`)로 "cannot take" 오류를 확인한다. 받는 저장소에는 StableNet 맵이 그대로 들어간다.
+- 리뷰어의 변이 6(오류 대신 `return nil`)을 넣으면 FAIL했다. 되돌린 뒤 PASS했다.
+
+### L4, L5: 문서
+
+- `store_methods_test.go` 주석을 "의도한 표면 변경일 때만 `-update-store-methods`로 다시 만든다"로 고쳤다.
+- `CLAUDE.md`의 `pkg/chains` 줄이 이제 알려진 토큰은 `chains.KnownTokenProfile`로 프로필이 준다고 쓴다.
+- `docs/analysis/cli-and-products-design.md`의 두 곳에 V2-P2-b가 섞임을 없앴다는 짧은 메모를 붙였다. 이력 문장은 고치지 않았다.
+
+### 받아들인 한계와 미룬 일
+
+- L2: API 역할에서 프로필 감지가 실패하면 WKRC 정의를 잃는다. `GetChainID`는 되는데 `sourcerpc.Select`만 실패하는 드문 경우다. 알려진 한계로 받아들인다.
+- I1: `knownTokens`와 `tokenFetcher`를 `Pool4Coordinator`에서 `TokenRepo`로 옮기면 더 깔끔하다. 이번에는 하지 않고 후속으로 둔다.
+
+### 후속 게이트 (최종 HEAD)
+
+| 검사 | 결과 |
+|---|---|
+| `go build ./...`, `go vet ./...` | 통과 |
+| `GOTOOLCHAIN=go1.26.8 make lint` | 0 issues |
+| `make check-ast` | 154 packages, 0 new violations |
+| `make test-ci-short` | rebase 뒤 코드에서 ok 127, FAIL 0. 첫 실행에서는 `x/arc/ingress`의 `TestMaintenanceRecoversEachDurableBoundaryWithoutRestartingRaw/raw_effects`가 `arc native verify: context deadline exceeded`로 1건 실패했다. 이 패키지는 알려진 토큰을 쓰지 않는다. 단독 `-count=3`과 패키지 전체 재실행, 그리고 ci-short 재실행에서 모두 통과했다 |
+| `make test-chain CHAIN=stablenet` | 통과 |
+| `make test-examples` | 통과 (`examples/receipts`, `examples/chainprofile`) |
+| `scripts/test-postgres.sh` (`KnownToken\|TokenMetadata\|Bootstrap\|NativeCoin\|APIProcess\|Release\|Shutdown`) | `pkg/storage/postgres`, `pkg/app` ok. 최상위 PASS 36, SKIP 0, FAIL 0. 하위 포함 PASS 74 |
+| 새 테스트 `-race -count=3` (`pkg/app`, `pkg/chains/evm`) | 통과. `TestAPIProcessDescribesTheNativeCoin`은 PostgreSQL이 없어 SKIP |
+| `python3 scripts/check_docs.py` | 통과 |
+
 ## 남은 일
 
-- 없다.
+- I1 이동은 후속이다. 그 밖에는 없다.
