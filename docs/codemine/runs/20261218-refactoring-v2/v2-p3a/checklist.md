@@ -111,9 +111,9 @@ PG 표시는 `scripts/test-postgres.sh`(Docker 일회용 컨테이너) 또는 `I
 
 ## P3A-13 퍼사드 정리 (PG, race)
 
-- [ ] `TestStoreIsFacadeOnly`: `store.go` 밖과 안 모두에서 본문 있는 `(s *Store)` 메서드가 0건이다(`Open`, `Close` 제외).
-- [ ] `TestStoreMethodSetUnchanged`가 `testdata/store-methods.txt` 수정 없이 통과한다.
-- [ ] `TestPostgresMatchesPebble`, 골든 3종, `porttest.Run`, 스모크 11개, `go test -race ./pkg/storage/postgres/...`를 마지막으로 한 번 더 통과한다.
-- [ ] `git diff --stat main...HEAD`에 `pkg/execution/`, `pkg/fetch/`, `execwire/`, `x/`, `pkg/core/port/`가 없다.
-- [ ] `docs/ARCHITECTURE.md`의 PostgreSQL Store 설명을 새 구조로 고친다. `CLAUDE.md`는 오케스트레이터가 고친다.
-- [ ] `progress.md`에 5요소(Tested Source, 명령, 건수와 Skip, RED→GREEN, 증명하지 않는 범위)를 쓴다.
+- [x] `TestStoreIsFacadeOnly`: `store.go` 밖과 안 모두에서 본문 있는 `(s *Store)` 메서드가 0건이다(`Open`, `Close` 제외).
+- [x] `TestStoreMethodSetUnchanged`가 `testdata/store-methods.txt` 수정 없이 통과한다.
+- [x] `TestPostgresMatchesPebble`, 골든 3종, `porttest.Run`, 스모크 11개, `go test -race ./pkg/storage/postgres/...`를 마지막으로 한 번 더 통과한다.
+- [x] `git diff --stat main...HEAD`에 `pkg/execution/`, `pkg/fetch/`, `execwire/`, `x/`, `pkg/core/port/`가 없다.
+- [x] `docs/ARCHITECTURE.md`의 PostgreSQL Store 설명을 새 구조로 고친다. `CLAUDE.md`는 오케스트레이터가 고친다.
+- [x] `progress.md`에 5요소(Tested Source, 명령, 건수와 Skip, RED→GREEN, 증명하지 않는 범위)를 쓴다.
