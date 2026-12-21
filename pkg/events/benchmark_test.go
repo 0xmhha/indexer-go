@@ -21,7 +21,7 @@ func BenchmarkEventBus_Publish(b *testing.B) {
 		Time:   uint64(time.Now().Unix()),
 	}
 	block := types.NewBlockWithHeader(header)
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -75,7 +75,7 @@ func BenchmarkEventBus_PublishWithSubscribers(b *testing.B) {
 				Time:   uint64(time.Now().Unix()),
 			}
 			block := types.NewBlockWithHeader(header)
-			event := NewBlockEvent(block)
+			event := NewBlockEvent(modelBlock(block))
 
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -230,7 +230,7 @@ func BenchmarkEventBus_ConcurrentPublish(b *testing.B) {
 		Time:   uint64(time.Now().Unix()),
 	}
 	block := types.NewBlockWithHeader(header)
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
@@ -304,7 +304,7 @@ func BenchmarkNewBlockEvent(b *testing.B) {
 		)
 	}
 
-	block := types.NewBlockWithHeader(header)
+	block := modelBlock(types.NewBlockWithHeader(header))
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

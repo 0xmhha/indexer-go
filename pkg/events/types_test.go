@@ -17,7 +17,7 @@ func TestBlockEvent_Interface(t *testing.T) {
 	}
 	block := types.NewBlockWithHeader(header)
 
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 
 	// Test Event interface implementation
 	if event.Type() != EventTypeBlock {
@@ -37,8 +37,8 @@ func TestBlockEvent_Interface(t *testing.T) {
 		t.Errorf("expected hash %s, got %s", block.Hash().Hex(), event.Hash.Hex())
 	}
 
-	if event.Block != block {
-		t.Error("block reference should match")
+	if event.Block == nil || event.Block.Header().Hash() != block.Header().Hash() {
+		t.Error("the event should hold the block's header")
 	}
 
 	if event.TxCount != 0 {
@@ -59,7 +59,7 @@ func TestBlockEvent_WithTransactions(t *testing.T) {
 
 	block := types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: []*types.Transaction{tx1, tx2}})
 
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 
 	if event.TxCount != 2 {
 		t.Errorf("expected 2 transactions, got %d", event.TxCount)
@@ -224,7 +224,7 @@ func TestEventType_String(t *testing.T) {
 
 func TestEvent_TimestampNotZero(t *testing.T) {
 	// Test that all events have non-zero timestamps
-	blockEvent := NewBlockEvent(types.NewBlockWithHeader(&types.Header{}))
+	blockEvent := NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{})))
 	if blockEvent.Timestamp().IsZero() {
 		t.Error("BlockEvent timestamp should not be zero")
 	}
@@ -353,7 +353,7 @@ func TestValidatorSetEvent_Interface(t *testing.T) {
 func TestAllEventTypes_Interface(t *testing.T) {
 	// Comprehensive test ensuring all event types properly implement the Event interface
 	events := []Event{
-		NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)})),
+		NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)}))),
 		NewTransactionEvent(
 			types.NewTransaction(0, common.Address{}, big.NewInt(0), 21000, big.NewInt(1), nil),
 			1, common.Hash{}, 0, common.Address{}, nil,

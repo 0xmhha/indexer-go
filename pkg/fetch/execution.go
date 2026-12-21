@@ -81,10 +81,7 @@ func (f *Fetcher) PublishExecution(ctx context.Context, r execwire.Result, b *mo
 		}
 		header = parts[0]
 	}
-	fb, err := fetchedFromModel(b, rs)
-	if err != nil {
-		return err
-	}
+	fb := fetchedFromModel(b, rs)
 	return f.write().do(ctx, "executionPublication", func(ctx context.Context) error {
 		var pending []events.Event
 		f.pendingEvents = &pending

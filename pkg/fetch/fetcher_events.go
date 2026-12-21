@@ -33,23 +33,20 @@ func (f *Fetcher) publishBlockEvents(fb *fetchedBlock) {
 }
 
 // blockEvents returns the transaction and log events of a block, in
-// order: what publishBlockEvents publishes and a BlockTap observes.
+// order: what publishBlockEvents publishes and a BlockTap observes. They are
+// built from the model, so hashes and senders are the chain's.
 func blockEvents(fb *fetchedBlock) []events.Event {
 	var out []events.Event
-	// Hashes and the sender come from the model: the go-ethereum view of a
-	// fee delegation transaction has another hash.
 	for _, p := range fb.transactions() {
-		txEvent := events.NewTransactionEvent(p.gethTx, fb.height(), fb.block.Hash, uint(p.index), p.tx.From, p.gethReceipt)
-		txEvent.Hash = p.tx.Hash
-		out = append(out, txEvent)
+		out = append(out, events.NewBlockTransactionEvent(p.tx, p.receipt, fb.height(), fb.block.Hash, uint(p.index)))
 	}
-	for _, receipt := range fb.gethReceipts {
+	for _, receipt := range fb.receipts {
 		if receipt == nil {
 			continue
 		}
 		for _, logEntry := range receipt.Logs {
 			if logEntry != nil {
-				out = append(out, events.NewLogEvent(logEntry))
+				out = append(out, events.NewBlockLogEvent(logEntry))
 			}
 		}
 	}
@@ -60,6 +57,9 @@ func blockEvents(fb *fetchedBlock) []events.Event {
 // fast path of notifications evaluates its events without waiting for the
 // commit. OfferBlock must not block; Active reports whether anything
 // observes now, so blocks are not turned into events for nobody.
+// The events share the block's decoded model transactions and receipts,
+// which the tap reads while the writer stores the block: nothing may
+// change the decoded model once it is offered.
 type BlockTap interface {
 	Active() bool
 	OfferBlock(height uint64, evs []events.Event)

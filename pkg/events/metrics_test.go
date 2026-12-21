@@ -50,7 +50,7 @@ func TestMetrics_Integration(t *testing.T) {
 		Time:   uint64(time.Now().Unix()),
 	}
 	block := types.NewBlockWithHeader(header)
-	blockEvent := NewBlockEvent(block)
+	blockEvent := NewBlockEvent(modelBlock(block))
 
 	if !bus.Publish(blockEvent) {
 		t.Fatal("failed to publish block event")
@@ -136,7 +136,7 @@ func TestMetrics_DroppedEvents(t *testing.T) {
 			Time:   uint64(time.Now().Unix()),
 		}
 		block := types.NewBlockWithHeader(header)
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 

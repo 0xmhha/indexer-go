@@ -7,47 +7,28 @@ import (
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 
-	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/source"
 )
 
-// fetchedBlock is one block as the indexing pipeline works on it.
-//
-// block and receipts are the chain-neutral model: hashes, transaction types
-// and chain-specific fields exactly as the chain profile decoded them. They
-// are what is stored and what identity-bearing indexes (block hash,
-// transaction hash, fee payer) are built from.
-//
-// geth and gethReceipts are a go-ethereum view of the same block for the
-// event types, which are still built from go-ethereum values; features no
-// longer see it (feature.Block carries the model only). The view cannot represent
-// everything (a StableNet fee delegation transaction appears as its inner
-// transaction and the block hash is recomputed with the Ethereum rule), so
-// code that records a hash must take it from the model. Transactions and
-// receipts are aligned by index in both views.
+// fetchedBlock is one block as the indexing pipeline works on it: the
+// chain-neutral model, with hashes, transaction types and chain-specific
+// fields exactly as the chain profile decoded them. It is what is stored,
+// what features see and what events are built from.
 type fetchedBlock struct {
 	prepared *feature.PreparedBlock // owned by this block; discarded with its range
 	block    *model.Block
 	receipts []*model.Receipt
-
-	geth         *types.Block
-	gethReceipts types.Receipts
 }
 
 func (fb *fetchedBlock) height() uint64 { return fb.block.Number }
 
 // fetchedFromModel wraps a block decoded by a chain profile.
-func fetchedFromModel(b *model.Block, rs []*model.Receipt) (*fetchedBlock, error) {
-	g, err := gethconv.BlockToGeth(b)
-	if err != nil {
-		return nil, fmt.Errorf("go-ethereum view of block %d: %w", b.Number, err)
-	}
-	return &fetchedBlock{block: b, receipts: rs, geth: g, gethReceipts: gethconv.ReceiptsToGeth(rs)}, nil
+func fetchedFromModel(b *model.Block, rs []*model.Receipt) *fetchedBlock {
+	return &fetchedBlock{block: b, receipts: rs}
 }
 
 // errNoBlockTransactions is returned when the storage cannot index a block
@@ -75,17 +56,14 @@ func (f *Fetcher) fetchOnce(ctx context.Context, height uint64) (*fetchedBlock, 
 	if err != nil {
 		return nil, err
 	}
-	return fetchedFromModel(b, rs)
+	return fetchedFromModel(b, rs), nil
 }
 
-// txWithReceipt is one transaction of a fetched block with its receipt, in
-// both views.
+// txWithReceipt is one transaction of a fetched block with its receipt.
 type txWithReceipt struct {
-	index       int
-	tx          *model.Transaction
-	receipt     *model.Receipt
-	gethTx      *types.Transaction
-	gethReceipt *types.Receipt
+	index   int
+	tx      *model.Transaction
+	receipt *model.Receipt
 }
 
 // transactions pairs each transaction with its receipt by the chain's
@@ -95,17 +73,13 @@ func (fb *fetchedBlock) transactions() []txWithReceipt {
 	for i, r := range fb.receipts {
 		byHash[r.TxHash] = i
 	}
-	gethTxs := fb.geth.Transactions()
 	out := make([]txWithReceipt, 0, len(fb.block.Transactions))
 	for i, tx := range fb.block.Transactions {
 		ri, ok := byHash[tx.Hash]
-		if !ok || i >= len(gethTxs) {
+		if !ok {
 			continue
 		}
-		out = append(out, txWithReceipt{
-			index: i, tx: tx, receipt: fb.receipts[ri],
-			gethTx: gethTxs[i], gethReceipt: fb.gethReceipts[ri],
-		})
+		out = append(out, txWithReceipt{index: i, tx: tx, receipt: fb.receipts[ri]})
 	}
 	return out
 }

@@ -26,7 +26,7 @@ func TestEventBus_BasicPubSub(t *testing.T) {
 
 	// Publish a block event
 	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)})
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 
 	if !bus.Publish(event) {
 		t.Fatal("publish should succeed")
@@ -69,7 +69,7 @@ func TestEventBus_MultipleSubscribers(t *testing.T) {
 
 	// Publish an event
 	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)})
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 	bus.Publish(event)
 
 	// All three subscribers should receive the event
@@ -98,7 +98,7 @@ func TestEventBus_EventTypeFiltering(t *testing.T) {
 
 	// Publish a block event
 	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)})
-	blockEvent := NewBlockEvent(block)
+	blockEvent := NewBlockEvent(modelBlock(block))
 	bus.Publish(blockEvent)
 
 	// Publish a transaction event
@@ -182,7 +182,7 @@ func TestEventBus_Unsubscribe(t *testing.T) {
 
 	// Publish an event - subscriber should not receive it
 	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)})
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 	bus.Publish(event)
 
 	// Channel should be closed or no event received
@@ -209,7 +209,7 @@ func TestEventBus_Stats(t *testing.T) {
 	// Publish events
 	for i := 0; i < 5; i++ {
 		block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(int64(i))})
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 
@@ -250,7 +250,7 @@ func TestEventBus_DroppedEvents(t *testing.T) {
 	// Publish many events quickly to overflow buffer
 	for i := 0; i < 10; i++ {
 		block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(int64(i))})
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 
@@ -286,7 +286,7 @@ func TestEventBus_Stop(t *testing.T) {
 
 	// Try to publish after stop - should fail
 	block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(1)})
-	event := NewBlockEvent(block)
+	event := NewBlockEvent(modelBlock(block))
 
 	if bus.Publish(event) {
 		t.Error("publish should fail after stop")
@@ -332,7 +332,7 @@ func TestEventBus_ConcurrentOperations(t *testing.T) {
 	for i := 0; i < publishCount; i++ {
 		go func(num int) {
 			block := types.NewBlockWithHeader(&types.Header{Number: big.NewInt(int64(num))})
-			event := NewBlockEvent(block)
+			event := NewBlockEvent(modelBlock(block))
 			bus.Publish(event)
 		}(i)
 	}

@@ -40,11 +40,7 @@ func (f *Fetcher) Backfill(ctx context.Context, p *feature.Pipeline, from, to ui
 			}
 			rs = append(rs, r)
 		}
-		fb, err := fetchedFromModel(b, rs)
-		if err != nil {
-			return fmt.Errorf("backfill: block %d: %w", h, err)
-		}
-
+		fb := fetchedFromModel(b, rs)
 		if err := f.backfillBlock(ctx, p, fb, progress); err != nil {
 			return err
 		}

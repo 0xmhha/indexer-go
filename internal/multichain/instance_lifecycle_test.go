@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -259,7 +259,7 @@ func TestStopJoinsMetricsTracker(t *testing.T) {
 		}
 		return false
 	}, lifecycleWithin, lifecycleTick)
-	require.True(t, idx.bus.Publish(events.NewBlockEvent(types.NewBlockWithHeader(&types.Header{}))))
+	require.True(t, idx.bus.Publish(events.NewBlockEvent(&model.Block{})))
 	select {
 	case <-idx.nodeEntered:
 	case <-time.After(lifecycleWithin):

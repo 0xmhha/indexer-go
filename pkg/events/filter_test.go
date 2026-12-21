@@ -87,7 +87,7 @@ func TestFilter_MatchBlock(t *testing.T) {
 		{
 			name:   "empty filter matches all",
 			filter: NewFilter(),
-			block:  NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			block:  NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:   true,
 		},
 		{
@@ -95,7 +95,7 @@ func TestFilter_MatchBlock(t *testing.T) {
 			filter: &Filter{
 				FromBlock: 50,
 			},
-			block: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			block: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  true,
 		},
 		{
@@ -103,7 +103,7 @@ func TestFilter_MatchBlock(t *testing.T) {
 			filter: &Filter{
 				FromBlock: 200,
 			},
-			block: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			block: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  false,
 		},
 		{
@@ -111,7 +111,7 @@ func TestFilter_MatchBlock(t *testing.T) {
 			filter: &Filter{
 				ToBlock: 200,
 			},
-			block: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			block: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  true,
 		},
 		{
@@ -119,7 +119,7 @@ func TestFilter_MatchBlock(t *testing.T) {
 			filter: &Filter{
 				ToBlock: 50,
 			},
-			block: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			block: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  false,
 		},
 		{
@@ -128,7 +128,7 @@ func TestFilter_MatchBlock(t *testing.T) {
 				FromBlock: 50,
 				ToBlock:   200,
 			},
-			block: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			block: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  true,
 		},
 	}
@@ -507,7 +507,7 @@ func TestFilter_Match(t *testing.T) {
 		{
 			name:   "empty filter matches block event",
 			filter: NewFilter(),
-			event:  NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			event:  NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:   true,
 		},
 		{
@@ -531,7 +531,7 @@ func TestFilter_Match(t *testing.T) {
 				FromBlock: 50,
 				ToBlock:   150,
 			},
-			event: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			event: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  true,
 		},
 		{
@@ -540,7 +540,7 @@ func TestFilter_Match(t *testing.T) {
 				FromBlock: 150,
 				ToBlock:   200,
 			},
-			event: NewBlockEvent(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)})),
+			event: NewBlockEvent(modelBlock(types.NewBlockWithHeader(&types.Header{Number: big.NewInt(100)}))),
 			want:  false,
 		},
 		{

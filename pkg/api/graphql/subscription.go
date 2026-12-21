@@ -876,17 +876,17 @@ func subscriptionValue(subType string, event events.Event) (interface{}, bool) {
 			if txEvent.To != nil {
 				pendingData["to"] = txEvent.To.Hex()
 			}
-			if txEvent.Tx != nil {
-				pendingData["nonce"] = txEvent.Tx.Nonce()
-				pendingData["gas"] = txEvent.Tx.Gas()
-				pendingData["type"] = fmt.Sprintf("0x%x", txEvent.Tx.Type())
-				if gasPrice := txEvent.Tx.GasPrice(); gasPrice != nil {
+			if tx := txEvent.Transaction(); tx != nil {
+				pendingData["nonce"] = tx.Nonce()
+				pendingData["gas"] = tx.Gas()
+				pendingData["type"] = fmt.Sprintf("0x%x", tx.Type())
+				if gasPrice := tx.GasPrice(); gasPrice != nil {
 					pendingData["gasPrice"] = gasPrice.String()
 				}
-				if maxFee := txEvent.Tx.GasFeeCap(); maxFee != nil {
+				if maxFee := tx.GasFeeCap(); maxFee != nil {
 					pendingData["maxFeePerGas"] = maxFee.String()
 				}
-				if maxPriority := txEvent.Tx.GasTipCap(); maxPriority != nil {
+				if maxPriority := tx.GasTipCap(); maxPriority != nil {
 					pendingData["maxPriorityFeePerGas"] = maxPriority.String()
 				}
 			} else {

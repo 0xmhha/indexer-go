@@ -1829,7 +1829,7 @@ func TestGraphQLMappers(t *testing.T) {
 }
 
 // blockModel and txModel convert test fixtures to the model the mappers take.
-func blockModel(t *testing.T, b *types.Block) *model.Block {
+func blockModel(t testing.TB, b *types.Block) *model.Block {
 	t.Helper()
 	m, err := gethconv.BlockFromGeth(b)
 	require.NoError(t, err)

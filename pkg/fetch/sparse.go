@@ -120,11 +120,7 @@ func (f *Fetcher) readLogBlocks(ctx context.Context, from, to uint64) ([]*fetche
 			}
 			r.Logs = append(r.Logs, l)
 		}
-		fb, err := fetchedFromModel(h, receipts)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, fb)
+		out = append(out, fetchedFromModel(h, receipts))
 	}
 	return out, nil
 }

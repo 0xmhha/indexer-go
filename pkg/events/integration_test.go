@@ -50,7 +50,7 @@ func TestIntegration_RealisticWorkflow(t *testing.T) {
 		block := types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: txs})
 
 		// Publish block event
-		blockEvent := NewBlockEvent(block)
+		blockEvent := NewBlockEvent(modelBlock(block))
 		if !bus.Publish(blockEvent) {
 			t.Errorf("failed to publish block %d", blockNum)
 		}
@@ -166,7 +166,7 @@ func TestIntegration_HighThroughput(t *testing.T) {
 	for i := 0; i < eventCount; i++ {
 		header := &types.Header{Number: big.NewInt(int64(i))}
 		block := types.NewBlockWithHeader(header)
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 
@@ -223,7 +223,7 @@ func TestIntegration_DynamicSubscriptions(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		header := &types.Header{Number: big.NewInt(int64(i))}
 		block := types.NewBlockWithHeader(header)
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 
@@ -238,7 +238,7 @@ func TestIntegration_DynamicSubscriptions(t *testing.T) {
 	for i := 5; i < 10; i++ {
 		header := &types.Header{Number: big.NewInt(int64(i))}
 		block := types.NewBlockWithHeader(header)
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 
@@ -253,7 +253,7 @@ func TestIntegration_DynamicSubscriptions(t *testing.T) {
 	for i := 10; i < 15; i++ {
 		header := &types.Header{Number: big.NewInt(int64(i))}
 		block := types.NewBlockWithHeader(header)
-		event := NewBlockEvent(block)
+		event := NewBlockEvent(modelBlock(block))
 		bus.Publish(event)
 	}
 
@@ -314,7 +314,7 @@ func TestIntegration_ConcurrentPublishSubscribe(t *testing.T) {
 				// Block event
 				header := &types.Header{Number: big.NewInt(int64(num))}
 				block := types.NewBlockWithHeader(header)
-				event := NewBlockEvent(block)
+				event := NewBlockEvent(modelBlock(block))
 				bus.Publish(event)
 			} else {
 				// Transaction event
