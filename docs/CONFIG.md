@@ -605,6 +605,10 @@ notifications:
 - 지표: `indexer_notification_deliveries_total{type,result}`(sent, retry, failed), `indexer_notification_delivery_seconds{type}`, `indexer_notification_deferred_total{type}`(상한으로 미룸), `indexer_notification_stream_messages_total{type,result}`(sent, unsent), `indexer_notification_stream_overflows_total`, `indexer_notification_fast_dropped_blocks_total`.
 - `filter.event`는 첫 topic과 함께 indexed 인자 수도 맞아야 한다. 시그니처가 같아도 indexed 인자가 다른 이벤트(ERC-20 Transfer 필터에 대한 ERC-721 Transfer)는 맞지 않는다. 전에는 첫 topic만 보아 이런 로그가 `decoded` 없이 알림됐다.
 - 알림의 `payload.chain_id`는 연결한 노드의 체인 id다. 전에는 항상 1이었다.
+- 트랜잭션 알림의 `payload.data`는 트랜잭션 이벤트의 JSON이다. 체인의 값은 바깥 필드 `Hash`, `From`, `To`, `Value`, `BlockNumber`, `BlockHash`, `Index`에 있다. 수신 쪽은 이 필드를 읽는다. `Tx`와 `Receipt`는 참고용이며 계약이 아니다.
+  - fast path와 `eventbus.outbox: false`에서는 `Tx`, `Receipt`가 go-ethereum 형식이다. go-ethereum이 모르는 타입은 가장 가까운 표준 트랜잭션으로 보인다. 예를 들어 StableNet 수수료 위임 트랜잭션(`0x16`)은 `Tx`에서 타입 `0x2`로 보이고, `Tx`의 hash가 체인의 hash와 다르다.
+  - 아웃박스를 켠 durable 알림에서는 `Tx`, `Receipt`가 `null`이다. 아웃박스는 트랜잭션 본문을 저장하지 않는다.
+  - 체인 기준의 트랜잭션 본문을 싣는 페이로드는 버전을 나눈 API에서 설계한다(refactoring v2 Phase 6).
 - webhook과 Slack의 주소가 loopback, 사설·link-local 대역(cloud metadata `169.254.169.254` 포함), CGNAT, 문서·예약 대역이거나 `localhost`·`.internal`·`.local`·점 없는 이름이면 등록을 거절하고, 보낼 때도 이름을 푼 실제 주소를 다시 검사한다(등록 뒤 DNS를 바꾸는 우회 방지). redirect는 따라가지 않는다(3xx 응답이 결과가 된다). 같은 망의 수신기로 보내야 하는 개발 환경만 `allow_private_destinations: true`를 쓴다.
 
 ### Node Identity
