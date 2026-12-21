@@ -58,6 +58,28 @@ func (s *Set) ApplyTo(cfg *config.Config, changed func(name string) bool) {
 	}
 }
 
+// flagLister is a group whose flags set configuration keys.
+type flagLister interface {
+	Flags() []Flag
+}
+
+// Lookup returns the flag of the set that sets the configuration key (its
+// YAML path), with the environment variable that sets it too.
+func (s *Set) Lookup(key string) (Flag, bool) {
+	for _, g := range s.groups {
+		l, ok := g.(flagLister)
+		if !ok {
+			continue
+		}
+		for _, f := range l.Flags() {
+			if f.Key == key {
+				return f, true
+			}
+		}
+	}
+	return Flag{}, false
+}
+
 // WriteUsage writes the flags group by group. It must follow Add.
 func (s *Set) WriteUsage(w io.Writer) error {
 	for i, g := range s.groups {

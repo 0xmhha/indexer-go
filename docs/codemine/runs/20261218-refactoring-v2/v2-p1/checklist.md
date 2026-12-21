@@ -54,14 +54,14 @@
 
 ## V2-P1-e 검증 중복 제거와 ChainConfig 단일화
 
-- [ ] P0-6 머지를 확인한다.
-- [ ] `ValidateConfig` 입력→문구 표 테스트를 쓴다.
-- [ ] `validateConfig`를 `databases(cfg)`와 `ReadOnly` 검사로 줄인다. D4 해당 문구를 확인한다.
-- [ ] 사용자 결정 D3을 받는다.
-- [ ] `multichain.ChainConfig` JSON 골든과 필드 매핑 전수 테스트를 쓴다(통과 확인).
-- [ ] 단일 타입으로 합치고 `app.go:541-566` 복사 코드를 `orDefault` 적용만 남긴다.
-- [ ] 검증 규칙 둘을 합치되 검사 순서와 문구를 유지한다.
-- [ ] `chains_redact_test.go`, 프런트엔드 검증, REST 응답 테스트가 `-update` 없이 통과한다.
+- [x] P0-6 머지를 확인한다.
+- [x] `ValidateConfig` 입력→문구 표 테스트를 쓴다.
+- [x] `validateConfig`를 `databases(cfg)`와 `ReadOnly` 검사로 줄인다. D4 해당 문구를 확인한다.
+- [x] 사용자 결정 D3을 받는다.
+- [x] `multichain.ChainConfig` JSON 골든과 필드 매핑 전수 테스트를 쓴다(통과 확인).
+- [x] 단일 타입으로 합치고 `app.go:541-566` 복사 코드를 `orDefault` 적용만 남긴다.
+- [x] 검증 규칙 둘을 합치되 검사 순서와 문구를 유지한다.
+- [x] `chains_redact_test.go`, 프런트엔드 검증, REST 응답 테스트가 `-update` 없이 통과한다.
 
 ## V2-P1-f AST 경계 게이트
 

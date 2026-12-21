@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -540,30 +541,14 @@ func (a *App) streamNotifications() error {
 // initMultiChainManager creates the manager of multichain mode. It starts
 // every enabled chain with newChainIndexer.
 func (a *App) initMultiChainManager() error {
-	chainConfigs := make([]multichain.ChainConfig, 0, len(a.config.MultiChain.Chains))
-	for _, cc := range a.config.MultiChain.Chains {
-		chainConfigs = append(chainConfigs, multichain.ChainConfig{
-			NodeFeedSocket:    cc.NodeFeedSocket,
-			Feed:              cc.Feed,
-			CoalesceReads:     cc.CoalesceReads,
-			ID:                cc.ID,
-			Name:              cc.Name,
-			RPCEndpoint:       cc.RPCEndpoint,
-			WSEndpoint:        cc.WSEndpoint,
-			FallbackEndpoints: cc.FallbackEndpoints,
-			ChainID:           cc.ChainID,
-			AdapterType:       cc.AdapterType,
-			StartHeight:       cc.StartHeight,
-			Enabled:           cc.Enabled,
-			Workers:           orDefault(cc.Workers, a.config.Indexer.Workers),
-			StatePrefetch:     cc.StatePrefetch,
-			StateBatchSize:    cc.StateBatchSize,
-			AcquisitionQueue:  cc.AcquisitionQueue,
-			QueueBlocks:       cc.QueueBlocks,
-			QueueMaxBytes:     cc.QueueMaxBytes,
-			BatchSize:         orDefault(cc.BatchSize, a.config.Indexer.ChunkSize),
-			RPCTimeout:        orDefault(cc.RPCTimeout, a.config.RPC.Timeout),
-		})
+	// The manager fills defaults in place: it gets copies, so the
+	// configuration's entries stay as written.
+	chainConfigs := slices.Clone(a.config.MultiChain.Chains)
+	for i := range chainConfigs {
+		cc := &chainConfigs[i]
+		cc.Workers = orDefault(cc.Workers, a.config.Indexer.Workers)
+		cc.BatchSize = orDefault(cc.BatchSize, a.config.Indexer.ChunkSize)
+		cc.RPCTimeout = orDefault(cc.RPCTimeout, a.config.RPC.Timeout)
 	}
 
 	managerConfig := &multichain.ManagerConfig{
@@ -603,17 +588,6 @@ func chainDBPath(root, chainID string) string {
 	return filepath.Join(root, "chains", chainID)
 }
 
-// chainFeatureOverrides returns the feature sections configured on the
-// chain id's entry.
-func (a *App) chainFeatureOverrides(id string) map[string]config.FeatureConfig {
-	for _, cc := range a.config.MultiChain.Chains {
-		if cc.ID == id {
-			return cc.Features
-		}
-	}
-	return nil
-}
-
 // chainFeatures returns a chain's feature sections: the shared ones, each
 // replaced by the chain's own section where it has one; a chain section
 // without enabled keeps the shared enabled. The result is a new map, so
@@ -638,7 +612,7 @@ func chainFeatures(shared, chain map[string]config.FeatureConfig) map[string]con
 // archives) are off; the manager's App serves the API. Each chain runs its
 // own notification service over its own database, so a setting watches
 // the chain it was created under (/chains/{id}/).
-func (a *App) chainAppConfig(cc *multichain.ChainConfig) *config.Config {
+func (a *App) chainAppConfig(cc *config.ChainConfig) *config.Config {
 	cfg := *a.config
 	// The root App owns capacity monitoring and the halt latch.
 	cfg.Operations = opsguard.Config{}
@@ -673,7 +647,7 @@ func (a *App) chainAppConfig(cc *multichain.ChainConfig) *config.Config {
 		cfg.Indexer.QueueMaxBytes = *cc.QueueMaxBytes
 	}
 	cfg.Indexer.ChunkSize = orDefault(cc.BatchSize, a.config.Indexer.ChunkSize)
-	cfg.Features = chainFeatures(a.config.Features, a.chainFeatureOverrides(cc.ID))
+	cfg.Features = chainFeatures(a.config.Features, cc.Features)
 	cfg.MultiChain = config.MultiChainConfig{}
 	cfg.API.Enabled = false // the manager's App serves every chain's API, notifications included
 	cfg.Verifier.Enabled = false
@@ -683,7 +657,7 @@ func (a *App) chainAppConfig(cc *multichain.ChainConfig) *config.Config {
 // newChainIndexer builds one chain of multichain mode
 // (multichain.IndexerFactory): an App of its own over the chain's database,
 // so chains never share storage keys (D4).
-func (a *App) newChainIndexer(ctx context.Context, cc *multichain.ChainConfig) (multichain.Indexer, error) {
+func (a *App) newChainIndexer(ctx context.Context, cc *config.ChainConfig) (multichain.Indexer, error) {
 	profile := cc.AdapterType
 	if profile == "auto" {
 		profile = "" // detected from the node
@@ -1373,38 +1347,12 @@ func (a *App) Shutdown() {
 	a.logger.Info("Application stopped")
 }
 
-// validateConfig validates the configuration
+// validateConfig checks what only the engine knows about a configuration
+// that passed Config.Validate: the databases its chains map to and the
+// read-only setting it refuses.
 func validateConfig(cfg *config.Config) error {
-	if cfg.Indexer.QueueBlocks < 0 || cfg.Indexer.QueueBlocks > 65536 || cfg.Indexer.QueueMaxBytes < 0 {
-		return fmt.Errorf("invalid acquisition queue limits")
-	}
-	if cfg.Indexer.AcquisitionQueue && !cfg.Indexer.StatePrefetch {
-		return fmt.Errorf("acquisition_queue requires state_prefetch")
-	}
-
-	if cfg.Indexer.StateBatchSize < 0 || cfg.Indexer.StateBatchSize > 64 {
-		return fmt.Errorf("state_batch_size must be between 1 and 64 (0 defaults to 1)")
-	}
-	if cfg.Indexer.StateWorkers < 0 {
-		return fmt.Errorf("state workers must not be negative")
-	}
-	if cfg.Indexer.StateMaxBytes < 0 {
-		return fmt.Errorf("state_max_bytes must not be negative")
-	}
-	if cfg.RPC.Endpoint == "" && !cfg.MultiChainMode() {
-		return fmt.Errorf("RPC endpoint is required (use --rpc flag or set in config.yaml)")
-	}
-	if cfg.Database.Path == "" && !usesPostgres(&cfg.Database) {
-		return fmt.Errorf("database path is required (use --db flag or set in config.yaml)")
-	}
 	if _, err := databases(cfg); err != nil {
 		return err
-	}
-	if cfg.Indexer.Workers <= 0 {
-		return fmt.Errorf("workers must be positive")
-	}
-	if cfg.Indexer.ChunkSize <= 0 {
-		return fmt.Errorf("batch size must be positive")
 	}
 	if cfg.Database.ReadOnly {
 		return fmt.Errorf("database.readonly is not supported: an API process opens the database read-only with node.role: %s", config.RoleAPI)

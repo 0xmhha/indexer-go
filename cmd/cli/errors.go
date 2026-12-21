@@ -29,8 +29,12 @@ type usageError struct {
 func (e usageError) Error() string { return e.err.Error() }
 func (e usageError) Unwrap() error { return e.err }
 
-// configError is a configuration that cannot be loaded or is invalid.
-type configError struct{ err error }
+// configError is a configuration that cannot be loaded or is invalid;
+// hint, when set, says where the missing settings can be given.
+type configError struct {
+	err  error
+	hint string
+}
 
 func (e configError) Error() string { return e.err.Error() }
 func (e configError) Unwrap() error { return e.err }
@@ -50,6 +54,7 @@ func report(w io.Writer, name string, err error) int {
 		fmt.Fprintf(&b, "Run '%s --help' for usage.\n", name)
 		code = exitUsage
 	case errors.As(err, &c):
+		b.WriteString(c.hint)
 		fmt.Fprintf(&b, "Settings come from defaults, the --config file, INDEXER_* environment variables and flags, later ones winning.\nRun '%s --help' for the flags and the settings they set.\n", name)
 	}
 	_, _ = io.WriteString(w, b.String())

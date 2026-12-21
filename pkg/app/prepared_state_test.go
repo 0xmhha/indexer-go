@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/config"
-	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
 	"github.com/stretchr/testify/require"
@@ -181,7 +180,7 @@ func TestPreparedStateChainConfiguration(t *testing.T) {
 	cfg.Indexer.StateWorkers = 3
 	cfg.Indexer.StateBatchSize = 16
 	a := &App{config: cfg}
-	cc := &multichain.ChainConfig{ID: "test", RPCEndpoint: "http://localhost"}
+	cc := &config.ChainConfig{ID: "test", RPCEndpoint: "http://localhost"}
 	on := true
 	cc.CoalesceReads = &on
 	require.True(t, a.chainAppConfig(cc).RPC.CoalesceReads)
@@ -206,19 +205,20 @@ func TestAcquisitionQueueChainConfiguration(t *testing.T) {
 	cfg.RPC.RateLimit = 5
 	on, blocks, bytes := true, 256, int64(256<<20)
 	a := &App{config: cfg}
-	cc := &multichain.ChainConfig{ID: "arc-testnet", RPCEndpoint: "http://localhost", AcquisitionQueue: &on, QueueBlocks: &blocks, QueueMaxBytes: &bytes}
+	cc := &config.ChainConfig{ID: "arc-testnet", RPCEndpoint: "http://localhost", AcquisitionQueue: &on, QueueBlocks: &blocks, QueueMaxBytes: &bytes}
 	arc := a.chainAppConfig(cc)
 	require.True(t, arc.Indexer.AcquisitionQueue)
 	require.Equal(t, blocks, arc.Indexer.QueueBlocks)
 	require.Equal(t, bytes, arc.Indexer.QueueMaxBytes)
 	require.Equal(t, float64(5), float64(arc.RPC.RateLimit))
 	require.False(t, cfg.Indexer.AcquisitionQueue)
-	other := a.chainAppConfig(&multichain.ChainConfig{ID: "other"})
+	other := a.chainAppConfig(&config.ChainConfig{ID: "other"})
 	require.False(t, other.Indexer.AcquisitionQueue)
 	require.Zero(t, other.Indexer.QueueBlocks)
+	cfg.RPC.Endpoint, cfg.Database.Path = "http://127.0.0.1:1", "/fake/indexer-db"
 	cfg.Indexer.StatePrefetch = false
 	cfg.Indexer.AcquisitionQueue = true
-	require.ErrorContains(t, validateConfig(cfg), "requires state_prefetch")
+	require.EqualError(t, ValidateConfig(cfg), "acquisition_queue requires state_prefetch")
 }
 
 func TestAcquisitionQueueReorgDiscardsPreparedFork(t *testing.T) {
