@@ -447,6 +447,9 @@ func (c *Conn) Take() ([]Frame, error) {
 			out = append(out, f)
 		}
 	}
+	// The taken frames are in out, a copy: clear the queue so its backing
+	// array does not keep their payloads alive until it is overwritten.
+	clear(c.queue)
 	c.queue = c.queue[:0]
 	select {
 	case c.space <- struct{}{}:

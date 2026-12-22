@@ -71,14 +71,22 @@ type APIRateLimitConfig struct {
 	Burst     int     `yaml:"burst"`
 }
 
-// APIGraphQLConfig bounds GraphQL requests; a request over a bound is
-// refused before it runs. 0 turns a bound off.
+// APIGraphQLConfig bounds GraphQL requests, which are refused before they
+// run when over a bound, and GraphQL subscription connections. 0 turns a
+// bound off.
 type APIGraphQLConfig struct {
 	// MaxDepth is the deepest field nesting allowed.
 	MaxDepth int `yaml:"max_depth"`
 	// MaxComplexity is the highest complexity allowed: every field counts
 	// 1, and the fields under a page count once per row asked for.
 	MaxComplexity int `yaml:"max_complexity"`
+	// MaxSubscriptionConnections is how many subscription WebSocket
+	// connections (/graphql/ws, and /chains/{id}/graphql/ws of all chains
+	// together) the server holds; one over it is answered with 429.
+	MaxSubscriptionConnections int `yaml:"max_subscription_connections"`
+	// MaxSubscriptionsPerConnection is how many subscriptions one of those
+	// connections may run; one over it gets an error for its id.
+	MaxSubscriptionsPerConnection int `yaml:"max_subscriptions_per_connection"`
 }
 
 // APIJSONRPCConfig bounds the JSON-RPC state one client address may hold.
@@ -134,6 +142,9 @@ func (a *APIConfig) validate() error {
 	}
 	if a.GraphQL.MaxDepth < 0 || a.GraphQL.MaxComplexity < 0 {
 		return fmt.Errorf("api.graphql.max_depth and max_complexity cannot be negative (0 turns a bound off)")
+	}
+	if a.GraphQL.MaxSubscriptionConnections < 0 || a.GraphQL.MaxSubscriptionsPerConnection < 0 {
+		return fmt.Errorf("api.graphql.max_subscription_connections and max_subscriptions_per_connection cannot be negative (0 turns a limit off)")
 	}
 	if a.JSONRPC.MaxFiltersPerClient <= 0 {
 		return fmt.Errorf("api.jsonrpc.max_filters_per_client must be positive")

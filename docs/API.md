@@ -98,12 +98,14 @@ curl -s http://127.0.0.1:8080/rpc \
 
 ### 요청 상한과 오류 코드
 
-GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
+GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), GraphQL 구독 연결 수와 연결당 구독 수(`api.graphql.max_subscription_connections`, `max_subscriptions_per_connection`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
 
 | 상한 | 값 | 넘었을 때 |
 | --- | --- | --- |
 | `/graphql` 본문 | 1 MiB | HTTP 413, `extensions.code: REQUEST_TOO_LARGE` |
 | GraphQL 깊이·복잡도 | `max_depth` 15, `max_complexity` 5000 | `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX` (HTTP 200) |
+| GraphQL 구독 연결 수 (서버 전체) | `max_subscription_connections`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |
+| 연결당 GraphQL 구독 수 | `max_subscriptions_per_connection`, 기본 0(제한 없음) | 그 id에 `error`, `TOO_MANY_SUBSCRIPTIONS` |
 | 목록 `offset` | `api.max_offset` 10,000 (GraphQL, JSON-RPC, REST) | GraphQL `OFFSET_TOO_LARGE` (HTTP 200), JSON-RPC `-32602`(`data.code: OFFSET_TOO_LARGE`), REST HTTP 400 |
 | `/api` POST 본문 | 2 MiB | HTTP 413, Etherscan 형식 `status: "0"` |
 | JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |

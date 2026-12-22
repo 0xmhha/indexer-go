@@ -378,6 +378,20 @@ func (c *Config) loadAPIEnv() error {
 		}
 		c.API.GraphQL.MaxComplexity = val
 	}
+	if v := os.Getenv("INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS: %w", err)
+		}
+		c.API.GraphQL.MaxSubscriptionConnections = val
+	}
+	if v := os.Getenv("INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION: %w", err)
+		}
+		c.API.GraphQL.MaxSubscriptionsPerConnection = val
+	}
 	if v := os.Getenv("INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT"); v != "" {
 		val, err := strconv.Atoi(v)
 		if err != nil {

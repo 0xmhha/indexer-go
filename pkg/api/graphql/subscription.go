@@ -49,9 +49,14 @@ type SubscriptionServer struct {
 	direct          bool
 	// pongWait overrides defaultPongWait (tests).
 	pongWait time.Duration
+	// connLimit and maxSubscriptions are set by SetLimits.
+	connLimit        *ConnectionLimit
+	maxSubscriptions int
 
-	engineMu  sync.Mutex
-	closed    bool // set by Close: no engine starts and no connection is served
+	engineMu sync.Mutex
+	closed   bool // set by Close: no engine starts and no connection is served
+	// clients are the open connections, of either delivery.
+	clients   map[*subscriptionClient]struct{}
 	engine    *stream.Engine
 	engineBus *events.EventBus
 	engineSub events.SubscriptionID
@@ -75,6 +80,16 @@ func (s *SubscriptionServer) SetOutbox(ob stream.Outbox) {
 // before serving.
 func (s *SubscriptionServer) SetCheckOrigin(check func(r *http.Request) bool) {
 	s.upgrader.CheckOrigin = check
+}
+
+// SetLimits bounds the server's connections and each connection's running
+// subscriptions (0: no bound). Servers given the same ConnectionLimit count
+// their connections together. An upgrade request over the limit is
+// answered with 429; a subscription over it gets an error for its id.
+// Call it before serving.
+func (s *SubscriptionServer) SetLimits(connections *ConnectionLimit, subscriptionsPerConnection int) {
+	s.connLimit = connections
+	s.maxSubscriptions = subscriptionsPerConnection
 }
 
 // SetDirect selects the former delivery (true): a bus subscription per
@@ -150,17 +165,50 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 	return e
 }
 
-// Close stops the server's delivery: the subscription engine stops, which
-// closes its connections and ends its event bus subscription, and the
-// server serves no new connection (503). It is safe to call more than once.
-//
-// Connections of direct delivery (SetDirect(true)) are not tracked here;
-// they end when their client disconnects.
+// Close stops the server's delivery and serves no new connection (503).
+// The subscription engine stops, which closes its connections and ends its
+// event bus subscription; connections of direct delivery (SetDirect(true))
+// are told to close. It does not wait for the connections' goroutines: they
+// end once the close is written. A write blocked on a client that stopped
+// reading is given disconnectWait, or writeWait if it began just after Close.
+// It is safe to call more than once.
 func (s *SubscriptionServer) Close() {
 	s.engineMu.Lock()
 	defer s.engineMu.Unlock()
+	if s.closed {
+		return
+	}
 	s.closed = true
 	s.stopEngineLocked()
+	for c := range s.clients {
+		if c.stream == nil { // the engine closes its own
+			close(c.shutdown)
+		}
+	}
+}
+
+// register records an open connection for Close; false when Close was
+// called.
+func (s *SubscriptionServer) register(c *subscriptionClient) bool {
+	s.engineMu.Lock()
+	defer s.engineMu.Unlock()
+	if s.closed {
+		return false
+	}
+	if s.clients == nil {
+		s.clients = make(map[*subscriptionClient]struct{})
+	}
+	s.clients[c] = struct{}{}
+	return true
+}
+
+// forget ends the server's record of a connection that ended and returns its
+// slot of the connection limit.
+func (s *SubscriptionServer) forget(c *subscriptionClient) {
+	s.engineMu.Lock()
+	delete(s.clients, c)
+	s.engineMu.Unlock()
+	s.connLimit.release()
 }
 
 // isClosed reports whether Close was called.
@@ -232,6 +280,22 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		zap.String("protocol", r.Header.Get("Sec-WebSocket-Protocol")),
 	)
 
+	// The slot is taken before the upgrade, so a connection over the limit
+	// costs no upgrade; it is returned here unless readPump takes the
+	// connection over.
+	if !s.connLimit.acquire() {
+		s.logger.Warn("Refusing a subscription connection over api.graphql.max_subscription_connections",
+			zap.String("remote_addr", r.RemoteAddr))
+		refuseOverLimit(w)
+		return
+	}
+	served := false
+	defer func() {
+		if !served {
+			s.connLimit.release()
+		}
+	}()
+
 	cw := &corkWriter{ResponseWriter: w}
 	conn, err := s.upgrader.Upgrade(cw, r, nil)
 	if err != nil {
@@ -262,25 +326,28 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		enableKeepAlive: s.enableKeepAlive,
 		pongWait:        s.keepAliveWait(),
 		connID:          newConnID(),
+		shutdown:        make(chan struct{}),
 	}
-	e := s.subscriptionEngine()
-	if e == nil && s.isClosed() {
+	if e := s.subscriptionEngine(); e != nil {
+		// An engine closed after it was returned fails the connection
+		// itself (Engine.Connect).
+		client.stream = e.Connect()
+	}
+	if !s.register(client) {
 		// Close ended while this connection upgraded: nothing will close it
-		// later, so refuse it now. closed never goes back to false, so a nil
-		// engine with closed set cannot be a later Close's leftover; an
-		// engine closed after it was returned fails the connection itself
-		// (Engine.Connect).
+		// later, so refuse it now.
 		cancel()
+		if client.stream != nil {
+			client.stream.Close()
+		}
 		_ = conn.WriteControl(websocket.CloseMessage,
 			websocket.FormatCloseMessage(websocket.CloseGoingAway, "server shutting down"),
 			time.Now().Add(time.Second))
 		_ = conn.Close()
 		return
 	}
-	if e != nil {
-		client.stream = e.Connect()
-	}
 
+	served = true
 	go client.writePump()
 	go client.readPump()
 }
@@ -316,6 +383,9 @@ type subscriptionClient struct {
 	// stream is the connection's place in the subscription engine (nil for
 	// direct delivery); writePump writes its frames.
 	stream *stream.Conn
+	// shutdown is closed by the server's Close for a connection of direct
+	// delivery.
+	shutdown chan struct{}
 }
 
 // busID returns the event bus id for a client subscription id.
@@ -337,6 +407,8 @@ type clientSubscription struct {
 	subType    string
 	eventSub   *events.Subscription
 	cancelFunc context.CancelFunc
+	// replaced is closed when the id is subscribed again (direct delivery).
+	replaced chan struct{}
 }
 
 // GraphQL over WebSocket protocol messages
@@ -358,6 +430,7 @@ func (c *subscriptionClient) readPump() {
 		c.logger.Info("WebSocket connection closing")
 		c.cleanup()
 		_ = c.conn.Close()
+		c.server.forget(c)
 	}()
 
 	c.conn.SetReadLimit(maxMessageSize)
@@ -408,16 +481,21 @@ func (c *subscriptionClient) writePump() {
 	var ready, failed <-chan struct{}
 	if c.stream != nil {
 		ready, failed = c.stream.Ready(), c.stream.Done()
-		// A write blocked on a client that stopped reading would hold the
-		// disconnected connection open until writeWait; bound it.
-		go func() {
-			select {
-			case <-failed:
-				_ = c.conn.UnderlyingConn().SetWriteDeadline(time.Now().Add(disconnectWait))
-			case <-c.ctx.Done():
-			}
-		}()
 	}
+	// A write blocked on a client that stopped reading would hold a
+	// connection being disconnected (by the engine, or by Close in direct
+	// delivery) open until writeWait; bound it.
+	disconnected := failed
+	if c.stream == nil {
+		disconnected = c.shutdown
+	}
+	go func() {
+		select {
+		case <-disconnected:
+			_ = c.conn.UnderlyingConn().SetWriteDeadline(time.Now().Add(disconnectWait))
+		case <-c.ctx.Done():
+		}
+	}()
 	w := &frameWriter{}
 
 	for {
@@ -434,6 +512,12 @@ func (c *subscriptionClient) writePump() {
 		case <-c.ctx.Done():
 			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+			return
+
+		case <-c.shutdown:
+			_ = c.conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.CloseGoingAway, "server shutting down"),
+				time.Now().Add(disconnectWait))
 			return
 
 		case message := <-c.send:
@@ -627,6 +711,12 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		return
 	}
 
+	if limit := c.server.maxSubscriptions; limit > 0 && c.atLimit(id, limit) {
+		c.sendErrorCode(id, fmt.Sprintf("too many subscriptions on this connection (limit %d)", limit),
+			"TOO_MANY_SUBSCRIPTIONS", map[string]interface{}{"limit": limit})
+		return
+	}
+
 	// Subscribe to EventBus
 	if c.server.eventBus == nil {
 		c.logger.Error("EventBus not available",
@@ -765,9 +855,16 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		subType:    subType,
 		eventSub:   eventSub,
 		cancelFunc: subCancel,
+		replaced:   make(chan struct{}),
 	}
 
 	c.mu.Lock()
+	// A repeated id replaces the subscription (the bus did above, and sends
+	// nothing more to the old one): its event loop ends once it has sent what
+	// is queued.
+	if old, ok := c.subscriptions[id]; ok {
+		close(old.replaced)
+	}
 	c.subscriptions[id] = clientSub
 	c.mu.Unlock()
 
@@ -780,8 +877,18 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 	)
 }
 
+// atLimit reports whether the connection runs limit subscriptions and id
+// would be another one.
+func (c *subscriptionClient) atLimit(id string, limit int) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	_, running := c.subscriptions[id]
+	return !running && len(c.subscriptions) >= limit
+}
+
 // eventLoop handles events for a subscription
 func (c *subscriptionClient) eventLoop(ctx context.Context, sub *clientSubscription) {
+	defer sub.cancelFunc()
 	for {
 		select {
 		case <-ctx.Done():
@@ -791,6 +898,20 @@ func (c *subscriptionClient) eventLoop(ctx context.Context, sub *clientSubscript
 				return
 			}
 			c.handleEvent(sub.id, sub.subType, event)
+		case <-sub.replaced:
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case event, ok := <-sub.eventSub.Channel:
+					if !ok {
+						return
+					}
+					c.handleEvent(sub.id, sub.subType, event)
+				default:
+					return
+				}
+			}
 		}
 	}
 }

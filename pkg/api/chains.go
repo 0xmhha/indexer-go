@@ -49,6 +49,9 @@ type chainRoutes struct {
 	keepAlive      bool
 	reserveReaders bool
 	direct         bool
+	// subLimit is the server's, shared by every chain's subscription server.
+	subLimit         *graphql.ConnectionLimit
+	maxSubscriptions int
 	// declaredOnly serves each chain as an indexer of declared data
 	// (indexer.mode declared): GraphQL extensions only, no JSON-RPC or
 	// REST, like the single-chain server.
@@ -114,6 +117,9 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 		handlers:       map[string]*chainHandlers{},
 		limits:         s.graphqlLimits(),
 		origins:        s.origins,
+
+		subLimit:         s.subLimit,
+		maxSubscriptions: s.config.GraphQLMaxSubscriptionsPerConnection,
 
 		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
 
@@ -234,6 +240,7 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 	sub := graphql.NewSubscriptionServer(bus, logger, cr.keepAlive)
 	sub.SetDirect(cr.direct)
 	sub.SetCheckOrigin(cr.origins.CheckWebSocketOrigin)
+	sub.SetLimits(cr.subLimit, cr.maxSubscriptions)
 	if outbox != nil {
 		sub.SetOutbox(outbox)
 	}

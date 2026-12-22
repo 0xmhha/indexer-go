@@ -79,6 +79,8 @@ var envVars = []envVar{
 	{"INDEXER_API_RATE_LIMIT_BURST", "21", "burst"},
 	{"INDEXER_API_GRAPHQL_MAX_DEPTH", "9", "deep"},
 	{"INDEXER_API_GRAPHQL_MAX_COMPLEXITY", "999", "complex"},
+	{"INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS", "1500", "lots"},
+	{"INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION", "25", "few"},
 	{"INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT", "5", "some"},
 	{"INDEXER_API_MAX_OFFSET", "321", "far"},
 	{"INDEXER_SYSTEM_CONTRACTS_ENABLED", "true", "maybe"},
@@ -224,7 +226,7 @@ func TestEnvVarTableMatchesSource(t *testing.T) {
 	for _, v := range envVars {
 		inTable[v.Name] = true
 	}
-	require.Len(t, envVars, 68)
+	require.Len(t, envVars, 70)
 	read := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, name := range files {

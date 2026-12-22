@@ -30,14 +30,17 @@ import (
 
 // Server represents the API server
 type Server struct {
-	config              *Config
-	logger              *zap.Logger
-	storage             port.QueryStore
-	eventBus            *events.EventBus
-	router              *chi.Mux
-	server              *http.Server
-	wsServer            *websocket.Server
-	gqlSubServer        *graphql.SubscriptionServer
+	config       *Config
+	logger       *zap.Logger
+	storage      port.QueryStore
+	eventBus     *events.EventBus
+	router       *chi.Mux
+	server       *http.Server
+	wsServer     *websocket.Server
+	gqlSubServer *graphql.SubscriptionServer
+	// subLimit counts the subscription connections of every GraphQL
+	// subscription server: the root's and each chain's.
+	subLimit            *graphql.ConnectionLimit
 	rpcProxy            *rpcproxy.Proxy
 	verifier            verifier.Verifier
 	notificationService notifications.Service
@@ -93,6 +96,7 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 		router:         chi.NewRouter(),
 		origins:        apimiddleware.NewOrigins(config.AllowedOrigins),
 		trustedProxies: trusted,
+		subLimit:       graphql.NewConnectionLimit(config.GraphQLMaxSubscriptionConnections),
 	}
 	ready := false
 	defer func() {
@@ -325,6 +329,7 @@ func (s *Server) setupRoutes() {
 		s.gqlSubServer = graphql.NewSubscriptionServer(nil, s.logger, s.config.EnableWebSocketKeepAlive)
 		s.gqlSubServer.SetDirect(s.config.DirectSubscriptions)
 		s.gqlSubServer.SetCheckOrigin(s.origins.CheckWebSocketOrigin)
+		s.gqlSubServer.SetLimits(s.subLimit, s.config.GraphQLMaxSubscriptionsPerConnection)
 		if outbox != nil {
 			s.gqlSubServer.SetOutbox(outbox)
 		}

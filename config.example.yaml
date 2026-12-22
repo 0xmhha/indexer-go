@@ -84,6 +84,14 @@ api:
   # Default: false (disabled)
   enable_websocket_keepalive: false
 
+  # Limits of GraphQL subscriptions (0: no limit, the default)
+  graphql:
+    # WebSocket subscription connections of the server, all chains together;
+    # one over it is answered with HTTP 429
+    max_subscription_connections: 0
+    # Subscriptions of one connection; one over it gets an error for its id
+    max_subscriptions_per_connection: 0
+
   # Enable CORS (Cross-Origin Resource Sharing)
   enable_cors: true
   # Allowed origins for CORS (use ["*"] to allow all)
