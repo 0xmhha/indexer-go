@@ -176,6 +176,16 @@ func TestContractVerificationMatchGrade(t *testing.T) {
 		assert.Equal(t, "unknown", queryMatchGrade(t, s, overview, "addressOverview", "verificationInfo"))
 	})
 
+	t.Run("record that does not verify", func(t *testing.T) {
+		store := newVerifyStorage()
+		address := common.HexToAddress(verifiedTestAddress)
+		store.verified[address] = &port.ContractVerification{Address: address, MatchGrade: port.MatchGradeExact}
+		s := newVerifySchema(t, store, &countingVerifier{})
+
+		assert.Nil(t, queryMatchGrade(t, s, single, "contractVerification"))
+		assert.Nil(t, queryMatchGrade(t, s, overview, "addressOverview", "verificationInfo"))
+	})
+
 	t.Run("not verified", func(t *testing.T) {
 		s := newVerifySchema(t, newVerifyStorage(), &countingVerifier{})
 

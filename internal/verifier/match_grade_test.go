@@ -140,16 +140,28 @@ func TestCompareBytecodeWithImmutablesGrades(t *testing.T) {
 
 func TestVerifyReportsGradeAndEVMVersion(t *testing.T) {
 	code := deployedCode + solcTail(t, "0.8.30")
-	v := &ContractVerifier{config: &Config{
-		Compiler: &mockCompiler{compileResult: &compiler.CompilationResult{
-			Bytecode: code, MetadataAppended: true, EVMVersion: "prague",
-		}},
-		EthClient: codeClient(t, code),
-	}}
+	tests := []struct {
+		name     string
+		appended bool
+		want     port.MatchGrade
+	}{
+		{"same source hash", true, port.MatchGradeExact},
+		{"no appended metadata", false, port.MatchGradePartial},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := &ContractVerifier{config: &Config{
+				Compiler: &mockCompiler{compileResult: &compiler.CompilationResult{
+					Bytecode: code, MetadataAppended: tt.appended, EVMVersion: "prague",
+				}},
+				EthClient: codeClient(t, code),
+			}}
 
-	result, err := v.Verify(context.Background(), &VerificationRequest{})
+			result, err := v.Verify(context.Background(), &VerificationRequest{})
 
-	require.NoError(t, err)
-	assert.Equal(t, port.MatchGradeExact, result.MatchGrade)
-	assert.Equal(t, "prague", result.EVMVersion)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, result.MatchGrade)
+			assert.Equal(t, "prague", result.EVMVersion)
+		})
+	}
 }

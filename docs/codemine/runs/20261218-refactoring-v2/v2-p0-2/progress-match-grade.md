@@ -100,3 +100,12 @@ x/stablenet/systemcontracts/verification_test.go: v.MatchGrade undefined
 - 실제 노드에 배포한 컨트랙트. 외부 라이브러리를 링크하는 컨트랙트.
 - 정식 릴리스가 아닌 실제 solc 빌드, linux와 windows 바이너리.
 - 프런트엔드의 `matchGrade` 사용.
+
+## 리뷰 뒤에 고친 것
+
+[review-match-grade](review-match-grade.md)의 낮음 다섯 건을 다음과 같이 처리했다.
+
+- F1: 동작은 두고 계획 5절에 적었다. `experimental` 항목이 다르면 컴파일러에 준 소스 구성이 배포와 다르다.
+- F2: 고치지 않았다. 정식 릴리스가 아닌 빌드는 `exact`가 되지 않을 뿐 통과 여부는 같다.
+- F3, F4: `docs/CONFIG.md`와 `AllowMetadataVariance`의 주석을 고쳤다.
+- F5: `Verify`가 `partial`을 내는 경우와 검증되지 않은 기록의 GraphQL 등급을 테스트에 더했다. 살아남았던 두 변형이 이제 실패한다.

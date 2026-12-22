@@ -100,8 +100,8 @@ type Config struct {
 	EthClient *ethclient.Client
 
 	// AllowMetadataVariance allows metadata hash differences in
-	// CompareBytecode. Verify does not read it: it always ignores the metadata
-	// the compiler appended, through CompareBytecodeWithImmutables.
+	// CompareBytecode. Verify does not read it: it compares the metadata the
+	// compiler appended entry by entry, through CompareBytecodeWithImmutables.
 	AllowMetadataVariance bool
 }
 
