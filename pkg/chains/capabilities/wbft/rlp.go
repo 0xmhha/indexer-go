@@ -82,9 +82,13 @@ func (qst *ExtraRLP) EncodeRLP(w io.Writer) error {
 
 // DecodeRLP implements rlp.Decoder.
 func (qst *ExtraRLP) DecodeRLP(s *rlp.Stream) error {
-	// The rlp:"nil" tags match go-stablenet's WBFTExtra.DecodeRLP: absent
-	// seals, gas tip and epoch info are encoded as empty values. Without
-	// them every real header failed to decode and no WBFT data was stored.
+	// The rlp:"nil" tags match go-stablenet's WBFTExtra.DecodeRLP. Absent
+	// seals and epoch info are encoded as empty lists and decode to nil;
+	// without the tags every real header failed to decode and no WBFT data
+	// was stored. The tag has no effect on GasTip, because rlp decodes a
+	// *big.Int before it looks at pointer tags: an empty gas tip (0x80)
+	// decodes to a non-nil zero here, while the GasTip function returns nil
+	// for it. An empty list (0xc0) in that place is a decode error.
 	var wbftExtra struct {
 		VanityData        []byte
 		RandaoReveal      []byte

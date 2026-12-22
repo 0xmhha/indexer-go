@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 	"time"
-	"unsafe"
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -70,14 +69,35 @@ func mappingConfig() *config.Config {
 	return cfg
 }
 
-// managedChains returns the chain configurations a manager starts. The
-// manager keeps them unexported; a test reads them in place.
-func managedChains(t *testing.T, m *multichain.Manager) []config.ChainConfig {
+// managedChains returns the chain configurations a manager of cfg starts:
+// those of the manager configuration, with the defaults the manager fills in
+// place when it validates them.
+func managedChains(t *testing.T, cfg *config.Config) []config.ChainConfig {
 	t.Helper()
-	f := reflect.ValueOf(m).Elem().FieldByName("config")
-	require.True(t, f.IsValid(), "multichain.Manager has no config field")
-	mc := reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem().Interface().(*multichain.ManagerConfig)
+	mc := newManagerConfig(cfg)
+	require.NoError(t, mc.Validate())
 	return mc.Chains
+}
+
+// TestNewManagerConfig: the manager configuration carries the multichain
+// settings, and its chains are copies with the shared workers, batch size and
+// RPC timeout where an entry leaves them zero.
+func TestNewManagerConfig(t *testing.T) {
+	cfg := mappingConfig()
+	cfg.MultiChain.AutoRestart = true
+
+	defaulted := defaultedChainEntry()
+	defaulted.Workers, defaulted.BatchSize, defaulted.RPCTimeout = 21, 22, 23*time.Second
+	require.Equal(t, &multichain.ManagerConfig{
+		Enabled:              true,
+		Chains:               []config.ChainConfig{fullChainEntry(), defaulted},
+		HealthCheckInterval:  time.Second,
+		MaxUnhealthyDuration: time.Minute,
+		AutoRestart:          true,
+		AutoRestartDelay:     time.Second,
+	}, newManagerConfig(cfg))
+	require.Equal(t, []config.ChainConfig{fullChainEntry(), defaultedChainEntry()}, cfg.MultiChain.Chains,
+		"the shared configuration is not changed")
 }
 
 // TestMultiChainManagerChainConfigs: the manager starts each configured
@@ -93,7 +113,7 @@ func TestMultiChainManagerChainConfigs(t *testing.T) {
 	cfg := mappingConfig()
 	a := &App{config: cfg, logger: zap.NewNop()}
 	require.NoError(t, a.initMultiChain())
-	got := managedChains(t, a.multichain.manager)
+	got := managedChains(t, cfg)
 	require.Len(t, got, 2)
 
 	defaulted := map[string]any{
@@ -132,7 +152,7 @@ func TestChainAppConfigMapsEveryChainField(t *testing.T) {
 	cfg := mappingConfig()
 	a := &App{config: cfg, logger: zap.NewNop()}
 	require.NoError(t, a.initMultiChain())
-	cc := managedChains(t, a.multichain.manager)[0]
+	cc := managedChains(t, cfg)[0]
 	entry := cfg.MultiChain.Chains[0]
 	child := a.newSupervisor().chainAppConfig(&cc)
 

@@ -59,27 +59,34 @@ func (a *App) newSupervisor() *multiChainSupervisor {
 	return newMultiChainSupervisor(a.config, a.logger, a.newChainApp, a.chainFailure)
 }
 
+// newManagerConfig returns the manager's configuration: cfg's multichain
+// settings and a copy of each chain entry, which takes the shared workers,
+// batch size and RPC timeout where it leaves them zero. The manager fills the
+// other defaults in place, so it gets copies and cfg's entries stay as
+// written.
+func newManagerConfig(cfg *config.Config) *multichain.ManagerConfig {
+	chainConfigs := slices.Clone(cfg.MultiChain.Chains)
+	for i := range chainConfigs {
+		cc := &chainConfigs[i]
+		cc.Workers = orDefault(cc.Workers, cfg.Indexer.Workers)
+		cc.BatchSize = orDefault(cc.BatchSize, cfg.Indexer.ChunkSize)
+		cc.RPCTimeout = orDefault(cc.RPCTimeout, cfg.RPC.Timeout)
+	}
+
+	return &multichain.ManagerConfig{
+		Enabled:              true,
+		Chains:               chainConfigs,
+		HealthCheckInterval:  cfg.MultiChain.HealthCheckInterval,
+		MaxUnhealthyDuration: cfg.MultiChain.MaxUnhealthyDuration,
+		AutoRestart:          cfg.MultiChain.AutoRestart,
+		AutoRestartDelay:     cfg.MultiChain.AutoRestartDelay,
+	}
+}
+
 // initManager creates the manager of multichain mode. It starts every
 // enabled chain with newChainIndexer.
 func (s *multiChainSupervisor) initManager() error {
-	// The manager fills defaults in place: it gets copies, so the
-	// configuration's entries stay as written.
-	chainConfigs := slices.Clone(s.config.MultiChain.Chains)
-	for i := range chainConfigs {
-		cc := &chainConfigs[i]
-		cc.Workers = orDefault(cc.Workers, s.config.Indexer.Workers)
-		cc.BatchSize = orDefault(cc.BatchSize, s.config.Indexer.ChunkSize)
-		cc.RPCTimeout = orDefault(cc.RPCTimeout, s.config.RPC.Timeout)
-	}
-
-	managerConfig := &multichain.ManagerConfig{
-		Enabled:              true,
-		Chains:               chainConfigs,
-		HealthCheckInterval:  s.config.MultiChain.HealthCheckInterval,
-		MaxUnhealthyDuration: s.config.MultiChain.MaxUnhealthyDuration,
-		AutoRestart:          s.config.MultiChain.AutoRestart,
-		AutoRestartDelay:     s.config.MultiChain.AutoRestartDelay,
-	}
+	managerConfig := newManagerConfig(s.config)
 
 	manager, err := multichain.NewManager(managerConfig, s.newChainIndexer, s.logger)
 	if err != nil {
@@ -89,7 +96,7 @@ func (s *multiChainSupervisor) initManager() error {
 
 	s.manager = manager
 	s.logger.Info("Multi-chain manager created",
-		zap.Int("chains", len(chainConfigs)),
+		zap.Int("chains", len(managerConfig.Chains)),
 	)
 
 	return nil

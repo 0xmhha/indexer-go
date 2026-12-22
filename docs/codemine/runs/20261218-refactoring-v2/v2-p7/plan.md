@@ -33,7 +33,7 @@
 | 키 해석 | 키 없음은 통과하고, 모르는 키는 401이다. 키는 헤더, `?api_key=`, Bearer에서 읽는다. | `auth.go:95-129` |
 | 역할 | `all`, `ingest`, `api` 세 가지다. `projection` 역할은 없다. | `internal/config/config.go:506-509` |
 | api 역할 제약 | PostgreSQL만 된다. 멀티체인 모드는 `all`만 된다. | `config.go:1688-1700` |
-| api 역할 기동 | DB를 읽기 전용으로 열고도 노드 RPC 클라이언트를 만들고 `testConnection`을 호출한다. | `pkg/app/role.go:33,42,45` |
+| api 역할 기동 | DB를 읽기 전용으로 열고도 노드 RPC 클라이언트를 만들고 `testConnection`을 호출한다. | `pkg/app/role.go:38,49,50` |
 | API 예약 연결 | 읽기 전용 스토어와 `MaxConns<4` 풀은 예약을 하지 않는다(`return nil, nil`). | `pkg/storage/postgres/query_reader.go:35-37` |
 | 쓰기 가능 접두사 | 읽기 전용 스토어도 `WritablePrefixes`로 지정한 KV만 쓴다. | `pkg/storage/postgres/store.go:50-52` |
 | CLI | 루트 명령이 색인을 하고 하위 명령은 `resume-check`, `version`뿐이다. | `cmd/cli/commands.go:35` |
@@ -54,7 +54,7 @@
    설계서는 MCP를 api 역할에서 돌리면서 멀티체인 경로도 약속하므로 서로 부딪힌다.
    이번 문서는 체인당 api 프로세스 하나를 기본으로 하고, 멀티체인 경로는 `all` 역할에서만 열린다고 정한다. 결정은 열린 질문 1이다.
 3. **api 역할은 노드 RPC 클라이언트를 이미 가진다.**
-   `initAPINode`가 `initClient`와 `testConnection`을 부른다(`role.go:42-45`).
+   `apiNodeSteps`의 client 단계와 connection 단계가 `initClient`와 `testConnection`을 부른다(`role.go:49-50`). `bootstrapSteps`가 api 역할에서 이 단계를 고른다.
    "MCP는 RPC5를 호출하지 않는다"는 약속은 프로세스에 클라이언트가 없다는 뜻이 아니다. MCP 의존성 그래프에 `rpcproxy`와 `client`를 넣지 않고 AST 테스트로 막는다(§7.4).
 4. **`projection` 역할이 없다.**
    설계서는 "별도 `node.role: api`/`projection` 프로세스"를 말하지만 `projection` 역할은 코드에 없다(`config.go:506-509`).
