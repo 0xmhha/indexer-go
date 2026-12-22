@@ -65,23 +65,23 @@
 - [ ] 기존 `internal_transactions` 테이블과 Pebble 키는 건드리지 않는다.
 - [ ] `TestSchemaSnapshot`, `TestMethodsStayServed`가 통과한다(스키마 변경이 있으면 `-update`와 사유를 `progress.md`에 기록).
 
-## P5-6 `Block.Geth` 제거 a (체인 중립)
+## P5-6 `Block.Geth` 제거 a (체인 중립): Phase 2에서 끝남
 
-- [ ] RED: `ReadTransfer`가 `*model.Log`를 받는 테스트가 컴파일되지 않는다.
-- [ ] `ReadTransfer`를 모델 로그로 바꾼다. `agg/timeseries.go:161`의 변환 호출을 없앤다.
-- [ ] `token.transfers`의 `GethReceipts` 사용을 `Receipts`로 바꾼다.
-- [ ] `aa`의 `ProcessSetCodeTransactionAt`, `ProcessModuleEventsFromBlock`, `UserOpBundle`이 모델 타입을 받게 한다.
-- [ ] 골든 키 공간(`TestGolden*`)이 바이트 동일하다.
-- [ ] `Block`의 `Geth`, `GethReceipts`와 `TxWithReceipt.GethTx`, `GethReceipt`는 P5-7까지 남긴다.
+2026-12-22에 main `14bb1f4a`의 코드로 확인했다. 이 Phase에서 할 일은 없다.
 
-## P5-7 `Block.Geth` 제거 b (Phase 2 뒤)
+- [x] `ReadTransfer`가 `*model.Log`를 받는다. `agg`의 변환 호출이 없다(#283).
+- [x] `token.transfers`가 `Receipts`를 쓴다(#283).
+- [x] `aa`의 `ProcessSetCodeTransactionAt`, `ProcessModuleEventsFromBlock`, `UserOpBundle`이 모델 타입을 받는다(#296, 패키지 이동 #300).
+- [x] 골든 키 공간이 바이트 동일하다(`v2-p2/validation.md`).
 
-- [ ] 선행: Phase 2의 StableNet 골든과 `capabilities/wbft`가 머지됐다.
-- [ ] `wbft`의 `ParseWBFTExtra`가 모델 헤더를 받게 한다. `systemcontracts`는 `Receipts`를 쓴다.
-- [ ] `Block.Geth`, `GethReceipts`, `TxWithReceipt`의 geth 필드를 지운다.
-- [ ] `pkg/fetch`의 `featureBlock()`, `writeBackfillBlock`에서 해당 인자를 뺀다.
-- [ ] `make test-chain CHAIN=stablenet`, `make test-chain CHAIN=arc`, `make test-examples`.
-- [ ] StableNet 0x16 해시가 달라지지 않는다(Phase 2 RED와 같은 케이스).
+## P5-7 `Block.Geth` 제거 b: Phase 2에서 끝남
+
+- [x] StableNet 골든(`TestGoldenKeyspaceStableNet`)이 있고, `capabilities/wbft`가 머지됐다(#282).
+- [x] `wbft`는 모델 헤더 값을 `ParseWBFTExtraBytes`에 넘긴다(#295). geth 헤더를 받던 `ParseWBFTExtra`는 지웠다(README D20). `systemcontracts`는 `Receipts`를 쓴다(#274).
+- [x] `Block.Geth`, `GethReceipts`, `TxWithReceipt`의 geth 필드를 지웠다(#298).
+- [x] `pkg/fetch`의 `featureBlock()`, `writeBackfillBlock`이 geth 값을 넘기지 않는다(#298). `fetchedBlock.geth`도 없다(#328).
+- [x] `make test-chain CHAIN=stablenet`, `make test-chain CHAIN=arc`, `make test-examples`가 통과했다(`b3b29587`에서 실행, `v2-p2/validation.md` 3절). 그 뒤의 #328은 자체 CI를 통과했다.
+- [x] StableNet 0x16 해시가 달라지지 않는다(`v2-p2/validation.md`).
 
 ## P5-8 `feature.Service`와 `dex.orderbook`
 

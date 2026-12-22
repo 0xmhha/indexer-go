@@ -372,7 +372,7 @@ profile := evm.New("wbft",
    - EL의 조밀한 높이(`Height: N, N+1, ...`) 모델에 CL을 억지로 끼워 맞추지 않고, `pkg/core/model/consensus_layer.go`에 **슬롯 기반 희소 체인 모델(`BeaconSlot`, `BeaconBlock`, `Attestation`, `SyncCommitteeUpdate`, `BlobSidecar`, `FinalityCheckpoint`)**을 분리 정의한다.
    - missed slot(빈 슬롯)은 `status = 'missed'` 레코드 또는 `parent_root` 링크로 정확히 표현하며, EL 블록과는 `cl_beacon_blocks.execution_block_hash = blocks.hash` 및 `blocks.parent_beacon_root`로 관계형 JOIN한다.
    - Go 기반 CL(Prysm 등)은 1단계로 **표준 Beacon REST API + `/eth/v1/events` SSE(`head`, `finalized_checkpoint`, `chain_reorg`, `blob_sidecar`) + SSZ 바이트 검증**, 2단계로 선택적 **libp2p GossipSub / Prysm Go 클라이언트 직접 내재화** 어댑터를 동일 `ConsensusSource` 포트 뒤에 구현한다.
-4. **Lossy `b.Geth` / `b.GethReceipts` 제거**:
+4. **Lossy `b.Geth` / `b.GethReceipts` 제거** (Phase 2에서 끝남):
    - `internal/features/token/transfers.go`, `internal/features/aa/aa.go`, `x/stablenet/features/systemcontracts`, `x/stablenet/features/wbft`를 `b.Model`·`b.Receipts` 직접 소비로 전환하고, `pkg/fetch/fetched.go`의 매 블록 `gethconv.BlockToGeth` 변환을 제거한다.
 5. **Coupling 테스트 사각지대 해소**:
    - `pkg/chains/coupling_test.go`에 `pkg/execution`, `pkg/nodefeed`, `pkg/stream`, `pkg/declared`, `execwire/`를 스캔 대상에 포함하고, `execwire/nativecfg/stablenet.go`를 `x/stablenet`로 이동한다. `chain-identifiers.txt` 검사 정규식에 `arc`, `wemix`, `wbft`, `beacon` 식별자를 추가한다.

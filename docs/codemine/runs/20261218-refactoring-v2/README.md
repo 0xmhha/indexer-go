@@ -116,6 +116,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-21 V2-P2-e5 D17 (A): 알림 `payload.data`의 `Tx`, `Receipt`는 지금 동작을 그대로 두고 문서화한다. 체인의 값은 바깥 필드(`Hash`, `From`, `To`, `Value`)에 있고, `Tx`, `Receipt`는 참고용이다(`docs/CONFIG.md`). fast path와 `outbox: false`는 go-ethereum 형식 보기를 싣고(StableNet `0x16`은 타입 `0x2`, 다른 hash), 아웃박스 durable 경로는 `null`이다. 체인 기준 본문을 싣는 페이로드(후보 C)는 Phase 6 버전 API에서 새 버전으로 설계한다(`v2-p6/plan.md` P6-23). 후보 B(두 필드 제거)는 fast path 웹훅 수신자에게 깨지는 변경이라 고르지 않았다.
 - 2026-12-21 V2-P2-e5 D18 (A): 아웃박스 블록 이벤트 안쪽 `header`의 `hash`(go-ethereum 규칙 hash)는 그대로 두고 `pkg/events/encoding.go`에 주석으로 밝힌다. 이 필드를 밖으로 내보내는 경로가 없다. GraphQL `newBlock`은 바깥 `hash`를 쓰고, 블록 알림 JSON에는 안쪽 헤더가 없다. 모델 헤더로 저장하는 안(후보 C)은 Phase 6 스트림 v2에서 아웃박스 형식을 바꿀 때 함께 검토한다(`v2-p6/plan.md` §6.11). 후보 B(안쪽 `hash` 제거)는 외부 영향 없이 저장 형식만 바꿔 고르지 않았다.
 - 2026-12-22 V2-P2 D19: `pkg/features/aa`에서 운영 호출처가 없는 공개 식별자 열 개와 그것만 쓰던 비공개 도우미 둘을 지운다. D12와 D14의 "공개로 남긴다" 부분을 대체한다. 패키지 자체는 D14대로 공개로 남는다. 근거: Phase 3B부터 Phase 8까지의 계획에 쓸 자리가 없다. 가스 계산 도우미는 인가 하나에 12,500을 더하지만 go-ethereum v1.16.5의 `IntrinsicGas`는 25,000을 더해 값이 틀렸다. 배치 도우미는 저장 오류를 삼킨다. 저장소 밖에서 쓰는지는 확인하지 못했다. 운영 경로 검증은 `ProcessUserOps`를 직접 부르는 테스트로 옮겼다(`v2-p2/progress-d19.md`).
+- 2026-12-22 V2-P2 D20 (A): `x/stablenet/consensus.ParseWBFTExtra(*types.Header)`를 지우고 테스트를 `ParseWBFTExtraBytes`로 옮긴다. 운영 호출처가 없고, StableNet이 보고하는 것과 다른 go-ethereum 해시를 `BlockHash`에 넣으며, `Extra`는 있고 `Number`가 없는 헤더에서 panic이 난다. panic만 고치는 안(후보 B)은 틀린 해시가 남아 고르지 않았다. 저장소 밖에서 쓰는지는 확인하지 못했다. 같은 PR에서 이미 끝난 P5-6과 P5-7의 기록을 고치고 `internal/constants`의 쓰지 않는 `ChainConfig`를 지운다(`v2-p2/progress-d20.md`).
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
@@ -137,7 +138,8 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - P3A 마감 검증 후속: 단계 4~13에는 `review-N.md`와 `validation-N.md`가 없다. 소급해 쓸지 `closing-validation.md`로 갈음할지 정한다.
 - P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
 - `App`의 운영 감시 필드 묶음(`opsMonitor`, `observation`, `ownObservation`, `rawObserver`, `haltMu`, `haltRun`과 `shutdown.statsDetach`)이 다섯 파일에 흩어져 있다. 다음 분해 후보다 (V2-P1 마감 검증).
-- `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증).
+- (처리됨, D20) `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증). 같은 파일의 `ChainType`, `ConsensusType`과 그 상수, `DefaultQuorumNumerator`, `DefaultQuorumDenominator`, `DefaultBlockTime`도 패키지 밖에서 쓰는 곳이 없다. 지울지는 아직 정하지 않았다.
+- WBFT 가스 팁이 빈 값(`0x80`)일 때 두 해석이 다르다. `ParseWBFTExtraBytes`는 `GasTip`을 0으로, `pkg/chains/capabilities/wbft`의 `GasTip`은 nil로 돌려준다. 옛 코드부터 그랬다(`v2-p2/review-c.md`). 의미를 맞출지 정한다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준
 
