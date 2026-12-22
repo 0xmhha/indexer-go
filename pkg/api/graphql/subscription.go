@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -119,6 +120,127 @@ var builtinSubscriptions = map[string]events.EventType{
 	"reorg":                  events.EventTypeReorg,
 }
 
+// Fields of the subscription engine's keys (stream.Key).
+const (
+	keyAddress = iota + 1 // log address, or the contract of a sourced event
+	keyEventName
+	keyTxFrom
+	keyTxTo
+	keyTxParty // sender or recipient
+	keyTopic0  // keyTopic0+i is log topic i; keep last
+)
+
+// subscriptionSelector returns how the engine selects a subscription's
+// events: filter decides, and the keys of one of its conditions, all of
+// which must hold, narrow the events it is asked about. The keys follow the
+// event type as eventKeys does; a filter without a usable condition has
+// none, and is asked about every event.
+func subscriptionSelector(eventType events.EventType, filter *events.Filter) stream.Selector {
+	if filter == nil {
+		return stream.Selector{}
+	}
+	sel := stream.Selector{Match: filter.Match}
+	addAddresses := func(field int, addresses []common.Address) {
+		for _, a := range addresses {
+			sel.Keys = append(sel.Keys, addressKey(field, a))
+		}
+	}
+	switch eventType {
+	case events.EventTypeLog:
+		if len(filter.Addresses) > 0 {
+			addAddresses(keyAddress, filter.Addresses)
+			break
+		}
+		for i, topics := range filter.Topics {
+			if len(topics) == 0 { // any topic at this position
+				continue
+			}
+			for _, topic := range topics {
+				sel.Keys = append(sel.Keys, topicKey(i, topic))
+			}
+			break
+		}
+	case events.EventTypeTransaction:
+		switch {
+		case len(filter.FromAddresses) > 0:
+			addAddresses(keyTxFrom, filter.FromAddresses)
+		case len(filter.ToAddresses) > 0:
+			addAddresses(keyTxTo, filter.ToAddresses)
+		default:
+			addAddresses(keyTxParty, filter.Addresses)
+		}
+	default:
+		if len(filter.Addresses) > 0 {
+			addAddresses(keyAddress, filter.Addresses)
+			break
+		}
+		names, _ := filter.CustomData["eventTypes"].([]string)
+		for _, name := range names {
+			sel.Keys = append(sel.Keys, stream.Key{Field: keyEventName, Value: name})
+		}
+	}
+	return sel
+}
+
+func addressKey(field int, a common.Address) stream.Key {
+	return stream.Key{Field: field, Value: string(a[:])}
+}
+
+func topicKey(position int, topic common.Hash) stream.Key {
+	return stream.Key{Field: keyTopic0 + position, Value: string(topic[:])}
+}
+
+// eventKeys returns the key function of an event type: the keys
+// subscriptionSelector may have given a subscription that matches an event.
+// It returns false for an event of an unexpected kind, so that every
+// subscription is asked about it.
+func eventKeys(eventType events.EventType) stream.KeyFunc {
+	switch eventType {
+	case events.EventTypeLog:
+		return logKeys
+	case events.EventTypeTransaction:
+		return transactionKeys
+	default:
+		return sourceKeys
+	}
+}
+
+func logKeys(ev events.Event) ([]stream.Key, bool) {
+	e, ok := ev.(*events.LogEvent)
+	if !ok || e == nil || e.Log == nil {
+		return nil, false
+	}
+	keys := []stream.Key{addressKey(keyAddress, e.Log.Address)}
+	for i, topic := range e.Log.Topics {
+		keys = append(keys, topicKey(i, topic))
+	}
+	return keys, true
+}
+
+func transactionKeys(ev events.Event) ([]stream.Key, bool) {
+	e, ok := ev.(*events.TransactionEvent)
+	if !ok || e == nil {
+		return nil, false
+	}
+	keys := []stream.Key{addressKey(keyTxFrom, e.From), addressKey(keyTxParty, e.From)}
+	if e.To != nil { // a contract creation has no recipient
+		keys = append(keys, addressKey(keyTxTo, *e.To), addressKey(keyTxParty, *e.To))
+	}
+	return keys, true
+}
+
+func sourceKeys(ev events.Event) ([]stream.Key, bool) {
+	e, ok := ev.(events.SourcedEvent)
+	if !ok {
+		return nil, false
+	}
+	if v := reflect.ValueOf(e); v.Kind() == reflect.Pointer && v.IsNil() {
+		return nil, false
+	}
+	contract, name, _ := e.Source()
+	return []stream.Key{addressKey(keyAddress, contract), {Field: keyEventName, Value: name}}, true
+}
+
 // engineBusBuffer is the size of the engine's event bus subscription. The
 // engine never waits for connections, so it only buffers bursts.
 const engineBusBuffer = 1 << 16
@@ -146,6 +268,9 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 	for _, name := range registeredSubscriptionNames() {
 		spec, _ := registeredSubscription(name)
 		e.AddTopic(name, spec.EventType, subscriptionEncoder(name))
+	}
+	for _, eventType := range e.EventTypes() {
+		e.SetKeys(eventType, eventKeys(eventType))
 	}
 	id := events.SubscriptionID("graphql-engine/" + newConnID())
 	// Every event type, not only the topics': the engine detects lost
@@ -792,14 +917,11 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 	}
 
 	if c.stream != nil {
-		var match func(events.Event) bool
-		if filter != nil {
-			match = filter.Match
-		}
+		sel := subscriptionSelector(eventType, filter)
 		if resume {
-			err = c.stream.SubscribeFrom(c.ctx, id, subType, match, from)
+			err = c.stream.SubscribeFrom(c.ctx, id, subType, sel, from)
 		} else {
-			err = c.stream.Subscribe(id, subType, match, replayLast)
+			err = c.stream.Subscribe(id, subType, sel, replayLast)
 		}
 		if err != nil {
 			var tooOld *stream.TooOldError

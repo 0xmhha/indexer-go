@@ -43,7 +43,7 @@ func TestTakeReleasesTakenFrames(t *testing.T) {
 			e.AddTopic("big", events.EventTypeBlock, numberEncoder(nil))
 			c := e.Connect()
 			defer c.Close()
-			require.NoError(t, c.Subscribe("s", "big", nil, 0))
+			require.NoError(t, c.Subscribe("s", "big", Selector{}, 0))
 
 			var payload weak.Pointer[byte]
 			publishTracked(e, 1, &payload)
@@ -68,7 +68,7 @@ func TestTakenFramesStayIntact(t *testing.T) {
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	c := e.Connect()
 	defer c.Close()
-	require.NoError(t, c.Subscribe("s", "blocks", nil, 0))
+	require.NoError(t, c.Subscribe("s", "blocks", Selector{}, 0))
 
 	for n := uint64(1); n <= 3; n++ {
 		e.Publish(blockEvent(n, n))

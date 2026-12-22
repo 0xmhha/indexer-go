@@ -69,12 +69,12 @@ func TestEngineDeliversByTopicAndFilter(t *testing.T) {
 	e.AddTopic("logs", events.EventTypeLog, func(events.Event) ([]byte, bool) { return []byte("log"), true })
 
 	a, b := e.Connect(), e.Connect()
-	require.NoError(t, a.Subscribe("all", "blocks", nil, 0))
-	require.NoError(t, a.Subscribe("even", "blocks", func(ev events.Event) bool { return ev.(*events.BlockEvent).Number%2 == 0 }, 0))
-	require.NoError(t, b.Subscribe("1", "blocks", nil, 0))
-	require.NoError(t, b.Subscribe("l", "logs", nil, 0))
-	require.ErrorIs(t, b.Subscribe("1", "blocks", nil, 0), ErrDuplicateSub)
-	require.ErrorIs(t, b.Subscribe("x", "nope", nil, 0), ErrUnknownTopic)
+	require.NoError(t, a.Subscribe("all", "blocks", Selector{}, 0))
+	require.NoError(t, a.Subscribe("even", "blocks", Selector{Match: func(ev events.Event) bool { return ev.(*events.BlockEvent).Number%2 == 0 }}, 0))
+	require.NoError(t, b.Subscribe("1", "blocks", Selector{}, 0))
+	require.NoError(t, b.Subscribe("l", "logs", Selector{}, 0))
+	require.ErrorIs(t, b.Subscribe("1", "blocks", Selector{}, 0), ErrDuplicateSub)
+	require.ErrorIs(t, b.Subscribe("x", "nope", Selector{}, 0), ErrUnknownTopic)
 
 	for n := uint64(1); n <= 4; n++ {
 		e.Publish(blockEvent(n, n))
@@ -97,8 +97,8 @@ func TestEngineSharesPayloads(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	a, b := e.Connect(), e.Connect()
-	require.NoError(t, a.Subscribe("1", "blocks", nil, 0))
-	require.NoError(t, b.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, a.Subscribe("1", "blocks", Selector{}, 0))
+	require.NoError(t, b.Subscribe("1", "blocks", Selector{}, 0))
 	e.Publish(blockEvent(7, 1))
 	fa, fb := takeAll(t, a, 1), takeAll(t, b, 1)
 	require.Same(t, &fa[0].Payload[0], &fb[0].Payload[0])
@@ -111,8 +111,8 @@ func TestEngineDisconnectsSlowConnection(t *testing.T) {
 	e := NewEngine(EngineConfig{Buffer: 4})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	slow, fast := e.Connect(), e.Connect()
-	require.NoError(t, slow.Subscribe("1", "blocks", nil, 0))
-	require.NoError(t, fast.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, slow.Subscribe("1", "blocks", Selector{}, 0))
+	require.NoError(t, fast.Subscribe("1", "blocks", Selector{}, 0))
 
 	for n := uint64(1); n <= 3; n++ {
 		e.Publish(blockEvent(n, n))
@@ -145,13 +145,13 @@ func TestEngineUnsubscribeDropsQueuedFrames(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	c := e.Connect()
-	require.NoError(t, c.Subscribe("a", "blocks", nil, 0))
-	require.NoError(t, c.Subscribe("b", "blocks", nil, 0))
+	require.NoError(t, c.Subscribe("a", "blocks", Selector{}, 0))
+	require.NoError(t, c.Subscribe("b", "blocks", Selector{}, 0))
 	e.Publish(blockEvent(1, 1))
 	c.Unsubscribe("a")
 	e.Publish(blockEvent(2, 2))
 	require.Equal(t, []string{"b:1", "b:2"}, payloads(takeAll(t, c, 2)))
-	require.NoError(t, c.Subscribe("a", "blocks", nil, 0), "the id can be used again")
+	require.NoError(t, c.Subscribe("a", "blocks", Selector{}, 0), "the id can be used again")
 }
 
 func TestEngineReplaysHistory(t *testing.T) {
@@ -163,7 +163,7 @@ func TestEngineReplaysHistory(t *testing.T) {
 	}
 	e.Publish(&events.LogEvent{})
 	c := e.Connect()
-	require.NoError(t, c.Subscribe("r", "blocks", func(ev events.Event) bool { return ev.(*events.BlockEvent).Number != 7 }, 2))
+	require.NoError(t, c.Subscribe("r", "blocks", Selector{Match: func(ev events.Event) bool { return ev.(*events.BlockEvent).Number != 7 }}, 2))
 	e.Publish(blockEvent(9, 9))
 	require.Equal(t, []string{"r:6", "r:8", "r:9"}, payloads(takeAll(t, c, 3)),
 		"the last matching events of the history, then new ones")
@@ -175,7 +175,7 @@ func TestEngineGapDisconnectsAll(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	a, b := e.Connect(), e.Connect()
-	require.NoError(t, a.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, a.Subscribe("1", "blocks", Selector{}, 0))
 	e.Publish(blockEvent(1, 1))
 	e.Publish(blockEvent(2, 2))
 	e.Publish(blockEvent(5, 5))
@@ -187,7 +187,7 @@ func TestEngineGapDisconnectsAll(t *testing.T) {
 	}
 	e.Publish(blockEvent(0, 0)) // unsequenced events never count as gaps
 	c := e.Connect()
-	require.NoError(t, c.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, c.Subscribe("1", "blocks", Selector{}, 0))
 	e.Publish(blockEvent(6, 6))
 	require.Len(t, takeAll(t, c, 1), 1)
 }
@@ -196,12 +196,12 @@ func TestEngineClose(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	c := e.Connect()
-	require.NoError(t, c.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, c.Subscribe("1", "blocks", Selector{}, 0))
 	e.Close()
 	<-c.Done()
 	_, err := c.Take()
 	require.True(t, errors.Is(err, ErrConnClosed))
 	e.Publish(blockEvent(1, 1))
 	late := e.Connect()
-	require.ErrorIs(t, late.Subscribe("1", "blocks", nil, 0), ErrConnClosed)
+	require.ErrorIs(t, late.Subscribe("1", "blocks", Selector{}, 0), ErrConnClosed)
 }
