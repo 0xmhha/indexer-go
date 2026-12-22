@@ -31,11 +31,11 @@ func TestCompareBytecodeRejectsNearMatch(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, got, "CompareBytecode near match, variance=%v", allowVariance)
 
-		got, err = v.CompareBytecodeWithImmutables(nearStr, base, nil)
+		got, err = v.CompareBytecodeWithImmutables(nearStr, appended(base, nil))
 		require.NoError(t, err)
 		assert.False(t, got, "no refs near match, variance=%v", allowVariance)
 
-		got, err = v.CompareBytecodeWithImmutables(nearStr, base, refs)
+		got, err = v.CompareBytecodeWithImmutables(nearStr, appended(base, refs))
 		require.NoError(t, err)
 		assert.False(t, got, "refs near match, variance=%v", allowVariance)
 
@@ -43,7 +43,7 @@ func TestCompareBytecodeRejectsNearMatch(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, got, "different length, variance=%v", allowVariance)
 
-		got, err = v.CompareBytecodeWithImmutables(longer, base, refs)
+		got, err = v.CompareBytecodeWithImmutables(longer, appended(base, refs))
 		require.NoError(t, err)
 		assert.False(t, got, "different length with refs, variance=%v", allowVariance)
 	}
@@ -81,7 +81,7 @@ func TestMetadataTailIsNotTrusted(t *testing.T) {
 		{config: &Config{AllowMetadataVariance: false}},
 	} {
 		for _, tt := range tests {
-			got, err := v.CompareBytecodeWithImmutables(tt.deployed, compiled, nil)
+			got, err := v.CompareBytecodeWithImmutables(tt.deployed, appended(compiled, nil))
 			require.NoError(t, err, tt.name)
 			assert.Equal(t, tt.want, got, "%s (variance=%v)", tt.name, v.config.AllowMetadataVariance)
 		}

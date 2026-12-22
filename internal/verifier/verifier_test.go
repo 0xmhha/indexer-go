@@ -296,7 +296,7 @@ func TestMaskImmutablePositions_MultipleRefs(t *testing.T) {
 func TestCompareBytecodeWithImmutables_ExactMatch(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
-	match, err := v.CompareBytecodeWithImmutables("6080604052", "6080604052", nil)
+	match, err := v.CompareBytecodeWithImmutables("6080604052", appended("6080604052", nil))
 	require.NoError(t, err)
 	assert.True(t, match)
 }
@@ -313,7 +313,7 @@ func TestCompareBytecodeWithImmutables_DiffOnlyInImmutables(t *testing.T) {
 		"42": {{Start: 5, Length: 2}}, // hex 10-13 where aa/bb differ
 	}
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, refs)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, refs))
 	require.NoError(t, err)
 	assert.True(t, match)
 }
@@ -326,7 +326,7 @@ func TestCompareBytecodeWithImmutables_NoRefs_MetadataOnlyDiff(t *testing.T) {
 	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
 	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, nil))
 	require.NoError(t, err)
 	assert.True(t, match) // metadata stripped, code is identical
 }
@@ -337,7 +337,7 @@ func TestCompareBytecodeWithImmutables_CompletelyDifferent(t *testing.T) {
 	deployed := strings.Repeat("aa", 50)
 	compiled := strings.Repeat("bb", 50)
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, nil))
 	require.NoError(t, err)
 	assert.False(t, match)
 }
@@ -345,7 +345,7 @@ func TestCompareBytecodeWithImmutables_CompletelyDifferent(t *testing.T) {
 func TestCompareBytecodeWithImmutables_With0xPrefix(t *testing.T) {
 	v := &ContractVerifier{config: &Config{AllowMetadataVariance: true}}
 
-	match, err := v.CompareBytecodeWithImmutables("0x6080604052", "0x6080604052", nil)
+	match, err := v.CompareBytecodeWithImmutables("0x6080604052", appended("0x6080604052", nil))
 	require.NoError(t, err)
 	assert.True(t, match)
 }
@@ -457,7 +457,7 @@ func TestVerificationWorkflow_MatchingBytecode(t *testing.T) {
 	deployedBytecode := "6080604052348015600e5780fd5b50"
 	compiledBytecode := mc.compileResult.Bytecode
 
-	match, err := v.CompareBytecodeWithImmutables(deployedBytecode, compiledBytecode, nil)
+	match, err := v.CompareBytecodeWithImmutables(deployedBytecode, appended(compiledBytecode, nil))
 	require.NoError(t, err)
 	assert.True(t, match)
 }
@@ -476,7 +476,7 @@ func TestVerificationWorkflow_MetadataDifference(t *testing.T) {
 	deployed := code + "a264697066735822" + strings.Repeat("aa", 34) + "64736f6c63430008140033"
 	compiled := code + "a264697066735822" + strings.Repeat("bb", 34) + "64736f6c63430008140033"
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, nil))
 	require.NoError(t, err)
 	assert.True(t, match)
 }
@@ -498,7 +498,7 @@ func TestVerificationWorkflow_ImmutableVariables(t *testing.T) {
 		"100": {{Start: 5, Length: 10}},
 	}
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, refs)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, refs))
 	require.NoError(t, err)
 	assert.True(t, match)
 }
@@ -514,7 +514,7 @@ func TestVerificationWorkflow_CompleteMismatch(t *testing.T) {
 	deployed := strings.Repeat("aa", 100)
 	compiled := strings.Repeat("bb", 100)
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, nil))
 	require.NoError(t, err)
 	assert.False(t, match)
 }
@@ -527,7 +527,7 @@ func TestVerificationWorkflow_EmptyDeployed(t *testing.T) {
 		},
 	}
 
-	match, err := v.CompareBytecodeWithImmutables("", "6080604052", nil)
+	match, err := v.CompareBytecodeWithImmutables("", appended("6080604052", nil))
 	require.NoError(t, err)
 	assert.False(t, match)
 }
@@ -555,7 +555,7 @@ func TestRealWorldLikeBytecodeComparison(t *testing.T) {
 	deployed := coreCode + metaDeployed
 	compiled := coreCode + metaCompiled
 
-	match, err := v.CompareBytecodeWithImmutables(deployed, compiled, nil)
+	match, err := v.CompareBytecodeWithImmutables(deployed, appended(compiled, nil))
 	require.NoError(t, err)
 	assert.True(t, match, "should match when only metadata differs")
 }

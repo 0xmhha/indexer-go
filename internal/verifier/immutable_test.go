@@ -53,7 +53,7 @@ func TestCompareBytecodeWithImmutablesRejectsBadPositions(t *testing.T) {
 			var match bool
 			var err error
 			require.NotPanics(t, func() {
-				match, err = v.CompareBytecodeWithImmutables(deployedCode, compiledCode, tt.refs)
+				match, err = v.CompareBytecodeWithImmutables(deployedCode, appended(compiledCode, tt.refs))
 			})
 			require.ErrorIs(t, err, ErrInvalidImmutableReference)
 			assert.False(t, match)
@@ -91,7 +91,7 @@ func TestCompareBytecodeWithImmutablesPositionLimits(t *testing.T) {
 			var match bool
 			var err error
 			require.NotPanics(t, func() {
-				match, err = v.CompareBytecodeWithImmutables(tt.deployed, tt.compiled, tt.refs)
+				match, err = v.CompareBytecodeWithImmutables(tt.deployed, appended(tt.compiled, tt.refs))
 			})
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.want, match)
@@ -104,7 +104,7 @@ type codeService struct{ code hexutil.Bytes }
 func (s codeService) GetCode(common.Address, string) hexutil.Bytes { return s.code }
 
 // TestVerifyIgnoresMetadataVarianceSetting pins that allow_metadata_variance
-// only changes CompareBytecode: Verify always ignores the metadata.
+// only changes CompareBytecode: Verify always ignores appended metadata.
 func TestVerifyIgnoresMetadataVarianceSetting(t *testing.T) {
 	first, second := solcTails[len(solcTails)-1].tail, solcTails[len(solcTails)-2].tail
 	require.NotEqual(t, first, second)
@@ -132,6 +132,7 @@ func TestVerifyIgnoresMetadataVarianceSetting(t *testing.T) {
 				Compiler: &mockCompiler{compileResult: &compiler.CompilationResult{
 					Bytecode:            tt.compiled,
 					ImmutableReferences: tt.refs,
+					MetadataAppended:    true,
 				}},
 				EthClient:             client,
 				AllowMetadataVariance: allowVariance,

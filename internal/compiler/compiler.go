@@ -66,6 +66,10 @@ type CompilationResult struct {
 	ABI string
 	// Metadata is the contract metadata
 	Metadata string
+	// MetadataAppended reports whether Bytecode ends with metadata solc
+	// appended. It is false for Yul and with appendCBOR turned off; the end of
+	// such code is the contract's own code or data.
+	MetadataAppended bool
 	// CompilerVersion is the version of the compiler used
 	CompilerVersion string
 	// ImmutableReferences maps AST node IDs to positions in bytecode where immutable values are stored
