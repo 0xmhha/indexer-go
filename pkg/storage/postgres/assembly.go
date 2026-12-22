@@ -10,8 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 
-	"github.com/0xmhha/indexer-go/internal/storage/history"
-	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -27,23 +25,6 @@ func (s *Pool4Coordinator) SetLogger(logger *zap.Logger) {
 
 // Compact does nothing: PostgreSQL reclaims space with autovacuum.
 func (s *Pool4Coordinator) Compact(ctx context.Context, start, end []byte) error { return nil }
-
-// SetTokenMetadataFetcher sets where GetTokenBalances reads the metadata of
-// tokens the store has none for.
-func (s *Pool4Coordinator) SetTokenMetadataFetcher(fetcher port.TokenMetadataFetcher) {
-	s.tokenFetcher = fetcher
-}
-
-// SetKnownTokens sets the token metadata the chain profile defines, which
-// GetTokenBalances uses before stored metadata (storage.KnownTokensConfigurer).
-func (s *Pool4Coordinator) SetKnownTokens(known map[common.Address]chains.KnownToken) {
-	s.knownTokens = known
-}
-
-// describeToken fills in a token balance's metadata (history.DescribeToken).
-func (s *TokenRepo) describeToken(ctx context.Context, tb *port.TokenBalance) {
-	history.DescribeToken(ctx, tb, s.knownTokens, s, s.tokenFetcher, s.logger)
-}
 
 // ========== Genesis allocation ==========
 

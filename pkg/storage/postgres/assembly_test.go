@@ -3,10 +3,13 @@ package postgres
 import (
 	"context"
 	"math/big"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -173,6 +176,87 @@ func TestTokenMetadataFetched(t *testing.T) {
 		assert.Equal(t, 6, *tb.Decimals)
 	}
 	assert.Equal(t, int32(1), f.calls.Load(), "the second description reads the stored metadata")
+}
+
+// TestTokenSettersDuringDescribe runs the setters against describeToken for
+// the race detector. The described token is always a known one, so no
+// database is needed, and the caller keeps changing the map it passed, which
+// the store must have copied.
+func TestTokenSettersDuringDescribe(t *testing.T) {
+	const rounds = 100
+	ctx := context.Background()
+	token := common.HexToAddress("0x72")
+	s := newStore(nil, "", Options{})
+	known := map[common.Address]chains.KnownToken{token: {Name: "Known", Symbol: "KN", Decimals: 2}}
+	s.SetKnownTokens(known)
+
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		other := common.HexToAddress("0x73")
+		for range rounds {
+			s.SetKnownTokens(known)
+			known[other] = chains.KnownToken{Name: "Other"}
+			delete(known, other)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range rounds {
+			s.SetTokenMetadataFetcher(&fakeTokenFetcher{})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range rounds {
+			tb := &port.TokenBalance{ContractAddress: token}
+			s.describeToken(ctx, tb)
+			assert.Equal(t, "Known", tb.Name)
+		}
+	}()
+	wg.Wait()
+
+	delete(known, token)
+	tb := &port.TokenBalance{ContractAddress: token}
+	s.describeToken(ctx, tb)
+	assert.Equal(t, "Known", tb.Name, "the store keeps its own copy of the map")
+}
+
+// reentrantTokenFetcher calls the setters from inside a fetch, which
+// deadlocks if describeToken holds the token lock while asking the node.
+type reentrantTokenFetcher struct {
+	fakeTokenFetcher
+	store *Store
+}
+
+func (f *reentrantTokenFetcher) FetchTokenMetadata(ctx context.Context, addr common.Address) (*port.TokenMetadata, error) {
+	f.store.SetKnownTokens(nil)
+	f.store.SetTokenMetadataFetcher(nil)
+	return f.fakeTokenFetcher.FetchTokenMetadata(ctx, addr)
+}
+
+// TestTokenLockNotHeldWhileFetching: the setters do not wait for a fetch in
+// progress. The pool is closed, so the reads and writes of stored metadata
+// fail at once and the test needs no database.
+func TestTokenLockNotHeldWhileFetching(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://127.0.0.1/closed")
+	require.NoError(t, err)
+	pool.Close()
+	s := newStore(pool, "", Options{})
+	s.SetTokenMetadataFetcher(&reentrantTokenFetcher{store: s})
+	done := make(chan string, 1)
+	go func() {
+		tb := &port.TokenBalance{ContractAddress: common.HexToAddress("0x74")}
+		s.describeToken(context.Background(), tb)
+		done <- tb.Name
+	}()
+	select {
+	case name := <-done:
+		assert.Equal(t, "Fetched", name)
+	case <-time.After(10 * time.Second):
+		t.Fatal("a setter called during a fetch did not return")
+	}
 }
 
 // TestKnownTokensComeFirst: the token metadata the chain profile defines

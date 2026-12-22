@@ -32,7 +32,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 
-	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -93,20 +92,26 @@ type Pool4Coordinator struct {
 
 	logger *zap.Logger
 
-	// tokenFetcher reads token metadata the store lacks from the node
-	// (SetTokenMetadataFetcher).
-	tokenFetcher port.TokenMetadataFetcher
-
-	// knownTokens is the token metadata the chain profile defines
-	// (SetKnownTokens); nil for none.
-	knownTokens map[common.Address]chains.KnownToken
-
 	// genesis looks up the genesis allocation of accounts without a
 	// recorded balance (SetGenesisBalanceResolver).
 	genesisMu     sync.Mutex
 	genesisSource port.BalanceSource
 	genesisTried  map[common.Address]bool
 }
+
+// blockReads is the block, transaction and receipt reads that span BlockRepo
+// and TxReceiptLogRepo, handed to the repositories that need both, so none of
+// them reaches back to the assembled Store. The coordinator both embed is
+// ambiguous here, which keeps its methods out of this view.
+type blockReads struct {
+	*BlockRepo
+	*TxReceiptLogRepo
+}
+
+var (
+	_ addressBlockSource = blockReads{}
+	_ port.BlockReader   = blockReads{}
+)
 
 // newStore assembles a Store around an already opened pool. It neither
 // migrates nor reads the database, so tests can attach a store to a pool
@@ -122,17 +127,18 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 		AARepo: &AARepo{Pool4Coordinator: c}, ContractRepo: &ContractRepo{Pool4Coordinator: c},
 		TokenRepo: tokens, BlockRepo: blocks, TxReceiptLogRepo: receipts,
 		ReorgRepo: reorgs, OutboxRepo: &OutboxRepo{Pool4Coordinator: c}}
-	// The address reads take the block reads (which span BlockRepo and
-	// TxReceiptLogRepo: history.Source needs GetReceiptsByBlockNumber and
-	// port.BlockReader needs GetTransaction) and the execution balances
-	// (still methods of Store) through their consumer interfaces.
-	// The execution methods that moved take blocks, receipts and the orphan
-	// archive through consumer interfaces.
+	// The execution methods take blocks, receipts and the orphan archive
+	// through consumer interfaces.
 	s.ExecutionRepo = &ExecutionRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts, orphans: reorgs}
-	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: s, tokens: tokens, execution: s}
+	// The address reads take the block reads (history.Source needs
+	// GetReceiptsByBlockNumber and port.BlockReader needs GetTransaction),
+	// token descriptions and the execution balances through their consumer
+	// interfaces, so ExecutionRepo is built first.
+	reads := blockReads{BlockRepo: blocks, TxReceiptLogRepo: receipts}
+	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: reads, tokens: tokens, execution: s.ExecutionRepo}
 	// Search reads blocks, transactions and receipts through the same
 	// port.BlockReader.
-	s.ContractRepo.blocks = s
+	s.ContractRepo.blocks = reads
 	return s
 }
 
