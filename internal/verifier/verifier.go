@@ -191,8 +191,8 @@ func (v *ContractVerifier) Verify(ctx context.Context, req *VerificationRequest)
 	result.Metadata = compileResult.Metadata
 	result.EVMVersion = compileResult.EVMVersion
 
-	// Compare bytecode with immutable references support
-	comparison, err := v.CompareBytecodeWithImmutables(deployedBytecode, compileResult)
+	// Compare with immutable references and a library's own address in mind
+	comparison, err := v.compareAt(req.Address, deployedBytecode, compileResult)
 	if err != nil {
 		result.Error = err
 		return result, err

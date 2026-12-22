@@ -147,6 +147,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - `App`의 운영 감시 필드 묶음(`opsMonitor`, `observation`, `ownObservation`, `rawObserver`, `haltMu`, `haltRun`과 `shutdown.statsDetach`)이 다섯 파일에 흩어져 있다. 다음 분해 후보다 (V2-P1 마감 검증).
 - (처리됨, D20) `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증). (처리됨, `v2-p1/plan-small-cleanups.md`) 같은 파일의 `ChainType`, `ConsensusType`과 그 상수, `DefaultQuorumNumerator`, `DefaultQuorumDenominator`, `DefaultBlockTime`도 패키지 밖에서 쓰는 곳이 없어 지웠다.
 - WBFT 가스 팁이 빈 값(`0x80`)일 때 두 해석이 다르다. `ParseWBFTExtraBytes`는 `GasTip`을 0으로, `pkg/chains/capabilities/wbft`의 `GasTip`은 nil로 돌려준다. 옛 코드부터 그랬다(`v2-p2/review-c.md`). 의미를 맞출지 정한다.
+- (처리됨, `v2-p0-2/progress-library-address.md`) 소스 검증 후속: 외부 라이브러리 자체를 검증하면 소스가 맞아도 불일치였다. 배포 코드에 든 라이브러리 자신의 주소를 컴파일 결과가 모르기 때문이다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준
 
