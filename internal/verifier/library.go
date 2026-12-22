@@ -2,6 +2,8 @@ package verifier
 
 import (
 	"encoding/hex"
+	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -22,15 +24,39 @@ const (
 
 var zeroAddress = strings.Repeat("0", common.AddressLength*hexCharsPerByte)
 
-// withLibraryAddress returns compiled, hex code without 0x, as deployment at
+// memoryInits is how legacy generated code starts, after the address check in
+// a library: it sets the free memory pointer. solc before 0.4.22 set 0x60.
+var memoryInits = []string{"6080604052", "6060604052"}
+
+// legacySolidity reports whether solc's legacy code generation made the
+// compilation from Solidity. Yul has no metadata.
+func legacySolidity(metadata string) bool {
+	var m struct {
+		Language string `json:"language"`
+		Settings struct {
+			ViaIR bool `json:"viaIR"`
+		} `json:"settings"`
+	}
+	return json.Unmarshal([]byte(metadata), &m) == nil && m.Language == "Solidity" && !m.Settings.ViaIR
+}
+
+// withLibraryAddress returns the compiled code, without 0x, as deployment at
 // address leaves it: with the address of a library filled in. It is returned
 // unchanged when it is no library or the deployed code does not hold address
 // there, so that any other address stays a difference.
-func withLibraryAddress(compiled, deployed string, address common.Address) string {
+//
+// Yul and IR generated code can start with the same comparison without being a
+// library. The zeros are the source's own there and must not be filled.
+func withLibraryAddress(compiled *compiler.CompilationResult, deployed string, address common.Address) string {
+	code := strings.TrimPrefix(compiled.Bytecode, "0x")
+	body, found := strings.CutPrefix(code, libraryPrefix+zeroAddress+librarySuffix)
+	if !found || !legacySolidity(compiled.Metadata) ||
+		!slices.ContainsFunc(memoryInits, func(init string) bool { return strings.HasPrefix(body, init) }) {
+		return code
+	}
 	filled := libraryPrefix + hex.EncodeToString(address[:]) + librarySuffix
-	body, isLibrary := strings.CutPrefix(compiled, libraryPrefix+zeroAddress+librarySuffix)
-	if !isLibrary || !strings.HasPrefix(deployed, filled) {
-		return compiled
+	if !strings.HasPrefix(deployed, filled) {
+		return code
 	}
 	return filled + body
 }
@@ -56,7 +82,7 @@ func libraryAddressAgrees(deployed string, refs map[string][]compiler.ImmutableR
 func (v *ContractVerifier) compareAt(address common.Address, deployed string, compiled *compiler.CompilationResult) (Comparison, error) {
 	deployed = strings.TrimPrefix(deployed, "0x")
 	linked := *compiled
-	linked.Bytecode = withLibraryAddress(strings.TrimPrefix(compiled.Bytecode, "0x"), deployed, address)
+	linked.Bytecode = withLibraryAddress(compiled, deployed, address)
 	comparison, err := v.CompareBytecodeWithImmutables(deployed, &linked)
 	// Identical code has nothing filled in, and its references are unchecked.
 	if err != nil || !comparison.Match || deployed == linked.Bytecode {

@@ -19,6 +19,9 @@ const (
 	// The beginnings solc 0.8.30 gives a library.
 	legacyLibraryRest = "301460806040525f5ffd"
 	irLibraryStart    = "6080604052307f"
+
+	legacyMetadata = `{"compiler":{"version":"0.8.30"},"language":"Solidity","settings":{"optimizer":{"enabled":true}}}`
+	irMetadata     = `{"compiler":{"version":"0.8.30"},"language":"Solidity","settings":{"viaIR":true}}`
 )
 
 func legacyLibrary(address string) string { return "73" + address + legacyLibraryRest }
@@ -61,7 +64,8 @@ func TestVerifyLibraryAddress(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiled := &compiler.CompilationResult{
-				Bytecode: "0x" + tt.compiled, ImmutableReferences: tt.refs, MetadataAppended: !tt.notAppended,
+				Bytecode: "0x" + tt.compiled, ImmutableReferences: tt.refs,
+				MetadataAppended: !tt.notAppended, Metadata: legacyMetadata,
 			}
 			v := &ContractVerifier{config: &Config{
 				Compiler:  &mockCompiler{compileResult: compiled},
@@ -78,6 +82,36 @@ func TestVerifyLibraryAddress(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+		})
+	}
+}
+
+// Code that only looks like a library: the compiler's zeros are the source's
+// own, so another value in the deployed code is other code.
+func TestVerifyFillsAddressOnlyInLibraries(t *testing.T) {
+	const old = "301460606040526004"
+	const noMemoryInit = "3014600057"
+	tests := []struct {
+		name, rest, metadata string
+		want                 bool
+	}{
+		{"library", legacyLibraryRest, legacyMetadata, true},
+		{"library of an old compiler", old, legacyMetadata, true},
+		{"Yul", legacyLibraryRest, "", false},
+		{"Yul with metadata", legacyLibraryRest, `{"language":"Yul","settings":{}}`, false},
+		{"via IR", legacyLibraryRest, irMetadata, false},
+		{"unreadable metadata", legacyLibraryRest, "{", false},
+		{"no memory initialization", noMemoryInit, legacyMetadata, false},
+		{"memory initialization later", noMemoryInit + "6080604052", legacyMetadata, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := &ContractVerifier{config: &Config{}}
+			got, err := v.compareAt(common.HexToAddress(libraryHex), "0x73"+libraryHex+tt.rest,
+				&compiler.CompilationResult{Bytecode: "0x73" + zeroAddress + tt.rest, Metadata: tt.metadata})
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.Match)
 		})
 	}
 }
