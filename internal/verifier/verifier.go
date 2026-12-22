@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/0xmhha/indexer-go/internal/compiler"
@@ -23,6 +25,11 @@ var (
 
 	// ErrInvalidConstructorArgs is returned when constructor arguments are invalid
 	ErrInvalidConstructorArgs = errors.New("invalid constructor arguments")
+
+	// ErrInvalidImmutableReference is returned when the compiler reports an
+	// immutable position that is not inside the compiled code. It tells a
+	// broken compiler output apart from source that does not match.
+	ErrInvalidImmutableReference = errors.New("invalid immutable reference")
 )
 
 // VerificationRequest represents a contract verification request
@@ -86,7 +93,9 @@ type Config struct {
 	// EthClient is the Ethereum client for fetching deployed bytecode
 	EthClient *ethclient.Client
 
-	// AllowMetadataVariance allows metadata hash differences in bytecode
+	// AllowMetadataVariance allows metadata hash differences in
+	// CompareBytecode. Verify does not read it: it always ignores the
+	// metadata, through CompareBytecodeWithImmutables.
 	AllowMetadataVariance bool
 }
 
@@ -225,9 +234,15 @@ func (v *ContractVerifier) CompareBytecode(deployed, compiled, constructorArgs s
 	return false, nil
 }
 
-// CompareBytecodeWithImmutables compares bytecode accounting for immutable variable differences
-// Immutable variables are embedded directly into bytecode at deployment, causing differences
-// between compiled and deployed bytecode at specific positions.
+// CompareBytecodeWithImmutables compares bytecode accounting for immutable
+// variable differences: immutable values are written into the code at
+// deployment, so deployed and compiled code differ at those positions.
+//
+// Identical code matches. Otherwise the metadata is ignored, and with
+// immutable references the listed bytes are ignored too. It returns
+// ErrInvalidImmutableReference when a reference is empty or not inside the
+// code without its metadata. References are looked at only when both codes are
+// whole bytes and equally long without metadata; anything else is a mismatch.
 func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed, compiled string, immutableRefs map[string][]compiler.ImmutableReference) (bool, error) {
 	deployed = strings.TrimPrefix(deployed, "0x")
 	compiled = strings.TrimPrefix(compiled, "0x")
@@ -237,64 +252,68 @@ func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed, compiled stri
 		return true, nil
 	}
 
-	// Strip metadata from both
-	deployedWithoutMeta := v.stripMetadata(deployed)
-	compiledWithoutMeta := v.stripMetadata(compiled)
-
 	// Without immutable references only the metadata may differ
 	if len(immutableRefs) == 0 {
 		return v.compareBytecodeWithoutMetadata(deployed, compiled)
 	}
 
-	// Mask immutable positions in both bytecodes
-	// Note: positions are in bytes, but bytecode string is hex (2 chars per byte)
-	deployedMasked := v.maskImmutablePositions(deployedWithoutMeta, immutableRefs)
-	compiledMasked := v.maskImmutablePositions(compiledWithoutMeta, immutableRefs)
+	// Positions count bytes, so they mean nothing in half a byte.
+	if len(deployed)%hexCharsPerByte != 0 || len(compiled)%hexCharsPerByte != 0 {
+		return false, nil
+	}
 
-	// Compare masked bytecodes
-	if deployedMasked == compiledMasked {
-		return true, nil
+	deployedWithoutMeta := v.stripMetadata(deployed)
+	compiledWithoutMeta := v.stripMetadata(compiled)
+
+	// Checked before the positions: code of another length is other code,
+	// not a broken reference.
+	if len(deployedWithoutMeta) != len(compiledWithoutMeta) {
+		return false, nil
+	}
+
+	deployedMasked, err := v.maskImmutablePositions(deployedWithoutMeta, immutableRefs)
+	if err != nil {
+		return false, fmt.Errorf("mask immutable values: %w", err)
+	}
+	compiledMasked, err := v.maskImmutablePositions(compiledWithoutMeta, immutableRefs)
+	if err != nil {
+		return false, fmt.Errorf("mask immutable values: %w", err)
 	}
 
 	// Anything else is a mismatch. There is no fuzzy fallback: a near match
 	// could hide a changed permission check or a changed constant.
-	return false, nil
+	return deployedMasked == compiledMasked, nil
 }
 
-// maskImmutablePositions replaces immutable variable positions with placeholder characters
-// This allows comparing bytecode that differs only in immutable values
-func (v *ContractVerifier) maskImmutablePositions(bytecode string, immutableRefs map[string][]compiler.ImmutableReference) string {
-	if len(immutableRefs) == 0 {
-		return bytecode
-	}
-
-	// Convert bytecode string to byte slice for manipulation
-	masked := []byte(bytecode)
-
-	// Collect all positions to mask
-	for _, refs := range immutableRefs {
-		for _, ref := range refs {
-			// Convert byte position to hex string position (multiply by 2)
-			startHex := ref.Start * 2
-			lengthHex := ref.Length * 2
-			endHex := startHex + lengthHex
-
-			// Ensure we don't go out of bounds
-			if endHex > len(masked) {
-				endHex = len(masked)
-			}
-			if startHex >= len(masked) {
-				continue
-			}
-
-			// Replace immutable positions with 'XX' pattern (represents masked bytes)
-			for i := startHex; i < endHex; i++ {
-				masked[i] = 'X'
+// maskImmutablePositions replaces the immutable variable positions in hex
+// bytecode with a placeholder, so that code differing only in immutable values
+// compares equal. Every position is checked before any is replaced: a position
+// outside the code gives ErrInvalidImmutableReference.
+func (v *ContractVerifier) maskImmutablePositions(bytecode string, immutableRefs map[string][]compiler.ImmutableReference) (string, error) {
+	codeLen := len(bytecode) / hexCharsPerByte
+	// Sorted so that the same input always reports the same reference.
+	ids := slices.Sorted(maps.Keys(immutableRefs))
+	for _, id := range ids {
+		for _, ref := range immutableRefs[id] {
+			// Subtracting cannot overflow where adding start and length can.
+			if ref.Start < 0 || ref.Length <= 0 || ref.Start > codeLen-ref.Length {
+				return "", fmt.Errorf("%w: id %q, start %d, length %d, code length %d",
+					ErrInvalidImmutableReference, id, ref.Start, ref.Length, codeLen)
 			}
 		}
 	}
 
-	return string(masked)
+	masked := []byte(bytecode)
+	for _, id := range ids {
+		for _, ref := range immutableRefs[id] {
+			start := ref.Start * hexCharsPerByte
+			end := start + ref.Length*hexCharsPerByte
+			for i := start; i < end; i++ {
+				masked[i] = maskChar
+			}
+		}
+	}
+	return string(masked), nil
 }
 
 // compareBytecodeWithoutMetadata compares bytecode ignoring metadata hash
@@ -315,12 +334,18 @@ func (v *ContractVerifier) compareBytecodeWithoutMetadata(deployed, compiled str
 	return false, nil
 }
 
+const (
+	hexCharsPerByte = 2
+	// maskChar is not a hex digit, so masked bytes never equal real code.
+	maskChar = 'X'
+)
+
 // Metadata layout constants. Solidity appends a CBOR map to the runtime
 // bytecode, followed by the map's length as 2 big-endian bytes.
 const (
 	metadataLengthBytes = 2
 	cborMapBase         = 0xa0 // major type 5, count in the low 5 bits
-	cborMapMaxEntries   = 5
+	cborMapMaxEntries   = 3    // one hash, solc and experimental
 	cborTextBase        = 0x60 // major type 3, short length in the low 5 bits
 	cborBytesBase       = 0x40 // major type 2, short length in the low 5 bits
 	cborMajorMask       = 0xe0
@@ -331,9 +356,50 @@ const (
 	cborTrue            = 0xf5
 )
 
-// metadataKeys are the keys solc writes in the metadata map.
-var metadataKeys = map[string]bool{
-	"ipfs": true, "bzzr0": true, "bzzr1": true, "solc": true, "experimental": true,
+// Value lengths solc writes in the metadata map.
+const (
+	ipfsHashLen    = 34 // multihash: 2-byte prefix and a SHA-256 digest
+	swarmHashLen   = 32
+	solcVersionLen = 3 // major, minor, patch
+)
+
+type cborKind int
+
+const (
+	cborKindBytes cborKind = iota + 1
+	cborKindText
+	cborKindBool
+)
+
+// cborValue is one decoded metadata value: its type and, for strings, the
+// length of its content.
+type cborValue struct {
+	kind   cborKind
+	length int
+}
+
+// metadataRule says what solc writes under one key of the metadata map.
+type metadataRule struct {
+	// sourceHash marks the keys that carry the hash of the metadata file.
+	// solc writes at most one of them (none with bytecodeHash "none").
+	sourceHash bool
+	accepts    func(cborValue) bool
+}
+
+func bytesOfLen(n int) func(cborValue) bool {
+	return func(v cborValue) bool { return v.kind == cborKindBytes && v.length == n }
+}
+
+// metadataRules are the keys solc writes in the metadata map.
+var metadataRules = map[string]metadataRule{
+	"ipfs":  {sourceHash: true, accepts: bytesOfLen(ipfsHashLen)},
+	"bzzr0": {sourceHash: true, accepts: bytesOfLen(swarmHashLen)},
+	"bzzr1": {sourceHash: true, accepts: bytesOfLen(swarmHashLen)},
+	// Builds that are not releases write the version as text.
+	"solc": {accepts: func(v cborValue) bool {
+		return v.kind == cborKindText || bytesOfLen(solcVersionLen)(v)
+	}},
+	"experimental": {accepts: func(v cborValue) bool { return v.kind == cborKindBool }},
 }
 
 // stripMetadata removes the metadata solc appends to bytecode. The blob is
@@ -370,9 +436,9 @@ func metadataStart(bytecode string) (int, bool) {
 	return start, true
 }
 
-// validSolcMetadata reports whether b is exactly one CBOR map of solc
-// metadata entries: short text keys from metadataKeys with byte string,
-// text string or boolean values.
+// validSolcMetadata reports whether b is exactly one CBOR map that solc
+// could have written: keys from metadataRules, each once, at most one source
+// hash, and every value matching the rule of its key.
 func validSolcMetadata(b []byte) bool {
 	if len(b) == 0 || b[0]&cborMajorMask != cborMapBase {
 		return false
@@ -381,42 +447,56 @@ func validSolcMetadata(b []byte) bool {
 	if entries < 1 || entries > cborMapMaxEntries {
 		return false
 	}
+	seen := make(map[string]bool, entries)
+	hasSourceHash := false
 	i := 1
 	for e := 0; e < entries; e++ {
 		key, next, ok := cborShortString(b, i, cborTextBase)
-		if !ok || !metadataKeys[string(key)] {
+		if !ok {
+			return false
+		}
+		rule, known := metadataRules[string(key)]
+		if !known || seen[string(key)] || (rule.sourceHash && hasSourceHash) {
+			return false
+		}
+		seen[string(key)] = true
+		hasSourceHash = hasSourceHash || rule.sourceHash
+
+		value, next, ok := cborReadValue(b, next)
+		if !ok || !rule.accepts(value) {
 			return false
 		}
 		i = next
-		if i >= len(b) {
-			return false
-		}
-		head := b[i]
-		switch head {
-		case cborTrue, cborFalse:
-			i++
-		case cborBytesLen1:
-			if i+1 >= len(b) {
-				return false
-			}
-			end := i + 2 + int(b[i+1])
-			if end > len(b) {
-				return false
-			}
-			i = end
-		default:
-			base := byte(cborBytesBase)
-			if head&cborMajorMask == cborTextBase {
-				base = cborTextBase
-			}
-			_, next, ok := cborShortString(b, i, base)
-			if !ok {
-				return false
-			}
-			i = next
-		}
 	}
 	return i == len(b)
+}
+
+// cborReadValue reads the value at i, of one of the types solc writes (byte
+// string, short text string or boolean), and returns the next index.
+func cborReadValue(b []byte, i int) (cborValue, int, bool) {
+	if i >= len(b) {
+		return cborValue{}, 0, false
+	}
+	switch head := b[i]; {
+	case head == cborTrue || head == cborFalse:
+		return cborValue{kind: cborKindBool}, i + 1, true
+	case head == cborBytesLen1:
+		if i+1 >= len(b) {
+			return cborValue{}, 0, false
+		}
+		n := int(b[i+1])
+		end := i + 2 + n
+		if end > len(b) {
+			return cborValue{}, 0, false
+		}
+		return cborValue{kind: cborKindBytes, length: n}, end, true
+	case head&cborMajorMask == cborTextBase:
+		s, next, ok := cborShortString(b, i, cborTextBase)
+		return cborValue{kind: cborKindText, length: len(s)}, next, ok
+	default:
+		s, next, ok := cborShortString(b, i, cborBytesBase)
+		return cborValue{kind: cborKindBytes, length: len(s)}, next, ok
+	}
 }
 
 // cborShortString reads a string of the given major type base whose length
