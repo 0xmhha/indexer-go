@@ -300,7 +300,19 @@ func TestDecoderConcurrentUse(t *testing.T) {
 	d := NewDecoder()
 	address := common.HexToAddress("0x1234567890123456789012345678901234567890")
 	topic := common.HexToHash("0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef")
-	log := &types.Log{Address: address, Topics: []common.Hash{topic}}
+	log := &types.Log{Address: address, Topics: []common.Hash{topic, {1}, {2}}, Data: make([]byte, 32)}
+	input := append([]byte{0x09, 0x5e, 0xa7, 0xb3}, make([]byte, 64)...) // approve
+
+	// Both decode when the ABI is there.
+	if err := d.LoadABI(address, "Token", testABI); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DecodeLog(log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.DecodeTxInput(&address, input); err != nil {
+		t.Fatal(err)
+	}
 
 	var wg sync.WaitGroup
 	run := func(f func()) {
@@ -323,7 +335,7 @@ func TestDecoderConcurrentUse(t *testing.T) {
 		// Whether the ABI is there at the moment decides the result.
 		run(func() { _, _ = d.GetABI(address) })
 		run(func() { _, _ = d.DecodeLog(log) })
-		run(func() { _, _ = d.DecodeTxInput(&address, []byte{0x09, 0x5e, 0xa7, 0xb3}) })
+		run(func() { _, _ = d.DecodeTxInput(&address, input) })
 	}
 	wg.Wait()
 }
