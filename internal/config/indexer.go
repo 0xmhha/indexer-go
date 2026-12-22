@@ -126,6 +126,9 @@ type VerifierConfig struct {
 	MaxCompilationTime int `yaml:"max_compilation_time"`
 	// AutoDownload automatically downloads missing compiler versions
 	AutoDownload bool `yaml:"auto_download"`
+	// AllowedVersions limits the solc versions that are compiled with and
+	// downloaded; empty permits all
+	AllowedVersions []string `yaml:"allowed_versions"`
 	// AllowMetadataVariance allows metadata hash differences in bytecode comparison
 	AllowMetadataVariance bool `yaml:"allow_metadata_variance"`
 }

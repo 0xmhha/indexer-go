@@ -191,6 +191,7 @@
     "SolcCacheDir": "./solc-cache",
     "MaxCompilationTime": 30,
     "AutoDownload": false,
+    "AllowedVersions": null,
     "AllowMetadataVariance": false
   },
   "AccountAbstraction": {
@@ -399,6 +400,7 @@
     "SolcCacheDir": "./solc-cache",
     "MaxCompilationTime": 30,
     "AutoDownload": false,
+    "AllowedVersions": null,
     "AllowMetadataVariance": false
   },
   "AccountAbstraction": {

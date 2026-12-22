@@ -29,6 +29,8 @@ const (
 	solcDownloadTimeout = 120 * time.Second
 	// solcListFile is the build index published beside the binaries.
 	solcListFile = "list.json"
+	// solcListTTL is how long a fetched build index is reused.
+	solcListTTL = 10 * time.Minute
 	// maxSolcBinaryBytes caps one compiler download (solc binaries are tens of MiB).
 	maxSolcBinaryBytes int64 = 128 << 20
 	// maxSolcListBytes caps the build index download.
@@ -129,8 +131,15 @@ type SolcCompiler struct {
 	maxBinaryBytes int64
 	// maxListBytes overrides maxSolcListBytes when positive.
 	maxListBytes int64
-	// downloadMu serializes downloads so concurrent callers of one version fetch it once.
-	downloadMu sync.Mutex
+	// now is the clock of the build list cache; nil means time.Now.
+	now func() time.Time
+	// downloadSlot holds one value while a download runs, so that concurrent
+	// callers of one version fetch it once. A channel lets a waiting caller give
+	// up; downloadSlotOnce makes it, which keeps the zero value usable.
+	downloadSlot     chan struct{}
+	downloadSlotOnce sync.Once
+	// list is the last build index read. Only the holder of downloadSlot uses it.
+	list buildList
 }
 
 // NewSolcCompiler creates a new Solidity compiler instance
@@ -166,15 +175,9 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 		return nil, err
 	}
 
-	if err := s.ensureCompilerAvailable(ctx, opts.CompilerVersion); err != nil {
-		return nil, err
-	}
-
-	// solc runs in a directory of its own, so a relative BinDir has to be
-	// resolved here, against the process's directory.
-	solcPath, err := filepath.Abs(s.getCompilerPath(opts.CompilerVersion))
+	solcPath, err := s.ensureCompilerAvailable(ctx, opts.CompilerVersion)
 	if err != nil {
-		return nil, fmt.Errorf("%w: failed to resolve path: %v", ErrCompilerNotFound, err)
+		return nil, err
 	}
 	if err := s.validateSolcPath(solcPath); err != nil {
 		return nil, err
@@ -448,24 +451,30 @@ func (s *SolcCompiler) validateSolcPath(solcPath string) error {
 	return nil
 }
 
-// ensureCompilerAvailable checks if compiler is available and downloads if needed
-func (s *SolcCompiler) ensureCompilerAvailable(ctx context.Context, version string) error {
-	available, err := s.IsVersionAvailable(version)
+// ensureCompilerAvailable returns the absolute path of the compiler for
+// version, downloading it if needed and allowed. It is absolute because solc
+// runs in a directory of its own.
+func (s *SolcCompiler) ensureCompilerAvailable(ctx context.Context, version string) (string, error) {
+	permits, err := allowedBuilds(s.config.AllowedVersions, version)
 	if err != nil {
-		return fmt.Errorf("failed to check version availability: %w", err)
+		return "", err
 	}
 
-	if !available {
-		if s.config.AutoDownload {
-			if err := s.DownloadVersion(ctx, version); err != nil {
-				return fmt.Errorf("failed to download compiler: %w", err)
-			}
-		} else {
-			return ErrCompilerNotFound
+	path, err := s.findInstalled(version, permits)
+	if listDecides(err) && s.config.AutoDownload {
+		if path, err = s.install(ctx, version); err != nil {
+			return "", fmt.Errorf("failed to download compiler: %w", err)
 		}
 	}
+	if err != nil {
+		return "", err
+	}
 
-	return nil
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("%w: failed to resolve path: %w", ErrCompilerNotFound, err)
+	}
+	return path, nil
 }
 
 // newWorkDir creates the empty directory one solc run uses. The path is
@@ -496,88 +505,118 @@ func (s *SolcCompiler) createCompilationContext(ctx context.Context, opts *Compi
 	return context.WithTimeout(parent, time.Duration(s.config.MaxCompilationTime)*time.Second)
 }
 
-// IsVersionAvailable checks if a compiler version is available
+// IsVersionAvailable reports whether a compiler for version is installed. It
+// does not consult AllowedVersions.
 func (s *SolcCompiler) IsVersionAvailable(version string) (bool, error) {
-	solcPath := s.getCompilerPath(version)
-	_, err := os.Stat(solcPath)
+	_, err := s.findInstalled(version, permitAll)
+	if errors.Is(err, ErrCompilerNotFound) {
+		return false, nil
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
 		return false, err
 	}
 	return true, nil
 }
 
-// ListVersions returns all available compiler versions
+// ListVersions returns the installed compiler versions in lexical order, each
+// as its file names it. It does not consult AllowedVersions.
 func (s *SolcCompiler) ListVersions() ([]string, error) {
-	entries, err := os.ReadDir(s.config.BinDir)
+	installed, err := s.installedVersions()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return []string{}, nil
-		}
-		return nil, fmt.Errorf("failed to read bin directory: %w", err)
+		return nil, err
 	}
-
-	var versions []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if strings.HasPrefix(name, "solc-") {
-			version := strings.TrimPrefix(name, "solc-")
-			version = strings.TrimSuffix(version, filepath.Ext(version))
-			versions = append(versions, version)
-		}
-	}
-
+	versions := slices.AppendSeq(make([]string, 0, len(installed)), maps.Keys(installed))
+	slices.Sort(versions)
 	return versions, nil
 }
 
 // DownloadVersion downloads a specific compiler version.
 //
-// The binary is accepted only if its SHA-256 equals the value the host
-// publishes in list.json beside it, it is within maxSolcBinaryBytes, and it
-// is installed with an atomic rename so a failed or cancelled download leaves
-// no executable behind. list.json and the binary share one origin, so this
-// guards against corruption and substitution in transit, not against a
-// compromised host. If the version is already installed the call is a no-op,
-// which also lets concurrent callers of one version fetch it once.
+// Only a version AllowedVersions permits is fetched. The binary is accepted
+// only if its SHA-256 equals the value the host publishes in list.json beside
+// it, it is within maxSolcBinaryBytes, and it is installed with an atomic
+// rename so a failed or cancelled download leaves no executable behind.
+// list.json and the binary share one origin, so this guards against corruption
+// and substitution in transit, not against a compromised host. The file is
+// named by the full version of the build. Nothing is downloaded if a permitted
+// build for the version is installed, which also lets concurrent callers of one
+// version fetch it once; if several are, the build list says which one is meant.
 func (s *SolcCompiler) DownloadVersion(ctx context.Context, version string) error {
 	if err := validateVersion(version); err != nil {
 		return err
 	}
+	_, err := s.install(ctx, version)
+	return err
+}
+
+// install returns the installed compiler for a validated version, downloading
+// it first if there is none.
+func (s *SolcCompiler) install(ctx context.Context, version string) (string, error) {
+	permits, err := allowedBuilds(s.config.AllowedVersions, version)
+	if err != nil {
+		return "", err
+	}
 
 	dir, filePrefix, ext, err := solcPlatform()
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	baseURL := s.baseURL()
 	if !strings.HasPrefix(baseURL, "https://") {
-		return fmt.Errorf("%w: solc download url must use https", ErrInvalidVersion)
+		return "", fmt.Errorf("%w: solc download url must use https", ErrInvalidVersion)
 	}
 
-	s.downloadMu.Lock()
-	defer s.downloadMu.Unlock()
-
-	available, err := s.IsVersionAvailable(version)
+	release, err := s.acquireDownload(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to check version availability: %w", err)
+		return "", err
 	}
-	if available {
-		return nil
+	defer release()
+
+	// Another caller may have installed it while this one waited.
+	path, err := s.findInstalled(version, permits)
+	if !listDecides(err) {
+		return path, err
 	}
 
 	listURL := fmt.Sprintf("%s/%s/%s", baseURL, dir, solcListFile)
 	build, err := s.lookupBuild(ctx, listURL, filePrefix, ext, version)
 	if err != nil {
-		return err
+		return "", err
+	}
+	if err := permits(build.version); err != nil {
+		return "", err
+	}
+	path, err = s.findInstalled(build.version, permits)
+	if !errors.Is(err, ErrCompilerNotFound) {
+		return path, err
 	}
 
-	binaryURL := fmt.Sprintf("%s/%s/%s", baseURL, dir, build.Path)
-	return s.fetchAndInstall(ctx, binaryURL, build.sum, s.getCompilerPath(version), version)
+	binaryURL := fmt.Sprintf("%s/%s/%s", baseURL, dir, build.path)
+	dest := s.getCompilerPath(build.version)
+	if err := s.fetchAndInstall(ctx, binaryURL, build.sum, dest, build.version); err != nil {
+		// The list may be what is out of date, so the next attempt reads it again.
+		s.list = buildList{}
+		return "", err
+	}
+	return dest, nil
+}
+
+// acquireDownload waits for the turn to download, or for ctx to end. The
+// caller calls release when done.
+func (s *SolcCompiler) acquireDownload(ctx context.Context) (release func(), err error) {
+	s.downloadSlotOnce.Do(func() { s.downloadSlot = make(chan struct{}, 1) })
+
+	// A free slot and a done context are both ready in the select below, so a
+	// caller that already gave up is turned away first.
+	if ctx.Err() == nil {
+		select {
+		case s.downloadSlot <- struct{}{}:
+			return func() { <-s.downloadSlot }, nil
+		case <-ctx.Done():
+		}
+	}
+	return nil, fmt.Errorf("waiting to download compiler: %w", ctx.Err())
 }
 
 // solcPlatform returns the solc-bin directory, file prefix and extension of
@@ -588,8 +627,8 @@ func solcPlatform() (dir, filePrefix, ext string, err error) {
 		return "linux-amd64", "solc-linux-amd64", "", nil
 	case "darwin":
 		return "macosx-amd64", "solc-macosx-amd64", "", nil
-	case "windows":
-		return "windows-amd64", "solc-windows-amd64", ".exe", nil
+	case windowsOS:
+		return "windows-amd64", "solc-windows-amd64", windowsExeSuffix, nil
 	default:
 		return "", "", "", fmt.Errorf("unsupported platform: %s", runtime.GOOS)
 	}
@@ -597,47 +636,99 @@ func solcPlatform() (dir, filePrefix, ext string, err error) {
 
 // solcBuild is one list.json entry resolved for download.
 type solcBuild struct {
-	Path string
-	sum  []byte
+	path string
+	// version is the full version the build's file name carries.
+	version string
+	sum     []byte
 }
 
-// lookupBuild reads list.json and returns the build for version with its checksum.
-func (s *SolcCompiler) lookupBuild(ctx context.Context, listURL, filePrefix, ext, version string) (*solcBuild, error) {
+// listedBuild is one entry of list.json.
+type listedBuild struct {
+	Path       string `json:"path"`
+	Version    string `json:"version"`
+	Prerelease string `json:"prerelease"`
+	SHA256     string `json:"sha256"`
+}
+
+// buildList is a build index as read from url at fetched.
+type buildList struct {
+	url     string
+	fetched time.Time
+	builds  []listedBuild
+}
+
+// listedBuilds returns the entries of the build index at listURL, reusing a
+// successful read for solcListTTL. The caller holds the download slot.
+func (s *SolcCompiler) listedBuilds(ctx context.Context, listURL string) ([]listedBuild, error) {
+	now := s.clock()
+	if s.list.url == listURL && now.Sub(s.list.fetched) < solcListTTL {
+		return s.list.builds, nil
+	}
+
 	body, err := s.getBounded(ctx, listURL, s.listLimit())
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch solc build list: %w", err)
 	}
 
 	var list struct {
-		Builds []struct {
-			Path       string `json:"path"`
-			Version    string `json:"version"`
-			Prerelease string `json:"prerelease"`
-			SHA256     string `json:"sha256"`
-		} `json:"builds"`
+		Builds []listedBuild `json:"builds"`
 	}
 	if err := json.Unmarshal(body, &list); err != nil {
 		return nil, fmt.Errorf("failed to parse solc build list: %w", err)
 	}
 
-	wantPath := filePrefix + "-v" + version + ext
-	fullVersion := strings.Contains(version, "+commit.")
-	for _, b := range list.Builds {
-		matches := b.Path == wantPath
-		if !fullVersion {
-			matches = b.Version == version && b.Prerelease == "" && strings.HasPrefix(b.Path, filePrefix+"-v")
+	// An empty list is no list the host means to publish.
+	if len(list.Builds) > 0 {
+		s.list = buildList{url: listURL, fetched: now, builds: list.Builds}
+	}
+	return list.Builds, nil
+}
+
+// lookupBuild reads list.json and returns the build for version with its checksum.
+func (s *SolcCompiler) lookupBuild(ctx context.Context, listURL, filePrefix, ext, version string) (*solcBuild, error) {
+	builds, err := s.listedBuilds(ctx, listURL)
+	if err != nil {
+		return nil, err
+	}
+
+	pathPrefix := filePrefix + "-v"
+	wantPath := pathPrefix + version + ext
+	isFull := strings.Contains(version, commitMarker)
+	for _, b := range builds {
+		matches := strings.EqualFold(b.Path, wantPath)
+		if !isFull {
+			matches = b.Version == version && b.Prerelease == "" && strings.HasPrefix(b.Path, pathPrefix)
 		}
 		if !matches {
 			continue
 		}
+
+		// The version becomes part of a file name and comes from the host, so
+		// it is validated like a requested one.
+		full, hasPrefix := strings.CutPrefix(b.Path, pathPrefix)
+		full, hasSuffix := strings.CutSuffix(full, ext)
+		release, _, _ := strings.Cut(full, commitMarker)
+		wantRelease, _, _ := strings.Cut(version, commitMarker)
+		if !hasPrefix || !hasSuffix || !versionRegex.MatchString(full) || release != wantRelease {
+			return nil, fmt.Errorf("%w: build list has path %q for %s", ErrInvalidVersion, b.Path, version)
+		}
+
 		sum, err := hex.DecodeString(strings.TrimPrefix(b.SHA256, "0x"))
 		if err != nil || len(sum) != sha256.Size {
 			return nil, fmt.Errorf("%w: build list has an invalid sha256 for %s", ErrChecksumMismatch, b.Path)
 		}
-		return &solcBuild{Path: b.Path, sum: sum}, nil
+		return &solcBuild{path: b.Path, version: full, sum: sum}, nil
 	}
 
 	return nil, fmt.Errorf("%w: %s", ErrVersionNotListed, version)
+}
+
+// clock returns the current time, honoring the test override.
+func (s *SolcCompiler) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
 }
 
 // getBounded fetches url and reads at most limit bytes; a longer body is an error.
@@ -690,7 +781,7 @@ func (s *SolcCompiler) fetchAndInstall(ctx context.Context, url string, wantSum 
 	}
 
 	// The leading dot keeps the file out of ListVersions while it is incomplete.
-	tmp, err := os.CreateTemp(s.config.BinDir, ".solc-"+version+".tmp-*")
+	tmp, err := os.CreateTemp(s.config.BinDir, "."+solcFilePrefix+version+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary compiler file: %w", err)
 	}
@@ -772,11 +863,7 @@ func (s *SolcCompiler) Close() error {
 	return nil
 }
 
-// getCompilerPath returns the path to the compiler binary for a specific version
+// getCompilerPath returns the path a compiler of this version is installed at
 func (s *SolcCompiler) getCompilerPath(version string) string {
-	ext := ""
-	if runtime.GOOS == "windows" {
-		ext = ".exe"
-	}
-	return filepath.Join(s.config.BinDir, fmt.Sprintf("solc-%s%s", version, ext))
+	return filepath.Join(s.config.BinDir, solcFilePrefix+version+exeSuffix())
 }
