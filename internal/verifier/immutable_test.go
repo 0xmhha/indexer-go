@@ -99,6 +99,60 @@ func TestCompareBytecodeWithImmutablesPositionLimits(t *testing.T) {
 	}
 }
 
+// solc writes one value to every position of an immutable variable, so code
+// whose positions disagree did not come from the source.
+func TestCompareBytecodeWithImmutablesValuesAgree(t *testing.T) {
+	v := &ContractVerifier{config: &Config{}}
+	const compiled = "600000600000600000610000610000620000"
+	refs := map[string][]compiler.ImmutableReference{
+		"1": {{Start: 1, Length: 2}, {Start: 4, Length: 2}, {Start: 7, Length: 2}},
+		"2": {{Start: 10, Length: 2}, {Start: 13, Length: 2}},
+		"3": {{Start: 16, Length: 2}},
+	}
+	first, second := solcTails[len(solcTails)-1].tail, solcTails[len(solcTails)-2].tail
+
+	tests := []struct {
+		name     string
+		deployed string
+		want     bool
+	}{
+		{"same value at every position", "60aabb60aabb60aabb61ccdd61ccdd62eeff", true},
+		{"one value for every variable", "60aabb60aabb60aabb61aabb61aabb62aabb", true},
+		{"unset", compiled, true},
+		{"first position differs", "60aabc60aabb60aabb61ccdd61ccdd62eeff", false},
+		{"middle position differs", "60aabb60aabc60aabb61ccdd61ccdd62eeff", false},
+		{"last position differs", "60aabb60aabb60aabc61ccdd61ccdd62eeff", false},
+		{"first byte differs", "60aabb60abbb60aabb61ccdd61ccdd62eeff", false},
+		{"one position unset", "60aabb60000060aabb61ccdd61ccdd62eeff", false},
+		{"other variable differs", "60aabb60aabb60aabb61ccdd61ccde62eeff", false},
+		{"other code", "61aabb60aabb60aabb61ccdd61ccdd62eeff", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := v.CompareBytecodeWithImmutables(tt.deployed, &compiler.CompilationResult{
+				Bytecode: compiled, ImmutableReferences: refs,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.Match)
+
+			got, err = v.CompareBytecodeWithImmutables(tt.deployed+first, appended(compiled+second, refs))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.Match, "with metadata")
+		})
+	}
+}
+
+// A refusal for this reason says so and carries no grade.
+func TestCompareBytecodeWithImmutablesReason(t *testing.T) {
+	v := &ContractVerifier{config: &Config{}}
+	got, err := v.CompareBytecodeWithImmutables("aabb", &compiler.CompilationResult{
+		Bytecode:            "0000",
+		ImmutableReferences: map[string][]compiler.ImmutableReference{"7": {{Start: 0, Length: 1}, {Start: 1, Length: 1}}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, Comparison{Reason: "immutable variable has different values in the deployed code"}, got)
+}
+
 type codeService struct{ code hexutil.Bytes }
 
 func (s codeService) GetCode(common.Address, string) hexutil.Bytes { return s.code }
