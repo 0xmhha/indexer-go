@@ -6,7 +6,6 @@ import (
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/chains/capabilities/wbft"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
@@ -27,26 +26,12 @@ type (
 	EpochInfoRLP = wbft.EpochInfoRLP
 )
 
-// ParseWBFTExtra parses WBFT Extra field from block header. The result's
-// BlockHash is header.Hash(), the go-ethereum header hash, which differs from
-// the chain's WBFT block hash; callers holding the model block should use
-// ParseWBFTExtraBytes with the model hash instead.
-func ParseWBFTExtra(header *types.Header) (*WBFTBlockExtra, error) {
-	if header == nil {
-		return nil, fmt.Errorf("header cannot be nil")
-	}
-	if len(header.Extra) == 0 {
-		return nil, errEmptyExtra
-	}
-	return ParseWBFTExtraBytes(header.Extra, header.Number.Uint64(), header.Time, header.Hash())
-}
-
-// errEmptyExtra is returned for a header without extra data.
+// errEmptyExtra is returned for a block without extra data.
 var errEmptyExtra = fmt.Errorf("header extra data is empty")
 
 // ParseWBFTExtraBytes parses the WBFT extra data of the block with the given
-// number, timestamp and hash. It reads only those header fields, so callers
-// holding the chain-neutral model need no go-ethereum header.
+// number, timestamp and hash. The hash is stored as given: pass the hash the
+// chain reports, which for StableNet is not the go-ethereum header hash.
 func ParseWBFTExtraBytes(extraData []byte, number, time uint64, hash common.Hash) (*WBFTBlockExtra, error) {
 	if len(extraData) == 0 {
 		return nil, errEmptyExtra
