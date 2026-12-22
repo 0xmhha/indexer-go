@@ -201,8 +201,9 @@ func (s *Server) answer(ctx context.Context, req *Request) (*Response, bool) {
 // responseID returns the value that puts a request's id into its response.
 // Strings and numbers are the client's own bytes, so that a number keeps its
 // digits and form. Ids of a type JSON-RPC 2.0 forbids (object, array,
-// boolean) are decoded and encoded again, as they always were answered, and
-// so is a string that is not valid UTF-8, to keep the response valid JSON.
+// boolean) are decoded and encoded again unless a number in them is out of
+// float64's range, and so is a string that is not valid UTF-8, to keep the
+// response valid JSON.
 func responseID(raw json.RawMessage) interface{} {
 	if len(raw) == 0 {
 		return nil

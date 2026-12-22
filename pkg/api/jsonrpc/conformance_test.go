@@ -37,8 +37,9 @@ func post(server http.Handler, body string) *httptest.ResponseRecorder {
 	return w
 }
 
-// The answer repeats the client's id. Ids of a type JSON-RPC 2.0 forbids are
-// answered as they always were.
+// The answer repeats the client's id, except that HTML characters are escaped
+// as everywhere in the answer. Ids of a type JSON-RPC 2.0 forbids are decoded
+// and encoded again.
 func TestResponseID(t *testing.T) {
 	tests := []struct {
 		name, id, want string
@@ -62,6 +63,7 @@ func TestResponseID(t *testing.T) {
 		{"invalid UTF-8", "\"a\xffb\"", "\"a\ufffdb\""},
 		{"object", `{"b": 1.0, "a": 9007199254740993}`, `{"a":9007199254740992,"b":1}`},
 		{"array", `[1.0, "x"]`, `[1,"x"]`},
+		{"object with a number over float64", `{"b": 1e400}`, `{"b":1e400}`},
 		{"boolean", `true`, `true`},
 	}
 	server, _ := newConformanceServer(t)
@@ -189,9 +191,10 @@ func TestNilResult(t *testing.T) {
 			require.Nil(t, result)
 
 			body := `{"jsonrpc":"2.0","id":1,"method":"` + call.method + `","params":` + call.params + `}`
-			server.explicitNullResult = false
+			// The existing paths leave the member out.
 			assert.Equal(t, `{"jsonrpc":"2.0","id":1}`+"\n", post(server, body).Body.String())
 			server.explicitNullResult = true
+			defer func() { server.explicitNullResult = false }()
 			assert.Equal(t, `{"jsonrpc":"2.0","result":null,"id":1}`+"\n", post(server, body).Body.String())
 			assert.Equal(t, `[{"jsonrpc":"2.0","result":null,"id":1}]`+"\n", post(server, "["+body+"]").Body.String())
 		})
