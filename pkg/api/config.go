@@ -46,6 +46,13 @@ type Config struct {
 	GraphQLMaxDepth      int
 	GraphQLMaxComplexity int
 
+	// GraphQLMaxSubscriptionConnections bounds the server's subscription
+	// WebSocket connections, those of all chains together, and
+	// GraphQLMaxSubscriptionsPerConnection the subscriptions of each
+	// (0: no limit).
+	GraphQLMaxSubscriptionConnections    int
+	GraphQLMaxSubscriptionsPerConnection int
+
 	// JSONRPCMaxFiltersPerClient is how many active JSON-RPC filters one
 	// client address may hold (must be positive).
 	JSONRPCMaxFiltersPerClient int
@@ -206,6 +213,9 @@ func (c *Config) Validate() error {
 	}
 	if c.GraphQLMaxDepth < 0 || c.GraphQLMaxComplexity < 0 {
 		return errors.New("GraphQL depth and complexity limits cannot be negative")
+	}
+	if c.GraphQLMaxSubscriptionConnections < 0 || c.GraphQLMaxSubscriptionsPerConnection < 0 {
+		return errors.New("GraphQL subscription limits cannot be negative")
 	}
 	if c.JSONRPCMaxFiltersPerClient <= 0 {
 		return errors.New("JSON-RPC max filters per client must be positive")

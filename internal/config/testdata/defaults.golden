@@ -78,7 +78,9 @@
     },
     "GraphQL": {
       "MaxDepth": 15,
-      "MaxComplexity": 5000
+      "MaxComplexity": 5000,
+      "MaxSubscriptionConnections": 0,
+      "MaxSubscriptionsPerConnection": 0
     },
     "JSONRPC": {
       "MaxFiltersPerClient": 64
@@ -277,7 +279,9 @@
     },
     "GraphQL": {
       "MaxDepth": 0,
-      "MaxComplexity": 0
+      "MaxComplexity": 0,
+      "MaxSubscriptionConnections": 0,
+      "MaxSubscriptionsPerConnection": 0
     },
     "JSONRPC": {
       "MaxFiltersPerClient": 0

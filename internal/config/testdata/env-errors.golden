@@ -58,6 +58,10 @@ INDEXER_API_GRAPHQL_MAX_DEPTH=deep
   invalid INDEXER_API_GRAPHQL_MAX_DEPTH: strconv.Atoi: parsing "deep": invalid syntax
 INDEXER_API_GRAPHQL_MAX_COMPLEXITY=complex
   invalid INDEXER_API_GRAPHQL_MAX_COMPLEXITY: strconv.Atoi: parsing "complex": invalid syntax
+INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS=lots
+  invalid INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS: strconv.Atoi: parsing "lots": invalid syntax
+INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION=few
+  invalid INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION: strconv.Atoi: parsing "few": invalid syntax
 INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT=some
   invalid INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT: strconv.Atoi: parsing "some": invalid syntax
 INDEXER_API_MAX_OFFSET=far

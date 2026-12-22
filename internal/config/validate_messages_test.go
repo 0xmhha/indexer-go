@@ -207,6 +207,8 @@ var validateCases = []validateCase{
 		"api.rate_limit.per_second and burst must be positive (or set api.rate_limit.enabled: false)"},
 	{"api graphql", func(c *Config) { c.API.GraphQL.MaxDepth = -1 },
 		"api.graphql.max_depth and max_complexity cannot be negative (0 turns a bound off)"},
+	{"api graphql subscriptions", func(c *Config) { c.API.GraphQL.MaxSubscriptionConnections = -1 },
+		"api.graphql.max_subscription_connections and max_subscriptions_per_connection cannot be negative (0 turns a limit off)"},
 	{"api jsonrpc filters", func(c *Config) { c.API.JSONRPC.MaxFiltersPerClient = 0 },
 		"api.jsonrpc.max_filters_per_client must be positive"},
 	{"api max offset", func(c *Config) { c.API.MaxOffset = 0 },

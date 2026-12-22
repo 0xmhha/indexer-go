@@ -168,6 +168,8 @@ api:
   graphql:
     max_depth: 15                       # 필드 중첩 깊이 상한 (0 = 제한 없음)
     max_complexity: 5000                # 복잡도 상한 (0 = 제한 없음)
+    max_subscription_connections: 0     # 서버 전체의 GraphQL 구독 WebSocket 연결 상한 (0 = 제한 없음)
+    max_subscriptions_per_connection: 0 # 연결 하나의 구독 수 상한 (0 = 제한 없음)
   jsonrpc:
     max_filters_per_client: 64          # 클라이언트 주소마다 활성 JSON-RPC 필터 상한 (1 이상, 환경 변수 INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT)
   subscription_engine: true             # GraphQL 구독을 구독 엔진으로 전달 (false = 이전 방식)
@@ -214,6 +216,22 @@ api:
   #   쿼리(깊이 13)와, indexer-frontend 쿼리 중 가장 비싼 것을 100행 페이지로 물었을 때의
   #   복잡도(약 2,200)를 받아들인다. 페이지 안에 다시 페이지를 묻는 쿼리
   #   (blocks 100개마다 트랜잭션 100개 등)는 거절된다.
+  # - graphql 구독 상한: 기본값 0은 제한 없음이다. 음수는 시작할 때 설정 오류다. 엔진
+  #   전달과 직접 전달(subscription_engine: false)에 똑같이 적용한다.
+  #   - max_subscription_connections: /graphql/ws와 multi-chain의 /chains/<id>/graphql/ws를
+  #     모두 합친 서버 전체의 연결 수다. 체인마다 따로 세지 않는다. 넘는 연결은 업그레이드
+  #     전에 HTTP 429와 JSON 본문({"code":"SUBSCRIPTION_REFUSED","error":"too many
+  #     connections"})으로 거절한다. /v1/subscriptions/stream이 키의 연결 수를 넘긴 요청을
+  #     거절하는 방식과 같다. 브라우저의 WebSocket은 상태 코드를 알려 주지 않아 비정상
+  #     종료(1006)로 보인다. 연결이 끝나면 자리가 돌아온다.
+  #     keepalive를 끈 상태에서 소리 없이 사라진 연결은 TCP keepalive가
+  #     알아챌 때까지 자리를 차지한다. /v1/subscriptions/stream과 /ws는 세지 않는다.
+  #     클라이언트를 구분하지 않는 전체 상한이다. 공개 서버에서는 앞단 프록시로 주소마다의
+  #     연결 수도 함께 제한한다.
+  #   - max_subscriptions_per_connection: 연결 하나에서 동시에 도는 구독 수다. 넘는
+  #     subscribe는 그 id에 error 메시지(extensions.code: TOO_MANY_SUBSCRIPTIONS,
+  #     extensions.limit)를 보낸다. 연결과 다른 구독은 그대로다. complete를 보내면 자리가
+  #     돌아온다. 이미 쓰는 id를 다시 보낸 subscribe는 새 구독으로 세지 않는다.
   # - max_offset: 목록의 offset은 저장소가 건너뛸 항목을 하나씩 읽고 버리므로 비용이 offset에
   #   비례한다(커서 after는 깊이와 무관하다). offset이 상한(기본 10,000)을 넘으면 저장소를 읽지
   #   않고 거절한다. GraphQL은 extensions.code: OFFSET_TOO_LARGE(extensions.offset, extensions.limit,
@@ -730,6 +748,8 @@ INDEXER_API_RATE_LIMIT_BURST=200
 INDEXER_API_MAX_OFFSET=10000
 INDEXER_API_GRAPHQL_MAX_DEPTH=15
 INDEXER_API_GRAPHQL_MAX_COMPLEXITY=5000
+INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS=0
+INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION=0
 INDEXER_LOG_LEVEL=info
 INDEXER_LOG_FORMAT=json
 ```
