@@ -86,9 +86,17 @@ func (spec chainSpec) newGraphQL() (*graphql.Handler, error) {
 }
 
 // build returns the chain's handlers around gql, the result of newGraphQL
-// (nil when GraphQL is off or could not be built).
+// (nil when GraphQL is off or could not be built). A panic, as from a
+// registered route's constructor, goes on to the caller after what was built
+// is closed.
 func (spec chainSpec) build(gql *graphql.Handler) *chainAPI {
 	a := &chainAPI{graphql: gql, routes: map[string]http.Handler{}}
+	built := false
+	defer func() {
+		if !built {
+			a.Close()
+		}
+	}()
 	if spec.graphQL {
 		a.sub = spec.newSubscriptions()
 	}
@@ -106,6 +114,7 @@ func (spec chainSpec) build(gql *graphql.Handler) *chainAPI {
 	if spec.jsonRPC {
 		a.rpc = spec.newJSONRPC()
 	}
+	built = true
 	return a
 }
 

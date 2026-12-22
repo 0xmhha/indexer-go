@@ -117,10 +117,10 @@ func TestAssemblyChainReservationFails(t *testing.T) {
 	assert.EqualValues(t, 1, store.reserved.Load())
 }
 
-// TestAssemblyFailedRebuildKeepsClosedHandlers: when a rebuild fails, the old
-// handlers are already closed but stay cached, so they are served again if
-// the chain returns to their store: subscriptions then answer 503.
-func TestAssemblyFailedRebuildKeepsClosedHandlers(t *testing.T) {
+// TestAssemblyFailedRebuildDropsClosedHandlers: a rebuild that cannot
+// reserve a reader leaves nothing cached, so a chain that returns to its
+// former store gets new handlers, not the closed ones.
+func TestAssemblyFailedRebuildDropsClosedHandlers(t *testing.T) {
 	old, next := &asmReserving{}, &asmReserving{}
 	next.fail.Store(true)
 	bus := asmBus(t)
@@ -135,10 +135,8 @@ func TestAssemblyFailedRebuildKeepsClosedHandlers(t *testing.T) {
 
 	chains.set("a", old, bus)
 	assert.Equal(t, http.StatusOK, asmDo(s, http.MethodGet, "/chains/a/playground", "").Code)
-	w := asmDo(s, http.MethodGet, "/chains/a/graphql/ws", "")
-	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
-	assert.Contains(t, w.Body.String(), "shutting down")
-	assert.EqualValues(t, 1, old.reserved.Load(), "no new reader for the cached handlers")
+	assert.EqualValues(t, 2, old.reserved.Load(), "the handlers are built again")
+	assert.Equal(t, 1, engineSubscribers(bus), "subscriptions run again")
 }
 
 // TestAssemblyUnservedChains: an unknown chain is 404 and a listed chain

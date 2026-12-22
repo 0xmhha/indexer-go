@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -34,6 +35,18 @@ type ChainNotifications interface {
 	ChainNotifications(id string) (notifications.Service, *notifications.Streams, bool)
 }
 
+const (
+	// chainGraphQLSuffix is where a chain's GraphQL API is under
+	// /chains/{id}; its playground names the same path.
+	chainGraphQLSuffix = "/graphql"
+
+	// The error bodies of the chain routes. They say what the client can
+	// know; the cause of a failed build is only logged.
+	chainNotFoundMessage    = "chain not found"
+	chainNotRunningMessage  = "chain is not running"
+	chainUnavailableMessage = "chain API is unavailable"
+)
+
 // chainRoutes serves every chain's API under /chains/{id}/: graphql,
 // graphql/ws (subscriptions), playground and rpc. The handlers of a chain
 // are built from its store when first requested and rebuilt when the chain
@@ -54,6 +67,7 @@ type chainRoutes struct {
 // chainHandlers are one chain's API handlers over one store.
 type chainHandlers struct {
 	*chainAPI
+	id          string
 	store       port.QueryStore
 	queryReader port.QueryReaderLease
 }
@@ -82,9 +96,11 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 	s.chainRoutes = cr
 	s.router.Get("/chains", cr.list)
 	if s.config.EnableGraphQL {
-		s.router.Handle("/chains/{id}/graphql", cr.serve(func(h *chainHandlers) http.Handler { return h.graphql }))
+		s.router.Handle("/chains/{id}"+chainGraphQLSuffix, cr.serve(func(h *chainHandlers) http.Handler { return h.graphql }))
 		s.router.Get("/chains/{id}/graphql/ws", cr.serve(func(h *chainHandlers) http.Handler { return h.sub.Handler() }))
-		s.router.Get("/chains/{id}/playground", cr.serve(func(h *chainHandlers) http.Handler { return h.graphql.PlaygroundHandler() }))
+		s.router.Get("/chains/{id}/playground", cr.serve(func(h *chainHandlers) http.Handler {
+			return h.graphql.PlaygroundHandlerAt("/chains/" + url.PathEscape(h.id) + chainGraphQLSuffix)
+		}))
 	}
 	if s.config.EnableJSONRPC && !spec.declaredOnly {
 		s.router.Post("/chains/{id}/rpc", cr.serve(func(h *chainHandlers) http.Handler { return h.rpc }))
@@ -115,11 +131,7 @@ func (cr *chainRoutes) serve(pick func(*chainHandlers) http.Handler) http.Handle
 		id := chi.URLParam(r, "id")
 		h, status := cr.lookup(id)
 		if h == nil {
-			msg := "chain not found"
-			if status == http.StatusServiceUnavailable {
-				msg = "chain is not running"
-			}
-			writeJSONError(w, status, msg)
+			writeJSONError(w, status, chainErrorMessage(status))
 			return
 		}
 		if h.queryReader != nil {
@@ -129,8 +141,21 @@ func (cr *chainRoutes) serve(pick func(*chainHandlers) http.Handler) http.Handle
 	}
 }
 
+// chainErrorMessage is the error body for a status lookup returns.
+func chainErrorMessage(status int) string {
+	switch status {
+	case http.StatusNotFound:
+		return chainNotFoundMessage
+	case http.StatusServiceUnavailable:
+		return chainNotRunningMessage
+	default:
+		return chainUnavailableMessage
+	}
+}
+
 // lookup returns the chain's handlers, or the HTTP status to answer with:
-// 404 for an unknown chain, 503 for a chain that is not running.
+// 404 for an unknown chain, 503 for a chain that is not running, 500 when its
+// handlers cannot be built.
 func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 	store, bus, ok := cr.chains.ChainStore(id)
 	if !ok || store == nil {
@@ -148,7 +173,11 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 		return old, http.StatusOK
 	}
 	if ok {
-		old.stop() // the chain restarted with a new store
+		// The chain restarted with a new store. The old handlers leave the
+		// cache before the rebuild, so that a failed or panicking one cannot
+		// leave closed handlers to be served.
+		delete(cr.handlers, id)
+		old.stop()
 	}
 	h, status := cr.open(id, store, bus)
 	if h != nil {
@@ -188,7 +217,7 @@ func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventB
 		spec.logger.Error("failed to create GraphQL handler", zap.Error(err))
 		return nil, http.StatusInternalServerError
 	}
-	h := &chainHandlers{chainAPI: spec.build(gql), store: store, queryReader: lease}
+	h := &chainHandlers{chainAPI: spec.build(gql), id: id, store: store, queryReader: lease}
 	ready = true
 	return h, http.StatusOK
 }

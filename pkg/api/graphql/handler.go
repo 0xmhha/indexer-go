@@ -3,8 +3,10 @@ package graphql
 import (
 	"context"
 	"encoding/json"
+	"html/template"
 	"net/http"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -81,10 +83,28 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.serveRequest(w, r)
 }
 
-// PlaygroundHandler returns a handler for GraphQL playground
+// PlaygroundHandler returns a handler for the GraphQL playground of a
+// handler served at the default GraphQL path.
 func (h *Handler) PlaygroundHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		playgroundHTML := `
+	return h.PlaygroundHandlerAt(constants.DefaultGraphQLPath)
+}
+
+// PlaygroundHandlerAt returns a handler for the GraphQL playground that sends
+// its requests to endpoint, the URL path this handler is served at. The page
+// takes nothing from the request.
+func (h *Handler) PlaygroundHandlerAt(endpoint string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusOK)
+		if err := playgroundTemplate.Execute(w, endpoint); err != nil {
+			h.logger.Debug("failed to write the GraphQL playground", zap.Error(err)) // the client left
+		}
+	}
+}
+
+// playgroundTemplate is the playground page of the GraphQL endpoint it is
+// executed with, which html/template quotes and escapes for the script.
+var playgroundTemplate = template.Must(template.New("playground").Parse(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -100,7 +120,7 @@ func (h *Handler) PlaygroundHandler() http.HandlerFunc {
   <script>
     window.addEventListener('load', function (event) {
       GraphQLPlayground.init(document.getElementById('root'), {
-        endpoint: '/graphql',
+        endpoint: {{ . }},
         settings: {
           'request.credentials': 'same-origin',
         },
@@ -109,12 +129,7 @@ func (h *Handler) PlaygroundHandler() http.HandlerFunc {
   </script>
 </body>
 </html>
-`
-		w.Header().Set("Content-Type", "text/html")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(playgroundHTML))
-	}
-}
+`))
 
 // Validate returns why document does not validate against the served
 // schema, nil when it does.

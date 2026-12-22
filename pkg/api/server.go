@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/api/etherscan"
@@ -51,6 +52,9 @@ type Server struct {
 	chainRoutes *chainRoutes
 	queryReader port.QueryReaderLease
 	etherscan   *etherscan.Handler
+
+	// stopHub makes the event hub, which cannot be stopped twice, stop once.
+	stopHub sync.Once
 }
 
 // ServerOptions contains optional configuration for the API server
@@ -393,13 +397,15 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop gracefully stops the API server
+// Stop gracefully stops the API server. It can be called again, also while
+// another call runs: each call waits, within its own context, for the HTTP
+// server to shut down.
 func (s *Server) Stop(ctx context.Context) error {
 	s.logger.Info("stopping API server")
 
 	// Stop WebSocket server first
 	if s.wsServer != nil {
-		s.wsServer.Stop()
+		s.stopHub.Do(s.wsServer.Stop)
 	}
 
 	// Create shutdown context with timeout
