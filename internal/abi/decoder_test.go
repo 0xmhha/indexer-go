@@ -1,9 +1,11 @@
 package abi
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 )
 
 // Sample ABI for testing (ERC20 Transfer event and approve function)
@@ -291,4 +293,37 @@ func TestUnmarshalContractABI_InvalidABI(t *testing.T) {
 	if err == nil {
 		t.Error("UnmarshalContractABI should fail with invalid ABI in JSON")
 	}
+}
+
+// The API loads and unloads ABIs while other requests decode logs.
+func TestDecoderConcurrentUse(t *testing.T) {
+	d := NewDecoder()
+	address := common.HexToAddress("0x1234567890123456789012345678901234567890")
+	topic := common.HexToHash("0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef")
+	log := &types.Log{Address: address, Topics: []common.Hash{topic}}
+
+	var wg sync.WaitGroup
+	run := func(f func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 50 {
+				f()
+			}
+		}()
+	}
+	for range 2 {
+		run(func() {
+			if err := d.LoadABI(address, "Token", testABI); err != nil {
+				t.Error(err)
+			}
+		})
+		run(func() { d.UnloadABI(address) })
+		run(func() { d.HasABI(address) })
+		// Whether the ABI is there at the moment decides the result.
+		run(func() { _, _ = d.GetABI(address) })
+		run(func() { _, _ = d.DecodeLog(log) })
+		run(func() { _, _ = d.DecodeTxInput(&address, []byte{0x09, 0x5e, 0xa7, 0xb3}) })
+	}
+	wg.Wait()
 }

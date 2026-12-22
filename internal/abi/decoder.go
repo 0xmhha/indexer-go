@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"sync"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -48,8 +49,11 @@ type DecodedTxInput struct {
 	Args       map[string]interface{} `json:"args"`
 }
 
-// Decoder handles ABI decoding operations
+// Decoder handles ABI decoding operations. It is safe for concurrent use.
 type Decoder struct {
+	mu sync.RWMutex // guards contracts
+	// contracts holds the loaded ABIs. An ABI is replaced, never changed, so
+	// it can be read after the lock is released.
 	contracts map[common.Address]*ContractABI
 }
 
@@ -69,6 +73,8 @@ func (d *Decoder) LoadABI(address common.Address, name string, abiJSON string) e
 	}
 
 	// Store contract ABI
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.contracts[address] = &ContractABI{
 		Address: address,
 		Name:    name,
@@ -81,18 +87,28 @@ func (d *Decoder) LoadABI(address common.Address, name string, abiJSON string) e
 
 // UnloadABI removes an ABI from the decoder
 func (d *Decoder) UnloadABI(address common.Address) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	delete(d.contracts, address)
+}
+
+// contract returns the ABI loaded for a contract.
+func (d *Decoder) contract(address common.Address) (*ContractABI, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	contractABI, exists := d.contracts[address]
+	return contractABI, exists
 }
 
 // HasABI checks if an ABI is loaded for a contract
 func (d *Decoder) HasABI(address common.Address) bool {
-	_, exists := d.contracts[address]
+	_, exists := d.contract(address)
 	return exists
 }
 
 // GetABI returns the ABI for a contract
 func (d *Decoder) GetABI(address common.Address) (*ContractABI, error) {
-	contractABI, exists := d.contracts[address]
+	contractABI, exists := d.contract(address)
 	if !exists {
 		return nil, fmt.Errorf("ABI not found for contract %s", address.Hex())
 	}
@@ -102,7 +118,7 @@ func (d *Decoder) GetABI(address common.Address) (*ContractABI, error) {
 // DecodeLog decodes an event log using the contract's ABI
 func (d *Decoder) DecodeLog(log *types.Log) (*DecodedLog, error) {
 	// Get contract ABI
-	contractABI, exists := d.contracts[log.Address]
+	contractABI, exists := d.contract(log.Address)
 	if !exists {
 		return nil, fmt.Errorf("ABI not found for contract %s", log.Address.Hex())
 	}
@@ -178,7 +194,7 @@ func (d *Decoder) DecodeTxInput(to *common.Address, input []byte) (*DecodedTxInp
 	}
 
 	// Get contract ABI
-	contractABI, exists := d.contracts[*to]
+	contractABI, exists := d.contract(*to)
 	if !exists {
 		return nil, fmt.Errorf("ABI not found for contract %s", to.Hex())
 	}
