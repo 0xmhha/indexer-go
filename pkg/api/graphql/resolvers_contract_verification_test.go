@@ -49,7 +49,7 @@ func (c *countingVerifier) Verify(context.Context, *verifier.VerificationRequest
 	if c.onVerify != nil {
 		c.onVerify()
 	}
-	return &verifier.VerificationResult{Success: true, ABI: "[]"}, nil
+	return &verifier.VerificationResult{Success: true, ABI: "[]", MatchGrade: port.MatchGradeExact, EVMVersion: "cancun"}, nil
 }
 func (c *countingVerifier) GetDeployedBytecode(context.Context, common.Address) (string, error) {
 	return "", nil
@@ -120,4 +120,75 @@ func TestVerifyContractStoresUnverifiedContract(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, store.verified, common.HexToAddress(verifiedTestAddress))
+}
+
+func (v *verifyStorage) GetContractVerification(_ context.Context, a common.Address) (*port.ContractVerification, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if rec, ok := v.verified[a]; ok {
+		return rec, nil
+	}
+	return nil, port.ErrNotFound
+}
+
+// queryMatchGrade runs query and returns the matchGrade of the object at path.
+func queryMatchGrade(t *testing.T, s *Schema, query string, path ...string) interface{} {
+	t.Helper()
+	res := graphql.Do(graphql.Params{Schema: s.Schema(), RequestString: query, Context: context.Background()})
+	require.Empty(t, res.Errors)
+	value := res.Data
+	for _, key := range append(path, "matchGrade") {
+		object, ok := value.(map[string]interface{})
+		require.True(t, ok, "no object at %q in %v", key, res.Data)
+		require.Contains(t, object, key)
+		value = object[key]
+	}
+	return value
+}
+
+func TestContractVerificationMatchGrade(t *testing.T) {
+	const (
+		verify = `mutation { verifyContract(address: "` + verifiedTestAddress + `", sourceCode: "contract Foo {}", ` +
+			`compilerVersion: "v0.8.0", optimizationEnabled: false) { matchGrade } }`
+		single   = `{ contractVerification(address: "` + verifiedTestAddress + `") { matchGrade } }`
+		overview = `{ addressOverview(address: "` + verifiedTestAddress + `") { verificationInfo { matchGrade } } }`
+	)
+
+	t.Run("verified now", func(t *testing.T) {
+		store := newVerifyStorage()
+		s := newVerifySchema(t, store, &countingVerifier{})
+
+		assert.Equal(t, "exact", queryMatchGrade(t, s, verify, "verifyContract"))
+		assert.Equal(t, "exact", queryMatchGrade(t, s, single, "contractVerification"))
+		assert.Equal(t, "exact", queryMatchGrade(t, s, overview, "addressOverview", "verificationInfo"))
+		stored := store.verified[common.HexToAddress(verifiedTestAddress)]
+		assert.Equal(t, port.MatchGradeExact, stored.MatchGrade)
+		assert.Equal(t, "cancun", stored.EVMVersion)
+	})
+
+	t.Run("record without a grade", func(t *testing.T) {
+		store := newVerifyStorage()
+		address := common.HexToAddress(verifiedTestAddress)
+		store.verified[address] = &port.ContractVerification{Address: address, IsVerified: true}
+		s := newVerifySchema(t, store, &countingVerifier{})
+
+		assert.Equal(t, "unknown", queryMatchGrade(t, s, single, "contractVerification"))
+		assert.Equal(t, "unknown", queryMatchGrade(t, s, overview, "addressOverview", "verificationInfo"))
+	})
+
+	t.Run("record that does not verify", func(t *testing.T) {
+		store := newVerifyStorage()
+		address := common.HexToAddress(verifiedTestAddress)
+		store.verified[address] = &port.ContractVerification{Address: address, MatchGrade: port.MatchGradeExact}
+		s := newVerifySchema(t, store, &countingVerifier{})
+
+		assert.Nil(t, queryMatchGrade(t, s, single, "contractVerification"))
+		assert.Nil(t, queryMatchGrade(t, s, overview, "addressOverview", "verificationInfo"))
+	})
+
+	t.Run("not verified", func(t *testing.T) {
+		s := newVerifySchema(t, newVerifyStorage(), &countingVerifier{})
+
+		assert.Nil(t, queryMatchGrade(t, s, single, "contractVerification"))
+	})
 }

@@ -92,7 +92,8 @@ func TestValidSolcMetadataValueRules(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, err := hex.DecodeString(tt.blob)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, validSolcMetadata(b))
+			_, ok := parseSolcMetadata(b)
+			assert.Equal(t, tt.want, ok)
 		})
 	}
 }

@@ -114,12 +114,12 @@ func TestCompareBytecodeWithImmutablesFollowsMetadataAppended(t *testing.T) {
 	v := &ContractVerifier{config: &Config{}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			match, err := v.CompareBytecodeWithImmutables("0x"+tt.deployed, &compiler.CompilationResult{
+			got, err := v.CompareBytecodeWithImmutables("0x"+tt.deployed, &compiler.CompilationResult{
 				Bytecode: tt.compiled, ImmutableReferences: tt.refs, MetadataAppended: tt.appended,
 			})
 
 			require.ErrorIs(t, err, tt.wantErr)
-			assert.Equal(t, tt.want, match)
+			assert.Equal(t, tt.want, got.Match)
 		})
 	}
 }

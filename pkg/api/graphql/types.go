@@ -1390,6 +1390,10 @@ func initMiscTypes() {
 			"licenseType": &graphql.Field{
 				Type: graphql.String,
 			},
+			"matchGrade": &graphql.Field{
+				Type:        graphql.String,
+				Description: "What the verification rests on: exact, partial, system or unknown; null when not verified",
+			},
 		},
 	})
 }

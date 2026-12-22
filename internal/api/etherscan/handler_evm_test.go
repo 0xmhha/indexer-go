@@ -15,6 +15,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/compiler"
 	"github.com/0xmhha/indexer-go/internal/verifier"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/stretchr/testify/assert"
@@ -120,7 +121,12 @@ func TestVerifySourceCodePassesEVMVersionToCompiler(t *testing.T) {
 			} else {
 				assert.Equal(t, tt.want, input.Settings["evmVersion"])
 			}
-			assert.Contains(t, stor.verifications, common.HexToAddress(jobsTestAddress))
+			stored := stor.verifications[common.HexToAddress(jobsTestAddress)]
+			require.NotNil(t, stored)
+			// The stand-in reports no metadata: no source hash, and the
+			// version is the requested one.
+			assert.Equal(t, port.MatchGradePartial, stored.MatchGrade)
+			assert.Equal(t, tt.want, stored.EVMVersion)
 		})
 	}
 }
@@ -137,7 +143,8 @@ func TestVerifySourceCodeUnknownEVMVersion(t *testing.T) {
 
 func TestVerifySourceCodeStandardJsonIgnoresFormEVMVersion(t *testing.T) {
 	const input = `{"language":"Solidity","sources":{"a.sol":{"content":"contract Foo {}"}},"settings":{"evmVersion":"london"}}`
-	h, stdin := newCompilingHandler(t, newMockStorage())
+	stor := newMockStorage()
+	h, stdin := newCompilingHandler(t, stor)
 
 	resp := verifyAndWait(t, h, input, "bogus")
 
@@ -145,4 +152,7 @@ func TestVerifySourceCodeStandardJsonIgnoresFormEVMVersion(t *testing.T) {
 	data, err := os.ReadFile(stdin)
 	require.NoError(t, err)
 	assert.Equal(t, input, string(data))
+	stored := stor.verifications[common.HexToAddress(jobsTestAddress)]
+	require.NotNil(t, stored)
+	assert.Equal(t, "london", stored.EVMVersion, "the version of the input's settings was used")
 }

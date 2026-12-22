@@ -7,6 +7,33 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
+// MatchGrade says what a verification record rests on.
+type MatchGrade string
+
+const (
+	// MatchGradeExact is deployed code that agrees with the compiled code and
+	// whose metadata carries the same source hash.
+	MatchGradeExact MatchGrade = "exact"
+	// MatchGradePartial is code that agrees without a source hash that says the
+	// sources are the same: the hash differs or there is none.
+	MatchGradePartial MatchGrade = "partial"
+	// MatchGradeSystem is a record registered for a system contract without a
+	// comparison of code.
+	MatchGradeSystem MatchGrade = "system"
+
+	// matchGradeUnknown is how the APIs name the empty grade.
+	matchGradeUnknown = "unknown"
+)
+
+// APIValue is the grade as the APIs report it. A record stored before grades
+// were kept has none and reads as "unknown".
+func (g MatchGrade) APIValue() string {
+	if g == "" {
+		return matchGradeUnknown
+	}
+	return string(g)
+}
+
 // ContractVerification represents verified contract source code information
 type ContractVerification struct {
 	// Address is the contract address
@@ -31,6 +58,13 @@ type ContractVerification struct {
 	VerifiedAt time.Time
 	// LicenseType is the contract license (e.g., "MIT", "Apache-2.0")
 	LicenseType string
+	// MatchGrade is what the record rests on. Empty in records stored before it
+	// was kept.
+	MatchGrade MatchGrade
+	// EVMVersion is the EVM version the source was compiled for. Empty when
+	// neither the compiler nor the request named one, and in records stored
+	// before it was kept.
+	EVMVersion string
 }
 
 // ContractVerificationReader provides read access to contract verification data

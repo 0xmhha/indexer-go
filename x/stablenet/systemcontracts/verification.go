@@ -161,6 +161,8 @@ func InitSystemContractVerifications(ctx context.Context, writer port.ContractVe
 			ABI:                 "", // ABI will be empty for now - can be added later
 			VerifiedAt:          time.Now(),
 			LicenseType:         info.LicenseType,
+			// Registered from the shipped source; no code is compared.
+			MatchGrade: port.MatchGradeSystem,
 		}
 
 		if err := writer.SetContractVerification(ctx, verification); err != nil {

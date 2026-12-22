@@ -182,6 +182,9 @@ func TestInitSystemContractVerifications_WithTempDirectory(t *testing.T) {
 		if !v.IsVerified {
 			t.Errorf("expected IsVerified=true for %s", info.Name)
 		}
+		if v.MatchGrade != port.MatchGradeSystem {
+			t.Errorf("expected system grade for %s, got %q", info.Name, v.MatchGrade)
+		}
 	}
 }
 

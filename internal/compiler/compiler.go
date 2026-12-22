@@ -70,6 +70,10 @@ type CompilationResult struct {
 	// appended. It is false for Yul and with appendCBOR turned off; the end of
 	// such code is the contract's own code or data.
 	MetadataAppended bool
+	// EVMVersion is the EVM version the code was compiled for: the one solc
+	// reports in the metadata, or else the one the compilation asked for.
+	// Empty when neither names one.
+	EVMVersion string
 	// CompilerVersion is the version of the compiler used
 	CompilerVersion string
 	// ImmutableReferences maps AST node IDs to positions in bytecode where immutable values are stored

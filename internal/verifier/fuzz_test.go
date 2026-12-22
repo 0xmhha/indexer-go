@@ -22,7 +22,7 @@ func FuzzValidSolcMetadata(f *testing.F) {
 	f.Add([]byte{0xbf, 0x7f, 0xff})
 
 	f.Fuzz(func(t *testing.T, b []byte) {
-		if validSolcMetadata(b) && int(b[0]-cborMapBase) > cborMapMaxEntries {
+		if _, ok := parseSolcMetadata(b); ok && int(b[0]-cborMapBase) > cborMapMaxEntries {
 			t.Fatalf("accepted too many entries: %x", b)
 		}
 	})
@@ -51,7 +51,7 @@ func FuzzStripMetadata(f *testing.F) {
 			t.Fatalf("removed %q (%v)", code[len(got):], err)
 		}
 		blob, length := removed[:len(removed)-metadataLengthBytes], removed[len(removed)-metadataLengthBytes:]
-		if int(binary.BigEndian.Uint16(length)) != len(blob) || !validSolcMetadata(blob) {
+		if _, ok := parseSolcMetadata(blob); !ok || int(binary.BigEndian.Uint16(length)) != len(blob) {
 			t.Fatalf("removed %x, which is not metadata", removed)
 		}
 	})
@@ -71,7 +71,7 @@ func FuzzImmutableReferences(f *testing.F) {
 		for _, metadataAppended := range []bool{true, false} {
 			compilation := appended(compiled, refs)
 			compilation.MetadataAppended = metadataAppended
-			if match, err := v.CompareBytecodeWithImmutables(deployed, compilation); match && err != nil {
+			if got, err := v.CompareBytecodeWithImmutables(deployed, compilation); got.Match && err != nil {
 				t.Fatalf("match with error: %v", err)
 			}
 		}

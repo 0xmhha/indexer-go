@@ -235,6 +235,7 @@ ContractVerification.compilerVersion(): String
 ContractVerification.constructorArguments(): String
 ContractVerification.isVerified(): Boolean!
 ContractVerification.licenseType(): String
+ContractVerification.matchGrade(): String
 ContractVerification.name(): String
 ContractVerification.optimizationEnabled(): Boolean
 ContractVerification.optimizationRuns(): Int
