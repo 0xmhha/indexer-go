@@ -103,10 +103,11 @@ func TestCompareBytecodeWithImmutablesPositionLimits(t *testing.T) {
 // whose positions disagree did not come from the source.
 func TestCompareBytecodeWithImmutablesValuesAgree(t *testing.T) {
 	v := &ContractVerifier{config: &Config{}}
-	const compiled = "60000060000060000052"
+	const compiled = "600000600000600000610000610000620000"
 	refs := map[string][]compiler.ImmutableReference{
-		"1": {{Start: 1, Length: 2}, {Start: 4, Length: 2}},
-		"2": {{Start: 7, Length: 2}},
+		"1": {{Start: 1, Length: 2}, {Start: 4, Length: 2}, {Start: 7, Length: 2}},
+		"2": {{Start: 10, Length: 2}, {Start: 13, Length: 2}},
+		"3": {{Start: 16, Length: 2}},
 	}
 	first, second := solcTails[len(solcTails)-1].tail, solcTails[len(solcTails)-2].tail
 
@@ -115,12 +116,16 @@ func TestCompareBytecodeWithImmutablesValuesAgree(t *testing.T) {
 		deployed string
 		want     bool
 	}{
-		{"same value at both positions", "60aabb60aabb60ccdd52", true},
-		{"one value for every variable", "60aabb60aabb60aabb52", true},
+		{"same value at every position", "60aabb60aabb60aabb61ccdd61ccdd62eeff", true},
+		{"one value for every variable", "60aabb60aabb60aabb61aabb61aabb62aabb", true},
 		{"unset", compiled, true},
-		{"last byte differs", "60aabb60aabc60ccdd52", false},
-		{"one position unset", "60aabb60000060ccdd52", false},
-		{"other code", "61aabb60aabb60ccdd52", false},
+		{"first position differs", "60aabc60aabb60aabb61ccdd61ccdd62eeff", false},
+		{"middle position differs", "60aabb60aabc60aabb61ccdd61ccdd62eeff", false},
+		{"last position differs", "60aabb60aabb60aabc61ccdd61ccdd62eeff", false},
+		{"first byte differs", "60aabb60abbb60aabb61ccdd61ccdd62eeff", false},
+		{"one position unset", "60aabb60000060aabb61ccdd61ccdd62eeff", false},
+		{"other variable differs", "60aabb60aabb60aabb61ccdd61ccde62eeff", false},
+		{"other code", "61aabb60aabb60aabb61ccdd61ccdd62eeff", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
