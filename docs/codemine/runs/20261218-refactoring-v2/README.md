@@ -133,8 +133,8 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 
 - P1-g1 특성화에서 발견(잠재 위험, 운영 코드에 쓰는 곳 없음): `chainAppConfig`가 설정을 얕게 복사한다(`cfg := *s.config`). `API.AllowedOrigins`, `TrustedProxies`, `Keys`, `KeyScopes`, `Notifications.OperatorLabels` 등은 전역 설정과 다른 체인이 같은 배열과 맵을 쓰고, `RPC.FallbackEndpoints`와 `Source.Feed`는 체인 항목과 같은 것을 쓴다. 한 체인이 이 값을 고치면 다른 체인에도 보인다. 깊은 복사나 읽기 전용 보장을 V2-P0-6의 후속으로 정한다.
 - P1-e 후속: `ManagerConfig` 매핑 테스트가 `reflect`와 `unsafe`로 비공개 필드를 읽는다. `ManagerConfig`를 만드는 코드를 순수 함수로 빼면 `unsafe` 없이 시험할 수 있다.
-- P3A-13 후속: `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 인터페이스 값으로 들어간다. 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`에 나뉘어 있어서다. 두 저장소를 묶는 작은 어댑터를 두면 저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일이 없어진다.
-- P3A 마감 검증 후속: `knownTokens`와 `tokenFetcher` 필드가 아직 `Pool4Coordinator`에 있다. `TokenRepo`로 옮긴다(#327 리뷰 I1과 같은 항목). `TestStoreIsFacadeOnly`는 저장소 필드가 `*Store`를 들고 있는지 보지 않는다. 위 어댑터 작업과 함께 게이트를 보강한다(의견).
+- (처리됨, `v2-p3a/plan-repository-wiring.md`) P3A-13 후속: `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 인터페이스 값으로 들어간다. 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`에 나뉘어 있어서다. 두 저장소를 묶는 작은 어댑터를 두면 저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일이 없어진다.
+- (처리됨, `v2-p3a/plan-repository-wiring.md`) P3A 마감 검증 후속: `knownTokens`와 `tokenFetcher` 필드가 아직 `Pool4Coordinator`에 있다. `TokenRepo`로 옮긴다(#327 리뷰 I1과 같은 항목). `TestStoreIsFacadeOnly`는 저장소 필드가 `*Store`를 들고 있는지 보지 않는다. 위 어댑터 작업과 함께 게이트를 보강한다(의견).
 - P3A 마감 검증 후속: 단계 4~13에는 `review-N.md`와 `validation-N.md`가 없다. 소급해 쓸지 `closing-validation.md`로 갈음할지 정한다.
 - P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
 - `App`의 운영 감시 필드 묶음(`opsMonitor`, `observation`, `ownObservation`, `rawObserver`, `haltMu`, `haltRun`과 `shutdown.statsDetach`)이 다섯 파일에 흩어져 있다. 다음 분해 후보다 (V2-P1 마감 검증).
