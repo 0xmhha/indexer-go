@@ -18,7 +18,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 
 	// Queries
 	b.queries["notificationSettings"] = &graphql.Field{
-		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(notificationSettingType))),
+		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.notificationSettingType))),
 		Description: "List all notification settings",
 		Args: graphql.FieldConfigArgument{
 			"filter": &graphql.ArgumentConfig{
@@ -29,7 +29,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveNotificationSettings),
 	}
 	b.queries["notificationSetting"] = &graphql.Field{
-		Type:        notificationSettingType,
+		Type:        b.types.notificationSettingType,
 		Description: "Get a notification setting by ID",
 		Args: graphql.FieldConfigArgument{
 			"id": &graphql.ArgumentConfig{
@@ -40,7 +40,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveNotificationSetting),
 	}
 	b.queries["notifications"] = &graphql.Field{
-		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(notificationType))),
+		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.notificationType))),
 		Description: "List notifications with optional filtering",
 		Args: graphql.FieldConfigArgument{
 			"filter": &graphql.ArgumentConfig{
@@ -51,7 +51,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveNotifications),
 	}
 	b.queries["notification"] = &graphql.Field{
-		Type:        notificationType,
+		Type:        b.types.notificationType,
 		Description: "Get a notification by ID",
 		Args: graphql.FieldConfigArgument{
 			"id": &graphql.ArgumentConfig{
@@ -62,7 +62,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveNotification),
 	}
 	b.queries["notificationStats"] = &graphql.Field{
-		Type:        notificationStatsType,
+		Type:        b.types.notificationStatsType,
 		Description: "Get statistics for a notification setting",
 		Args: graphql.FieldConfigArgument{
 			"settingId": &graphql.ArgumentConfig{
@@ -73,7 +73,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveNotificationStats),
 	}
 	b.queries["deliveryHistory"] = &graphql.Field{
-		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(deliveryHistoryType))),
+		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.deliveryHistoryType))),
 		Description: "Get delivery history for a notification",
 		Args: graphql.FieldConfigArgument{
 			"notificationId": &graphql.ArgumentConfig{
@@ -86,7 +86,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 
 	// Mutations
 	b.mutations["createNotificationSetting"] = &graphql.Field{
-		Type:        graphql.NewNonNull(notificationSettingType),
+		Type:        graphql.NewNonNull(b.types.notificationSettingType),
 		Description: "Create a new notification setting",
 		Args: graphql.FieldConfigArgument{
 			"input": &graphql.ArgumentConfig{
@@ -97,7 +97,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveCreateNotificationSetting),
 	}
 	b.mutations["updateNotificationSetting"] = &graphql.Field{
-		Type:        graphql.NewNonNull(notificationSettingType),
+		Type:        graphql.NewNonNull(b.types.notificationSettingType),
 		Description: "Update an existing notification setting",
 		Args: graphql.FieldConfigArgument{
 			"id": &graphql.ArgumentConfig{
@@ -123,7 +123,7 @@ func (b *SchemaBuilder) WithNotificationQueries() *SchemaBuilder {
 		Resolve: requireAPIKey(s.resolveDeleteNotificationSetting),
 	}
 	b.mutations["testNotificationSetting"] = &graphql.Field{
-		Type:        graphql.NewNonNull(deliveryResultType),
+		Type:        graphql.NewNonNull(b.types.deliveryResultType),
 		Description: "Test a notification setting by sending a sample notification",
 		Args: graphql.FieldConfigArgument{
 			"id": &graphql.ArgumentConfig{

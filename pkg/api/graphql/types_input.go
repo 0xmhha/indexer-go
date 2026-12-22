@@ -18,7 +18,7 @@ var (
 // initInputTypes initializes GraphQL input types for filtering and pagination
 func initInputTypes() {
 	// Input types
-	blockFilterType = graphql.NewInputObject(graphql.InputObjectConfig{
+	blockFilterType = sharedInput(graphql.InputObjectConfig{
 		Name: "BlockFilter",
 		Fields: graphql.InputObjectConfigFieldMap{
 			"numberFrom": &graphql.InputObjectFieldConfig{
@@ -39,7 +39,7 @@ func initInputTypes() {
 		},
 	})
 
-	transactionFilterType = graphql.NewInputObject(graphql.InputObjectConfig{
+	transactionFilterType = sharedInput(graphql.InputObjectConfig{
 		Name: "TransactionFilter",
 		Fields: graphql.InputObjectConfigFieldMap{
 			"blockNumberFrom": &graphql.InputObjectFieldConfig{
@@ -60,7 +60,7 @@ func initInputTypes() {
 		},
 	})
 
-	logFilterType = graphql.NewInputObject(graphql.InputObjectConfig{
+	logFilterType = sharedInput(graphql.InputObjectConfig{
 		Name: "LogFilter",
 		Fields: graphql.InputObjectConfigFieldMap{
 			"address": &graphql.InputObjectFieldConfig{
@@ -78,7 +78,7 @@ func initInputTypes() {
 		},
 	})
 
-	paginationInputType = graphql.NewInputObject(graphql.InputObjectConfig{
+	paginationInputType = sharedInput(graphql.InputObjectConfig{
 		Name: "PaginationInput",
 		Fields: graphql.InputObjectConfigFieldMap{
 			"limit": &graphql.InputObjectFieldConfig{
@@ -95,7 +95,7 @@ func initInputTypes() {
 		},
 	})
 
-	transactionDirectionEnum = graphql.NewEnum(graphql.EnumConfig{
+	transactionDirectionEnum = sharedEnum(graphql.EnumConfig{
 		Name:        "TransactionDirection",
 		Description: "Transaction direction filter",
 		Values: graphql.EnumValueConfigMap{
@@ -114,7 +114,7 @@ func initInputTypes() {
 		},
 	})
 
-	historicalTransactionFilterType = graphql.NewInputObject(graphql.InputObjectConfig{
+	historicalTransactionFilterType = sharedInput(graphql.InputObjectConfig{
 		Name: "HistoricalTransactionFilter",
 		Fields: graphql.InputObjectConfigFieldMap{
 			"fromBlock": &graphql.InputObjectFieldConfig{

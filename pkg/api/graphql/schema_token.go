@@ -9,7 +9,7 @@ func (b *SchemaBuilder) WithTokenMetadataQueries() *SchemaBuilder {
 	s := b.schema
 
 	b.queries["tokenMetadata"] = &graphql.Field{
-		Type:        tokenMetadataType,
+		Type:        b.types.tokenMetadataType,
 		Description: "Get token metadata by contract address",
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
@@ -21,7 +21,7 @@ func (b *SchemaBuilder) WithTokenMetadataQueries() *SchemaBuilder {
 	}
 
 	b.queries["tokens"] = &graphql.Field{
-		Type:        graphql.NewNonNull(tokenMetadataConnectionType),
+		Type:        graphql.NewNonNull(b.types.tokenMetadataConnectionType),
 		Description: "List tokens with optional standard filter and pagination",
 		Args: graphql.FieldConfigArgument{
 			"standard": &graphql.ArgumentConfig{
@@ -36,7 +36,7 @@ func (b *SchemaBuilder) WithTokenMetadataQueries() *SchemaBuilder {
 	}
 
 	b.queries["searchTokens"] = &graphql.Field{
-		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(tokenMetadataType))),
+		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.tokenMetadataType))),
 		Description: "Search tokens by name or symbol",
 		Args: graphql.FieldConfigArgument{
 			"query": &graphql.ArgumentConfig{
@@ -71,7 +71,7 @@ func (b *SchemaBuilder) WithTokenHolderQueries() *SchemaBuilder {
 	s := b.schema
 
 	b.queries["tokenHolders"] = &graphql.Field{
-		Type:        graphql.NewNonNull(tokenHolderConnectionType),
+		Type:        graphql.NewNonNull(b.types.tokenHolderConnectionType),
 		Description: "Get token holders sorted by balance (descending)",
 		Args: graphql.FieldConfigArgument{
 			"token": &graphql.ArgumentConfig{
@@ -114,7 +114,7 @@ func (b *SchemaBuilder) WithTokenHolderQueries() *SchemaBuilder {
 	}
 
 	b.queries["tokenHolderStats"] = &graphql.Field{
-		Type:        tokenHolderStatsType,
+		Type:        b.types.tokenHolderStatsType,
 		Description: "Get aggregate statistics for a token",
 		Args: graphql.FieldConfigArgument{
 			"token": &graphql.ArgumentConfig{

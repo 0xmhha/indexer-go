@@ -9,7 +9,7 @@ func (b *SchemaBuilder) WithMutations() *SchemaBuilder {
 	s := b.schema
 
 	b.mutations["verifyContract"] = &graphql.Field{
-		Type: graphql.NewNonNull(contractVerificationType),
+		Type: graphql.NewNonNull(b.types.contractVerificationType),
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),

@@ -102,11 +102,11 @@
 - [x] 선행: Phase 1이 머지됐다(`gqlgen`, `schema.graphql` 제거, #278).
 - [x] 기존 `types_*.go` 이름과 겹치지 않는 분해 계획을 `progress.md`에 쓴다. (`progress-8a.md`)
 - [x] `types.go`를 도메인 파일로 나눈다(이동만, 내용 변경 없음). 스냅샷 변경 0.
-- [ ] 전역 `*graphql.Object`를 `TypeRegistry` 인스턴스로 옮긴다. 스키마 빌더마다 만든다.
-- [ ] `BigIntType`, `HashType` 등 확장용 노출(`extension.go:149-153`)을 레지스트리 접근자로 바꾼다. `PaginationInputType`, `PageInfoType`도 전역 타입을 돌려준다. 확장 패키지(`x/stablenet/*/api`, `internal/features/{agg,dex}/api`, `pkg/features/records/api`)를 같이 고친다.
-- [ ] RED→GREEN: 한 프로세스에서 스키마를 둘 만들어도 서로 영향이 없다(멀티체인 시나리오).
-- [ ] `AddTypeField` 추가. 중복은 패닉. 다른 스키마에 새지 않는다.
-- [ ] `TestSchemaSnapshot`, `TestSchemaSnapshotFullOptions`, `TestFrontendDocuments`가 기댓값 변경 없이 통과한다.
+- [x] 전역 `*graphql.Object`를 `TypeRegistry` 인스턴스로 옮긴다. 스키마 빌더마다 만든다.
+- [x] (하지 않기로 함) `PageInfo`, scalar, enum, input 타입은 모든 스키마가 공유하므로 접근자가 필요 없다(`progress-8b.md`). 원래 항목: `BigIntType`, `HashType` 등 확장용 노출(`extension.go:149-153`)을 레지스트리 접근자로 바꾼다. `PaginationInputType`, `PageInfoType`도 전역 타입을 돌려준다. 확장 패키지(`x/stablenet/*/api`, `internal/features/{agg,dex}/api`, `pkg/features/records/api`)를 같이 고친다.
+- [x] RED→GREEN: 한 프로세스에서 스키마를 둘 만들어도 서로 영향이 없다(멀티체인 시나리오).
+- [x] `AddTypeField` 추가. 스키마를 만든 뒤에 부르면 패닉. 중복은 패닉. 다른 스키마에 새지 않는다.
+- [x] `TestSchemaSnapshot`, `TestSchemaSnapshotFullOptions`, `TestFrontendDocuments`가 기댓값 변경 없이 통과한다.
 
 ## P6-9 인자 검증 도우미
 

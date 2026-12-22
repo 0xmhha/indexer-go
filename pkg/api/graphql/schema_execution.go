@@ -5,7 +5,7 @@ import (
 	"github.com/graphql-go/graphql"
 )
 
-func executionStateType(name string, extra graphql.Fields) *graphql.Object {
+func (r *TypeRegistry) executionStateType(name string, extra graphql.Fields) *graphql.Object {
 	fields := graphql.Fields{}
 	for _, field := range []string{"address", "height", "generation", "blockHash", "stateRoot"} {
 		fields[field] = &graphql.Field{Type: graphql.NewNonNull(graphql.String)}
@@ -13,26 +13,29 @@ func executionStateType(name string, extra graphql.Fields) *graphql.Object {
 	for key, value := range extra {
 		fields[key] = value
 	}
-	return graphql.NewObject(graphql.ObjectConfig{Name: name, Fields: fields})
+	return r.newObject(graphql.ObjectConfig{Name: name, Fields: fields})
 }
 
-var executionAccountType = executionStateType("ExecutionAccount", graphql.Fields{
-	"exists":      &graphql.Field{Type: graphql.NewNonNull(graphql.Boolean)},
-	"nonce":       &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
-	"balance":     &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
-	"extra":       &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
-	"codeHash":    &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
-	"storageRoot": &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
-})
-var executionStorageType = executionStateType("ExecutionStorage", graphql.Fields{"slot": &graphql.Field{Type: graphql.NewNonNull(graphql.String)}, "value": &graphql.Field{Type: graphql.NewNonNull(graphql.String)}})
-var executionCodeType = executionStateType("ExecutionCode", graphql.Fields{"code": &graphql.Field{Type: graphql.NewNonNull(graphql.String)}})
+// initExecutionTypes initializes the execution state types.
+func (r *TypeRegistry) initExecutionTypes() {
+	r.executionAccountType = r.executionStateType("ExecutionAccount", graphql.Fields{
+		"exists":      &graphql.Field{Type: graphql.NewNonNull(graphql.Boolean)},
+		"nonce":       &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
+		"balance":     &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
+		"extra":       &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
+		"codeHash":    &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
+		"storageRoot": &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
+	})
+	r.executionStorageType = r.executionStateType("ExecutionStorage", graphql.Fields{"slot": &graphql.Field{Type: graphql.NewNonNull(graphql.String)}, "value": &graphql.Field{Type: graphql.NewNonNull(graphql.String)}})
+	r.executionCodeType = r.executionStateType("ExecutionCode", graphql.Fields{"code": &graphql.Field{Type: graphql.NewNonNull(graphql.String)}})
+}
 
 func (b *SchemaBuilder) WithExecutionQueries() *SchemaBuilder {
 	b.withExecutionCallQueries()
 	for _, q := range []struct {
 		name, kind string
 		value      *graphql.Object
-	}{{"executionAccount", "account", executionAccountType}, {"executionStorage", "storage", executionStorageType}, {"executionCode", "code", executionCodeType}} {
+	}{{"executionAccount", "account", b.types.executionAccountType}, {"executionStorage", "storage", b.types.executionStorageType}, {"executionCode", "code", b.types.executionCodeType}} {
 		args := graphql.FieldConfigArgument{"address": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)}}
 		if q.kind == "storage" {
 			args["slot"] = &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)}

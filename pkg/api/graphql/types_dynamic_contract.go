@@ -4,9 +4,10 @@ import "github.com/graphql-go/graphql"
 
 // Dynamic contract types for registered contract event parsing
 
-var (
+// initDynamicContractTypes initializes the registered contract and event types.
+func (r *TypeRegistry) initDynamicContractTypes() {
 	// RegisteredContract type
-	registeredContractType = graphql.NewObject(graphql.ObjectConfig{
+	r.registeredContractType = r.newObject(graphql.ObjectConfig{
 		Name:        "RegisteredContract",
 		Description: "A contract registered for dynamic event parsing",
 		Fields: graphql.Fields{
@@ -42,7 +43,7 @@ var (
 	})
 
 	// DynamicContractEvent type
-	dynamicContractEventType = graphql.NewObject(graphql.ObjectConfig{
+	r.dynamicContractEventType = r.newObject(graphql.ObjectConfig{
 		Name:        "DynamicContractEvent",
 		Description: "An event parsed from a registered contract",
 		Fields: graphql.Fields{
@@ -80,9 +81,11 @@ var (
 			},
 		},
 	})
+}
 
+var (
 	// RegisterContractInput type
-	registerContractInputType = graphql.NewInputObject(graphql.InputObjectConfig{
+	registerContractInputType = sharedInput(graphql.InputObjectConfig{
 		Name:        "RegisterContractInput",
 		Description: "Input for registering a contract for dynamic event parsing",
 		Fields: graphql.InputObjectConfigFieldMap{
@@ -106,7 +109,7 @@ var (
 	})
 
 	// DynamicContractEventFilter input type
-	dynamicContractEventFilterType = graphql.NewInputObject(graphql.InputObjectConfig{
+	dynamicContractEventFilterType = sharedInput(graphql.InputObjectConfig{
 		Name:        "DynamicContractEventFilter",
 		Description: "Filter for querying dynamic contract events",
 		Fields: graphql.InputObjectConfigFieldMap{

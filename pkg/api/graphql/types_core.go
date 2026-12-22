@@ -5,36 +5,11 @@ import (
 )
 
 // Core chain types: blocks, transactions, receipts, logs and their parts.
-var (
-	// Block type
-	blockType *graphql.Object
-
-	// Transaction type
-	transactionType *graphql.Object
-
-	// Receipt type
-	receiptType *graphql.Object
-
-	// Log type
-	logType *graphql.Object
-
-	// DecodedParam type
-	decodedParamType *graphql.Object
-
-	// DecodedLog type
-	decodedLogType *graphql.Object
-
-	// AccessListEntry type
-	accessListEntryType *graphql.Object
-
-	// FeePayerSignature type for Fee Delegation
-	feePayerSignatureType *graphql.Object
-)
 
 // initCoreTypes initializes core blockchain types (Block, Transaction, Receipt, Log)
-func initCoreTypes() {
+func (r *TypeRegistry) initCoreTypes() {
 	// AccessListEntry type
-	accessListEntryType = graphql.NewObject(graphql.ObjectConfig{
+	r.accessListEntryType = r.newObject(graphql.ObjectConfig{
 		Name: "AccessListEntry",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -47,7 +22,7 @@ func initCoreTypes() {
 	})
 
 	// FeePayerSignature type for Fee Delegation transactions
-	feePayerSignatureType = graphql.NewObject(graphql.ObjectConfig{
+	r.feePayerSignatureType = r.newObject(graphql.ObjectConfig{
 		Name:        "FeePayerSignature",
 		Description: "Signature from fee payer in Fee Delegation transactions",
 		Fields: graphql.Fields{
@@ -64,7 +39,7 @@ func initCoreTypes() {
 	})
 
 	// DecodedParam type - represents a decoded event parameter
-	decodedParamType = graphql.NewObject(graphql.ObjectConfig{
+	r.decodedParamType = r.newObject(graphql.ObjectConfig{
 		Name:        "DecodedParam",
 		Description: "A decoded event parameter",
 		Fields: graphql.Fields{
@@ -88,7 +63,7 @@ func initCoreTypes() {
 	})
 
 	// DecodedLog type - represents decoded event log data
-	decodedLogType = graphql.NewObject(graphql.ObjectConfig{
+	r.decodedLogType = r.newObject(graphql.ObjectConfig{
 		Name:        "DecodedLog",
 		Description: "Decoded event log with structured parameters",
 		Fields: graphql.Fields{
@@ -101,14 +76,14 @@ func initCoreTypes() {
 				Description: "Full event signature (e.g., 'Transfer(address,address,uint256)')",
 			},
 			"params": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(decodedParamType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.decodedParamType))),
 				Description: "Array of decoded parameters",
 			},
 		},
 	})
 
 	// Log type
-	logType = graphql.NewObject(graphql.ObjectConfig{
+	r.logType = r.newObject(graphql.ObjectConfig{
 		Name: "Log",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -139,14 +114,14 @@ func initCoreTypes() {
 				Type: graphql.NewNonNull(graphql.Boolean),
 			},
 			"decoded": &graphql.Field{
-				Type:        decodedLogType,
+				Type:        r.decodedLogType,
 				Description: "Decoded event log data (if ABI is available)",
 			},
 		},
 	})
 
 	// Receipt type
-	receiptType = graphql.NewObject(graphql.ObjectConfig{
+	r.receiptType = r.newObject(graphql.ObjectConfig{
 		Name: "Receipt",
 		Fields: graphql.Fields{
 			"transactionHash": &graphql.Field{
@@ -177,7 +152,7 @@ func initCoreTypes() {
 				Type: graphql.NewNonNull(graphql.Int),
 			},
 			"logs": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(logType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.logType)),
 			},
 			"logsBloom": &graphql.Field{
 				Type: graphql.NewNonNull(bytesType),
@@ -186,7 +161,7 @@ func initCoreTypes() {
 	})
 
 	// Transaction type
-	transactionType = graphql.NewObject(graphql.ObjectConfig{
+	r.transactionType = r.newObject(graphql.ObjectConfig{
 		Name: "Transaction",
 		Fields: graphql.Fields{
 			"hash": &graphql.Field{
@@ -248,10 +223,10 @@ func initCoreTypes() {
 				Type: bigIntType,
 			},
 			"accessList": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(accessListEntryType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.accessListEntryType)),
 			},
 			"receipt": &graphql.Field{
-				Type: receiptType,
+				Type: r.receiptType,
 			},
 			"blockTimestamp": &graphql.Field{
 				Type:        bigIntType,
@@ -263,14 +238,14 @@ func initCoreTypes() {
 				Description: "Fee payer address for Fee Delegation transactions (type 0x16)",
 			},
 			"feePayerSignatures": &graphql.Field{
-				Type:        graphql.NewList(graphql.NewNonNull(feePayerSignatureType)),
+				Type:        graphql.NewList(graphql.NewNonNull(r.feePayerSignatureType)),
 				Description: "Fee payer signatures for Fee Delegation transactions",
 			},
 		},
 	})
 
 	// Block type
-	blockType = graphql.NewObject(graphql.ObjectConfig{
+	r.blockType = r.newObject(graphql.ObjectConfig{
 		Name: "Block",
 		Fields: graphql.Fields{
 			"number": &graphql.Field{
@@ -315,7 +290,7 @@ func initCoreTypes() {
 				Type: graphql.NewNonNull(bigIntType),
 			},
 			"transactions": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(transactionType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.transactionType)),
 			},
 			"transactionCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),

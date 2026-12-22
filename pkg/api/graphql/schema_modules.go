@@ -10,7 +10,7 @@ func (b *SchemaBuilder) WithModuleQueries() *SchemaBuilder {
 
 	// Account modules (grouped by type)
 	b.queries["accountModules"] = &graphql.Field{
-		Type:        graphql.NewNonNull(accountModulesType),
+		Type:        graphql.NewNonNull(b.types.accountModulesType),
 		Description: "Get all modules installed on a smart account, grouped by type",
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
@@ -23,7 +23,7 @@ func (b *SchemaBuilder) WithModuleQueries() *SchemaBuilder {
 
 	// Installed modules (filterable, paginated)
 	b.queries["installedModules"] = &graphql.Field{
-		Type:        graphql.NewNonNull(installedModuleConnectionType),
+		Type:        graphql.NewNonNull(b.types.installedModuleConnectionType),
 		Description: "Get installed modules with optional filtering by account or module type",
 		Args: graphql.FieldConfigArgument{
 			"account": &graphql.ArgumentConfig{
@@ -43,7 +43,7 @@ func (b *SchemaBuilder) WithModuleQueries() *SchemaBuilder {
 
 	// Module stats
 	b.queries["moduleStats"] = &graphql.Field{
-		Type:        moduleStatsType,
+		Type:        b.types.moduleStatsType,
 		Description: "Get aggregate statistics for a module contract",
 		Args: graphql.FieldConfigArgument{
 			"module": &graphql.ArgumentConfig{
@@ -56,7 +56,7 @@ func (b *SchemaBuilder) WithModuleQueries() *SchemaBuilder {
 
 	// List module stats (paginated)
 	b.queries["listModuleStats"] = &graphql.Field{
-		Type:        graphql.NewNonNull(moduleStatsConnectionType),
+		Type:        graphql.NewNonNull(b.types.moduleStatsConnectionType),
 		Description: "List all module stats with pagination",
 		Args: graphql.FieldConfigArgument{
 			"pagination": &graphql.ArgumentConfig{

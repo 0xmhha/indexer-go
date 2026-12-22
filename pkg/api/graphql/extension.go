@@ -68,6 +68,15 @@ func addField(fields graphql.Fields, kind, name string, f *graphql.Field) {
 	fields[name] = f
 }
 
+// AddTypeField adds a field to a core object type of the schema being built,
+// such as Block or Transaction; other schemas do not get it. The resolver's
+// source is what the core resolver returned for the object. An unknown type,
+// a field the type already has and a call after the schema is built panic. In a schema that does not reach
+// the type (HandlerOptions.ExtensionsOnly) the field is not served.
+func (e *Extension) AddTypeField(typeName, fieldName string, field *graphql.Field) {
+	e.b.types.addField(typeName, fieldName, field)
+}
+
 // applyExtensions runs the registered extensions on the builder, once.
 func (b *SchemaBuilder) applyExtensions() {
 	if b.extended {

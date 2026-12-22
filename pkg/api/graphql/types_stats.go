@@ -5,22 +5,11 @@ import (
 )
 
 // Statistics, analytics and search result types.
-var (
-	// Analytics types
-	minerStatsType           *graphql.Object
-	tokenBalanceType         *graphql.Object
-	gasStatsType             *graphql.Object
-	addressGasStatsType      *graphql.Object
-	networkMetricsType       *graphql.Object
-	addressActivityStatsType *graphql.Object
-	searchResultType         *graphql.Object
-	addressStatsType         *graphql.Object
-)
 
 // initStatsTypes initializes GraphQL types for statistics and analytics
-func initStatsTypes() {
+func (r *TypeRegistry) initStatsTypes() {
 	// MinerStats type
-	minerStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.minerStatsType = r.newObject(graphql.ObjectConfig{
 		Name: "MinerStats",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -48,7 +37,7 @@ func initStatsTypes() {
 	})
 
 	// TokenBalance type
-	tokenBalanceType = graphql.NewObject(graphql.ObjectConfig{
+	r.tokenBalanceType = r.newObject(graphql.ObjectConfig{
 		Name: "TokenBalance",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -87,7 +76,7 @@ func initStatsTypes() {
 	})
 
 	// SearchResult type
-	searchResultType = graphql.NewObject(graphql.ObjectConfig{
+	r.searchResultType = r.newObject(graphql.ObjectConfig{
 		Name:        "SearchResult",
 		Description: "Unified search result across blocks, transactions, and addresses",
 		Fields: graphql.Fields{
@@ -111,7 +100,7 @@ func initStatsTypes() {
 	})
 
 	// GasStats type
-	gasStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.gasStatsType = r.newObject(graphql.ObjectConfig{
 		Name: "GasStats",
 		Fields: graphql.Fields{
 			"totalGasUsed": &graphql.Field{
@@ -142,7 +131,7 @@ func initStatsTypes() {
 	})
 
 	// AddressGasStats type
-	addressGasStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.addressGasStatsType = r.newObject(graphql.ObjectConfig{
 		Name: "AddressGasStats",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -169,7 +158,7 @@ func initStatsTypes() {
 	})
 
 	// NetworkMetrics type
-	networkMetricsType = graphql.NewObject(graphql.ObjectConfig{
+	r.networkMetricsType = r.newObject(graphql.ObjectConfig{
 		Name: "NetworkMetrics",
 		Fields: graphql.Fields{
 			"tps": &graphql.Field{
@@ -200,7 +189,7 @@ func initStatsTypes() {
 	})
 
 	// AddressActivityStats type
-	addressActivityStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.addressActivityStatsType = r.newObject(graphql.ObjectConfig{
 		Name: "AddressActivityStats",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -227,7 +216,7 @@ func initStatsTypes() {
 	})
 
 	// AddressStats type
-	addressStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.addressStatsType = r.newObject(graphql.ObjectConfig{
 		Name:        "AddressStats",
 		Description: "Aggregated statistics for an address",
 		Fields: graphql.Fields{

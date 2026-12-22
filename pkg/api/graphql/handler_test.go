@@ -1126,28 +1126,29 @@ func TestGraphQLSchema(t *testing.T) {
 
 func TestGraphQLTypes(t *testing.T) {
 	// Test type initialization
-	if blockType == nil {
+	types := newTypeRegistry()
+	if types.blockType == nil {
 		t.Error("blockType should be initialized")
 	}
-	if transactionType == nil {
+	if types.transactionType == nil {
 		t.Error("transactionType should be initialized")
 	}
-	if receiptType == nil {
+	if types.receiptType == nil {
 		t.Error("receiptType should be initialized")
 	}
-	if logType == nil {
+	if types.logType == nil {
 		t.Error("logType should be initialized")
 	}
 	if pageInfoType == nil {
 		t.Error("pageInfoType should be initialized")
 	}
-	if blockConnectionType == nil {
+	if types.blockConnectionType == nil {
 		t.Error("blockConnectionType should be initialized")
 	}
-	if transactionConnectionType == nil {
+	if types.transactionConnectionType == nil {
 		t.Error("transactionConnectionType should be initialized")
 	}
-	if logConnectionType == nil {
+	if types.logConnectionType == nil {
 		t.Error("logConnectionType should be initialized")
 	}
 	if bigIntType == nil {

@@ -18,7 +18,7 @@ func (b *SchemaBuilder) WithDynamicContractQueries() *SchemaBuilder {
 
 	// Queries
 	b.queries["registeredContract"] = &graphql.Field{
-		Type:        registeredContractType,
+		Type:        b.types.registeredContractType,
 		Description: "Get a registered contract by address",
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
@@ -29,12 +29,12 @@ func (b *SchemaBuilder) WithDynamicContractQueries() *SchemaBuilder {
 		Resolve: s.resolveRegisteredContract,
 	}
 	b.queries["registeredContracts"] = &graphql.Field{
-		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(registeredContractType))),
+		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.registeredContractType))),
 		Description: "Get all registered contracts",
 		Resolve:     s.resolveRegisteredContracts,
 	}
 	b.queries["dynamicContractEvents"] = &graphql.Field{
-		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(dynamicContractEventType))),
+		Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.dynamicContractEventType))),
 		Description: "Get events from registered contracts",
 		Args: graphql.FieldConfigArgument{
 			"filter": &graphql.ArgumentConfig{
@@ -51,7 +51,7 @@ func (b *SchemaBuilder) WithDynamicContractQueries() *SchemaBuilder {
 
 	// Mutations
 	b.mutations["registerContract"] = &graphql.Field{
-		Type:        graphql.NewNonNull(registeredContractType),
+		Type:        graphql.NewNonNull(b.types.registeredContractType),
 		Description: "Register a contract for dynamic event parsing",
 		Args: graphql.FieldConfigArgument{
 			"input": &graphql.ArgumentConfig{
