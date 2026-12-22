@@ -255,15 +255,16 @@ type Comparison struct {
 	Match bool
 	// Grade says what a match rests on; empty without a match.
 	Grade port.MatchGrade
-	// Reason says why the deployed metadata was refused; empty when something
-	// else differs and with a match.
+	// Reason says why the deployed metadata or immutable values were refused;
+	// empty when something else differs and with a match.
 	Reason string
 }
 
 // CompareBytecodeWithImmutables compares deployed bytecode with a compilation,
 // accounting for immutable variable differences: immutable values are written
 // into the code at deployment, so deployed and compiled code differ at those
-// positions. The values do not count towards the grade.
+// positions. A variable must have the same value at all its positions; which
+// value it is does not count towards the match or the grade.
 //
 // If the compiler appended metadata, the deployed code has to carry metadata
 // too, with the compiler version and the experimental flag of the compilation.
@@ -339,7 +340,30 @@ func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed string, compil
 	if deployedMasked != compiledMasked {
 		return Comparison{}, nil
 	}
+	if !immutablesAgree(comparedDeployed, immutableRefs) {
+		return Comparison{Reason: "immutable variable has different values in the deployed code"}, nil
+	}
 	return matched, nil
+}
+
+// immutablesAgree reports whether every immutable variable has one value at all
+// its positions in hex encoded bytecode. The compiler writes the same value to
+// each, so code that differs there did not come from the source. The value
+// itself is not judged. The positions must have been checked against the code.
+func immutablesAgree(bytecode string, immutableRefs map[string][]compiler.ImmutableReference) bool {
+	for _, refs := range immutableRefs {
+		for i := 1; i < len(refs); i++ {
+			if immutableValue(bytecode, refs[i]) != immutableValue(bytecode, refs[0]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func immutableValue(bytecode string, ref compiler.ImmutableReference) string {
+	start := ref.Start * hexCharsPerByte
+	return bytecode[start : start+ref.Length*hexCharsPerByte]
 }
 
 // maskImmutablePositions replaces the immutable variable positions in hex
