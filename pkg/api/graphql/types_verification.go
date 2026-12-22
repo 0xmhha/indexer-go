@@ -5,15 +5,11 @@ import (
 )
 
 // Contract verification types.
-var (
-	// Contract verification types
-	contractVerificationType *graphql.Object
-)
 
 // initMiscTypes initializes miscellaneous GraphQL types
-func initMiscTypes() {
+func (r *TypeRegistry) initMiscTypes() {
 	// Contract verification type
-	contractVerificationType = graphql.NewObject(graphql.ObjectConfig{
+	r.contractVerificationType = r.newObject(graphql.ObjectConfig{
 		Name: "ContractVerification",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{

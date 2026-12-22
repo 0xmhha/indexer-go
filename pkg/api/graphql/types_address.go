@@ -5,21 +5,13 @@ import (
 )
 
 // Address indexing types: contract creations, internal transactions, address overview.
-var (
-	// System contract types
-
-	// Address indexing types
-	contractCreationType    *graphql.Object
-	addressOverviewType     *graphql.Object
-	internalTransactionType *graphql.Object
-)
 
 // initAddressIndexingTypes initializes GraphQL types for address indexing
-func initAddressIndexingTypes() {
+func (r *TypeRegistry) initAddressIndexingTypes() {
 	// ========== Address Indexing Types ==========
 
 	// ContractCreation type
-	contractCreationType = graphql.NewObject(graphql.ObjectConfig{
+	r.contractCreationType = r.newObject(graphql.ObjectConfig{
 		Name: "ContractCreation",
 		Fields: graphql.Fields{
 			"contractAddress": &graphql.Field{
@@ -47,7 +39,7 @@ func initAddressIndexingTypes() {
 	})
 
 	// AddressOverview type - comprehensive summary of an address
-	addressOverviewType = graphql.NewObject(graphql.ObjectConfig{
+	r.addressOverviewType = r.newObject(graphql.ObjectConfig{
 		Name: "AddressOverview",
 		Fields: graphql.Fields{
 			"address": &graphql.Field{
@@ -78,10 +70,10 @@ func initAddressIndexingTypes() {
 				Type: graphql.NewNonNull(graphql.Int),
 			},
 			"contractInfo": &graphql.Field{
-				Type: contractCreationType,
+				Type: r.contractCreationType,
 			},
 			"verificationInfo": &graphql.Field{
-				Type: contractVerificationType,
+				Type: r.contractVerificationType,
 			},
 			"firstSeen": &graphql.Field{
 				Type: bigIntType,
@@ -103,7 +95,7 @@ func initAddressIndexingTypes() {
 				Description: "Whether the address is a token contract",
 			},
 			"tokenMetadata": &graphql.Field{
-				Type:        tokenMetadataType,
+				Type:        r.tokenMetadataType,
 				Description: "Token metadata if the address is a token contract",
 			},
 			// EIP-7702 SetCode fields
@@ -127,7 +119,7 @@ func initAddressIndexingTypes() {
 	})
 
 	// InternalTransaction type
-	internalTransactionType = graphql.NewObject(graphql.ObjectConfig{
+	r.internalTransactionType = r.newObject(graphql.ObjectConfig{
 		Name: "InternalTransaction",
 		Fields: graphql.Fields{
 			"transactionHash": &graphql.Field{

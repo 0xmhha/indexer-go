@@ -5,19 +5,11 @@ import (
 )
 
 // ERC-7579 module types.
-var (
-	// ERC-7579 Module types
-	installedModuleType           *graphql.Object
-	installedModuleConnectionType *graphql.Object
-	moduleStatsType               *graphql.Object
-	moduleStatsConnectionType     *graphql.Object
-	accountModulesType            *graphql.Object
-)
 
 // initModuleTypes initializes ERC-7579 Module types
-func initModuleTypes() {
+func (r *TypeRegistry) initModuleTypes() {
 	// InstalledModule type
-	installedModuleType = graphql.NewObject(graphql.ObjectConfig{
+	r.installedModuleType = r.newObject(graphql.ObjectConfig{
 		Name:        "InstalledModule",
 		Description: "A module installed on an ERC-7579 modular smart account",
 		Fields: graphql.Fields{
@@ -61,12 +53,12 @@ func initModuleTypes() {
 	})
 
 	// InstalledModuleConnection for pagination
-	installedModuleConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.installedModuleConnectionType = r.newObject(graphql.ObjectConfig{
 		Name:        "InstalledModuleConnection",
 		Description: "Paginated list of installed modules",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(installedModuleType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.installedModuleType))),
 				Description: "List of installed modules",
 			},
 			"totalCount": &graphql.Field{
@@ -81,7 +73,7 @@ func initModuleTypes() {
 	})
 
 	// ModuleStats type
-	moduleStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.moduleStatsType = r.newObject(graphql.ObjectConfig{
 		Name:        "ModuleStats",
 		Description: "Aggregate statistics for a module contract",
 		Fields: graphql.Fields{
@@ -105,12 +97,12 @@ func initModuleTypes() {
 	})
 
 	// ModuleStatsConnection for pagination
-	moduleStatsConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.moduleStatsConnectionType = r.newObject(graphql.ObjectConfig{
 		Name:        "ModuleStatsConnection",
 		Description: "Paginated list of module stats",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(moduleStatsType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.moduleStatsType))),
 				Description: "List of module stats",
 			},
 			"totalCount": &graphql.Field{
@@ -125,7 +117,7 @@ func initModuleTypes() {
 	})
 
 	// AccountModules type
-	accountModulesType = graphql.NewObject(graphql.ObjectConfig{
+	r.accountModulesType = r.newObject(graphql.ObjectConfig{
 		Name:        "AccountModules",
 		Description: "All modules installed on a smart account, grouped by type",
 		Fields: graphql.Fields{
@@ -134,19 +126,19 @@ func initModuleTypes() {
 				Description: "Smart account address",
 			},
 			"validators": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(installedModuleType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.installedModuleType))),
 				Description: "Validator modules",
 			},
 			"executors": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(installedModuleType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.installedModuleType))),
 				Description: "Executor modules",
 			},
 			"fallbacks": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(installedModuleType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.installedModuleType))),
 				Description: "Fallback modules",
 			},
 			"hooks": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(installedModuleType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.installedModuleType))),
 				Description: "Hook modules",
 			},
 		},

@@ -9,7 +9,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 	s := b.schema
 
 	b.queries["topMiners"] = &graphql.Field{
-		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(minerStatsType))),
+		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.minerStatsType))),
 		Args: graphql.FieldConfigArgument{
 			"limit": &graphql.ArgumentConfig{
 				Type:        graphql.Int,
@@ -28,7 +28,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveTopMiners,
 	}
 	b.queries["tokenBalances"] = &graphql.Field{
-		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(tokenBalanceType))),
+		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.tokenBalanceType))),
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),
@@ -43,7 +43,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveTokenBalances,
 	}
 	b.queries["search"] = &graphql.Field{
-		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(searchResultType))),
+		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.searchResultType))),
 		Args: graphql.FieldConfigArgument{
 			"query": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(graphql.String),
@@ -63,7 +63,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveSearch,
 	}
 	b.queries["contractVerification"] = &graphql.Field{
-		Type: contractVerificationType,
+		Type: b.types.contractVerificationType,
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),
@@ -74,7 +74,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveContractVerification,
 	}
 	b.queries["gasStats"] = &graphql.Field{
-		Type: gasStatsType,
+		Type: b.types.gasStatsType,
 		Args: graphql.FieldConfigArgument{
 			"fromBlock": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(bigIntType),
@@ -87,7 +87,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveGasStats,
 	}
 	b.queries["addressGasStats"] = &graphql.Field{
-		Type: addressGasStatsType,
+		Type: b.types.addressGasStatsType,
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(addressType),
@@ -103,7 +103,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveAddressGasStats,
 	}
 	b.queries["topAddressesByGasUsed"] = &graphql.Field{
-		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(addressGasStatsType))),
+		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.addressGasStatsType))),
 		Args: graphql.FieldConfigArgument{
 			"limit": &graphql.ArgumentConfig{
 				Type: graphql.Int,
@@ -119,7 +119,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveTopAddressesByGasUsed,
 	}
 	b.queries["topAddressesByTxCount"] = &graphql.Field{
-		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(addressActivityStatsType))),
+		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.addressActivityStatsType))),
 		Args: graphql.FieldConfigArgument{
 			"limit": &graphql.ArgumentConfig{
 				Type: graphql.Int,
@@ -135,7 +135,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveTopAddressesByTxCount,
 	}
 	b.queries["networkMetrics"] = &graphql.Field{
-		Type: networkMetricsType,
+		Type: b.types.networkMetricsType,
 		Args: graphql.FieldConfigArgument{
 			"fromTime": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(bigIntType),
@@ -148,7 +148,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveNetworkMetrics,
 	}
 	b.queries["addressStats"] = &graphql.Field{
-		Type: graphql.NewNonNull(addressStatsType),
+		Type: graphql.NewNonNull(b.types.addressStatsType),
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(addressType),

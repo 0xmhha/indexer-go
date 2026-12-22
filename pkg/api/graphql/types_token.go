@@ -4,45 +4,34 @@ import (
 	"github.com/graphql-go/graphql"
 )
 
-// Token types (initialized in initTokenTypes)
-var (
-	tokenStandardEnumType       *graphql.Enum
-	tokenMetadataType           *graphql.Object
-	tokenMetadataConnectionType *graphql.Object
-	// Token holder types
-	tokenHolderType           *graphql.Object
-	tokenHolderConnectionType *graphql.Object
-	tokenHolderStatsType      *graphql.Object
-)
+// tokenStandardEnumType is the token standard enum, shared by every schema.
+var tokenStandardEnumType = sharedEnum(graphql.EnumConfig{
+	Name:        "TokenStandard",
+	Description: "Token standard enum (ERC20, ERC721, ERC1155)",
+	Values: graphql.EnumValueConfigMap{
+		"UNKNOWN": &graphql.EnumValueConfig{
+			Value:       "UNKNOWN",
+			Description: "Unknown token standard",
+		},
+		"ERC20": &graphql.EnumValueConfig{
+			Value:       "ERC20",
+			Description: "ERC-20 fungible token",
+		},
+		"ERC721": &graphql.EnumValueConfig{
+			Value:       "ERC721",
+			Description: "ERC-721 non-fungible token",
+		},
+		"ERC1155": &graphql.EnumValueConfig{
+			Value:       "ERC1155",
+			Description: "ERC-1155 multi-token",
+		},
+	},
+})
 
 // initTokenMetadataTypes initializes token metadata types (for contract metadata, not transfers)
-func initTokenMetadataTypes() {
-	// Token standard enum type
-	tokenStandardEnumType = graphql.NewEnum(graphql.EnumConfig{
-		Name:        "TokenStandard",
-		Description: "Token standard enum (ERC20, ERC721, ERC1155)",
-		Values: graphql.EnumValueConfigMap{
-			"UNKNOWN": &graphql.EnumValueConfig{
-				Value:       "UNKNOWN",
-				Description: "Unknown token standard",
-			},
-			"ERC20": &graphql.EnumValueConfig{
-				Value:       "ERC20",
-				Description: "ERC-20 fungible token",
-			},
-			"ERC721": &graphql.EnumValueConfig{
-				Value:       "ERC721",
-				Description: "ERC-721 non-fungible token",
-			},
-			"ERC1155": &graphql.EnumValueConfig{
-				Value:       "ERC1155",
-				Description: "ERC-1155 multi-token",
-			},
-		},
-	})
-
+func (r *TypeRegistry) initTokenMetadataTypes() {
 	// Token metadata type
-	tokenMetadataType = graphql.NewObject(graphql.ObjectConfig{
+	r.tokenMetadataType = r.newObject(graphql.ObjectConfig{
 		Name:        "TokenMetadata",
 		Description: "Token metadata representing cached information about a token contract",
 		Fields: graphql.Fields{
@@ -102,12 +91,12 @@ func initTokenMetadataTypes() {
 	})
 
 	// Token metadata connection type for pagination
-	tokenMetadataConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.tokenMetadataConnectionType = r.newObject(graphql.ObjectConfig{
 		Name:        "TokenMetadataConnection",
 		Description: "Token metadata connection for pagination",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(tokenMetadataType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.tokenMetadataType))),
 				Description: "List of token metadata",
 			},
 			"totalCount": &graphql.Field{
@@ -124,7 +113,7 @@ func initTokenMetadataTypes() {
 	// ========== Token Holder Types ==========
 
 	// Token holder type
-	tokenHolderType = graphql.NewObject(graphql.ObjectConfig{
+	r.tokenHolderType = r.newObject(graphql.ObjectConfig{
 		Name:        "TokenHolder",
 		Description: "Token holder with balance information",
 		Fields: graphql.Fields{
@@ -148,12 +137,12 @@ func initTokenMetadataTypes() {
 	})
 
 	// Token holder connection type for pagination
-	tokenHolderConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.tokenHolderConnectionType = r.newObject(graphql.ObjectConfig{
 		Name:        "TokenHolderConnection",
 		Description: "Token holder connection for pagination",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(tokenHolderType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.tokenHolderType))),
 				Description: "List of token holders",
 			},
 			"totalCount": &graphql.Field{
@@ -168,7 +157,7 @@ func initTokenMetadataTypes() {
 	})
 
 	// Token holder stats type
-	tokenHolderStatsType = graphql.NewObject(graphql.ObjectConfig{
+	r.tokenHolderStatsType = r.newObject(graphql.ObjectConfig{
 		Name:        "TokenHolderStats",
 		Description: "Aggregate statistics for a token",
 		Fields: graphql.Fields{

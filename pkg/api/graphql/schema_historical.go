@@ -9,7 +9,7 @@ func (b *SchemaBuilder) WithHistoricalQueries() *SchemaBuilder {
 	s := b.schema
 
 	b.queries["blocksByTimeRange"] = &graphql.Field{
-		Type: graphql.NewNonNull(blockConnectionType),
+		Type: graphql.NewNonNull(b.types.blockConnectionType),
 		Args: graphql.FieldConfigArgument{
 			"fromTime": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(bigIntType),
@@ -24,7 +24,7 @@ func (b *SchemaBuilder) WithHistoricalQueries() *SchemaBuilder {
 		Resolve: s.resolveBlocksByTimeRange,
 	}
 	b.queries["blockByTimestamp"] = &graphql.Field{
-		Type: blockType,
+		Type: b.types.blockType,
 		Args: graphql.FieldConfigArgument{
 			"timestamp": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(bigIntType),
@@ -33,7 +33,7 @@ func (b *SchemaBuilder) WithHistoricalQueries() *SchemaBuilder {
 		Resolve: s.resolveBlockByTimestamp,
 	}
 	b.queries["transactionsByAddressFiltered"] = &graphql.Field{
-		Type: graphql.NewNonNull(transactionConnectionType),
+		Type: graphql.NewNonNull(b.types.transactionConnectionType),
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(addressType),
@@ -60,7 +60,7 @@ func (b *SchemaBuilder) WithHistoricalQueries() *SchemaBuilder {
 		Resolve: s.resolveAddressBalance,
 	}
 	b.queries["balanceHistory"] = &graphql.Field{
-		Type: graphql.NewNonNull(balanceHistoryConnectionType),
+		Type: graphql.NewNonNull(b.types.balanceHistoryConnectionType),
 		Args: graphql.FieldConfigArgument{
 			"address": &graphql.ArgumentConfig{
 				Type: graphql.NewNonNull(addressType),

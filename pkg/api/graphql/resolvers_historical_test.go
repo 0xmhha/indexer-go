@@ -617,10 +617,11 @@ func TestHistoricalTypesInSchema(t *testing.T) {
 	}
 
 	// Test historical types initialization
-	if balanceSnapshotType == nil {
+	types := newTypeRegistry()
+	if types.balanceSnapshotType == nil {
 		t.Error("balanceSnapshotType should be initialized")
 	}
-	if balanceHistoryConnectionType == nil {
+	if types.balanceHistoryConnectionType == nil {
 		t.Error("balanceHistoryConnectionType should be initialized")
 	}
 	if historicalTransactionFilterType == nil {

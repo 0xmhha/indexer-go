@@ -38,6 +38,7 @@ type Schema struct {
 // SchemaBuilder helps construct a GraphQL schema using the Builder pattern
 type SchemaBuilder struct {
 	schema        *Schema
+	types         *TypeRegistry // the core types of this schema
 	queries       graphql.Fields
 	mutations     graphql.Fields
 	subscriptions graphql.Fields
@@ -52,6 +53,7 @@ func NewSchemaBuilder(store port.QueryStore, logger *zap.Logger) *SchemaBuilder 
 			logger:     logger,
 			abiDecoder: abiDecoder.NewDecoder(),
 		},
+		types:         newTypeRegistry(),
 		queries:       make(graphql.Fields),
 		mutations:     make(graphql.Fields),
 		subscriptions: make(graphql.Fields),
@@ -61,6 +63,7 @@ func NewSchemaBuilder(store port.QueryStore, logger *zap.Logger) *SchemaBuilder 
 // Build constructs the final GraphQL schema
 func (b *SchemaBuilder) Build() (*Schema, error) {
 	b.applyExtensions()
+	b.types.built = true
 
 	// Load stored ABIs
 	if err := b.schema.loadStoredABIs(context.Background()); err != nil {

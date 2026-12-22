@@ -5,16 +5,11 @@ import (
 )
 
 // Historical balance types.
-var (
-	// Historical data types
-	balanceSnapshotType          *graphql.Object
-	balanceHistoryConnectionType *graphql.Object
-)
 
 // initHistoricalDataTypes initializes historical balance tracking types
-func initHistoricalDataTypes() {
+func (r *TypeRegistry) initHistoricalDataTypes() {
 	// BalanceSnapshot type
-	balanceSnapshotType = graphql.NewObject(graphql.ObjectConfig{
+	r.balanceSnapshotType = r.newObject(graphql.ObjectConfig{
 		Name: "BalanceSnapshot",
 		Fields: graphql.Fields{
 			"blockNumber": &graphql.Field{
@@ -33,11 +28,11 @@ func initHistoricalDataTypes() {
 	})
 
 	// BalanceHistoryConnection type
-	balanceHistoryConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.balanceHistoryConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "BalanceHistoryConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(balanceSnapshotType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.balanceSnapshotType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),

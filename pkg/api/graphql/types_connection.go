@@ -5,50 +5,35 @@ import (
 )
 
 // Page information and the connections of blocks, transactions and logs.
-var (
-	// PageInfo type
-	pageInfoType *graphql.Object
 
-	// BlockConnection type
-	blockConnectionType *graphql.Object
-
-	// BlockRangeResult type for efficient bulk data transfer
-	blockRangeResultType *graphql.Object
-
-	// TransactionConnection type
-	transactionConnectionType *graphql.Object
-
-	// LogConnection type
-	logConnectionType *graphql.Object
-)
+// pageInfoType is shared by every schema: extension packages hold it in
+// package-level types, and a schema refuses two types of one name.
+var pageInfoType = sharedObject(graphql.ObjectConfig{
+	Name: "PageInfo",
+	Fields: graphql.Fields{
+		"hasNextPage": &graphql.Field{
+			Type: graphql.NewNonNull(graphql.Boolean),
+		},
+		"hasPreviousPage": &graphql.Field{
+			Type: graphql.NewNonNull(graphql.Boolean),
+		},
+		"startCursor": &graphql.Field{
+			Type: graphql.String,
+		},
+		"endCursor": &graphql.Field{
+			Type: graphql.String,
+		},
+	},
+})
 
 // initConnectionTypes initializes connection/pagination types
-func initConnectionTypes() {
-	// PageInfo type
-	pageInfoType = graphql.NewObject(graphql.ObjectConfig{
-		Name: "PageInfo",
-		Fields: graphql.Fields{
-			"hasNextPage": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Boolean),
-			},
-			"hasPreviousPage": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Boolean),
-			},
-			"startCursor": &graphql.Field{
-				Type: graphql.String,
-			},
-			"endCursor": &graphql.Field{
-				Type: graphql.String,
-			},
-		},
-	})
-
+func (r *TypeRegistry) initConnectionTypes() {
 	// BlockConnection type
-	blockConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.blockConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "BlockConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(blockType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.blockType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
@@ -60,11 +45,11 @@ func initConnectionTypes() {
 	})
 
 	// BlockRangeResult type for efficient bulk data transfer
-	blockRangeResultType = graphql.NewObject(graphql.ObjectConfig{
+	r.blockRangeResultType = r.newObject(graphql.ObjectConfig{
 		Name: "BlockRangeResult",
 		Fields: graphql.Fields{
 			"blocks": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(blockType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.blockType))),
 				Description: "List of blocks in the range",
 			},
 			"startNumber": &graphql.Field{
@@ -91,11 +76,11 @@ func initConnectionTypes() {
 	})
 
 	// TransactionConnection type
-	transactionConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.transactionConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "TransactionConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(transactionType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.transactionType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
@@ -111,11 +96,11 @@ func initConnectionTypes() {
 	})
 
 	// LogConnection type
-	logConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.logConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "LogConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(logType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.logType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),

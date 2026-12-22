@@ -5,15 +5,9 @@ import (
 )
 
 // Types for chain reorganizations and the blocks they removed (orphans).
-var (
-	blockRefType            *graphql.Object
-	reorgType               *graphql.Object
-	orphanedBlockType       *graphql.Object
-	orphanedTransactionType *graphql.Object
-)
 
-func initReorgTypes() {
-	blockRefType = graphql.NewObject(graphql.ObjectConfig{
+func (r *TypeRegistry) initReorgTypes() {
+	r.blockRefType = r.newObject(graphql.ObjectConfig{
 		Name:        "BlockRef",
 		Description: "A block identified by number and hash",
 		Fields: graphql.Fields{
@@ -22,7 +16,7 @@ func initReorgTypes() {
 		},
 	})
 
-	reorgType = graphql.NewObject(graphql.ObjectConfig{
+	r.reorgType = r.newObject(graphql.ObjectConfig{
 		Name:        "Reorg",
 		Description: "A chain reorganization the indexer rolled back",
 		Fields: graphql.Fields{
@@ -44,7 +38,7 @@ func initReorgTypes() {
 				Description: "Number of blocks rolled back",
 			},
 			"removedBlocks": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(blockRefType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.blockRefType))),
 				Description: "Rolled-back blocks, newest first; query them with orphanedBlock",
 			},
 			"detectedAt": &graphql.Field{
@@ -54,35 +48,35 @@ func initReorgTypes() {
 		},
 	})
 
-	orphanedBlockType = graphql.NewObject(graphql.ObjectConfig{
+	r.orphanedBlockType = r.newObject(graphql.ObjectConfig{
 		Name:        "OrphanedBlock",
 		Description: "A block removed from the canonical chain by a reorganization, as it was indexed",
 		Fields: graphql.Fields{
-			"block": &graphql.Field{Type: graphql.NewNonNull(blockType)},
+			"block": &graphql.Field{Type: graphql.NewNonNull(r.blockType)},
 			"receipts": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(receiptType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.receiptType))),
 				Description: "Receipts in transaction order",
 			},
 			"reorg": &graphql.Field{
-				Type:        reorgType,
+				Type:        r.reorgType,
 				Description: "The reorganization that removed the block",
 			},
 		},
 	})
 
-	orphanedTransactionType = graphql.NewObject(graphql.ObjectConfig{
+	r.orphanedTransactionType = r.newObject(graphql.ObjectConfig{
 		Name:        "OrphanedTransaction",
 		Description: "A transaction of a removed block",
 		Fields: graphql.Fields{
-			"transaction": &graphql.Field{Type: graphql.NewNonNull(transactionType)},
-			"receipt":     &graphql.Field{Type: receiptType},
+			"transaction": &graphql.Field{Type: graphql.NewNonNull(r.transactionType)},
+			"receipt":     &graphql.Field{Type: r.receiptType},
 			"block": &graphql.Field{
-				Type:        graphql.NewNonNull(blockRefType),
+				Type:        graphql.NewNonNull(r.blockRefType),
 				Description: "The removed block that held it",
 			},
 			"reorgId": &graphql.Field{Type: graphql.NewNonNull(bigIntType)},
 			"reincludedIn": &graphql.Field{
-				Type:        blockRefType,
+				Type:        r.blockRefType,
 				Description: "The canonical block holding the transaction now, if it was included again",
 			},
 		},

@@ -80,6 +80,11 @@ func init() {
 ## 4. API
 
 - `graphql.RegisterExtension(name, func(*graphql.Extension))`: GraphQL 조회·구독을 더한다.
+- `(*graphql.Extension).AddTypeField(typeName, fieldName, field)`: `Block`, `Transaction`, `Receipt`, `Log` 같은 core 객체 타입에 필드를 더한다. 만들고 있는 스키마에만 더해진다. 등록한 확장은 모든 체인의 스키마에 적용되므로, 자료가 없는 체인에서는 `null`을 돌려준다(필드 타입을 nullable로 둔다).
+  - resolver의 `p.Source`는 core resolver가 돌려준 값이다. 블록·트랜잭션 등은 `map[string]interface{}`이고 키는 필드 이름이다(예: `p.Source.(map[string]interface{})["hash"]`).
+  - 확장 등록 함수 안에서 부른다. 스키마를 만든 뒤에 부르면 panic한다. 같은 타입에 같은 이름의 필드가 있어도 panic한다. 없는 타입 이름도 panic하며 메시지가 더할 수 있는 타입을 알려 준다. `PageInfo`, scalar, enum, input 타입에는 더할 수 없다. 조회마다 만드는 타입(RPC proxy, `executionCalls`의 결과 타입)과 확장이 만든 타입에도 더할 수 없다.
+  - `indexer.mode: declared`의 스키마는 core 타입에 닿지 않는다. 더해도 오류는 아니지만 제공되지 않는다.
+  - `/graphql/ws` 구독 메시지는 스키마로 실행하지 않으므로 더한 필드가 실리지 않는다.
 - `api.RegisterRoute(api.Route{Method, Pattern, Handler})`: GraphQL 옆에 HTTP 경로를 더한다. `Handler`는 `func(store port.QueryStore, logger *zap.Logger) http.Handler`다. 상태 코드와 고정 JSON 형식이 필요할 때 쓴다. 경로 인자는 `api.URLParam(r, "name")`. 단일 체인 서버(declared 모드 포함)가 mount하고, 멀티체인 서버는 체인마다 `/chains/{id}/<pattern>`에 그 체인의 저장소로 mount한다. 경로 패턴에 `{id}` 인자가 있으면 체인 id와 겹치므로 멀티체인에서는 mount하지 않는다(경고 로그). `node.role: ingest`(health와 metrics만 제공)는 mount하지 않는다.
 - `jsonrpc.RegisterSpec(jsonrpc.Spec{...})`: JSON-RPC 메서드를 설명과 함께 더한다. 이름과 `Handler`는 필수다. `Scope`를 두면 그 스코프(`api.key_scopes`의 이름)를 가진 API 키만 호출한다. `jsonrpc.RegisterMethod(name, fn)`은 설명 없는 조회를 등록한다. 등록은 서버를 만들기 전(`init`)에 한다. 서버는 만들어질 때까지 등록된 메서드만 제공한다. 내장 메서드나 다른 등록과 이름이 겹치면 panic이다. `notification_`으로 시작하는 이름은 항상 `notify_write` 스코프가 필요하고 snapshot을 쓰지 않는다. 이런 이름에 다른 `Scope`를 적으면 panic이다.
 - PostgreSQL 실행 수집의 query는 공개 generation의 read snapshot 안에서 처리한다. GraphQL mutation과 `jsonrpc.RegisterMutationMethod(name, fn)`로 등록한 쓰기는 이 읽기 전용 transaction에서 제외한다. 기존 `jsonrpc.RegisterMethod`는 query 등록이며, DB에 쓰는 확장은 mutation으로 선언해야 한다. 일반 RPC 수집 모드의 읽기/쓰기 동작은 유지한다.

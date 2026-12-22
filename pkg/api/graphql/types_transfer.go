@@ -5,21 +5,11 @@ import (
 )
 
 // ERC-20 and ERC-721 transfer and NFT ownership types, and the connections of the address indexing lists.
-var (
-	erc20TransferType                 *graphql.Object
-	erc721TransferType                *graphql.Object
-	nftOwnershipType                  *graphql.Object
-	contractCreationConnectionType    *graphql.Object
-	internalTransactionConnectionType *graphql.Object
-	erc20TransferConnectionType       *graphql.Object
-	erc721TransferConnectionType      *graphql.Object
-	nftOwnershipConnectionType        *graphql.Object
-)
 
 // initTokenTypes initializes GraphQL types for token transfers (ERC20, ERC721)
-func initTokenTypes() {
+func (r *TypeRegistry) initTokenTypes() {
 	// ERC20Transfer type
-	erc20TransferType = graphql.NewObject(graphql.ObjectConfig{
+	r.erc20TransferType = r.newObject(graphql.ObjectConfig{
 		Name: "ERC20Transfer",
 		Fields: graphql.Fields{
 			"contractAddress": &graphql.Field{
@@ -50,7 +40,7 @@ func initTokenTypes() {
 	})
 
 	// ERC721Transfer type
-	erc721TransferType = graphql.NewObject(graphql.ObjectConfig{
+	r.erc721TransferType = r.newObject(graphql.ObjectConfig{
 		Name: "ERC721Transfer",
 		Fields: graphql.Fields{
 			"contractAddress": &graphql.Field{
@@ -81,7 +71,7 @@ func initTokenTypes() {
 	})
 
 	// NFTOwnership type
-	nftOwnershipType = graphql.NewObject(graphql.ObjectConfig{
+	r.nftOwnershipType = r.newObject(graphql.ObjectConfig{
 		Name:        "NFTOwnership",
 		Description: "Represents an NFT owned by an address",
 		Fields: graphql.Fields{
@@ -101,11 +91,11 @@ func initTokenTypes() {
 	})
 
 	// Connection types
-	contractCreationConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.contractCreationConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "ContractCreationConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(contractCreationType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.contractCreationType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
@@ -116,11 +106,11 @@ func initTokenTypes() {
 		},
 	})
 
-	internalTransactionConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.internalTransactionConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "InternalTransactionConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(internalTransactionType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.internalTransactionType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
@@ -131,11 +121,11 @@ func initTokenTypes() {
 		},
 	})
 
-	erc20TransferConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.erc20TransferConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "ERC20TransferConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(erc20TransferType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.erc20TransferType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
@@ -146,11 +136,11 @@ func initTokenTypes() {
 		},
 	})
 
-	erc721TransferConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.erc721TransferConnectionType = r.newObject(graphql.ObjectConfig{
 		Name: "ERC721TransferConnection",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(erc721TransferType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.erc721TransferType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
@@ -162,12 +152,12 @@ func initTokenTypes() {
 	})
 
 	// NFTOwnershipConnection type
-	nftOwnershipConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.nftOwnershipConnectionType = r.newObject(graphql.ObjectConfig{
 		Name:        "NFTOwnershipConnection",
 		Description: "Paginated list of NFTs owned by an address",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type: graphql.NewList(graphql.NewNonNull(nftOwnershipType)),
+				Type: graphql.NewList(graphql.NewNonNull(r.nftOwnershipType)),
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),

@@ -13,46 +13,44 @@ var (
 )
 
 func init() {
-	initTypes()
+	initInputTypes()
+	fillIntrospectionTypes()
 }
 
-func initTypes() {
-	// Initialize core blockchain types
-	initCoreTypes()
+// fillIntrospectionTypes fills graphql-go's own introspection enums, which
+// every schema holds and the library would fill during the first queries. It
+// fills the introspection objects itself.
+func fillIntrospectionTypes() {
+	for _, enum := range []*graphql.Enum{graphql.TypeKindEnumType, graphql.DirectiveLocationEnumType} {
+		enum.ParseValue("")
+		enum.Serialize("")
+	}
+}
 
-	// Initialize connection/pagination types
-	initConnectionTypes()
+// Every schema shares the input types, enums and PageInfo. graphql-go fills
+// their field lists and value lookups on first use, so these constructors
+// fill them at once: schemas built or queried at the same time then only
+// read them.
 
-	// Initialize historical data types
-	initHistoricalDataTypes()
+// sharedInput builds an input type that every schema holds.
+func sharedInput(config graphql.InputObjectConfig) *graphql.InputObject {
+	input := graphql.NewInputObject(config)
+	input.Fields()
+	return input
+}
 
-	// Initialize input/filter types
-	initInputTypes()
+// sharedEnum builds an enum that every schema holds.
+func sharedEnum(config graphql.EnumConfig) *graphql.Enum {
+	enum := graphql.NewEnum(config)
+	enum.ParseValue("")
+	enum.Serialize("")
+	return enum
+}
 
-	// Initialize statistics and analytics types
-	initStatsTypes()
-
-	// Initialize governance and system contract types
-
-	// Initialize miscellaneous types (must be before consensus types due to contractVerificationType dependency)
-	initMiscTypes()
-
-	// Initialize token metadata types (must be before consensus types due to tokenMetadataType dependency in addressOverviewType)
-	initTokenMetadataTypes()
-
-	// Initialize consensus/WBFT types (uses contractVerificationType from initMiscTypes)
-	initAddressIndexingTypes()
-
-	// Initialize token transfer types
-	initTokenTypes()
-
-	// Initialize reorganization and orphaned block types (uses core types)
-	initReorgTypes()
-
-	// Initialize EIP-7702 SetCode types
-	initSetCodeTypes()
-
-	// Initialize ERC-7579 Module types
-	initModuleTypes()
-
+// sharedObject builds an object type that every schema holds.
+func sharedObject(config graphql.ObjectConfig) *graphql.Object {
+	object := graphql.NewObject(config)
+	object.Fields()
+	object.Interfaces()
+	return object
 }

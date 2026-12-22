@@ -13,7 +13,7 @@ import (
 // Dry run of notification expressions (subscriptions design phase 5b).
 
 var (
-	expressionSampleLogInputType = graphql.NewInputObject(graphql.InputObjectConfig{
+	expressionSampleLogInputType = sharedInput(graphql.InputObjectConfig{
 		Name:        "NotificationSampleLogInput",
 		Description: "A log as eth_getLogs gives it",
 		Fields: graphql.InputObjectConfigFieldMap{
@@ -24,7 +24,7 @@ var (
 			"transactionHash": &graphql.InputObjectFieldConfig{Type: graphql.String},
 		},
 	})
-	expressionSampleTxInputType = graphql.NewInputObject(graphql.InputObjectConfig{
+	expressionSampleTxInputType = sharedInput(graphql.InputObjectConfig{
 		Name:        "NotificationSampleTransactionInput",
 		Description: "A transaction",
 		Fields: graphql.InputObjectConfigFieldMap{
@@ -34,7 +34,7 @@ var (
 			"value": &graphql.InputObjectFieldConfig{Type: graphql.String, Description: "Decimal wei"},
 		},
 	})
-	expressionSampleBlockInputType = graphql.NewInputObject(graphql.InputObjectConfig{
+	expressionSampleBlockInputType = sharedInput(graphql.InputObjectConfig{
 		Name:        "NotificationSampleBlockInput",
 		Description: "The block of the sample event",
 		Fields: graphql.InputObjectConfigFieldMap{
@@ -43,7 +43,7 @@ var (
 			"hash":   &graphql.InputObjectFieldConfig{Type: graphql.String},
 		},
 	})
-	expressionCheckInputType = graphql.NewInputObject(graphql.InputObjectConfig{
+	expressionCheckInputType = sharedInput(graphql.InputObjectConfig{
 		Name:        "NotificationExpressionCheckInput",
 		Description: "Expressions of a notification setting and, optionally, one sample log or transaction to evaluate them over",
 		Fields: graphql.InputObjectConfigFieldMap{
@@ -55,7 +55,11 @@ var (
 			"block":       &graphql.InputObjectFieldConfig{Type: expressionSampleBlockInputType},
 		},
 	})
-	expressionCheckType = graphql.NewObject(graphql.ObjectConfig{
+)
+
+// initExpressionCheckType initializes the result type of the dry run.
+func (r *TypeRegistry) initExpressionCheckType() {
+	r.expressionCheckType = r.newObject(graphql.ObjectConfig{
 		Name:        "NotificationExpressionCheck",
 		Description: "The outcome of a dry run of notification expressions",
 		Fields: graphql.Fields{
@@ -66,7 +70,7 @@ var (
 			"decoded": &graphql.Field{Type: graphql.String, Description: "The sample's filter event arguments, as a JSON object"},
 		},
 	})
-)
+}
 
 func inputString(m map[string]interface{}, key string) string {
 	s, _ := m[key].(string)
@@ -155,7 +159,7 @@ func (s *Schema) resolveCheckNotificationExpressions(p graphql.ResolveParams) (i
 // addNotificationExpressionCheck adds the dry run query.
 func (b *SchemaBuilder) addNotificationExpressionCheck() {
 	b.queries["checkNotificationExpressions"] = &graphql.Field{
-		Type: graphql.NewNonNull(expressionCheckType),
+		Type: graphql.NewNonNull(b.types.expressionCheckType),
 		Description: "Dry run of a notification setting's condition and payload: whether they would be registered and, over a sample log or " +
 			"transaction, whether it would be notified and with what payload. Nothing is stored or sent",
 		Args: graphql.FieldConfigArgument{

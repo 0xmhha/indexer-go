@@ -5,18 +5,11 @@ import (
 )
 
 // EIP-7702 SetCode types.
-var (
-	// EIP-7702 SetCode types
-	setCodeAuthBaseType                *graphql.Object // SetCodeAuthorization (basic, for Transaction.authorizationList)
-	setCodeAuthorizationType           *graphql.Object // SetCodeAuthorizationWithTx (extended, with tx context)
-	setCodeAuthorizationConnectionType *graphql.Object
-	addressSetCodeInfoType             *graphql.Object
-)
 
 // initSetCodeTypes initializes GraphQL types for EIP-7702 SetCode transactions
-func initSetCodeTypes() {
+func (r *TypeRegistry) initSetCodeTypes() {
 	// SetCodeAuthorization base type (used in Transaction.authorizationList)
-	setCodeAuthBaseType = graphql.NewObject(graphql.ObjectConfig{
+	r.setCodeAuthBaseType = r.newObject(graphql.ObjectConfig{
 		Name:        "SetCodeAuthorization",
 		Description: "EIP-7702 SetCode authorization entry",
 		Fields: graphql.Fields{
@@ -52,13 +45,13 @@ func initSetCodeTypes() {
 	})
 
 	// Add authorizationList field to Transaction type
-	transactionType.AddFieldConfig("authorizationList", &graphql.Field{
-		Type:        graphql.NewList(graphql.NewNonNull(setCodeAuthBaseType)),
+	r.transactionType.AddFieldConfig("authorizationList", &graphql.Field{
+		Type:        graphql.NewList(graphql.NewNonNull(r.setCodeAuthBaseType)),
 		Description: "Authorization list for EIP-7702 SetCode transactions (type 0x04)",
 	})
 
 	// SetCodeAuthorization type with transaction reference
-	setCodeAuthorizationType = graphql.NewObject(graphql.ObjectConfig{
+	r.setCodeAuthorizationType = r.newObject(graphql.ObjectConfig{
 		Name:        "SetCodeAuthorizationWithTx",
 		Description: "EIP-7702 SetCode authorization with transaction context",
 		Fields: graphql.Fields{
@@ -126,12 +119,12 @@ func initSetCodeTypes() {
 	})
 
 	// SetCodeAuthorizationConnection for pagination
-	setCodeAuthorizationConnectionType = graphql.NewObject(graphql.ObjectConfig{
+	r.setCodeAuthorizationConnectionType = r.newObject(graphql.ObjectConfig{
 		Name:        "SetCodeAuthorizationConnection",
 		Description: "Paginated list of SetCode authorizations",
 		Fields: graphql.Fields{
 			"nodes": &graphql.Field{
-				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(setCodeAuthorizationType))),
+				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(r.setCodeAuthorizationType))),
 				Description: "List of SetCode authorizations",
 			},
 			"totalCount": &graphql.Field{
@@ -146,7 +139,7 @@ func initSetCodeTypes() {
 	})
 
 	// AddressSetCodeInfo type for SetCode-specific address information
-	addressSetCodeInfoType = graphql.NewObject(graphql.ObjectConfig{
+	r.addressSetCodeInfoType = r.newObject(graphql.ObjectConfig{
 		Name:        "AddressSetCodeInfo",
 		Description: "EIP-7702 SetCode information for an address",
 		Fields: graphql.Fields{
