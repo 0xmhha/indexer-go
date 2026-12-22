@@ -1,0 +1,117 @@
+package api
+
+import (
+	"strings"
+
+	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/api/etherscan"
+	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/pkg/api/graphql"
+)
+
+// chainSpec returns what every chain's handlers take from this server's
+// configuration.
+func (s *Server) chainSpec() chainSpec {
+	return chainSpec{
+		declaredOnly: s.config.DeclaredOnly,
+		streamResume: s.config.StreamResume,
+		direct:       s.config.DirectSubscriptions,
+		keepAlive:    s.config.EnableWebSocketKeepAlive,
+		limits: graphql.Limits{
+			MaxDepth:      s.config.GraphQLMaxDepth,
+			MaxComplexity: s.config.GraphQLMaxComplexity,
+			MaxOffset:     s.config.maxOffset(),
+		},
+		origins:             s.origins,
+		subLimit:            s.subLimit,
+		maxSubscriptions:    s.config.GraphQLMaxSubscriptionsPerConnection,
+		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
+	}
+}
+
+// rootSpec is the spec of the single-chain server's own chain, served at the
+// root. Its bus is set later (SetEventBus).
+func (s *Server) rootSpec() chainSpec {
+	spec := s.chainSpec()
+	spec.store, spec.logger = s.storage, s.logger
+	spec.rpcProxy = s.rpcProxy
+	spec.notifier, spec.streams = s.notificationService, s.notificationStreams
+	spec.graphQL = s.config.EnableGraphQL
+	spec.jsonRPC = s.config.EnableJSONRPC && !spec.declaredOnly
+	spec.rest = s.config.EnableREST && !spec.declaredOnly
+	return spec
+}
+
+// mountRootChain builds the server's own chain and mounts it at the root. A
+// GraphQL handler that cannot be built leaves its routes out; the server
+// still starts.
+func (s *Server) mountRootChain() {
+	spec := s.rootSpec()
+	var gql *graphql.Handler
+	if spec.graphQL {
+		s.logger.Info("GraphQL API enabled", zap.String("path", s.config.GraphQLPath))
+		var err error
+		if gql, err = spec.newGraphQL(); err != nil {
+			s.logger.Error("failed to create GraphQL handler", zap.Error(err))
+		}
+	}
+	s.api = spec.build(gql)
+
+	s.mountRootGraphQL()
+	if s.api.streams != nil {
+		s.router.Get(SubscriptionStreamPath, s.api.streams.ServeHTTP)
+		s.logger.Info("Notification stream endpoint registered", zap.String("path", SubscriptionStreamPath))
+	}
+	s.mountRoutes(s.api.routes)
+
+	if spec.declaredOnly {
+		s.logger.Info("Declared data only: no explorer, REST, JSON-RPC or Etherscan API")
+		return
+	}
+	s.mountRootQueryAPIs()
+	s.mountEtherscan()
+}
+
+func (s *Server) mountRootGraphQL() {
+	if s.api.graphql != nil {
+		s.router.Handle(s.config.GraphQLPath, s.api.graphql)
+		s.router.Get(s.config.GraphQLPlaygroundPath, s.api.graphql.PlaygroundHandler())
+		s.logger.Info("GraphQL playground enabled", zap.String("path", s.config.GraphQLPlaygroundPath))
+	}
+	if s.api.sub != nil {
+		s.router.Get("/graphql/ws", s.api.sub.Handler())
+		s.logger.Info("GraphQL subscriptions endpoint registered",
+			zap.String("path", "/graphql/ws"),
+			zap.Bool("keep_alive", s.config.EnableWebSocketKeepAlive))
+	}
+}
+
+// mountRootQueryAPIs mounts REST (the most polled paths, over the GraphQL
+// resolvers) and JSON-RPC.
+func (s *Server) mountRootQueryAPIs() {
+	if s.api.rest != nil {
+		restPath := strings.TrimRight(s.config.RESTPath, "/")
+		if restPath == "" {
+			restPath = constants.DefaultRESTPath
+		}
+		s.router.Handle(restPath+"/*", s.api.rest)
+		s.logger.Info("REST API enabled", zap.String("path", restPath))
+	}
+	if s.api.rpc != nil {
+		s.logger.Info("JSON-RPC API enabled", zap.String("path", s.config.JSONRPCPath))
+		if s.notificationService != nil {
+			s.logger.Info("Notification service configured for JSON-RPC")
+		}
+		s.router.Post(s.config.JSONRPCPath, s.api.rpc.ServeHTTP)
+	}
+}
+
+// mountEtherscan mounts the Etherscan-compatible API (for Forge
+// verification), which only the single-chain server has.
+func (s *Server) mountEtherscan() {
+	s.etherscan = etherscan.NewHandler(s.storage, s.verifier, s.logger)
+	s.router.Get("/api", s.etherscan.ServeHTTP)
+	s.router.Post("/api", s.etherscan.ServeHTTP)
+	s.logger.Info("Etherscan-compatible API enabled", zap.String("path", "/api"))
+}

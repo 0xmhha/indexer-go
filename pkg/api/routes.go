@@ -44,7 +44,7 @@ var (
 func RegisterRoute(r Route) {
 	routeMu.Lock()
 	defer routeMu.Unlock()
-	key := r.Method + " " + r.Pattern
+	key := r.key()
 	if _, dup := routes[key]; dup {
 		panic(fmt.Sprintf("api: route %s registered twice", key))
 	}
@@ -73,10 +73,14 @@ func chainRoutable(r Route) bool {
 	return !strings.Contains(r.Pattern, "{id}") && !strings.Contains(r.Pattern, "{id:")
 }
 
-// mountRoutes mounts the registered routes over the server's storage.
-func (s *Server) mountRoutes() {
+// key names a route by its method and pattern.
+func (r Route) key() string { return r.Method + " " + r.Pattern }
+
+// mountRoutes mounts the registered routes at the root; handlers holds them
+// by key.
+func (s *Server) mountRoutes(handlers map[string]http.Handler) {
 	for _, r := range registeredRoutes() {
-		s.router.Method(r.Method, r.Pattern, s.readRoute(r))
+		s.router.Method(r.Method, r.Pattern, handlers[r.key()])
 		s.logger.Info("Route registered", zap.String("method", r.Method), zap.String("pattern", r.Pattern))
 	}
 }
