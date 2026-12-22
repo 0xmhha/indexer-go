@@ -28,18 +28,18 @@
 ## P6-2 `Spec`과 레지스트리 어댑터
 
 - [x] 선행: `v2-p0-3`의 스코프 모델이 머지됐다(#289, `middleware.Scope`).
-- [ ] RED: 등록된 내장 메서드 중 `Spec`이 없는 것의 수가 0이 아니다.
-- [ ] `Spec`, `ParamDescriptor`, `ResultDescriptor`, `ErrorDescriptor`, `DeprecationInfo`, 열거형(`ProtocolVersion`, `ParamStructure`, `AccessMode`).
-- [ ] 레지스트리는 인스턴스다. `NewServer`가 만든다. 전역 상태를 더하지 않는다.
-- [ ] `RegisterSpec`을 더하고 기존 `RegisterMethod`, `RegisterMutationMethod`를 호환 경로로 둔다.
-- [ ] 내장 60개 메서드를 어댑터로 등록한다. 손으로 쓴 `Params` 기술자.
-- [ ] 디스패치를 `switch`에서 레지스트리 조회로 바꾼다. 동작은 같다(`TestMethodsStayServed`, 기존 핸들러 테스트).
-- [ ] 변이 판별을 `Spec.Access`로 모은다(`methods.go:105`의 이름 검사를 없앤다). 스냅샷 면제 대상이 같다.
-- [ ] `notification_*`와 ABI 설정, 삭제의 스코프 검사(`methods.go:117-132`)를 `RequiredScope` 검사로 옮긴다. 응답 코드 `-32001`, `-32002`가 같다(`methods_scope_test.go`).
-- [ ] 어댑터 항목마다 기술자로 만든 최소 유효 요청이 `InvalidParams`가 아님을 확인하는 table-driven 테스트.
+- [x] RED: 등록된 내장 메서드 중 `Spec`이 없는 것의 수가 0이 아니다.
+- [x] `Spec`, `ParamDescriptor`, `ErrorDescriptor`, `Deprecation`, 열거형(`ParamStructure`, `AccessMode`, `ParamType`). 결과 기술자는 쓰는 곳이 생기는 P6-3에서 넣는다.
+- [x] 레지스트리는 인스턴스다. `NewHandler`가 만든다. 전역 상태를 더하지 않는다.
+- [x] `RegisterSpec`을 더하고 기존 `RegisterMethod`, `RegisterMutationMethod`를 호환 경로로 둔다.
+- [x] 내장 60개 메서드를 어댑터로 등록한다. 손으로 쓴 `Params` 기술자.
+- [x] 디스패치를 `switch`에서 레지스트리 조회로 바꾼다. 동작은 같다(`TestMethodsStayServed`, 기존 핸들러 테스트).
+- [x] 변이 판별을 `Spec.Access`로 모은다(`methods.go:105`의 이름 검사를 없앤다). 스냅샷 면제 대상이 같다.
+- [x] `notification_*`와 ABI 설정, 삭제의 스코프 검사(`methods.go:117-132`)를 `RequiredScope` 검사로 옮긴다. 응답 코드 `-32001`, `-32002`가 같다(`methods_scope_test.go`).
+- [x] 어댑터 항목마다 기술자로 만든 최소 유효 요청이 `InvalidParams`가 아님을 확인하는 table-driven 테스트.
 - [ ] 메서드 목록 파일(`jsonrpc-methods.txt`)을 레지스트리에서 생성한다. `-update`로 갱신하고 평소에는 비교한다. `notification_checkExpressions`가 추가된다(사유를 기록).
-- [ ] 중복 이름 등록은 오류.
-- [ ] `go test -race ./pkg/api/jsonrpc/... ./pkg/app -run 'TestMethodsStayServed'`.
+- [x] 중복 이름 등록은 오류.
+- [x] `go test -race ./pkg/api/jsonrpc/... ./pkg/app -run 'TestMethodsStayServed'`.
 
 ## P6-3 OpenRPC 1.3.2
 

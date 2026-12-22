@@ -24,8 +24,8 @@ type Spec struct {
 	// Empty means AccessRead.
 	Access AccessMode
 	// Scope is the scope the caller's API key must hold; empty or
-	// public_read needs no key. Names beginning with "notification_" need
-	// notify_write whatever the Spec says.
+	// public_read needs no key. Names beginning with "notification_" always
+	// need notify_write and take no other scope.
 	Scope middleware.Scope
 	// ScopeSubject is what the scope errors call the method; empty means
 	// Name.
@@ -84,7 +84,7 @@ const (
 type ParamDescriptor struct {
 	Name string
 	Type ParamType
-	// Required means the method refuses a request without it.
+	// Required means a request without it fails.
 	Required    bool
 	Description string
 	// Fields are the members of an object parameter, when they are described.

@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"reflect"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -152,6 +155,16 @@ func TestSpecParamsMatchHandlers(t *testing.T) {
 		_, rpcErr := h.HandleMethod(ctx, method, raw)
 		return rpcErr
 	}
+	// decodeLog and getContractABI answer an address or topics that are
+	// missing as an ABI that is not there.
+	missingIsInternal := map[string]bool{"decodeLog": true, "getContractABI": true}
+	missing := func(t *testing.T, method string, params any, why string) {
+		t.Helper()
+		rpcErr := call(t, method, params)
+		if assert.NotNil(t, rpcErr, why) && !missingIsInternal[method] {
+			assert.Equal(t, InvalidParams, rpcErr.Code, "%s: %s", why, rpcErr.Message)
+		}
+	}
 	refused := func(t *testing.T, method string, params any, why string) {
 		t.Helper()
 		rpcErr := call(t, method, params)
@@ -186,7 +199,7 @@ func TestSpecParamsMatchHandlers(t *testing.T) {
 			check = func(params []ParamDescriptor, object func(map[string]any) map[string]any) {
 				for _, p := range params {
 					if p.Required {
-						refused(t, spec.Name, with(func(m map[string]any) { delete(object(m), p.Name) }), "without "+p.Name)
+						missing(t, spec.Name, with(func(m map[string]any) { delete(object(m), p.Name) }), "without "+p.Name)
 					}
 					refused(t, spec.Name, with(func(m map[string]any) {
 						target := object(m)
@@ -221,7 +234,7 @@ func TestSpecParamsMatchHandlers(t *testing.T) {
 	}
 }
 
-func TestDuplicateMethodPanics(t *testing.T) {
+func TestRegistrationPanics(t *testing.T) {
 	noop := func(context.Context, MethodDeps, json.RawMessage) (interface{}, *Error) { return nil, nil }
 	// restore removes what the test registers: the list is package state.
 	restore := func() {
@@ -249,6 +262,21 @@ func TestDuplicateMethodPanics(t *testing.T) {
 		assert.Panics(t, func() { RegisterSpec(Spec{Name: "test_none"}) })
 		assert.Panics(t, func() { RegisterSpec(Spec{Handler: noop}) })
 	})
+	t.Run("a wrong description", func(t *testing.T) {
+		restore()
+		for _, spec := range []Spec{
+			{Name: "test_bad", Access: "write"},
+			{Name: "test_bad", ParamStructure: "by-names"},
+			{Name: "notification_bad", Scope: middleware.ScopeAdminABI},
+			{Name: "notification_bad", Scope: middleware.ScopePublicRead},
+		} {
+			spec.Handler = noop
+			assert.Panics(t, func() { RegisterSpec(spec) }, "%+v", spec)
+		}
+		assert.NotPanics(t, func() {
+			RegisterSpec(Spec{Name: "notification_good", Scope: middleware.ScopeNotifyWrite, Handler: noop})
+		})
+	})
 }
 
 // A registered method is run as its Spec says: scope, snapshot, and the rule
@@ -267,10 +295,13 @@ func TestRegisteredSpecDispatch(t *testing.T) {
 	RegisterMutationMethod("test_write", method("test_write"))
 	RegisterMethod("notification_custom", method("notification_custom"))
 	RegisterSpec(Spec{Name: "test_admin", Scope: middleware.ScopeAdminABI, NoSnapshot: true, Handler: method("test_admin")})
+	RegisterSpec(Spec{Name: "test_public", Scope: middleware.ScopePublicRead, NoSnapshot: true, Handler: method("test_public")})
 	h, probe := rewindingHandler(t)
 	ctx := context.Background()
 
-	_, err := h.HandleMethod(ctx, "test_query", nil)
+	_, err := h.HandleMethod(ctx, "test_public", nil)
+	require.Nil(t, err, "public_read needs no key")
+	_, err = h.HandleMethod(ctx, "test_query", nil)
 	require.NotNil(t, err)
 	assert.Equal(t, -32050, err.Code)
 	_, err = h.HandleMethod(ctx, "test_write", nil)
@@ -285,7 +316,90 @@ func TestRegisteredSpecDispatch(t *testing.T) {
 		_, err = h.HandleMethod(allowed, name, nil)
 		require.Nil(t, err, name)
 	}
-	assert.Equal(t, []string{"test_write", "notification_custom", "test_admin"}, ran)
+	assert.Equal(t, []string{"test_public", "test_write", "notification_custom", "test_admin"}, ran)
 	assert.Equal(t, 1, probe.calls)
 	assert.Contains(t, slices.Collect(maps.Keys(h.registry)), "test_echo")
+}
+
+// The whole dispatch table: which handler a name runs, the scope it asks for
+// and whether it reads inside a snapshot. A change here is a change of the API.
+func TestBuiltinDispatchTable(t *testing.T) {
+	const notify, admin = "notify_write", "admin_abi"
+	type row struct {
+		handler, scope string // handler is empty when it is the method's name
+		snapshot       bool
+	}
+	want := map[string]row{
+		"decodeLog":                           {"", "", true},
+		"deleteContractABI":                   {"", admin, false},
+		"eth_getFilterChanges":                {"ethGetFilterChanges", "", true},
+		"eth_getFilterLogs":                   {"ethGetFilterLogs", "", true},
+		"eth_getLogs":                         {"ethGetLogs", "", true},
+		"eth_newBlockFilter":                  {"ethNewBlockFilter", "", true},
+		"eth_newFilter":                       {"ethNewFilter", "", true},
+		"eth_newPendingTransactionFilter":     {"ethNewPendingTransactionFilter", "", true},
+		"eth_uninstallFilter":                 {"ethUninstallFilter", "", true},
+		"getAddressBalance":                   {"", "", true},
+		"getAddressSetCodeInfo":               {"", "", true},
+		"getBalanceHistory":                   {"", "", true},
+		"getBlock":                            {"", "", true},
+		"getBlockByHash":                      {"", "", true},
+		"getBlockByTimestamp":                 {"", "", true},
+		"getBlockCount":                       {"", "", true},
+		"getBlocksByTimeRange":                {"", "", true},
+		"getContractABI":                      {"", "", true},
+		"getContractCreation":                 {"", "", true},
+		"getContractsByCreator":               {"", "", true},
+		"getERC20Transfer":                    {"", "", true},
+		"getERC20TransfersByAddress":          {"", "", true},
+		"getERC20TransfersByToken":            {"", "", true},
+		"getERC721Owner":                      {"", "", true},
+		"getERC721Transfer":                   {"", "", true},
+		"getERC721TransfersByAddress":         {"", "", true},
+		"getERC721TransfersByToken":           {"", "", true},
+		"getExecutionAccount":                 {"", "", true},
+		"getExecutionCalls":                   {"", "", true},
+		"getExecutionCode":                    {"", "", true},
+		"getExecutionStorage":                 {"", "", true},
+		"getInternalTransactions":             {"", "", true},
+		"getInternalTransactionsByAddress":    {"", "", true},
+		"getLatestHeight":                     {"", "", true},
+		"getRecentSetCodeTransactions":        {"", "", true},
+		"getSetCodeAuthorization":             {"", "", true},
+		"getSetCodeAuthorizationsByAuthority": {"", "", true},
+		"getSetCodeAuthorizationsByTarget":    {"", "", true},
+		"getSetCodeAuthorizationsByTx":        {"", "", true},
+		"getSetCodeTransactionCount":          {"", "", true},
+		"getSetCodeTransactionsInBlock":       {"", "", true},
+		"getTransactionCount":                 {"", "", true},
+		"getTransactionsByAddressFiltered":    {"", "", true},
+		"getTxReceipt":                        {"", "", true},
+		"getTxResult":                         {"", "", true},
+		"listContractABIs":                    {"", "", true},
+		"notification_cancel":                 {"cancelNotification", notify, false},
+		"notification_checkExpressions":       {"checkNotificationExpressions", notify, false},
+		"notification_createSetting":          {"createNotificationSetting", notify, false},
+		"notification_deleteSetting":          {"deleteNotificationSetting", notify, false},
+		"notification_get":                    {"getNotification", notify, false},
+		"notification_getHistory":             {"getDeliveryHistory", notify, false},
+		"notification_getSetting":             {"getNotificationSetting", notify, false},
+		"notification_getSettings":            {"getNotificationSettings", notify, false},
+		"notification_getStats":               {"getNotificationStats", notify, false},
+		"notification_list":                   {"getNotifications", notify, false},
+		"notification_retry":                  {"retryNotification", notify, false},
+		"notification_test":                   {"testNotificationSetting", notify, false},
+		"notification_updateSetting":          {"updateNotificationSetting", notify, false},
+		"setContractABI":                      {"", admin, false},
+	}
+
+	got := map[string]row{}
+	for _, spec := range builtinSpecs() {
+		name := runtime.FuncForPC(reflect.ValueOf(spec.builtin).Pointer()).Name()
+		handler := name[strings.LastIndex(name, ".")+1:]
+		if handler == spec.Name {
+			handler = ""
+		}
+		got[spec.Name] = row{handler, string(spec.Scope), spec.usesSnapshot()}
+	}
+	assert.Equal(t, want, got)
 }

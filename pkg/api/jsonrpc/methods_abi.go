@@ -268,7 +268,7 @@ func abiSpecs() []Spec {
 	object := func(fields ...ParamDescriptor) []ParamDescriptor {
 		return []ParamDescriptor{{Name: "contract", Type: ParamObject, Required: true, Fields: fields}}
 	}
-	address := optional("address", ParamAddress)
+	address := required("address", ParamAddress)
 	return []Spec{
 		{Name: "setContractABI", Summary: "Stores the ABI of a contract.",
 			Params:         object(required("address", ParamAddress), optional("name", ParamString), required("abi", ParamString)),
@@ -278,15 +278,17 @@ func abiSpecs() []Spec {
 			Params: object(address), ParamStructure: ParamsByPosition, Access: AccessRead,
 			builtin: (*Handler).getContractABI},
 		{Name: "deleteContractABI", Summary: "Deletes the stored ABI of a contract.",
-			Params: object(address), ParamStructure: ParamsByPosition, Access: AccessMutate, Scope: middleware.ScopeAdminABI,
+			Params: object(ParamDescriptor{Name: "address", Type: ParamAddress,
+				Description: "without it nothing is deleted and the answer is a success"}),
+			ParamStructure: ParamsByPosition, Access: AccessMutate, Scope: middleware.ScopeAdminABI,
 			builtin: (*Handler).deleteContractABI},
 		{Name: "listContractABIs", Summary: "Returns the contracts that have an ABI.",
 			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).listContractABIs},
 		{Name: "decodeLog", Summary: "Decodes a log with the ABI of its contract.",
 			Params: []ParamDescriptor{{Name: "log", Type: ParamObject, Required: true, Fields: []ParamDescriptor{
 				address,
-				optional("topics", ParamArray),
-				optional("data", ParamString),
+				{Name: "topics", Type: ParamArray, Required: true, Description: "hashes; the first names the event"},
+				{Name: "data", Type: ParamString, Description: "hex; needed when the event has arguments that are not indexed"},
 				optional("blockNumber", ParamInteger),
 				optional("txHash", ParamHash),
 				optional("txIndex", ParamInteger),
