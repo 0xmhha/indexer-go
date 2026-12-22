@@ -16,6 +16,13 @@ func (h *Handler) SetNotificationService(service notifications.Service) {
 
 // Notification methods
 
+const (
+	// notificationPrefix starts the names that need notify_write.
+	notificationPrefix = "notification_"
+	// notificationSubject is what their scope errors call them.
+	notificationSubject = "notification methods"
+)
+
 // getNotificationSettings returns notification settings
 func (h *Handler) getNotificationSettings(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
 	if h.notifications == nil {
@@ -499,23 +506,14 @@ func parseJSONRPCDestination(input notificationDestInput) notifications.Destinat
 	}
 }
 
-// GetNotificationMethods returns a helper message about available notification methods
+// GetNotificationMethods returns the names of the notification methods.
 func GetNotificationMethods() []string {
-	return []string{
-		"notification_getSettings",
-		"notification_getSetting",
-		"notification_createSetting",
-		"notification_updateSetting",
-		"notification_deleteSetting",
-		"notification_list",
-		"notification_get",
-		"notification_getStats",
-		"notification_getHistory",
-		"notification_test",
-		"notification_retry",
-		"notification_cancel",
-		"notification_checkExpressions",
+	specs := notificationSpecs()
+	names := make([]string, len(specs))
+	for i := range specs {
+		names[i] = specs[i].Name
 	}
+	return names
 }
 
 // checkNotificationExpressions is a dry run of a setting's condition and
@@ -547,4 +545,79 @@ func (h *Handler) checkNotificationExpressions(_ context.Context, params json.Ra
 func (h *Handler) notificationsFor(ctx context.Context) notifications.Service {
 	label, _ := middleware.APIKeyFromContext(ctx)
 	return notifications.ForCaller(h.notifications, label)
+}
+
+// notificationSpecs describes the methods of this file. Settings hold webhook
+// destinations and secrets, and creating one makes the server send requests,
+// so every method needs notify_write. None reads the indexed data, so none
+// takes the query snapshot.
+func notificationSpecs() []Spec {
+	id := required("id", ParamString)
+	// settingFields are the members a setting is created or updated with;
+	// name, type and eventTypes differ between the two.
+	settingFields := []ParamDescriptor{
+		optional("enabled", ParamBoolean),
+		optional("delivery", ParamString),
+		optional("condition", ParamString),
+		optional("payload", ParamString),
+		optional("channels", ParamArray),
+		{Name: "filter", Type: ParamObject, Fields: []ParamDescriptor{
+			optional("addresses", ParamArray),
+			optional("topics", ParamArray),
+			optional("minValue", ParamString),
+			optional("event", ParamString),
+			optional("participants", ParamArray),
+		}},
+		{Name: "destination", Type: ParamObject, Fields: []ParamDescriptor{
+			optional("webhookURL", ParamString),
+			optional("webhookSecret", ParamString),
+			optional("emailTo", ParamArray),
+			optional("emailSubject", ParamString),
+			optional("slackWebhookURL", ParamString),
+			optional("slackChannel", ParamString),
+			optional("slackUsername", ParamString),
+		}},
+	}
+	spec := func(name, summary string, access AccessMode, builtin func(*Handler, context.Context, json.RawMessage) (interface{}, *Error), params ...ParamDescriptor) Spec {
+		return Spec{Name: name, Summary: summary, Params: params, ParamStructure: ParamsByName, Access: access,
+			Scope: middleware.ScopeNotifyWrite, ScopeSubject: notificationSubject, NoSnapshot: true, builtin: builtin}
+	}
+	return []Spec{
+		spec("notification_getSettings", "Returns the notification settings.", AccessRead,
+			(*Handler).getNotificationSettings,
+			optional("types", ParamArray), optional("enabled", ParamBoolean),
+			optional("limit", ParamInteger), optional("offset", ParamInteger)),
+		spec("notification_getSetting", "Returns a notification setting.", AccessRead,
+			(*Handler).getNotificationSetting, id),
+		spec("notification_createSetting", "Creates a notification setting.", AccessMutate,
+			(*Handler).createNotificationSetting,
+			append([]ParamDescriptor{required("name", ParamString), required("type", ParamString), required("eventTypes", ParamArray)},
+				settingFields...)...),
+		spec("notification_updateSetting", "Changes a notification setting.", AccessMutate,
+			(*Handler).updateNotificationSetting,
+			append([]ParamDescriptor{id, optional("name", ParamString), optional("eventTypes", ParamArray)},
+				settingFields...)...),
+		spec("notification_deleteSetting", "Deletes a notification setting.", AccessMutate,
+			(*Handler).deleteNotificationSetting, id),
+		spec("notification_list", "Returns notifications.", AccessRead,
+			(*Handler).getNotifications,
+			optional("settingId", ParamString), optional("status", ParamArray), optional("eventTypes", ParamArray),
+			optional("limit", ParamInteger), optional("offset", ParamInteger)),
+		spec("notification_get", "Returns a notification.", AccessRead,
+			(*Handler).getNotification, id),
+		spec("notification_getStats", "Returns the delivery statistics of a setting.", AccessRead,
+			(*Handler).getNotificationStats, required("settingId", ParamString)),
+		spec("notification_getHistory", "Returns the delivery attempts of a notification.", AccessRead,
+			(*Handler).getDeliveryHistory, required("notificationId", ParamString)),
+		spec("notification_test", "Sends a test notification of a setting.", AccessMutate,
+			(*Handler).testNotificationSetting, id),
+		spec("notification_retry", "Retries a failed notification.", AccessMutate,
+			(*Handler).retryNotification, id),
+		spec("notification_cancel", "Cancels a pending notification.", AccessMutate,
+			(*Handler).cancelNotification, id),
+		spec("notification_checkExpressions", "Tries a condition and a payload on a sample event.", AccessRead,
+			(*Handler).checkNotificationExpressions,
+			optional("event", ParamString), optional("condition", ParamString), optional("payload", ParamString),
+			optional("log", ParamObject), optional("transaction", ParamObject), optional("block", ParamObject)),
+	}
 }

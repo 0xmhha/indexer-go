@@ -347,3 +347,25 @@ func (h *Handler) logToJSONWithDecode(log *model.Log, decode bool) map[string]in
 
 	return result
 }
+
+// logFilterFields are the members of a log filter object, without blockHash.
+func logFilterFields() []ParamDescriptor {
+	return []ParamDescriptor{
+		{Name: "fromBlock", Type: ParamNumeric, Description: "a number, a numeric string, earliest, latest or pending"},
+		{Name: "toBlock", Type: ParamNumeric, Description: "a number, a numeric string, earliest, latest or pending"},
+		optional("address", ParamStringOrArray),
+		optional("topics", ParamArray),
+		{Name: "decode", Type: ParamBoolean, Description: "add the arguments decoded with a stored ABI"},
+	}
+}
+
+// logSpecs describes the methods of this file.
+func logSpecs() []Spec {
+	return []Spec{
+		{Name: "eth_getLogs", Summary: "Returns the logs that match a filter.",
+			Params: []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true,
+				Fields: append(logFilterFields(), ParamDescriptor{Name: "blockHash", Type: ParamHash,
+					Description: "not together with fromBlock or toBlock"})}},
+			ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethGetLogs},
+	}
+}

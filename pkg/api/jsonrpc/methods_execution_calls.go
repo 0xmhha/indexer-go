@@ -31,3 +31,22 @@ func (h *Handler) getExecutionCalls(ctx context.Context, params json.RawMessage)
 	}
 	return result, nil
 }
+
+// executionCallSpecs describes the methods of this file. The params are
+// strict: unknown names, repeated names and nulls are refused.
+func executionCallSpecs() []Spec {
+	return []Spec{
+		{Name: "getExecutionCalls", Summary: "Returns the collected calls of an address in a block range.",
+			Params: []ParamDescriptor{
+				required("address", ParamAddress),
+				required("fromBlock", ParamDecimal),
+				required("toBlock", ParamDecimal),
+				optional("limit", ParamInteger),
+				optional("selection", ParamString),
+				optional("orphanEpoch", ParamDecimal),
+				optional("partial", ParamBoolean),
+				optional("cursor", ParamString),
+			},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getExecutionCalls},
+	}
+}

@@ -26,3 +26,26 @@ func (h *Handler) getExecutionState(ctx context.Context, kind string, params jso
 	}
 	return value, nil
 }
+
+// executionState adapts getExecutionState to one kind of state.
+func executionState(kind string) func(*Handler, context.Context, json.RawMessage) (interface{}, *Error) {
+	return func(h *Handler, ctx context.Context, params json.RawMessage) (interface{}, *Error) {
+		return h.getExecutionState(ctx, kind, params)
+	}
+}
+
+// executionSpecs describes the methods of this file.
+func executionSpecs() []Spec {
+	address := required("address", ParamAddress)
+	return []Spec{
+		{Name: "getExecutionAccount", Summary: "Returns an account of the visible execution state.",
+			Params: []ParamDescriptor{address}, ParamStructure: ParamsByName, Access: AccessRead,
+			builtin: executionState("account")},
+		{Name: "getExecutionStorage", Summary: "Returns a storage slot of the visible execution state.",
+			Params: []ParamDescriptor{address, required("slot", ParamHash)}, ParamStructure: ParamsByName, Access: AccessRead,
+			builtin: executionState("storage")},
+		{Name: "getExecutionCode", Summary: "Returns the code of an account in the visible execution state.",
+			Params: []ParamDescriptor{address}, ParamStructure: ParamsByName, Access: AccessRead,
+			builtin: executionState("code")},
+	}
+}

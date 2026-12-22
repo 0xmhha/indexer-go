@@ -420,3 +420,32 @@ func (h *Handler) setCodeAuthorizationToJSON(record *port.SetCodeAuthorizationRe
 
 	return result
 }
+
+// setCodeSpecs describes the methods of this file.
+func setCodeSpecs() []Spec {
+	txHash := required("txHash", ParamHash)
+	spec := func(name, summary string, builtin func(*Handler, context.Context, json.RawMessage) (interface{}, *Error), params ...ParamDescriptor) Spec {
+		return Spec{Name: name, Summary: summary, Params: params, ParamStructure: ParamsByName, Access: AccessRead, builtin: builtin}
+	}
+	count := spec("getSetCodeTransactionCount", "Returns the number of SetCode transactions.",
+		(*Handler).getSetCodeTransactionCount)
+	count.ParamStructure = ParamsNone
+	return []Spec{
+		spec("getSetCodeAuthorization", "Returns one authorization of a transaction.",
+			(*Handler).getSetCodeAuthorization, txHash, optional("authIndex", ParamInteger)),
+		spec("getSetCodeAuthorizationsByTx", "Returns the authorizations of a transaction.",
+			(*Handler).getSetCodeAuthorizationsByTx, txHash),
+		spec("getSetCodeAuthorizationsByTarget", "Returns the authorizations that delegate to an address.",
+			(*Handler).getSetCodeAuthorizationsByTarget, pageParams(required("target", ParamAddress))...),
+		spec("getSetCodeAuthorizationsByAuthority", "Returns the authorizations an address signed.",
+			(*Handler).getSetCodeAuthorizationsByAuthority, pageParams(required("authority", ParamAddress))...),
+		spec("getAddressSetCodeInfo", "Returns the delegation state and counts of an address.",
+			(*Handler).getAddressSetCodeInfo, required("address", ParamAddress)),
+		spec("getSetCodeTransactionsInBlock", "Returns the SetCode transactions of a block.",
+			(*Handler).getSetCodeTransactionsInBlock, ParamDescriptor{Name: "blockNumber", Type: ParamNumeric, Required: true,
+				Description: "a number, or a string of decimal digits"}),
+		spec("getRecentSetCodeTransactions", "Returns the latest SetCode transactions.",
+			(*Handler).getRecentSetCodeTransactions, optional("limit", ParamInteger)),
+		count,
+	}
+}

@@ -607,3 +607,39 @@ func addressNextCursor(next string) interface{} {
 	}
 	return next
 }
+
+// addressSpecs describes the methods of this file.
+func addressSpecs() []Spec {
+	address := required("address", ParamAddress)
+	token := required("token", ParamAddress)
+	txHash := required("txHash", ParamHash)
+	isFrom := optional("isFrom", ParamBoolean)
+	logIndex := optional("logIndex", ParamInteger)
+	spec := func(name, summary string, builtin func(*Handler, context.Context, json.RawMessage) (interface{}, *Error), params ...ParamDescriptor) Spec {
+		return Spec{Name: name, Summary: summary, Params: params, ParamStructure: ParamsByName, Access: AccessRead, builtin: builtin}
+	}
+	return []Spec{
+		spec("getContractCreation", "Returns how a contract was created.",
+			(*Handler).getContractCreation, address),
+		spec("getContractsByCreator", "Returns the contracts an address created.",
+			(*Handler).getContractsByCreator, pageParams(required("creator", ParamAddress))...),
+		spec("getInternalTransactions", "Returns the internal transactions of a transaction.",
+			(*Handler).getInternalTransactions, txHash),
+		spec("getInternalTransactionsByAddress", "Returns the internal transactions from or to an address.",
+			(*Handler).getInternalTransactionsByAddress, pageParams(address, isFrom)...),
+		spec("getERC20Transfer", "Returns the ERC-20 transfer of a log.",
+			(*Handler).getERC20Transfer, txHash, logIndex),
+		spec("getERC20TransfersByToken", "Returns the ERC-20 transfers of a token.",
+			(*Handler).getERC20TransfersByToken, pageParams(token)...),
+		spec("getERC20TransfersByAddress", "Returns the ERC-20 transfers from or to an address.",
+			(*Handler).getERC20TransfersByAddress, pageParams(address, isFrom)...),
+		spec("getERC721Transfer", "Returns the ERC-721 transfer of a log.",
+			(*Handler).getERC721Transfer, txHash, logIndex),
+		spec("getERC721TransfersByToken", "Returns the ERC-721 transfers of a token.",
+			(*Handler).getERC721TransfersByToken, pageParams(token)...),
+		spec("getERC721TransfersByAddress", "Returns the ERC-721 transfers from or to an address.",
+			(*Handler).getERC721TransfersByAddress, pageParams(address, isFrom)...),
+		spec("getERC721Owner", "Returns the owner of an NFT.",
+			(*Handler).getERC721Owner, token, required("tokenId", ParamDecimal)),
+	}
+}

@@ -4,15 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
-// Methods registered by packages outside the API, such as chain-specific
-// code under x/<chain>/, served after the built-in methods.
+// Every method a Handler serves is in its registry: the built-in ones and
+// those registered by packages outside the API, such as chain-specific code
+// under x/<chain>/.
 
 // MethodDeps is what a registered method receives.
 type MethodDeps struct {
@@ -24,42 +29,74 @@ type MethodDeps struct {
 type MethodFunc func(ctx context.Context, d MethodDeps, params json.RawMessage) (interface{}, *Error)
 
 var (
-	methodsMu       sync.RWMutex
-	methods         = map[string]MethodFunc{}
-	mutationMethods = map[string]bool{}
+	extensionsMu sync.RWMutex
+	extensions   = map[string]Spec{}
 )
 
-// RegisterMethod adds a method. Registering a name twice panics: it is a
-// wiring bug.
-func RegisterMethod(name string, fn MethodFunc) {
-	methodsMu.Lock()
-	defer methodsMu.Unlock()
-	if _, dup := methods[name]; dup {
-		panic(fmt.Sprintf("jsonrpc: method %q registered twice", name))
+// RegisterSpec adds a method with its description. Register before the
+// server is built (in init): a handler serves what was registered when it was
+// made. Registering a name twice panics: it is a wiring bug.
+func RegisterSpec(spec Spec) {
+	if spec.Name == "" || spec.Handler == nil {
+		panic(fmt.Sprintf("jsonrpc: method %q needs a name and a handler", spec.Name))
 	}
-	methods[name] = fn
+	extensionsMu.Lock()
+	defer extensionsMu.Unlock()
+	if _, dup := extensions[spec.Name]; dup {
+		panic(fmt.Sprintf("jsonrpc: method %q registered twice", spec.Name))
+	}
+	extensions[spec.Name] = spec
 }
 
-func registeredMethod(name string) (MethodFunc, bool) {
-	methodsMu.RLock()
-	defer methodsMu.RUnlock()
-	fn, ok := methods[name]
-	return fn, ok
+// RegisterMethod adds a query without a description.
+func RegisterMethod(name string, fn MethodFunc) {
+	RegisterSpec(Spec{Name: name, Access: AccessRead, Handler: fn})
 }
 
 // RegisterMutationMethod opts a custom method out of read snapshots. Existing
 // registered methods are queries; writes must declare this boundary explicitly.
 func RegisterMutationMethod(name string, fn MethodFunc) {
-	methodsMu.Lock()
-	defer methodsMu.Unlock()
-	if _, dup := methods[name]; dup {
-		panic(fmt.Sprintf("jsonrpc: method %q registered twice", name))
-	}
-	methods[name] = fn
-	mutationMethods[name] = true
+	RegisterSpec(Spec{Name: name, Access: AccessMutate, Handler: fn})
 }
-func registeredMutation(name string) bool {
-	methodsMu.RLock()
-	defer methodsMu.RUnlock()
-	return mutationMethods[name]
+
+// builtinSpecs returns the methods of this package.
+func builtinSpecs() []Spec {
+	return slices.Concat(
+		coreSpecs(),
+		executionSpecs(),
+		executionCallSpecs(),
+		historicalSpecs(),
+		addressSpecs(),
+		logSpecs(),
+		filterSpecs(),
+		abiSpecs(),
+		setCodeSpecs(),
+		notificationSpecs(),
+	)
+}
+
+// newRegistry returns the methods a handler serves by name. A name taken
+// twice, by the tables or by an extension, panics.
+func newRegistry() map[string]*Spec {
+	registry := map[string]*Spec{}
+	add := func(spec Spec) {
+		if _, dup := registry[spec.Name]; dup {
+			panic(fmt.Sprintf("jsonrpc: method %q is built in and registered again", spec.Name))
+		}
+		registry[spec.Name] = &spec
+	}
+	for _, spec := range builtinSpecs() {
+		add(spec)
+	}
+
+	extensionsMu.RLock()
+	defer extensionsMu.RUnlock()
+	for _, name := range slices.Sorted(maps.Keys(extensions)) {
+		spec := extensions[name]
+		if strings.HasPrefix(name, notificationPrefix) {
+			spec.Scope, spec.ScopeSubject, spec.NoSnapshot = middleware.ScopeNotifyWrite, notificationSubject, true
+		}
+		add(spec)
+	}
+	return registry
 }
