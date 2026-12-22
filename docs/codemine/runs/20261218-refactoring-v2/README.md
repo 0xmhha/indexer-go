@@ -124,6 +124,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-22 D25: P3A 단계 4~13의 검토와 검증 기록은 소급해 쓰지 않고 [closing-validation](v2-p3a/closing-validation.md)으로 갈음한다. 단계와 PR의 표를 그 문서에 둔다.
 - 2026-12-22 D26: 다음 차수는 V2-P6을 V2-P3B보다 먼저 한다. V2-P6은 3B를 쓰지 않고, 3B의 이득과 비용은 성능 측정이 HOLD인 동안 확인할 수 없다. 3B가 필요한 다중 조건 조회 메서드는 3B 뒤로 둔다. 구현 전에 계획 문서를 현재 코드에 맞춘다.
 - 2026-12-22 D27: V2-P6 열린 질문 1, 2, 5, 6, 7(c), 9~12를 정했다([plan §11](v2-p6/plan.md)). 구조 검사기로 시작하고, 이벤트 합치기는 넣지 않고, 현행 스키마의 `String` 입력을 유지한다. 기존 `/rpc`는 `id` 없는 요청에 지금처럼 응답한다. 질문 3, 4, 7(a), 7(b), 8, 13은 사용자가 정한다.
+- 2026-12-22 D28: V2-P6의 다음 묶음 설계를 정했다. (1) 따라잡기는 구독 수가 아니라 동시 `ReadOutbox` 수를 제한하고(기본 2), 256개 시퀀스 단위로 맞춘 같은 읽기를 합친다. 실패는 그 구독만 끝낸다. (2) 묶음 전송은 `connection_init`에서 협상한 연결만 JSON 배열로 받는다. (3) `verifyContract`는 etherscan 경로와 검증 서비스 하나를 같이 쓴다. HTTP 쓰기 제한(15초)보다 컴파일 제한(30초)이 길어서 이 요청의 응답 제한을 따로 늘린다. (4) 인자 검증은 지금 거절하는 입력에만 오류 코드를 더하고, 지금 받는 입력은 계속 받는다. (5) OpenRPC 문서는 등록표에서 만들고, 응답 스키마는 타입 있는 메서드가 생기는 P6-7에서 채운다. 버전 경로와 `rpc_modules`는 질문 3 뒤로 둔다. (6) WebSocket 티켓은 더하기만 한다. 스트림 경로의 `?api_key=` 거부는 기존 클라이언트를 깨뜨리므로 사용자가 정한다.
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
@@ -148,6 +149,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - (처리됨, D20) `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증). (처리됨, `v2-p1/plan-small-cleanups.md`) 같은 파일의 `ChainType`, `ConsensusType`과 그 상수, `DefaultQuorumNumerator`, `DefaultQuorumDenominator`, `DefaultBlockTime`도 패키지 밖에서 쓰는 곳이 없어 지웠다.
 - WBFT 가스 팁이 빈 값(`0x80`)일 때 두 해석이 다르다. `ParseWBFTExtraBytes`는 `GasTip`을 0으로, `pkg/chains/capabilities/wbft`의 `GasTip`은 nil로 돌려준다. 옛 코드부터 그랬다(`v2-p2/review-c.md`). 의미를 맞출지 정한다.
 - (처리됨, `v2-p0-2/progress-library-address.md`) 소스 검증 후속: 외부 라이브러리 자체를 검증하면 소스가 맞아도 불일치였다. 배포 코드에 든 라이브러리 자신의 주소를 컴파일 결과가 모르기 때문이다.
+- P6-21에서 발견한 GraphQL 조회 결함([progress-21](v2-p6/progress-21.md)): `depositMintProposals`가 non-null `to`를 채우지 않고 필터를 생략하면 빈 목록을 준다. `sender` 없는 `userOperations`의 `offset`이 맞지 않는다. 둘은 고친다. UserOperation, 모듈, bundler, paymaster 목록의 `totalCount`가 페이지 개수인 것과 `logs`의 `topics`가 위치를 보지 않는 것은 응답이 달라지는 변경이라 새 버전에서 다룰지 따로 정한다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준
 
