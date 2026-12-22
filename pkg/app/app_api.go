@@ -166,6 +166,21 @@ func (a *App) initRPCProxy() error {
 	return nil
 }
 
+// msgUnrestrictedDownload warns that any released solc can be requested.
+const msgUnrestrictedDownload = "solc auto download has no version limit; set verifier.allowed_versions"
+
+// newCompilerConfig maps the verifier settings to the compiler's.
+func newCompilerConfig(v config.VerifierConfig) *compiler.Config {
+	return &compiler.Config{
+		BinDir:             v.SolcBinDir,
+		CacheDir:           v.SolcCacheDir,
+		MaxCompilationTime: v.MaxCompilationTime,
+		CacheEnabled:       true,
+		AutoDownload:       v.AutoDownload,
+		AllowedVersions:    v.AllowedVersions,
+	}
+}
+
 // initContractVerifier initializes the contract verification service
 func (a *App) initContractVerifier() error {
 	if !a.config.Verifier.Enabled {
@@ -178,17 +193,8 @@ func (a *App) initContractVerifier() error {
 		return nil
 	}
 
-	// Create compiler configuration
-	compilerCfg := &compiler.Config{
-		BinDir:             a.config.Verifier.SolcBinDir,
-		CacheDir:           a.config.Verifier.SolcCacheDir,
-		MaxCompilationTime: a.config.Verifier.MaxCompilationTime,
-		CacheEnabled:       true,
-		AutoDownload:       a.config.Verifier.AutoDownload,
-	}
-
 	// Create Solidity compiler
-	solcCompiler, err := compiler.NewSolcCompiler(compilerCfg)
+	solcCompiler, err := compiler.NewSolcCompiler(newCompilerConfig(a.config.Verifier))
 	if err != nil {
 		return fmt.Errorf("failed to create Solidity compiler: %w", err)
 	}
@@ -208,9 +214,14 @@ func (a *App) initContractVerifier() error {
 
 	a.contractVerifier = contractVerifier
 
+	if a.config.Verifier.AutoDownload && len(a.config.Verifier.AllowedVersions) == 0 {
+		a.logger.Warn(msgUnrestrictedDownload)
+	}
+
 	a.logger.Info("Contract verifier initialized",
 		zap.String("solc_bin_dir", a.config.Verifier.SolcBinDir),
 		zap.Bool("auto_download", a.config.Verifier.AutoDownload),
+		zap.Int("allowed_versions", len(a.config.Verifier.AllowedVersions)),
 		zap.Bool("allow_metadata_variance", a.config.Verifier.AllowMetadataVariance),
 	)
 

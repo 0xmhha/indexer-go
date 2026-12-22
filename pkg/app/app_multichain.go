@@ -171,7 +171,8 @@ func (s *multiChainSupervisor) chainAppConfig(cc *config.ChainConfig) *config.Co
 	cfg.Features = chainFeatures(s.config.Features, cc.Features)
 	cfg.MultiChain = config.MultiChainConfig{}
 	cfg.API.Enabled = false // the manager's App serves every chain's API, notifications included
-	cfg.Verifier.Enabled = false
+	// Chains run no verifier; nothing of its settings is shared with them.
+	cfg.Verifier = config.VerifierConfig{}
 	return &cfg
 }
 

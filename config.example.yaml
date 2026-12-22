@@ -102,5 +102,9 @@ verifier:
   max_compilation_time: 30
   # Automatically download missing compiler versions
   auto_download: true
+  # solc versions that may be compiled with and downloaded; empty permits all.
+  # "0.8.20" permits every build of that release,
+  # "0.8.20+commit.a1b79de6" permits that build only.
+  allowed_versions: []
   # Allow metadata hash differences in bytecode comparison
   allow_metadata_variance: true

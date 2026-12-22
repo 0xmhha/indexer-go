@@ -175,5 +175,5 @@ func TestChainAppConfigMapsEveryChainField(t *testing.T) {
 	require.Equal(t, cfg.WindowStorage, child.WindowStorage, "a chain with a feed keeps the window storage")
 	require.Equal(t, config.MultiChainConfig{}, child.MultiChain)
 	require.False(t, child.API.Enabled)
-	require.False(t, child.Verifier.Enabled)
+	require.Equal(t, config.VerifierConfig{}, child.Verifier, "chains run no verifier")
 }

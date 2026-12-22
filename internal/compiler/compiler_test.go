@@ -289,23 +289,13 @@ func TestListVersions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, versions)
 
-	// Create fake binaries (getCompilerPath produces "solc-{version}" with no ext on non-windows)
-	// ListVersions trims "solc-" prefix and filepath.Ext, so "solc-v0.8.20" → "v0.8" (ext=".20" removed)
-	// Real binaries from DownloadVersion are named "solc-0.8.20" with no extension handling issue
-	// So test with the actual names the list function returns
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "solc-0.8.20"), []byte("fake"), 0755))
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "solc-0.8.21"), []byte("fake"), 0755))
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "not-solc"), []byte("fake"), 0755)) // Should be ignored
 
 	versions, err = sc.ListVersions()
 	require.NoError(t, err)
-	assert.Len(t, versions, 2)
-	// ListVersions strips filepath.Ext (".20" / ".21"), so returned values are "0.8"
-	// This is an existing behavior quirk — verify what we actually get
-	for _, v := range versions {
-		assert.True(t, v == "0.8" || v == "0.8.20" || v == "0.8.21",
-			"unexpected version: %s", v)
-	}
+	assert.Equal(t, []string{"0.8.20", "0.8.21"}, versions)
 }
 
 func TestListVersions_NonexistentDir(t *testing.T) {

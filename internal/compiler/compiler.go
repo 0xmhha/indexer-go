@@ -41,6 +41,13 @@ var (
 	// ErrVersionNotListed is returned when the build index does not list the requested version
 	ErrVersionNotListed = errors.New("compiler version not listed")
 
+	// ErrVersionNotAllowed is returned when the allow list does not permit the
+	// requested version or the build it resolves to
+	ErrVersionNotAllowed = errors.New("compiler version not allowed")
+
+	// ErrAmbiguousVersion is returned when several installed builds could be meant
+	ErrAmbiguousVersion = errors.New("several compiler builds are installed")
+
 	// ErrTimeout is returned when compilation times out
 	ErrTimeout = errors.New("compilation timeout")
 )
@@ -120,6 +127,11 @@ type Config struct {
 
 	// AutoDownload automatically downloads missing compiler versions
 	AutoDownload bool
+
+	// AllowedVersions limits the versions that may be compiled with and
+	// downloaded. An entry without a commit permits every build of that
+	// release; an entry with one permits only that build. Empty permits all.
+	AllowedVersions []string
 }
 
 // DefaultConfig returns a default compiler configuration
@@ -143,6 +155,11 @@ func (c *Config) Validate() error {
 	}
 	if c.CacheEnabled && c.CacheDir == "" {
 		return fmt.Errorf("CacheDir cannot be empty when caching is enabled")
+	}
+	for _, entry := range c.AllowedVersions {
+		if err := validateVersion(NormalizeVersion(entry)); err != nil {
+			return fmt.Errorf("invalid entry in AllowedVersions: %w", err)
+		}
 	}
 	return nil
 }
