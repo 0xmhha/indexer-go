@@ -117,14 +117,15 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-21 V2-P2-e5 D18 (A): 아웃박스 블록 이벤트 안쪽 `header`의 `hash`(go-ethereum 규칙 hash)는 그대로 두고 `pkg/events/encoding.go`에 주석으로 밝힌다. 이 필드를 밖으로 내보내는 경로가 없다. GraphQL `newBlock`은 바깥 `hash`를 쓰고, 블록 알림 JSON에는 안쪽 헤더가 없다. 모델 헤더로 저장하는 안(후보 C)은 Phase 6 스트림 v2에서 아웃박스 형식을 바꿀 때 함께 검토한다(`v2-p6/plan.md` §6.11). 후보 B(안쪽 `hash` 제거)는 외부 영향 없이 저장 형식만 바꿔 고르지 않았다.
 - 2026-12-22 V2-P2 D19: `pkg/features/aa`에서 운영 호출처가 없는 공개 식별자 열 개와 그것만 쓰던 비공개 도우미 둘을 지운다. D12와 D14의 "공개로 남긴다" 부분을 대체한다. 패키지 자체는 D14대로 공개로 남는다. 근거: Phase 3B부터 Phase 8까지의 계획에 쓸 자리가 없다. 가스 계산 도우미는 인가 하나에 12,500을 더하지만 go-ethereum v1.16.5의 `IntrinsicGas`는 25,000을 더해 값이 틀렸다. 배치 도우미는 저장 오류를 삼킨다. 저장소 밖에서 쓰는지는 확인하지 못했다. 운영 경로 검증은 `ProcessUserOps`를 직접 부르는 테스트로 옮겼다(`v2-p2/progress-d19.md`).
 - 2026-12-22 V2-P2 D20 (A): `x/stablenet/consensus.ParseWBFTExtra(*types.Header)`를 지우고 테스트를 `ParseWBFTExtraBytes`로 옮긴다. 운영 호출처가 없고, StableNet이 보고하는 것과 다른 go-ethereum 해시를 `BlockHash`에 넣으며, `Extra`는 있고 `Number`가 없는 헤더에서 panic이 난다. panic만 고치는 안(후보 B)은 틀린 해시가 남아 고르지 않았다. 저장소 밖에서 쓰는지는 확인하지 못했다. 같은 PR에서 이미 끝난 P5-6과 P5-7의 기록을 고치고 `internal/constants`의 쓰지 않는 `ChainConfig`를 지운다(`v2-p2/progress-d20.md`).
+- 2026-12-22 D21: 마감 검증 뒤에 남은 후속을 작업 5개로 나눠 이어서 처리한다. 소스 검증 수정([plan](v2-p0-2/plan-single-source.md)), solc 내려받기 제한, 메타데이터 검사, PostgreSQL 저장소 연결 정리, 작은 정리다. solc를 전용 디렉터리에서 실행하는 수정은 앞서 끝났다(#335).
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
 - (처리됨, #285 `e0920fc`) `pkg/storage/encoder.go:198,224` `DecodeBalanceSnapshot`의 길이 `int` 변환 오버플로 패닉 경로 (P0-5 review).
 - `/api`(etherscan) 요청 본문 상한 없음. P0-4의 본문 크기 항목에 포함한다 (P0-2 review).
 - `compiler.auto_download`가 켜져 있으면 공개 검증 요청으로 목록의 모든 solc 버전을 받게 할 수 있다 (P0-2 review).
-- etherscan 경로가 폼의 `evmversion`을 무시한다 (P0-2 review).
-- V2-P0-2 재검토 권장: 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. 메타데이터 블롭은 두 쪽 길이가 같을 때만 떼고 키 중복과 키별 값 형태를 검사한다.
+- (처리됨, `v2-p0-2/plan-single-source.md`) etherscan 경로가 폼의 `evmversion`을 무시한다 (P0-2 review).
+- V2-P0-2 재검토 권장: (앞의 둘은 처리됨, `v2-p0-2/plan-single-source.md`) 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. 메타데이터 블롭은 두 쪽 길이가 같을 때만 떼고 키 중복과 키별 값 형태를 검사한다.
 - V2-P6 연결 조건: GraphQL 검증 경로를 연결할 때 etherscan과 같은 대기 잡 집합이나 조건부 저장 포트를 써야 같은 주소의 동시 검증이 서로 덮어쓰지 않는다.
 - V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
 - (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.

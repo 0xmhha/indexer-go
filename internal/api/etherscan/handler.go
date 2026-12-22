@@ -208,6 +208,7 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 	contractName := r.FormValue("contractname")
 	compilerVersion := compiler.NormalizeVersion(r.FormValue("compilerversion"))
 	optimizationUsed := r.FormValue("optimizationUsed") == "1"
+	evmVersion := compiler.NormalizeEVMVersion(r.FormValue("evmversion"))
 	constructorArgs := r.FormValue("constructorArguments")
 	licenseType := r.FormValue("licenseType")
 
@@ -290,7 +291,7 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 			h.updateJobStatus(job, jobStatusFail, msgCancelled)
 			return
 		}
-		h.processVerification(job, address, sourceCode, contractName, compilerVersion, optimizationUsed, optimizationRuns, constructorArgs, licenseType)
+		h.processVerification(job, address, sourceCode, contractName, compilerVersion, evmVersion, optimizationUsed, optimizationRuns, constructorArgs, licenseType)
 	}()
 
 	// Return GUID immediately (Etherscan behavior)
@@ -363,6 +364,11 @@ func (h *Handler) admitJob(guid string, address common.Address) (*VerificationJo
 // evictFinishedLocked removes the n finished jobs that finished earliest and
 // reports whether there were that many. The caller holds jobsMu.
 func (h *Handler) evictFinishedLocked(n int) bool {
+	// A full map admits one job at a time, so one is almost always enough and
+	// a pass over the map replaces sorting it on every submission.
+	if n == 1 {
+		return h.evictOldestFinishedLocked()
+	}
 	finished := make([]*VerificationJob, 0, len(h.jobs))
 	for _, j := range h.jobs {
 		if j.Status != jobStatusPending {
@@ -379,11 +385,27 @@ func (h *Handler) evictFinishedLocked(n int) bool {
 	return true
 }
 
+// evictOldestFinishedLocked removes the job that finished earliest and reports
+// whether there was one. The caller holds jobsMu.
+func (h *Handler) evictOldestFinishedLocked() bool {
+	var oldest *VerificationJob
+	for _, j := range h.jobs {
+		if j.Status != jobStatusPending && (oldest == nil || j.FinishedAt.Before(oldest.FinishedAt)) {
+			oldest = j
+		}
+	}
+	if oldest == nil {
+		return false
+	}
+	delete(h.jobs, oldest.GUID)
+	return true
+}
+
 // processVerification performs the actual verification
 func (h *Handler) processVerification(
 	job *VerificationJob,
 	address common.Address,
-	sourceCode, contractName, compilerVersion string,
+	sourceCode, contractName, compilerVersion, evmVersion string,
 	optimizationUsed bool,
 	optimizationRuns int,
 	constructorArgs, licenseType string,
@@ -404,6 +426,7 @@ func (h *Handler) processVerification(
 		ContractName:         contractName,
 		OptimizationEnabled:  optimizationUsed,
 		OptimizationRuns:     optimizationRuns,
+		EVMVersion:           evmVersion,
 		ConstructorArguments: constructorArgs,
 		LicenseType:          licenseType,
 	}

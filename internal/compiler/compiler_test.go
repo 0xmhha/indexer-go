@@ -343,78 +343,6 @@ func TestIsStandardJsonInput(t *testing.T) {
 	assert.False(t, sc.isStandardJsonInput(""))
 }
 
-// ========== parseCompilationOutput ==========
-
-func TestParseCompilationOutput(t *testing.T) {
-	sc := &SolcCompiler{}
-
-	output := []byte(`{
-		"contracts": {
-			"contract.sol:MyContract": {
-				"abi": [{"type":"function","name":"foo"}],
-				"bin": "60806040",
-				"metadata": "{\"compiler\":{}}"
-			}
-		}
-	}`)
-
-	result, err := sc.parseCompilationOutput(output, "MyContract")
-	require.NoError(t, err)
-	assert.Equal(t, "60806040", result.Bytecode)
-	assert.Contains(t, result.ABI, "foo")
-	assert.Contains(t, result.Metadata, "compiler")
-}
-
-func TestParseCompilationOutput_NoContractName(t *testing.T) {
-	sc := &SolcCompiler{}
-
-	output := []byte(`{
-		"contracts": {
-			"contract.sol:First": {
-				"abi": [],
-				"bin": "aabbccdd",
-				"metadata": ""
-			}
-		}
-	}`)
-
-	result, err := sc.parseCompilationOutput(output, "")
-	require.NoError(t, err)
-	assert.Equal(t, "aabbccdd", result.Bytecode)
-}
-
-func TestParseCompilationOutput_ContractNotFound(t *testing.T) {
-	sc := &SolcCompiler{}
-
-	output := []byte(`{
-		"contracts": {
-			"contract.sol:Other": {
-				"abi": [],
-				"bin": "aabbccdd",
-				"metadata": ""
-			}
-		}
-	}`)
-
-	_, err := sc.parseCompilationOutput(output, "Missing")
-	assert.Error(t, err)
-}
-
-func TestParseCompilationOutput_EmptyContracts(t *testing.T) {
-	sc := &SolcCompiler{}
-
-	output := []byte(`{"contracts": {}}`)
-	_, err := sc.parseCompilationOutput(output, "")
-	assert.Error(t, err)
-}
-
-func TestParseCompilationOutput_InvalidJSON(t *testing.T) {
-	sc := &SolcCompiler{}
-
-	_, err := sc.parseCompilationOutput([]byte("not json"), "")
-	assert.Error(t, err)
-}
-
 // ========== parseStandardJsonOutput ==========
 
 func TestParseStandardJsonOutput(t *testing.T) {
@@ -442,6 +370,21 @@ func TestParseStandardJsonOutput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "runtimecode", result.Bytecode) // Should use deployedBytecode
 	assert.Contains(t, result.ABI, "transfer")
+}
+
+// Moved from TestParseCompilationOutput_EmptyContracts and _InvalidJSON.
+func TestParseStandardJsonOutput_EmptyContracts(t *testing.T) {
+	sc := &SolcCompiler{}
+
+	_, err := sc.parseStandardJsonOutput([]byte(`{"contracts": {}}`), "")
+	assert.ErrorIs(t, err, ErrContractNotFound)
+}
+
+func TestParseStandardJsonOutput_InvalidJSON(t *testing.T) {
+	sc := &SolcCompiler{}
+
+	_, err := sc.parseStandardJsonOutput([]byte("not json"), "")
+	assert.Error(t, err)
 }
 
 func TestParseStandardJsonOutput_CompilationError(t *testing.T) {

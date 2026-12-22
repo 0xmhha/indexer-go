@@ -457,6 +457,10 @@ verifier:
 - solc는 실행할 때마다 새로 만든 임시 디렉터리에서 돌고, 그 디렉터리는 끝나면 지운다. 그래서 임시 디렉터리(`TMPDIR`)에 쓸 수 있어야 한다. 다른 파일을 `import`하는 소스는 Standard JSON의 `sources`에 그 파일을 함께 넣는다.
 - `max_compilation_time`은 호출자가 마감을 주지 않아도 항상 적용된다. `evmVersion`은 알려진 이름만 받는다.
 - Etherscan 호환 `verifysourcecode`는 대기 중인 작업을 256개, 동시 컴파일을 2개로 제한한다. 넘으면 HTTP 429를 돌려준다. 끝난 작업은 1시간 뒤 사라진다.
+- 이미 검증된 주소의 `verifysourcecode` 요청은 `already verified`로 거절한다. 같은 주소의 작업이 진행 중이면 HTTP 409를 돌려준다.
+- 끝난 작업을 보관하는 개수에는 상한(대기 중인 작업을 합쳐 4,096개)이 있다. 넘으면 1시간이 지나지 않았어도 먼저 끝난 것부터 지운다.
+- 단일 소스는 Standard JSON으로 감싸 컴파일한다. `optimizationUsed`, `runs`(최적화를 켠 경우만), `evmversion`(Etherscan 호환 API만)을 적용한다. 소스가 Standard JSON이면 그 `settings`를 쓰고 이 값들은 쓰지 않는다.
+- 컨트랙트 이름(`contractname`)은 정확히 같아야 한다. 지정한 이름이 없거나 인터페이스처럼 실행 코드가 없으면 실패한다. Standard JSON에서 `file.sol:Name`의 파일 부분은 `sources`의 키와 정확히 같아야 한다. 단일 소스에서 `file.sol:Name`의 파일 부분은 무시한다. 이름을 비우면 실행 코드가 있는 컨트랙트가 하나일 때만 그것을 고르고, 둘 이상이면 이름을 지정하라는 오류를 돌려준다.
 
 ### EventBus
 
