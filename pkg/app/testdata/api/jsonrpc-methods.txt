@@ -33,6 +33,7 @@ getERC721Transfer
 getERC721TransfersByAddress
 getERC721TransfersByToken
 getExecutionAccount
+getExecutionCalls
 getExecutionCode
 getExecutionStorage
 getInternalTransactions
@@ -62,6 +63,7 @@ getWBFTBlockExtra
 getWBFTBlockExtraByHash
 listContractABIs
 notification_cancel
+notification_checkExpressions
 notification_createSetting
 notification_deleteSetting
 notification_get
@@ -74,5 +76,3 @@ notification_retry
 notification_test
 notification_updateSetting
 setContractABI
-
-getExecutionCalls
