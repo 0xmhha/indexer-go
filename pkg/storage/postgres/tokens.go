@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/0xmhha/indexer-go/internal/storage/history"
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -353,5 +357,50 @@ func (s *TokenRepo) SearchTokens(ctx context.Context, query string, limit int) (
 	return pgx.CollectRows(rows, scanMetadata)
 }
 
-// TokenRepo implements the token ports (transfers, holders, metadata).
-type TokenRepo struct{ *Pool4Coordinator }
+// TokenRepo implements the token ports (transfers, holders, metadata) and
+// describes the tokens of balance reads.
+type TokenRepo struct {
+	*Pool4Coordinator
+
+	// mu guards the two sources below, which the application sets after the
+	// store is open. It is never held across a database or node call, so a
+	// slow node cannot stall a setter or, through it, other readers.
+	mu sync.RWMutex
+	// fetcher reads token metadata the store lacks from the node
+	// (SetTokenMetadataFetcher).
+	fetcher port.TokenMetadataFetcher
+	// known is the token metadata the chain profile defines
+	// (SetKnownTokens); nil for none. The map is replaced, never changed.
+	known map[common.Address]chains.KnownToken
+}
+
+// SetTokenMetadataFetcher sets where GetTokenBalances reads the metadata of
+// tokens the store has none for.
+func (s *TokenRepo) SetTokenMetadataFetcher(fetcher port.TokenMetadataFetcher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fetcher = fetcher
+}
+
+// SetKnownTokens sets the token metadata the chain profile defines, which
+// GetTokenBalances uses before stored metadata (storage.KnownTokensConfigurer).
+// The store keeps a copy, so the caller may change its map afterwards.
+func (s *TokenRepo) SetKnownTokens(known map[common.Address]chains.KnownToken) {
+	known = maps.Clone(known)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.known = known
+}
+
+// tokenSources returns the current sources of token metadata.
+func (s *TokenRepo) tokenSources() (map[common.Address]chains.KnownToken, port.TokenMetadataFetcher) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.known, s.fetcher
+}
+
+// describeToken fills in a token balance's metadata (history.DescribeToken).
+func (s *TokenRepo) describeToken(ctx context.Context, tb *port.TokenBalance) {
+	known, fetcher := s.tokenSources()
+	history.DescribeToken(ctx, tb, known, s, fetcher, s.logger)
+}
