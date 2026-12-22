@@ -531,7 +531,7 @@ func TestProcessVerification_NilVerifier(t *testing.T) {
 	job := &VerificationJob{GUID: "test", Status: "Pending"}
 	h.jobs["test"] = job
 
-	h.processVerification(job, common.HexToAddress("0x01"), "code", "Name", "v0.8.0", false, 200, "", "")
+	h.processVerification(job, common.HexToAddress("0x01"), "code", "Name", "v0.8.0", "", false, 200, "", "")
 
 	assert.Equal(t, "Fail", job.Status)
 	assert.Contains(t, job.Message, "Verifier not configured")
@@ -543,7 +543,7 @@ func TestProcessVerification_VerifyError(t *testing.T) {
 	job := &VerificationJob{GUID: "test", Status: "Pending"}
 	h.jobs["test"] = job
 
-	h.processVerification(job, common.HexToAddress("0x01"), "code", "Name", "v0.8.0", false, 200, "", "")
+	h.processVerification(job, common.HexToAddress("0x01"), "code", "Name", "v0.8.0", "", false, 200, "", "")
 
 	assert.Equal(t, "Fail", job.Status)
 }
@@ -554,7 +554,7 @@ func TestProcessVerification_BytecodeMismatch(t *testing.T) {
 	job := &VerificationJob{GUID: "test", Status: "Pending"}
 	h.jobs["test"] = job
 
-	h.processVerification(job, common.HexToAddress("0x01"), "code", "Name", "v0.8.0", false, 200, "", "")
+	h.processVerification(job, common.HexToAddress("0x01"), "code", "Name", "v0.8.0", "", false, 200, "", "")
 
 	assert.Equal(t, "Fail", job.Status)
 	assert.Contains(t, job.Message, "Bytecode mismatch")
@@ -568,7 +568,7 @@ func TestProcessVerification_Success(t *testing.T) {
 	h.jobs["test"] = job
 
 	addr := common.HexToAddress("0x1234567890abcdef1234567890abcdef12345678")
-	h.processVerification(job, addr, "contract Test {}", "path/to/file.sol:TestContract", "v0.8.19", true, 200, "", "MIT")
+	h.processVerification(job, addr, "contract Test {}", "path/to/file.sol:TestContract", "v0.8.19", "", true, 200, "", "MIT")
 
 	assert.Equal(t, "Pass", job.Status)
 
@@ -591,7 +591,7 @@ func TestProcessVerification_ContractNameExtraction(t *testing.T) {
 	addr := common.HexToAddress("0xabcdef1234567890abcdef1234567890abcdef12")
 
 	// Contract name with path format: "path/to/file.sol:MyContract"
-	h.processVerification(job, addr, "code", "contracts/Token.sol:MyToken", "v0.8.0", false, 200, "", "")
+	h.processVerification(job, addr, "code", "contracts/Token.sol:MyToken", "v0.8.0", "", false, 200, "", "")
 
 	stored := stor.verifications[addr]
 	require.NotNil(t, stored)

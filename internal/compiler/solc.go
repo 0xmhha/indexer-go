@@ -6,14 +6,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +35,58 @@ const (
 	maxSolcListBytes int64 = 8 << 20
 	// solcFileMode is the mode of an installed compiler binary.
 	solcFileMode os.FileMode = 0o755
+
+	// solidityLanguage is the standard json language of Solidity sources.
+	solidityLanguage = "Solidity"
+	// singleSourceFile names a single source inside the standard json input.
+	singleSourceFile = "contract.sol"
+	// contractNameSeparator splits "file.sol:Name".
+	contractNameSeparator = ":"
+	// defaultEVMVersionName is how Etherscan clients ask for solc's default.
+	defaultEVMVersionName = "default"
 )
+
+// singleSourceOutputs are what a verification needs of each contract. The
+// whole of deployedBytecode brings immutableReferences where solc has them,
+// without naming a field that older releases do not know.
+var singleSourceOutputs = []string{"abi", "metadata", "evm.deployedBytecode"}
+
+// standardInput is the part of solc's standard json input that wraps a single
+// source.
+type standardInput struct {
+	Language string                    `json:"language"`
+	Sources  map[string]standardSource `json:"sources"`
+	Settings standardSettings          `json:"settings"`
+}
+
+type standardSource struct {
+	Content string `json:"content"`
+}
+
+type standardSettings struct {
+	Optimizer       optimizerSettings              `json:"optimizer"`
+	EVMVersion      string                         `json:"evmVersion,omitempty"`
+	OutputSelection map[string]map[string][]string `json:"outputSelection"`
+}
+
+type optimizerSettings struct {
+	Enabled bool `json:"enabled"`
+	// Runs is absent when the optimizer is off, so that a value the request
+	// does not use cannot fail it.
+	Runs *int `json:"runs,omitempty"`
+}
+
+// outputContract is one contract of solc's standard json output.
+type outputContract struct {
+	Abi json.RawMessage `json:"abi"`
+	Evm struct {
+		DeployedBytecode struct {
+			Object              string                          `json:"object"`
+			ImmutableReferences map[string][]ImmutableReference `json:"immutableReferences"`
+		} `json:"deployedBytecode"`
+	} `json:"evm"`
+	Metadata string `json:"metadata"`
+}
 
 // versionRegex validates solc version strings (e.g., "0.8.20", "0.8.20+commit.a1b2c3d4")
 var versionRegex = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\+commit\.[0-9a-fA-F]+)?$`)
@@ -42,7 +96,7 @@ var versionRegex = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(\+commit\.[0-9a-f
 // delay the timeout error.
 const solcWaitDelay = time.Second
 
-// allowedEVMVersions lists the --evm-version values solc accepts. A value
+// allowedEVMVersions lists the evmVersion values solc accepts. A value
 // outside this set is refused before solc runs so a request cannot place an
 // arbitrary string into solc's option parsing. solc rejects versions it does
 // not support itself, so the list is not split per solc version.
@@ -126,35 +180,51 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 		return nil, err
 	}
 
-	// Check if source code is Standard JSON Input format
-	if s.isStandardJsonInput(opts.SourceCode) {
-		return s.compileWithStandardJson(ctx, solcPath, opts)
+	// A single source is wrapped in standard json, so that both forms of a
+	// request compile and are read the same way.
+	input := []byte(opts.SourceCode)
+	contractName := opts.ContractName
+	if !s.isStandardJsonInput(opts.SourceCode) {
+		if input, err = singleSourceInput(opts); err != nil {
+			return nil, err
+		}
+		// The requester does not know the file name chosen here.
+		contractName = contractName[strings.LastIndex(contractName, contractNameSeparator)+1:]
 	}
 
-	tmpDir, sourceFile, err := s.prepareSourceFile(opts.SourceCode)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	args := s.buildSolcArgs(opts, sourceFile)
-
-	compileCtx, cancel := s.createCompilationContext(ctx, opts)
-	defer cancel()
-
-	output, err := s.executeSolcCommand(compileCtx, tmpDir, solcPath, args)
+	output, err := s.runStandardJson(ctx, solcPath, input, opts)
 	if err != nil {
 		return nil, err
 	}
 
-	result, err := s.parseCompilationOutput(output, opts.ContractName)
+	result, err := s.parseStandardJsonOutput(output, contractName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse compilation output: %w", err)
+		return nil, err
 	}
-
 	result.CompilerVersion = opts.CompilerVersion
 
 	return result, nil
+}
+
+// singleSourceInput builds the standard json input of a single source.
+func singleSourceInput(opts *CompilationOptions) ([]byte, error) {
+	optimizer := optimizerSettings{Enabled: opts.OptimizationEnabled}
+	if opts.OptimizationEnabled {
+		optimizer.Runs = &opts.OptimizationRuns
+	}
+	input, err := json.Marshal(standardInput{
+		Language: solidityLanguage,
+		Sources:  map[string]standardSource{singleSourceFile: {Content: opts.SourceCode}},
+		Settings: standardSettings{
+			Optimizer:       optimizer,
+			EVMVersion:      opts.EVMVersion,
+			OutputSelection: map[string]map[string][]string{"*": {"*": singleSourceOutputs}},
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to build compiler input: %w", err)
+	}
+	return input, nil
 }
 
 // isStandardJsonInput checks if the source code is in Standard JSON Input format
@@ -167,8 +237,10 @@ func (s *SolcCompiler) isStandardJsonInput(sourceCode string) bool {
 	return strings.Contains(trimmed, `"language"`) && strings.Contains(trimmed, `"sources"`)
 }
 
-// compileWithStandardJson compiles using Standard JSON Input format
-func (s *SolcCompiler) compileWithStandardJson(ctx context.Context, solcPath string, opts *CompilationOptions) (*CompilationResult, error) {
+// runStandardJson runs solc on a standard json input and returns its standard
+// output. Warnings go to standard error and are left out of it. solcPath is
+// absolute.
+func (s *SolcCompiler) runStandardJson(ctx context.Context, solcPath string, input []byte, opts *CompilationOptions) ([]byte, error) {
 	workDir, err := newWorkDir()
 	if err != nil {
 		return nil, err
@@ -178,10 +250,9 @@ func (s *SolcCompiler) compileWithStandardJson(ctx context.Context, solcPath str
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
 	defer cancel()
 
-	// Execute solc with --standard-json flag
 	cmd := exec.CommandContext(compileCtx, solcPath, "--standard-json")
 	cmd.Dir = workDir // empty: sources come only from the input
-	cmd.Stdin = strings.NewReader(opts.SourceCode)
+	cmd.Stdin = bytes.NewReader(input)
 	cmd.WaitDelay = solcWaitDelay
 
 	output, err := cmd.Output()
@@ -189,14 +260,16 @@ func (s *SolcCompiler) compileWithStandardJson(ctx context.Context, solcPath str
 		if compileCtx.Err() == context.DeadlineExceeded {
 			return nil, ErrTimeout
 		}
-		// For standard-json, errors are usually in the output JSON
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("%w: %s", ErrCompilationFailed, string(exitErr.Stderr))
+		// Compilation errors are in the output; a failed exit explains
+		// itself on standard error.
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return nil, fmt.Errorf("%w: %s", ErrCompilationFailed, exitErr.Stderr)
 		}
-		return nil, fmt.Errorf("%w: %v", ErrCompilationFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrCompilationFailed, err)
 	}
 
-	return s.parseStandardJsonOutput(output, opts.ContractName)
+	return output, nil
 }
 
 // parseStandardJsonOutput parses the Standard JSON Output from solc
@@ -206,19 +279,7 @@ func (s *SolcCompiler) parseStandardJsonOutput(output []byte, contractName strin
 			Severity string `json:"severity"`
 			Message  string `json:"message"`
 		} `json:"errors"`
-		Contracts map[string]map[string]struct {
-			Abi json.RawMessage `json:"abi"`
-			Evm struct {
-				Bytecode struct {
-					Object string `json:"object"`
-				} `json:"bytecode"`
-				DeployedBytecode struct {
-					Object              string                          `json:"object"`
-					ImmutableReferences map[string][]ImmutableReference `json:"immutableReferences"`
-				} `json:"deployedBytecode"`
-			} `json:"evm"`
-			Metadata string `json:"metadata"`
-		} `json:"contracts"`
+		Contracts map[string]map[string]outputContract `json:"contracts"`
 	}
 
 	if err := json.Unmarshal(output, &jsonOutput); err != nil {
@@ -232,69 +293,69 @@ func (s *SolcCompiler) parseStandardJsonOutput(output []byte, contractName strin
 		}
 	}
 
-	if len(jsonOutput.Contracts) == 0 {
-		return nil, fmt.Errorf("no contracts found in compilation output")
+	contract, err := selectContract(jsonOutput.Contracts, contractName)
+	if err != nil {
+		return nil, err
 	}
 
-	// Helper function to convert ABI to string
-	abiToString := func(abi json.RawMessage) string {
-		if len(abi) == 0 {
-			return ""
-		}
-		return string(abi)
+	// The deployed (runtime) code is what a node returns for the address.
+	return &CompilationResult{
+		Bytecode:            contract.Evm.DeployedBytecode.Object,
+		ABI:                 string(contract.Abi),
+		Metadata:            contract.Metadata,
+		ImmutableReferences: contract.Evm.DeployedBytecode.ImmutableReferences,
+	}, nil
+}
+
+// selectContract picks the contract requested as "Name", "file.sol:Name" or
+// "" from contracts, keyed by file and then name. Interfaces and abstract
+// contracts have no runtime code, so they are never picked: there is nothing
+// to compare with a deployed contract. A name found in several files is taken
+// from the first of them in file order. Without a name the output must hold
+// exactly one contract with runtime code.
+func selectContract(contracts map[string]map[string]outputContract, requested string) (outputContract, error) {
+	if len(contracts) == 0 {
+		return outputContract{}, fmt.Errorf("%w: no contracts in compilation output", ErrContractNotFound)
 	}
 
-	// Parse contractName - it may be in "path/to/file.sol:ContractName" format
-	var targetFileName, targetContractName string
-	if contractName != "" {
-		if idx := strings.LastIndex(contractName, ":"); idx != -1 {
-			// Format: "src/tokens/wKRC.sol:wKRC"
-			targetFileName = contractName[:idx]
-			targetContractName = contractName[idx+1:]
-		} else {
-			// Just contract name
-			targetContractName = contractName
-		}
+	var wantFile string
+	wantName := requested
+	if i := strings.LastIndex(requested, contractNameSeparator); i >= 0 {
+		wantFile, wantName = requested[:i], requested[i+1:]
 	}
 
-	// Find the requested contract
-	for fileName, contracts := range jsonOutput.Contracts {
-		for name, contract := range contracts {
-			// If contract name is specified, match it
-			if targetContractName != "" {
-				// Match by exact contract name
-				if name != targetContractName {
-					continue
-				}
-				// If file name is also specified, match it too
-				if targetFileName != "" && fileName != targetFileName {
-					continue
-				}
+	var (
+		found      outputContract
+		deployable []string
+	)
+	for _, file := range slices.Sorted(maps.Keys(contracts)) {
+		for _, name := range slices.Sorted(maps.Keys(contracts[file])) {
+			contract := contracts[file][name]
+			if contract.Evm.DeployedBytecode.Object == "" {
+				continue
 			}
-			// Use deployedBytecode for verification (runtime code, not creation code)
-			return &CompilationResult{
-				Bytecode:            contract.Evm.DeployedBytecode.Object,
-				ABI:                 abiToString(contract.Abi),
-				Metadata:            contract.Metadata,
-				ImmutableReferences: contract.Evm.DeployedBytecode.ImmutableReferences,
-			}, nil
+			if name == wantName && (wantFile == "" || file == wantFile) {
+				return contract, nil
+			}
+			found = contract
+			// Names alone are ambiguous when there is more than one file.
+			if len(contracts) > 1 {
+				name = file + contractNameSeparator + name
+			}
+			deployable = append(deployable, name)
 		}
 	}
 
-	// If no specific contract found, return the first one
-	for _, contracts := range jsonOutput.Contracts {
-		for _, contract := range contracts {
-			// Use deployedBytecode for verification (runtime code, not creation code)
-			return &CompilationResult{
-				Bytecode:            contract.Evm.DeployedBytecode.Object,
-				ABI:                 abiToString(contract.Abi),
-				Metadata:            contract.Metadata,
-				ImmutableReferences: contract.Evm.DeployedBytecode.ImmutableReferences,
-			}, nil
-		}
+	available := strings.Join(deployable, ", ")
+	switch {
+	case requested != "":
+		return outputContract{}, fmt.Errorf("%w: %q, contracts with runtime code: %s", ErrContractNotFound, requested, available)
+	case len(deployable) == 0:
+		return outputContract{}, fmt.Errorf("%w: no contract with runtime code", ErrContractNotFound)
+	case len(deployable) > 1:
+		return outputContract{}, fmt.Errorf("%w: specify one of %s", ErrAmbiguousContract, available)
 	}
-
-	return nil, fmt.Errorf("contract %s not found in compilation output", contractName)
+	return found, nil
 }
 
 // validateCompilationOptions validates the compilation options
@@ -315,6 +376,16 @@ func (s *SolcCompiler) validateCompilationOptions(opts *CompilationOptions) erro
 		return err
 	}
 
+	// A standard json input carries its own settings; the other options
+	// apply to a single source only.
+	if s.isStandardJsonInput(opts.SourceCode) {
+		return nil
+	}
+
+	if opts.OptimizationEnabled && opts.OptimizationRuns < 0 {
+		return fmt.Errorf("%w: %d", ErrInvalidOptimizationRuns, opts.OptimizationRuns)
+	}
+
 	return validateEVMVersion(opts.EVMVersion)
 }
 
@@ -327,6 +398,22 @@ func validateEVMVersion(evmVersion string) error {
 		return fmt.Errorf("%w: %q", ErrInvalidEVMVersion, evmVersion)
 	}
 	return nil
+}
+
+// NormalizeEVMVersion turns an EVM version as a client spells it into the
+// spelling solc accepts, which is case sensitive. "default" becomes empty. An
+// unknown value is returned for validation to refuse.
+func NormalizeEVMVersion(evmVersion string) string {
+	evmVersion = strings.TrimSpace(evmVersion)
+	if strings.EqualFold(evmVersion, defaultEVMVersionName) {
+		return ""
+	}
+	for known := range allowedEVMVersions {
+		if strings.EqualFold(evmVersion, known) {
+			return known
+		}
+	}
+	return evmVersion
 }
 
 // NormalizeVersion normalizes a compiler version string to the canonical format.
@@ -382,8 +469,8 @@ func (s *SolcCompiler) ensureCompilerAvailable(ctx context.Context, version stri
 }
 
 // newWorkDir creates the empty directory one solc run uses. The path is
-// absolute even when TMPDIR is not, because solc runs inside the directory
-// and is given paths below it. The caller removes it.
+// absolute even when TMPDIR is not, so that it means the same from inside the
+// directory, where solc runs. The caller removes it.
 func newWorkDir() (string, error) {
 	tempRoot, err := filepath.Abs(os.TempDir())
 	if err != nil {
@@ -394,42 +481,6 @@ func newWorkDir() (string, error) {
 		return "", fmt.Errorf("failed to create temp directory: %w", err)
 	}
 	return dir, nil
-}
-
-// prepareSourceFile creates a temporary directory and writes the source code to a file
-func (s *SolcCompiler) prepareSourceFile(sourceCode string) (tmpDir string, sourceFile string, err error) {
-	tmpDir, err = newWorkDir()
-	if err != nil {
-		return "", "", err
-	}
-
-	sourceFile = filepath.Join(tmpDir, "contract.sol")
-	if err := os.WriteFile(sourceFile, []byte(sourceCode), 0644); err != nil {
-		_ = os.RemoveAll(tmpDir)
-		return "", "", fmt.Errorf("failed to write source file: %w", err)
-	}
-
-	return tmpDir, sourceFile, nil
-}
-
-// buildSolcArgs builds the solc command arguments
-func (s *SolcCompiler) buildSolcArgs(opts *CompilationOptions, sourceFile string) []string {
-	args := []string{
-		"--combined-json", "abi,bin,metadata",
-		"--optimize",
-	}
-
-	if opts.OptimizationEnabled {
-		args = append(args, "--optimize-runs", fmt.Sprintf("%d", opts.OptimizationRuns))
-	}
-
-	if opts.EVMVersion != "" {
-		args = append(args, "--evm-version", opts.EVMVersion)
-	}
-
-	args = append(args, sourceFile)
-
-	return args
 }
 
 // createCompilationContext creates the context a solc run uses. opts.Timeout,
@@ -443,81 +494,6 @@ func (s *SolcCompiler) createCompilationContext(ctx context.Context, opts *Compi
 	}
 
 	return context.WithTimeout(parent, time.Duration(s.config.MaxCompilationTime)*time.Second)
-}
-
-// executeSolcCommand executes the solc command in workDir, against which solc
-// resolves imports, and returns the output. solcPath is absolute.
-func (s *SolcCompiler) executeSolcCommand(ctx context.Context, workDir, solcPath string, args []string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, solcPath, args...)
-	cmd.Dir = workDir
-	cmd.WaitDelay = solcWaitDelay
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, ErrTimeout
-		}
-		return nil, fmt.Errorf("%w: %s", ErrCompilationFailed, string(output))
-	}
-
-	return output, nil
-}
-
-// parseCompilationOutput parses the solc JSON output
-func (s *SolcCompiler) parseCompilationOutput(output []byte, contractName string) (*CompilationResult, error) {
-	var jsonOutput struct {
-		Contracts map[string]struct {
-			Abi      json.RawMessage `json:"abi"`
-			Bin      string          `json:"bin"`
-			Metadata string          `json:"metadata"`
-		} `json:"contracts"`
-	}
-
-	if err := json.Unmarshal(output, &jsonOutput); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON output: %w", err)
-	}
-
-	if len(jsonOutput.Contracts) == 0 {
-		return nil, fmt.Errorf("no contracts found in compilation output")
-	}
-
-	// Helper function to convert ABI to string
-	abiToString := func(abi json.RawMessage) string {
-		if len(abi) == 0 {
-			return ""
-		}
-		// If it's already a string (quoted), unquote it
-		var strAbi string
-		if err := json.Unmarshal(abi, &strAbi); err == nil {
-			return strAbi
-		}
-		// Otherwise return raw JSON (array format)
-		return string(abi)
-	}
-
-	// If contract name is specified, find that specific contract
-	if contractName != "" {
-		for key, contract := range jsonOutput.Contracts {
-			if strings.Contains(key, contractName) {
-				return &CompilationResult{
-					Bytecode: contract.Bin,
-					ABI:      abiToString(contract.Abi),
-					Metadata: contract.Metadata,
-				}, nil
-			}
-		}
-		return nil, fmt.Errorf("contract %s not found in compilation output", contractName)
-	}
-
-	// Otherwise return the first contract
-	for _, contract := range jsonOutput.Contracts {
-		return &CompilationResult{
-			Bytecode: contract.Bin,
-			ABI:      abiToString(contract.Abi),
-			Metadata: contract.Metadata,
-		}, nil
-	}
-
-	return nil, fmt.Errorf("no contracts found")
 }
 
 // IsVersionAvailable checks if a compiler version is available

@@ -37,7 +37,7 @@ func TestCompileEnforcesMaxCompilationTime(t *testing.T) {
 		parent func() (context.Context, context.CancelFunc)
 		limit  time.Duration
 	}{
-		{"combined json, no caller deadline", timeoutTestSource, func() (context.Context, context.CancelFunc) {
+		{"single source, no caller deadline", timeoutTestSource, func() (context.Context, context.CancelFunc) {
 			return context.Background(), func() {}
 		}, maxElapsed},
 		{"standard json, no caller deadline", timeoutStdJSON, func() (context.Context, context.CancelFunc) {

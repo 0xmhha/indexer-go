@@ -23,8 +23,8 @@ exit 1
 `
 
 // TestSolcRunsInItsOwnDirectory: solc resolves imports against its working
-// directory, so each run gets a directory that holds nothing but the
-// submitted source, and that is removed afterwards. The bin directory is
+// directory, so each run gets an empty one, which is removed afterwards; the
+// input reaches solc on standard input. The bin directory is
 // relative, as the default configuration has it, and must still be found.
 func TestSolcRunsInItsOwnDirectory(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -33,10 +33,9 @@ func TestSolcRunsInItsOwnDirectory(t *testing.T) {
 	tests := []struct {
 		name   string
 		source string
-		want   []string
 	}{
-		{"single source", timeoutTestSource, []string{"contract.sol"}},
-		{"standard json", timeoutStdJSON, nil},
+		{"single source", timeoutTestSource},
+		{"standard json", timeoutStdJSON},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,7 +53,7 @@ func TestSolcRunsInItsOwnDirectory(t *testing.T) {
 			require.NoError(t, err, "solc did not run")
 			listing, err := os.ReadFile(filepath.Join("solc-bin", "ls"))
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, nonEmptyLines(string(listing)))
+			assert.Empty(t, string(listing))
 
 			workdir := strings.TrimSpace(string(dir))
 			resolved, err := filepath.EvalSymlinks(process)
@@ -65,10 +64,10 @@ func TestSolcRunsInItsOwnDirectory(t *testing.T) {
 	}
 }
 
-// TestSolcFindsSourceWithRelativeTempDir: the source file is still found when
-// TMPDIR is relative to the process's directory rather than to the one solc
-// runs in.
-func TestSolcFindsSourceWithRelativeTempDir(t *testing.T) {
+// TestSolcRunsWithRelativeTempDir: with a TMPDIR relative to the process's
+// directory the run still gets an absolute directory below it, and leaves
+// nothing there.
+func TestSolcRunsWithRelativeTempDir(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script stand-in for solc is not supported on windows")
 	}
@@ -77,26 +76,30 @@ func TestSolcFindsSourceWithRelativeTempDir(t *testing.T) {
 	t.Setenv("TMPDIR", "tmp")
 	sc, err := NewSolcCompiler(&Config{BinDir: "./solc-bin", MaxCompilationTime: 10})
 	require.NoError(t, err)
-	// The last argument is the source file; answer only if it can be read.
 	script := `#!/bin/sh
-for source; do :; done
-[ -r "$source" ] && echo '{"contracts":{"contract.sol:A":{"abi":[],"bin":"00"}}}'
+pwd -P > "$(dirname "$0")/pwd"
+cat > /dev/null
+echo '{"contracts":{"contract.sol":{"A":{"evm":{"deployedBytecode":{"object":"00"}}}}}}'
 `
 	require.NoError(t, os.WriteFile(sc.getCompilerPath("0.8.20"), []byte(script), 0o755))
 
-	_, err = sc.Compile(context.Background(), &CompilationOptions{SourceCode: timeoutTestSource, CompilerVersion: "0.8.20", ContractName: "A"})
+	_, err = sc.Compile(context.Background(), &CompilationOptions{SourceCode: timeoutTestSource, CompilerVersion: "0.8.20"})
 	require.NoError(t, err)
+
+	dir, err := os.ReadFile(filepath.Join("solc-bin", "pwd"))
+	require.NoError(t, err)
+	tempRoot, err := filepath.Abs("tmp")
+	require.NoError(t, err)
+	tempRoot, err = filepath.EvalSymlinks(tempRoot)
+	require.NoError(t, err)
+	assert.Equal(t, tempRoot, filepath.Dir(strings.TrimSpace(string(dir))))
+
+	workDir, err := newWorkDir()
+	require.NoError(t, err)
+	assert.True(t, filepath.IsAbs(workDir))
+	require.NoError(t, os.Remove(workDir))
+
 	left, err := os.ReadDir("tmp")
 	require.NoError(t, err)
 	assert.Empty(t, left, "the directory is removed after the run")
-}
-
-func nonEmptyLines(s string) []string {
-	var lines []string
-	for line := range strings.Lines(s) {
-		if line = strings.TrimSpace(line); line != "" {
-			lines = append(lines, line)
-		}
-	}
-	return lines
 }

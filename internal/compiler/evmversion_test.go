@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCompileRejectsUnknownEVMVersion(t *testing.T) {
@@ -42,4 +43,33 @@ func TestCompileRejectsUnknownEVMVersion(t *testing.T) {
 			assert.ErrorIs(t, err, ErrCompilerNotFound)
 		})
 	}
+}
+
+func TestNormalizeEVMVersion(t *testing.T) {
+	tests := []struct{ input, want string }{
+		{"", ""},
+		{"   ", ""},
+		{"default", ""},
+		{" Default ", ""},
+		{"paris", "paris"},
+		{" London\n", "london"},
+		{"TANGERINEWHISTLE", "tangerineWhistle"},
+		{"spuriousdragon", "spuriousDragon"},
+		{"bogus", "bogus"},
+		{"--allow-paths", "--allow-paths"},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, NormalizeEVMVersion(tt.input), "input %q", tt.input)
+	}
+}
+
+func TestCompileIgnoresEVMVersionForStandardJson(t *testing.T) {
+	solc := newStandInSolc(t, oneContractOutput, "", 0)
+
+	_, err := solc.compile(CompilationOptions{SourceCode: timeoutStdJSON, EVMVersion: "bogus"})
+
+	require.NoError(t, err)
+	got, ran := solc.input(t)
+	require.True(t, ran)
+	assert.Equal(t, timeoutStdJSON, got, "standard json carries its own settings and is passed as it is")
 }

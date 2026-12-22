@@ -23,6 +23,15 @@ var (
 	// ErrInvalidEVMVersion is returned when the EVM version is not in the allowed list
 	ErrInvalidEVMVersion = errors.New("invalid evm version")
 
+	// ErrInvalidOptimizationRuns is returned when the optimizer runs are negative
+	ErrInvalidOptimizationRuns = errors.New("invalid optimization runs")
+
+	// ErrContractNotFound is returned when the compilation output has no contract to choose
+	ErrContractNotFound = errors.New("contract not found in compilation output")
+
+	// ErrAmbiguousContract is returned when no name is given and several contracts could be meant
+	ErrAmbiguousContract = errors.New("contract name required")
+
 	// ErrChecksumMismatch is returned when a downloaded compiler does not match its published SHA-256
 	ErrChecksumMismatch = errors.New("compiler checksum mismatch")
 
