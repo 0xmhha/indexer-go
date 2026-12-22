@@ -37,7 +37,7 @@
 - [x] 변이 판별을 `Spec.Access`로 모은다(`methods.go:105`의 이름 검사를 없앤다). 스냅샷 면제 대상이 같다.
 - [x] `notification_*`와 ABI 설정, 삭제의 스코프 검사(`methods.go:117-132`)를 `RequiredScope` 검사로 옮긴다. 응답 코드 `-32001`, `-32002`가 같다(`methods_scope_test.go`).
 - [x] 어댑터 항목마다 기술자로 만든 최소 유효 요청이 `InvalidParams`가 아님을 확인하는 table-driven 테스트.
-- [ ] 메서드 목록 파일(`jsonrpc-methods.txt`)을 레지스트리에서 생성한다. `-update`로 갱신하고 평소에는 비교한다. `notification_checkExpressions`가 추가된다(사유를 기록).
+- [x] 메서드 목록 파일(`jsonrpc-methods.txt`)을 레지스트리에서 생성한다. `-update`로 갱신하고 평소에는 비교한다. `notification_checkExpressions`가 추가된다(사유를 기록). 서버는 이 메서드를 이미 제공했지만 손으로 적던 목록에 빠져 있었다. 옛 시험은 목록의 이름이 제공되는지만 봐서 알 수 없었다.
 - [x] 중복 이름 등록은 오류.
 - [x] `go test -race ./pkg/api/jsonrpc/... ./pkg/app -run 'TestMethodsStayServed'`.
 

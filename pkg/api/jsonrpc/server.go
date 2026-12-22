@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
@@ -42,6 +44,12 @@ func (s *Server) SetMaxFiltersPerClient(n int) { s.handler.filterManager.SetMaxF
 
 // Close stops the server's background work (the filter manager's cleanup).
 func (s *Server) Close() { s.handler.Close() }
+
+// MethodNames returns the names of the methods the server serves, sorted:
+// the built-in ones and those registered before the server was made.
+func (s *Server) MethodNames() []string {
+	return slices.Sorted(maps.Keys(s.handler.registry))
+}
 
 // ServeHTTP implements http.Handler
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
