@@ -125,7 +125,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - `/api`(etherscan) 요청 본문 상한 없음. P0-4의 본문 크기 항목에 포함한다 (P0-2 review).
 - `compiler.auto_download`가 켜져 있으면 공개 검증 요청으로 목록의 모든 solc 버전을 받게 할 수 있다 (P0-2 review).
 - (처리됨, `v2-p0-2/plan-single-source.md`) etherscan 경로가 폼의 `evmversion`을 무시한다 (P0-2 review).
-- V2-P0-2 재검토 권장: (앞의 둘은 처리됨, `v2-p0-2/plan-single-source.md`) 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. 메타데이터 블롭은 두 쪽 길이가 같을 때만 떼고 키 중복과 키별 값 형태를 검사한다.
+- V2-P0-2 재검토 권장: (앞의 둘은 처리됨, `v2-p0-2/plan-single-source.md`) 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. (처리됨, `v2-p0-2/plan-metadata-check.md`) 메타데이터 블롭의 키 중복과 키별 값 형태를 검사한다. 두 쪽 길이가 같을 때만 떼는 것은 컴파일 설정에 따라 정상 길이가 달라질 수 있어 하지 않는다.
 - V2-P6 연결 조건: GraphQL 검증 경로를 연결할 때 etherscan과 같은 대기 잡 집합이나 조건부 저장 포트를 써야 같은 주소의 동시 검증이 서로 덮어쓰지 않는다.
 - V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
 - (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.

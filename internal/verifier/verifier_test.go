@@ -227,7 +227,8 @@ func TestCompareBytecode_ConstructorArgs_Ignored(t *testing.T) {
 
 func TestMaskImmutablePositions_NoRefs(t *testing.T) {
 	v := &ContractVerifier{config: &Config{}}
-	result := v.maskImmutablePositions("6080604052", nil)
+	result, err := v.maskImmutablePositions("6080604052", nil)
+	require.NoError(t, err)
 	assert.Equal(t, "6080604052", result)
 }
 
@@ -242,7 +243,8 @@ func TestMaskImmutablePositions_WithRefs(t *testing.T) {
 		},
 	}
 
-	result := v.maskImmutablePositions(bytecode, refs)
+	result, err := v.maskImmutablePositions(bytecode, refs)
+	require.NoError(t, err)
 	// Positions 4-9 should be masked with 'X'
 	assert.Equal(t, "6080XXXXXX3480156000e0", result)
 }
@@ -257,8 +259,8 @@ func TestMaskImmutablePositions_OutOfBounds(t *testing.T) {
 		},
 	}
 
-	result := v.maskImmutablePositions(bytecode, refs)
-	assert.Equal(t, "608060", result) // unchanged
+	_, err := v.maskImmutablePositions(bytecode, refs)
+	assert.ErrorIs(t, err, ErrInvalidImmutableReference)
 }
 
 func TestMaskImmutablePositions_PartialOutOfBounds(t *testing.T) {
@@ -271,9 +273,8 @@ func TestMaskImmutablePositions_PartialOutOfBounds(t *testing.T) {
 		},
 	}
 
-	result := v.maskImmutablePositions(bytecode, refs)
-	// From hex offset 6 to end should be masked
-	assert.Equal(t, "608060XXXX", result)
+	_, err := v.maskImmutablePositions(bytecode, refs)
+	assert.ErrorIs(t, err, ErrInvalidImmutableReference)
 }
 
 func TestMaskImmutablePositions_MultipleRefs(t *testing.T) {
@@ -285,7 +286,8 @@ func TestMaskImmutablePositions_MultipleRefs(t *testing.T) {
 		"2": {{Start: 5, Length: 2}}, // hex 10-13
 	}
 
-	result := v.maskImmutablePositions(bytecode, refs)
+	result, err := v.maskImmutablePositions(bytecode, refs)
+	require.NoError(t, err)
 	assert.Equal(t, "XXXX604052XXXX15600e", result)
 }
 
