@@ -83,7 +83,7 @@ func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, sel Sele
 
 	// Register first, so no live event is missed while the outbox is
 	// checked and read; live events wait in pending.
-	s := &subscription{conn: c, id: id, topic: topicName, match: sel.Match, keys: uniqueKeys(sel.Keys), next: from, catching: true}
+	s := &subscription{conn: c, id: id, topic: topicName, match: sel.Match, keys: indexKeys(sel.Keys), next: from, catching: true}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err

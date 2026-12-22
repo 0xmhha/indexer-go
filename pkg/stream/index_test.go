@@ -188,6 +188,54 @@ func TestIndexChangesCostTheirBuckets(t *testing.T) {
 	require.Len(t, x.byKey, 1, "empty buckets are deleted")
 }
 
+// TestManyKeysAreNotIndexed limits what registering and removing one
+// subscription costs: past maxKeys it is tried for every event instead.
+func TestManyKeysAreNotIndexed(t *testing.T) {
+	e := newKeyedEngine(t, 0)
+	c := e.Connect()
+	keys := make([]Key, 0, maxKeys+2)
+	for i := range uint64(maxKeys) {
+		keys = append(keys, numberKey(i))
+	}
+	keys = append(keys, numberKey(0)) // a repeat does not count
+	require.NoError(t, c.Subscribe("most", "blocks", Selector{Keys: keys}, 0))
+	require.Equal(t, 1, e.Stats().Keyed)
+	keys = append(keys, numberKey(maxKeys))
+	require.NoError(t, c.Subscribe("more", "blocks", Selector{Keys: keys}, 0))
+	require.Equal(t, 1, e.Stats().Keyed)
+	require.Equal(t, 2, e.Stats().Subscriptions)
+
+	e.Publish(blockEvent(maxKeys, 0))
+	require.Equal(t, []string{"more"}, subs(t, c))
+	e.Publish(blockEvent(maxKeys-1, 0))
+	require.Equal(t, []string{"most", "more"}, subs(t, c))
+	c.Close()
+	requireEmptyIndex(t, e)
+}
+
+// TestCandidatesAreStable holds a publisher's candidates while subscriptions
+// of the same bucket and of the list without keys come and go.
+func TestCandidatesAreStable(t *testing.T) {
+	for name, sel := range map[string]Selector{"keyed": {Keys: []Key{numberKey(1)}}, "plain": {}} {
+		t.Run(name, func(t *testing.T) {
+			e := newKeyedEngine(t, 0)
+			c := e.Connect()
+			for i := range 5 {
+				require.NoError(t, c.Subscribe(strconv.Itoa(i), "blocks", sel, 0))
+			}
+			got := (*e.index.Load())[events.EventTypeBlock].candidates(blockEvent(1, 0))
+			require.Len(t, got, 5)
+			want := append([]*subscription(nil), got...)
+			c.Unsubscribe("1")
+			for i := range 20 {
+				require.NoError(t, c.Subscribe("new"+strconv.Itoa(i), "blocks", sel, 0))
+				c.Unsubscribe(strconv.Itoa(i))
+			}
+			require.Equal(t, want, got)
+		})
+	}
+}
+
 func TestIndexIsEmptyAfterEveryEnd(t *testing.T) {
 	subscribe := func(t *testing.T, c *Conn) {
 		require.NoError(t, c.Subscribe("plain", "blocks", Selector{}, 0))

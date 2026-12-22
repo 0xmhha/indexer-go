@@ -294,6 +294,24 @@ func TestSubscriptionFiltersAreKeyed(t *testing.T) {
 
 // TestTopicKeysAreByPosition: a topic asked for at one position is not found
 // in a log that has it at another.
+// TestUnexpectedKindsAreNotKeyed: what the key functions do not know is left
+// to Match.
+func TestUnexpectedKindsAreNotKeyed(t *testing.T) {
+	for _, eventType := range []events.EventType{events.EventTypeLog, events.EventTypeTransaction, sourcedKind} {
+		for name, ev := range map[string]events.Event{
+			"another kind": &events.BlockEvent{},
+			"no log":       &events.LogEvent{},
+			"typed nil":    (*sourced)(nil),
+		} {
+			keys, known := eventKeys(eventType)(ev)
+			require.False(t, known, "%s: %s", eventType, name)
+			require.Empty(t, keys)
+		}
+	}
+	sel := subscriptionSelector(sourcedKind, &events.Filter{CustomData: map[string]interface{}{"eventTypes": "Mint"}})
+	require.Empty(t, sel.Keys)
+}
+
 func TestTopicKeysAreByPosition(t *testing.T) {
 	topic, other := topicPool[1], topicPool[2]
 	filter, err := buildLogFilter(map[string]interface{}{"topics": []interface{}{nil, topic.Hex()}})

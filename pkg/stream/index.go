@@ -1,7 +1,6 @@
 package stream
 
 import (
-	"cmp"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -19,6 +18,12 @@ import (
 // Lock order: Engine.pubMu, Engine.mu, typeIndex.mu. Conn.mu is taken with
 // Engine.pubMu or Engine.mu held, never with typeIndex.mu.
 
+// maxKeys is the most keys a subscription is indexed by. Removing one
+// rebuilds the bucket of each of its keys, with changes and publishing of the
+// type held up meanwhile. A subscription with more keys is tried for every
+// event, like one without.
+const maxKeys = 16
+
 // Key is one value of an event that a subscription can ask for. Field says
 // what Value is, so that equal bytes of different fields stay apart; both
 // are the caller's to define.
@@ -34,8 +39,8 @@ type KeyFunc func(events.Event) ([]Key, bool)
 // Selector selects the events of a subscription.
 type Selector struct {
 	// Keys narrows the events tried: an event Match accepts must have at
-	// least one of them (by the type's KeyFunc). Empty: every event is
-	// tried.
+	// least one of them (by the type's KeyFunc). Empty, or more than
+	// maxKeys: every event is tried.
 	Keys []Key
 	// Match returns true for the events to receive; nil receives all that
 	// are tried.
@@ -43,8 +48,9 @@ type Selector struct {
 }
 
 // typeIndex holds one event type's subscriptions. Every slice in it is
-// ordered by registration and is replaced, never changed in place, so a
-// publisher reads it after releasing mu.
+// ordered by registration. Adding writes only past the end of the newest
+// slice and removing makes a new one, so the elements of a slice never change
+// and a publisher reads it after releasing mu.
 type typeIndex struct {
 	keys atomic.Pointer[KeyFunc]
 	// keyed counts the subscriptions in byKey, each once.
@@ -66,12 +72,12 @@ func (x *typeIndex) add(s *subscription) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if len(s.keys) == 0 {
-		next := append(slices.Clip(*x.plain.Load()), s)
+		next := append(*x.plain.Load(), s)
 		x.plain.Store(&next)
 		return
 	}
 	for _, k := range s.keys {
-		x.byKey[k] = append(slices.Clip(x.byKey[k]), s)
+		x.byKey[k] = append(x.byKey[k], s)
 	}
 	x.keyed.Add(1)
 }
@@ -135,15 +141,38 @@ func (x *typeIndex) candidates(ev events.Event) []*subscription {
 	}
 	x.mu.RUnlock()
 
-	switch len(found) {
-	case 0:
+	if len(found) == 0 {
 		return nil
-	case 1:
-		return found[0]
 	}
-	all := slices.Concat(found...)
-	slices.SortFunc(all, func(a, b *subscription) int { return cmp.Compare(a.order, b.order) })
-	return slices.Compact(all) // one under several keys is delivered once
+	for len(found) > 1 { // merge pairs, so that many buckets stay cheap
+		merged := found[:0]
+		for pair := range slices.Chunk(found, 2) {
+			if len(pair) == 2 {
+				merged = append(merged, merge(pair[0], pair[1]))
+			} else {
+				merged = append(merged, pair[0])
+			}
+		}
+		found = merged
+	}
+	return found[0]
+}
+
+// merge returns the subscriptions of two slices ordered by registration, in
+// that order; one in both, under two of its keys, is there once.
+func merge(a, b []*subscription) []*subscription {
+	out := make([]*subscription, 0, len(a)+len(b))
+	for len(a) > 0 && len(b) > 0 {
+		switch {
+		case a[0].order < b[0].order:
+			out, a = append(out, a[0]), a[1:]
+		case a[0].order > b[0].order:
+			out, b = append(out, b[0]), b[1:]
+		default:
+			out, a, b = append(out, a[0]), a[1:], b[1:]
+		}
+	}
+	return append(append(out, a...), b...)
 }
 
 // SetKeys sets the key function of an event type's subscriptions. Set it
@@ -217,15 +246,19 @@ func (e *Engine) unregister(subs ...*subscription) {
 	}
 }
 
-// uniqueKeys returns a copy of keys without repeats.
-func uniqueKeys(keys []Key) []Key {
+// indexKeys returns a copy of keys without repeats, or nil when they are more
+// than maxKeys.
+func indexKeys(keys []Key) []Key {
 	if len(keys) == 0 {
 		return nil
 	}
-	seen := make(map[Key]struct{}, len(keys))
-	out := make([]Key, 0, len(keys))
+	seen := make(map[Key]struct{}, min(len(keys), maxKeys))
+	out := make([]Key, 0, min(len(keys), maxKeys))
 	for _, k := range keys {
 		if _, ok := seen[k]; !ok {
+			if len(out) == maxKeys {
+				return nil
+			}
 			seen[k] = struct{}{}
 			out = append(out, k)
 		}

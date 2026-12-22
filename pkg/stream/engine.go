@@ -330,7 +330,7 @@ func (c *Conn) Subscribe(id, topicName string, sel Selector, replay int) error {
 		return fmt.Errorf("%w: %q", ErrUnknownTopic, topicName)
 	}
 	match := sel.Match
-	s := &subscription{conn: c, id: id, topic: topicName, match: match, keys: uniqueKeys(sel.Keys)}
+	s := &subscription{conn: c, id: id, topic: topicName, match: match, keys: indexKeys(sel.Keys)}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err
