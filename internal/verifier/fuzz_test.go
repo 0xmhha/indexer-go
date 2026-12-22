@@ -68,8 +68,12 @@ func FuzzImmutableReferences(f *testing.F) {
 	f.Fuzz(func(t *testing.T, deployed, compiled string, start, length int) {
 		refs := oneRef(start, length)
 		// Any input gives a result or an error, never a panic.
-		if match, err := v.CompareBytecodeWithImmutables(deployed, compiled, refs); match && err != nil {
-			t.Fatalf("match with error: %v", err)
+		for _, metadataAppended := range []bool{true, false} {
+			compilation := appended(compiled, refs)
+			compilation.MetadataAppended = metadataAppended
+			if match, err := v.CompareBytecodeWithImmutables(deployed, compilation); match && err != nil {
+				t.Fatalf("match with error: %v", err)
+			}
 		}
 		masked, err := v.maskImmutablePositions(compiled, refs)
 		if err != nil {

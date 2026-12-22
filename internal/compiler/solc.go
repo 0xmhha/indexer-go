@@ -51,7 +51,7 @@ const (
 // singleSourceOutputs are what a verification needs of each contract. The
 // whole of deployedBytecode brings immutableReferences where solc has them,
 // without naming a field that older releases do not know.
-var singleSourceOutputs = []string{"abi", "metadata", "evm.deployedBytecode"}
+var singleSourceOutputs = []string{"abi", metadataOutput, "evm.deployedBytecode"}
 
 // standardInput is the part of solc's standard json input that wraps a single
 // source.
@@ -187,7 +187,9 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 	// request compile and are read the same way.
 	input := []byte(opts.SourceCode)
 	contractName := opts.ContractName
-	if !s.isStandardJsonInput(opts.SourceCode) {
+	if s.isStandardJsonInput(opts.SourceCode) {
+		input = withMetadataSelected(input)
+	} else {
 		if input, err = singleSourceInput(opts); err != nil {
 			return nil, err
 		}
@@ -306,6 +308,7 @@ func (s *SolcCompiler) parseStandardJsonOutput(output []byte, contractName strin
 		Bytecode:            contract.Evm.DeployedBytecode.Object,
 		ABI:                 string(contract.Abi),
 		Metadata:            contract.Metadata,
+		MetadataAppended:    metadataAppended(contract.Metadata),
 		ImmutableReferences: contract.Evm.DeployedBytecode.ImmutableReferences,
 	}, nil
 }

@@ -78,7 +78,8 @@ type Verifier interface {
 	// GetDeployedBytecode retrieves the deployed bytecode for an address
 	GetDeployedBytecode(ctx context.Context, address common.Address) (string, error)
 
-	// CompareBytecode compares deployed and compiled bytecode
+	// CompareBytecode compares deployed and compiled bytecode. It is for code
+	// that ends with appended metadata; Verify does not use it.
 	CompareBytecode(deployed, compiled, constructorArgs string) (bool, error)
 
 	// Close releases verifier resources
@@ -94,8 +95,8 @@ type Config struct {
 	EthClient *ethclient.Client
 
 	// AllowMetadataVariance allows metadata hash differences in
-	// CompareBytecode. Verify does not read it: it always ignores the
-	// metadata, through CompareBytecodeWithImmutables.
+	// CompareBytecode. Verify does not read it: it always ignores the metadata
+	// the compiler appended, through CompareBytecodeWithImmutables.
 	AllowMetadataVariance bool
 }
 
@@ -185,7 +186,7 @@ func (v *ContractVerifier) Verify(ctx context.Context, req *VerificationRequest)
 	result.Metadata = compileResult.Metadata
 
 	// Compare bytecode with immutable references support
-	match, err := v.CompareBytecodeWithImmutables(deployedBytecode, compileResult.Bytecode, compileResult.ImmutableReferences)
+	match, err := v.CompareBytecodeWithImmutables(deployedBytecode, compileResult)
 	if err != nil {
 		result.Error = err
 		return result, err
@@ -214,6 +215,10 @@ func (v *ContractVerifier) GetDeployedBytecode(ctx context.Context, address comm
 // Note: eth_getCode returns runtime bytecode, which does NOT include constructor arguments.
 // Constructor arguments are only in creation bytecode (deployment transaction).
 // Therefore, we compare runtime bytecode directly without removing constructor args.
+//
+// It cannot tell whether the compiler appended metadata, so with
+// AllowMetadataVariance it is only for code that does end with it. Use
+// CompareBytecodeWithImmutables with a compilation result otherwise.
 func (v *ContractVerifier) CompareBytecode(deployed, compiled, constructorArgs string) (bool, error) {
 	// Remove 0x prefix if present
 	deployed = strings.TrimPrefix(deployed, "0x")
@@ -234,48 +239,54 @@ func (v *ContractVerifier) CompareBytecode(deployed, compiled, constructorArgs s
 	return false, nil
 }
 
-// CompareBytecodeWithImmutables compares bytecode accounting for immutable
-// variable differences: immutable values are written into the code at
-// deployment, so deployed and compiled code differ at those positions.
+// CompareBytecodeWithImmutables compares deployed bytecode with a compilation,
+// accounting for immutable variable differences: immutable values are written
+// into the code at deployment, so deployed and compiled code differ at those
+// positions.
 //
-// Identical code matches. Otherwise the metadata is ignored, and with
-// immutable references the listed bytes are ignored too. It returns
-// ErrInvalidImmutableReference when a reference is empty or not inside the
-// code without its metadata. References are looked at only when both codes are
-// whole bytes and equally long without metadata; anything else is a mismatch.
-func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed, compiled string, immutableRefs map[string][]compiler.ImmutableReference) (bool, error) {
+// Identical code matches. Otherwise the metadata is ignored if the compiler
+// appended it, and with immutable references the listed bytes are ignored too.
+// It returns ErrInvalidImmutableReference when a reference is empty or not
+// inside the compared code. References are looked at only when both codes are
+// whole bytes and equally long; anything else is a mismatch.
+func (v *ContractVerifier) CompareBytecodeWithImmutables(deployed string, compiled *compiler.CompilationResult) (bool, error) {
 	deployed = strings.TrimPrefix(deployed, "0x")
-	compiled = strings.TrimPrefix(compiled, "0x")
+	compiledCode := strings.TrimPrefix(compiled.Bytecode, "0x")
+	immutableRefs := compiled.ImmutableReferences
 
 	// Direct comparison first
-	if deployed == compiled {
+	if deployed == compiledCode {
 		return true, nil
 	}
 
-	// Without immutable references only the metadata may differ
+	// What is compared: without appended metadata, or else the whole code,
+	// whose end is then the contract's own even when it looks like metadata.
+	comparedDeployed, comparedCompiled := deployed, compiledCode
+	if compiled.MetadataAppended {
+		comparedDeployed, comparedCompiled = v.stripMetadata(deployed), v.stripMetadata(compiledCode)
+	}
+
+	// Without immutable references the compared code must be equal
 	if len(immutableRefs) == 0 {
-		return v.compareBytecodeWithoutMetadata(deployed, compiled)
+		return comparedDeployed == comparedCompiled, nil
 	}
 
 	// Positions count bytes, so they mean nothing in half a byte.
-	if len(deployed)%hexCharsPerByte != 0 || len(compiled)%hexCharsPerByte != 0 {
+	if len(deployed)%hexCharsPerByte != 0 || len(compiledCode)%hexCharsPerByte != 0 {
 		return false, nil
 	}
-
-	deployedWithoutMeta := v.stripMetadata(deployed)
-	compiledWithoutMeta := v.stripMetadata(compiled)
 
 	// Checked before the positions: code of another length is other code,
 	// not a broken reference.
-	if len(deployedWithoutMeta) != len(compiledWithoutMeta) {
+	if len(comparedDeployed) != len(comparedCompiled) {
 		return false, nil
 	}
 
-	deployedMasked, err := v.maskImmutablePositions(deployedWithoutMeta, immutableRefs)
+	deployedMasked, err := v.maskImmutablePositions(comparedDeployed, immutableRefs)
 	if err != nil {
 		return false, fmt.Errorf("mask immutable values: %w", err)
 	}
-	compiledMasked, err := v.maskImmutablePositions(compiledWithoutMeta, immutableRefs)
+	compiledMasked, err := v.maskImmutablePositions(comparedCompiled, immutableRefs)
 	if err != nil {
 		return false, fmt.Errorf("mask immutable values: %w", err)
 	}
