@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/notifications"
@@ -16,6 +17,16 @@ import (
 type Server struct {
 	handler *Handler
 	logger  *zap.Logger
+
+	// The options below are off on the /rpc and /chains/{id}/rpc paths, whose
+	// answers existing clients depend on.
+
+	// silentNotifications leaves a request without an id unanswered, as
+	// JSON-RPC 2.0 asks; its method still runs.
+	silentNotifications bool
+	// explicitNullResult writes "result": null for a method that succeeds
+	// with no value, instead of leaving the member out.
+	explicitNullResult bool
 }
 
 // NewServer creates a new JSON-RPC server
@@ -81,28 +92,12 @@ func (s *Server) handleSingleRequest(w http.ResponseWriter, r *http.Request, bod
 		return
 	}
 
-	// Validate JSON-RPC version
-	if req.JSONRPC != "2.0" {
-		s.writeErrorResponse(w, req.ID, NewError(InvalidRequest, "invalid jsonrpc version", nil))
+	resp, answered := s.answer(r.Context(), &req)
+	if !answered {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-
-	// Validate method
-	if req.Method == "" {
-		s.writeErrorResponse(w, req.ID, NewError(InvalidRequest, "missing method", nil))
-		return
-	}
-
-	// Execute method
-	ctx := r.Context()
-	result, rpcErr := s.handler.HandleMethod(ctx, req.Method, req.Params)
-
-	// Write response
-	if rpcErr != nil {
-		s.writeErrorResponse(w, req.ID, rpcErr)
-	} else {
-		s.writeSuccessResponse(w, req.ID, result)
-	}
+	s.writeResponse(w, resp)
 }
 
 // handleBatchRequest handles a batch of JSON-RPC requests
@@ -142,31 +137,20 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 
 	responses := make(BatchResponse, 0, len(batch))
 
-	for _, req := range batch {
+	for i := range batch {
 		if ctx.Err() != nil {
 			// The client left: stop working and write nothing.
 			return
 		}
-		// Validate JSON-RPC version
-		if req.JSONRPC != "2.0" {
-			responses = append(responses, *NewErrorResponse(req.ID, NewError(InvalidRequest, "invalid jsonrpc version", nil)))
-			continue
+		if resp, answered := s.answer(ctx, &batch[i]); answered {
+			responses = append(responses, *resp)
 		}
+	}
 
-		// Validate method
-		if req.Method == "" {
-			responses = append(responses, *NewErrorResponse(req.ID, NewError(InvalidRequest, "missing method", nil)))
-			continue
-		}
-
-		// Execute method
-		result, rpcErr := s.handler.HandleMethod(ctx, req.Method, req.Params)
-
-		if rpcErr != nil {
-			responses = append(responses, *NewErrorResponse(req.ID, rpcErr))
-		} else {
-			responses = append(responses, *NewResponse(req.ID, result))
-		}
+	if len(responses) == 0 {
+		// Only notifications: there is nothing to say, not even "[]".
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
 
 	// Write batch response
@@ -188,9 +172,55 @@ func (s *Server) writeBatchRateLimited(w http.ResponseWriter) {
 	}
 }
 
-// writeSuccessResponse writes a successful JSON-RPC response
-func (s *Server) writeSuccessResponse(w http.ResponseWriter, id interface{}, result interface{}) {
-	resp := NewResponse(id, result)
+// answer runs one request of a single or batch call and returns its response.
+// It returns false for a notification that is to be left unanswered; an
+// invalid request object is not a notification and is always answered.
+func (s *Server) answer(ctx context.Context, req *Request) (*Response, bool) {
+	id := responseID(req.ID)
+	if req.JSONRPC != "2.0" {
+		return NewErrorResponse(id, NewError(InvalidRequest, "invalid jsonrpc version", nil)), true
+	}
+	if req.Method == "" {
+		return NewErrorResponse(id, NewError(InvalidRequest, "missing method", nil)), true
+	}
+
+	result, rpcErr := s.handler.HandleMethod(ctx, req.Method, req.Params)
+
+	switch {
+	case s.silentNotifications && req.ID == nil:
+		return nil, false
+	case rpcErr != nil:
+		return NewErrorResponse(id, rpcErr), true
+	case result == nil && s.explicitNullResult:
+		return NewResponse(id, json.RawMessage("null")), true
+	default:
+		return NewResponse(id, result), true
+	}
+}
+
+// responseID returns the value that puts a request's id into its response.
+// Strings and numbers are the client's own bytes, so that a number keeps its
+// digits and form. Ids of a type JSON-RPC 2.0 forbids (object, array,
+// boolean) are decoded and encoded again unless a number in them is out of
+// float64's range, and so is a string that is not valid UTF-8, to keep the
+// response valid JSON.
+func responseID(raw json.RawMessage) interface{} {
+	if len(raw) == 0 {
+		return nil
+	}
+	switch {
+	case raw[0] == '{', raw[0] == '[', raw[0] == 't', raw[0] == 'f', !utf8.Valid(raw):
+		var id interface{}
+		if err := json.Unmarshal(raw, &id); err != nil {
+			return raw // a number inside is out of float64's range
+		}
+		return id
+	}
+	return raw
+}
+
+// writeResponse writes one JSON-RPC response; errors are 200 OK too.
+func (s *Server) writeResponse(w http.ResponseWriter, resp *Response) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
@@ -200,12 +230,7 @@ func (s *Server) writeSuccessResponse(w http.ResponseWriter, id interface{}, res
 
 // writeErrorResponse writes an error JSON-RPC response
 func (s *Server) writeErrorResponse(w http.ResponseWriter, id interface{}, rpcErr *Error) {
-	resp := NewErrorResponse(id, rpcErr)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK) // JSON-RPC errors still return 200 OK
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
-		s.logger.Error("failed to encode error response", zap.Error(err))
-	}
+	s.writeResponse(w, NewErrorResponse(id, rpcErr))
 }
 
 // HandleMethodDirect directly handles a method call (for testing)

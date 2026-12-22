@@ -10,7 +10,9 @@ type Request struct {
 	JSONRPC string          `json:"jsonrpc"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params,omitempty"`
-	ID      interface{}     `json:"id"`
+	// ID is the id as the client wrote it: nil when the request has none,
+	// "null" when it is null.
+	ID json.RawMessage `json:"id"`
 }
 
 // Response represents a JSON-RPC 2.0 response
