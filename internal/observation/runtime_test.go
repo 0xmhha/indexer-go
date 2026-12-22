@@ -270,6 +270,11 @@ func TestObservationFailingSinkKeepsStableDeadLetter(t *testing.T) {
 			h.ticks <- h.now()
 		}
 	}
+	// The sink reports an attempt before its result is stored, and Stop
+	// cancels that write. The tick channel holds one tick, so the second send
+	// returns only once the loop is done with the last attempt.
+	h.ticks <- h.now()
+	h.ticks <- h.now()
 	h.r.Stop()
 	require.Len(t, store.snapshot.Deliveries, 1)
 	require.True(t, store.snapshot.Deliveries[0].Dead)
