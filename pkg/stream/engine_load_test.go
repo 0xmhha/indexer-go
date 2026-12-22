@@ -62,7 +62,7 @@ func runEngineLoad(t *testing.T, fast, slow, n, rate, buffer int) loadResult {
 	samples := make([][]time.Duration, fast)
 	for i := 0; i < fast; i++ {
 		c := e.Connect()
-		require.NoError(t, c.Subscribe("1", "newBlock", nil, 0))
+		require.NoError(t, c.Subscribe("1", "newBlock", Selector{}, 0))
 		wg.Add(1)
 		go func(i int, c *Conn) {
 			defer wg.Done()
@@ -93,7 +93,7 @@ func runEngineLoad(t *testing.T, fast, slow, n, rate, buffer int) loadResult {
 	slowConns := make([]*Conn, slow)
 	for i := range slowConns {
 		slowConns[i] = e.Connect()
-		require.NoError(t, slowConns[i].Subscribe("1", "newBlock", nil, 0))
+		require.NoError(t, slowConns[i].Subscribe("1", "newBlock", Selector{}, 0))
 	}
 	require.Equal(t, fast+slow, e.Stats().Subscriptions)
 

@@ -65,7 +65,7 @@ const resumeBatch = 256
 // once and in order. A from beyond the last event starts there. It fails
 // with *TooOldError when the outbox no longer holds the events from from.
 // The outbox is read in the background; ctx ends that reading early.
-func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, match func(events.Event) bool, from uint64) error {
+func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, sel Selector, from uint64) error {
 	e := c.engine
 	src := e.outbox.Load()
 	if src == nil {
@@ -83,7 +83,7 @@ func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, match fu
 
 	// Register first, so no live event is missed while the outbox is
 	// checked and read; live events wait in pending.
-	s := &subscription{conn: c, id: id, topic: topicName, match: match, next: from, catching: true}
+	s := &subscription{conn: c, id: id, topic: topicName, match: sel.Match, keys: uniqueKeys(sel.Keys), next: from, catching: true}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err
@@ -96,9 +96,7 @@ func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, match fu
 	}
 	c.subs[id] = s
 	c.mu.Unlock()
-	e.mu.Lock()
-	e.add(s, t)
-	e.mu.Unlock()
+	e.register(s, t)
 
 	if err := checkKept(ctx, src, from); err != nil {
 		c.Unsubscribe(id)

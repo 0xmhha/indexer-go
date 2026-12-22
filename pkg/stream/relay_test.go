@@ -300,7 +300,7 @@ func TestRelayPublishesSkippedEntries(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
 	c := e.Connect()
-	require.NoError(t, c.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, c.Subscribe("1", "blocks", Selector{}, 0))
 	var published []events.Event
 	r := NewRelay(nil, "", func(ev events.Event) bool {
 		published = append(published, ev)

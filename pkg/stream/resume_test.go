@@ -117,7 +117,7 @@ func TestResumeWhileEventsArrive(t *testing.T) {
 				committing.Store(false)
 			}()
 			c := lc.engine.Connect()
-			require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", nil, from))
+			require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, from))
 			got, err := readUpTo(t, c, 2500)
 			require.NoError(t, err)
 			<-done
@@ -134,7 +134,7 @@ func TestResumeWhileEventsArrive(t *testing.T) {
 func TestResumeAfterDisconnect(t *testing.T) {
 	lc := newLiveChain(t, 16)
 	first := lc.engine.Connect()
-	require.NoError(t, first.Subscribe("1", "blocks", nil, 0))
+	require.NoError(t, first.Subscribe("1", "blocks", Selector{}, 0))
 	lc.commit(5)
 	got, err := readUpTo(t, first, 5)
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func TestResumeAfterDisconnect(t *testing.T) {
 	require.Equal(t, uint64(6), slow.ResumeFrom)
 
 	second := lc.engine.Connect()
-	require.NoError(t, second.SubscribeFrom(context.Background(), "1", "blocks", nil, slow.ResumeFrom))
+	require.NoError(t, second.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, slow.ResumeFrom))
 	lc.commit(20)
 	more, err := readUpTo(t, second, 125)
 	require.NoError(t, err)
@@ -162,8 +162,8 @@ func TestResumeFiltersAndTopics(t *testing.T) {
 	lc.waitPublished()
 	c := lc.engine.Connect()
 	even := func(ev events.Event) bool { return ev.(*events.BlockEvent).Number%2 == 0 }
-	require.NoError(t, c.SubscribeFrom(context.Background(), "even", "blocks", even, 5))
-	require.NoError(t, c.SubscribeFrom(context.Background(), "logs", "logs", nil, 1))
+	require.NoError(t, c.SubscribeFrom(context.Background(), "even", "blocks", Selector{Match: even}, 5))
+	require.NoError(t, c.SubscribeFrom(context.Background(), "logs", "logs", Selector{}, 1))
 	lc.commit(4)
 	got, err := readUpTo(t, c, 24)
 	require.NoError(t, err)
@@ -177,17 +177,17 @@ func TestResumeTooOld(t *testing.T) {
 	require.NoError(t, lc.store.PruneOutbox(context.Background(), 31))
 
 	c := lc.engine.Connect()
-	err := c.SubscribeFrom(context.Background(), "1", "blocks", nil, 10)
+	err := c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 10)
 	var tooOld *TooOldError
 	require.ErrorAs(t, err, &tooOld)
 	require.Equal(t, uint64(31), tooOld.Oldest)
-	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", nil, 31), "the id is free again")
+	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 31), "the id is free again")
 	got, err := readUpTo(t, c, 50)
 	require.NoError(t, err)
 	requireRange(t, got, 31, 50)
 
 	require.NoError(t, lc.store.PruneOutbox(context.Background(), 51))
-	err = lc.engine.Connect().SubscribeFrom(context.Background(), "1", "blocks", nil, 40)
+	err = lc.engine.Connect().SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 40)
 	require.ErrorAs(t, err, &tooOld, "nothing from 40 is kept although it was committed")
 	require.Zero(t, tooOld.Oldest)
 }
@@ -198,7 +198,7 @@ func TestResumeFromFuture(t *testing.T) {
 	lc.commit(3)
 	lc.waitPublished()
 	c := lc.engine.Connect()
-	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", nil, 6))
+	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 6))
 	lc.commit(5)
 	got, err := readUpTo(t, c, 8)
 	require.NoError(t, err)
@@ -212,7 +212,7 @@ func TestResumeLongBackfillDoesNotOverflow(t *testing.T) {
 	lc.commit(600)
 	lc.waitPublished()
 	c := lc.engine.Connect()
-	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", nil, 1))
+	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 1))
 	got, err := readUpTo(t, c, 600)
 	require.NoError(t, err)
 	requireRange(t, got, 1, 600)
@@ -222,6 +222,6 @@ func TestResumeLongBackfillDoesNotOverflow(t *testing.T) {
 func TestResumeWithoutOutbox(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
-	err := e.Connect().SubscribeFrom(context.Background(), "1", "blocks", nil, 1)
+	err := e.Connect().SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 1)
 	require.True(t, errors.Is(err, ErrNoOutbox))
 }

@@ -3,6 +3,8 @@ package stream
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -13,9 +15,8 @@ import (
 // client connections (GraphQL subscriptions) without letting one slow
 // client hold up the others:
 //
-//   - Subscriptions are indexed by event type in copy-on-write lists, so
-//     publishing reads them without a lock and visits only the subscriptions
-//     of the event's type.
+//   - Subscriptions are indexed by event type and, when they name keys, by
+//     key, so publishing tries only those that can match (index.go).
 //   - Each topic (a subscription kind, such as newBlock) encodes an event
 //     once; every connection that receives it shares the bytes.
 //   - Each connection has a bounded queue that its writer goroutine drains.
@@ -77,13 +78,18 @@ type topic struct {
 	encode    Encoder
 }
 
-// subscription is one subscription of a connection. The fields below
-// match are guarded by conn.mu.
+// subscription is one subscription of a connection. keys, order and index
+// are guarded by Engine.mu (keys and order do not change once registered);
+// the fields below them by conn.mu.
 type subscription struct {
 	conn  *Conn
 	id    string
 	topic string
 	match func(events.Event) bool
+
+	keys  []Key
+	order uint64     // of registration, which is the order of delivery
+	index *typeIndex // nil while not registered
 
 	// next is the lowest sequence still to deliver: sequenced events below
 	// it were delivered already (a subscription that resumed from the
@@ -95,19 +101,17 @@ type subscription struct {
 	pending  []Frame
 }
 
-// subList is the copy-on-write list of one event type's subscriptions.
-type subList struct {
-	subs atomic.Pointer[[]*subscription]
-}
-
 // Engine fans events out to connections.
 type Engine struct {
 	cfg EngineConfig
 
 	// mu guards topics and changes of the index.
-	mu     sync.Mutex
-	topics map[string]topic
-	index  atomic.Pointer[map[events.EventType]*subList]
+	mu        sync.Mutex
+	topics    map[string]topic
+	index     atomic.Pointer[map[events.EventType]*typeIndex]
+	lastOrder uint64
+	// subscriptions counts the registered subscriptions, each once.
+	subscriptions atomic.Int64
 
 	// outbox is where subscriptions resume from (SetOutbox).
 	outbox atomic.Pointer[outboxSource]
@@ -135,7 +139,7 @@ func NewEngine(cfg EngineConfig) *Engine {
 		cfg.History = DefaultEngineHistory
 	}
 	e := &Engine{cfg: cfg, topics: make(map[string]topic), history: make([]events.Event, cfg.History)}
-	empty := make(map[events.EventType]*subList)
+	empty := make(map[events.EventType]*typeIndex)
 	e.index.Store(&empty)
 	return e
 }
@@ -188,11 +192,11 @@ func (e *Engine) Publish(ev events.Event) {
 	e.history[e.histAt] = ev
 	e.histAt = (e.histAt + 1) % len(e.history)
 
-	list := (*e.index.Load())[ev.Type()]
-	if list == nil {
+	x := (*e.index.Load())[ev.Type()]
+	if x == nil {
 		return
 	}
-	subs := *list.subs.Load()
+	subs := x.candidates(ev)
 	if len(subs) == 0 {
 		return
 	}
@@ -270,62 +274,18 @@ type EngineStats struct {
 	SlowDisconnects uint64 // connections disconnected as too slow
 	Connections     int    // open connections
 	Subscriptions   int    // subscriptions of open connections
+	Keyed           int    // those of them indexed by key
 }
 
 // Stats returns the engine's counters.
 func (e *Engine) Stats() EngineStats {
 	s := EngineStats{Published: e.published.Load(), Frames: e.frames.Load(), SlowDisconnects: e.disconnects.Load()}
 	e.conns.Range(func(_, _ any) bool { s.Connections++; return true })
-	for _, l := range *e.index.Load() {
-		s.Subscriptions += len(*l.subs.Load())
+	s.Subscriptions = int(e.subscriptions.Load())
+	for _, x := range *e.index.Load() {
+		s.Keyed += int(x.keyed.Load())
 	}
 	return s
-}
-
-// add puts s into the index.
-func (e *Engine) add(s *subscription, t topic) {
-	idx := *e.index.Load()
-	list := idx[t.eventType]
-	if list == nil {
-		next := make(map[events.EventType]*subList, len(idx)+1)
-		for k, v := range idx {
-			next[k] = v
-		}
-		list = &subList{}
-		empty := []*subscription{}
-		list.subs.Store(&empty)
-		next[t.eventType] = list
-		e.index.Store(&next)
-	}
-	old := *list.subs.Load()
-	next := make([]*subscription, len(old), len(old)+1)
-	copy(next, old)
-	next = append(next, s)
-	list.subs.Store(&next)
-}
-
-// remove takes the subscriptions for which drop is true out of the index.
-func (e *Engine) remove(drop func(*subscription) bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, list := range *e.index.Load() {
-		old := *list.subs.Load()
-		var next []*subscription
-		changed := false
-		for _, s := range old {
-			if drop(s) {
-				changed = true
-				continue
-			}
-			next = append(next, s)
-		}
-		if changed {
-			if next == nil {
-				next = []*subscription{}
-			}
-			list.subs.Store(&next)
-		}
-	}
 }
 
 // Connect opens a connection. Its writer reads frames with Take when Ready
@@ -353,10 +313,9 @@ type Conn struct {
 }
 
 // Subscribe subscribes the connection to a topic as id, receiving the
-// events match returns true for (nil: all). With replay > 0 the last
-// replay matching events of the engine's history are queued first, ahead
-// of every later event.
-func (c *Conn) Subscribe(id, topicName string, match func(events.Event) bool, replay int) error {
+// events sel selects. With replay > 0 the last replay matching events of
+// the engine's history are queued first, ahead of every later event.
+func (c *Conn) Subscribe(id, topicName string, sel Selector, replay int) error {
 	e := c.engine
 	if replay > 0 {
 		// Hold publishing so that no event falls between the replay and
@@ -370,7 +329,8 @@ func (c *Conn) Subscribe(id, topicName string, match func(events.Event) bool, re
 	if !ok {
 		return fmt.Errorf("%w: %q", ErrUnknownTopic, topicName)
 	}
-	s := &subscription{conn: c, id: id, topic: topicName, match: match}
+	match := sel.Match
+	s := &subscription{conn: c, id: id, topic: topicName, match: match, keys: uniqueKeys(sel.Keys)}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err
@@ -402,15 +362,7 @@ func (c *Conn) Subscribe(id, topicName string, match func(events.Event) bool, re
 			c.push(f)
 		}
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	c.mu.Lock()
-	live := c.err == nil && c.subs[id] == s
-	c.mu.Unlock()
-	if !live { // closed or unsubscribed meanwhile
-		return nil
-	}
-	e.add(s, t)
+	e.register(s, t)
 	return nil
 }
 
@@ -421,7 +373,7 @@ func (c *Conn) Unsubscribe(id string) {
 	delete(c.subs, id)
 	c.mu.Unlock()
 	if ok {
-		c.engine.remove(func(x *subscription) bool { return x == s })
+		c.engine.unregister(s)
 	}
 }
 
@@ -506,6 +458,6 @@ func (c *Conn) fail(err error) {
 	c.mu.Unlock()
 	c.engine.conns.Delete(c)
 	if len(subs) > 0 {
-		c.engine.remove(func(s *subscription) bool { return s.conn == c })
+		c.engine.unregister(slices.Collect(maps.Values(subs))...)
 	}
 }
