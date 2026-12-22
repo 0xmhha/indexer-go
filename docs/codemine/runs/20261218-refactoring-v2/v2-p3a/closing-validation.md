@@ -205,5 +205,37 @@
 - **`knownTokens`와 `tokenFetcher`를 `TokenRepo`가 갖게 한다.** 지금 두 필드는 `Pool4Coordinator`에 있다(`store.go:98,102`). Phase 2 마감 검증의 후속과 같다. 이 일이 끝나면 `store-methods.txt`에서 `SetKnownTokens`와 `SetTokenMetadataFetcher`가 어느 타입에 있는지 달라진다. 공개 메서드 이름 목록은 그대로다.
 - **저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일을 없앤다.** `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 들어간다(`store.go:132,135`). 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`로 나뉘어서다. 두 저장소를 묶는 작은 어댑터가 필요하다. README에 이미 같은 항목이 있다(P3A-13 후속).
 - **`Store` 구조 게이트에 이 우회를 더한다.** `TestStoreIsFacadeOnly`는 `Store`에 본문 있는 메서드가 없다는 것만 본다. 저장소 필드가 `*Store`를 들고 있는지는 보지 않는다(의견: 위 어댑터 작업과 함께 하는 편이 낫다).
-- **단계 4~13의 검토와 검증 문서.** 필요하면 단계별로 소급해 쓰거나, 이 문서를 그 기록으로 삼는다는 결정이 필요하다. 이 문서는 후자를 전제하지 않았다.
+- **단계 4~13의 검토와 검증 문서.** 필요하면 단계별로 소급해 쓰거나, 이 문서를 그 기록으로 삼는다는 결정이 필요하다. 이 문서는 후자를 전제하지 않았다. 이 결정은 뒤에 내렸다(11절).
 - **체크리스트의 낡은 한 칸.** 7절의 비워 둔 칸이다.
+
+---
+
+## 11. 단계 4~13의 기록
+
+- 결정: 단계 4~13은 이 마감 검증으로 갈음한다. 사후 검토는 쓰지 않는다.
+- 단계 4~13에는 별도 검토 기록과 검증 기록이 없다. 있는 것은 `progress-N.md`뿐이다. 6절의 "미충족" 판정은 그대로다.
+- 커밋 10개는 2026-12-22에 main `9b0b1223`의 조상인지 확인했다. 제목은 단계의 내용과 맞는다.
+
+마감 검증이 열 단계에 공통으로 확인한 것은 아래 셋이다.
+
+1. PR이 머지됐다(4절).
+2. PR이 `pkg/execution`, `pkg/fetch`, `execwire`, `x`, `pkg/core/port`, `pkg/app/testdata`를 건드리지 않았고 골든과 스냅샷을 바꾸지 않았다(4절).
+3. 기준 main `8e541c6c`의 트리에서 게이트가 통과했다(3절). 단계별 중간 트리에서 다시 돌린 것은 아니다.
+
+마지막 열은 공통 확인 밖에서 그 단계에 해당하는 내용이다. 메서드 수는 기준 트리에서 센 값이며 4절의 표에서 옮겼다.
+
+| 단계 | PR | 스쿼시 커밋 | 진행 기록 | 마감 검증이 확인한 것 |
+| --- | --- | --- | --- | --- |
+| P3A-4 | #304 | `402ede5a` | [progress-4.md](progress-4.md) | `DexAggRepo` 메서드 27개 |
+| P3A-5 | #306 | `1a9004bd` | [progress-5.md](progress-5.md) | `KVRepo` 9개, `CaptureRepo` 10개 |
+| P3A-6 | #310 | `c5168e92` | [progress-6.md](progress-6.md) | `AARepo` 52개, `ContractRepo` 13개 |
+| P3A-7 | #312 | `74cf7283` | [progress-7.md](progress-7.md) | `TokenRepo` 15개, `AddressRepo` 44개 |
+| P3A-8 | #313 | `01f5ba49` | [progress-8.md](progress-8.md) | `BlockRepo` 11개, `TxReceiptLogRepo` 17개 |
+| P3A-9 | #315 | `fd7d8a4a` | [progress-9.md](progress-9.md) | `ReorgRepo` 10개, `OutboxRepo` 6개 |
+| P3A-10 | #317 | `9a233c3e` | [progress-10.md](progress-10.md) | `ExecutionRepo` 67개(10~12 합계). 파티션 DDL 코드는 수신자만 바뀌었다(5.4절) |
+| P3A-11 | #319 | `fbc23645` | [progress-11.md](progress-11.md) | `ExecutionRepo` 67개(10~12 합계). 단계 고유 확인은 없다 |
+| P3A-12 | #321 | `55ca71a1` | [progress-12.md](progress-12.md) | `ExecutionRepo` 67개(10~12 합계). 단계 고유 확인은 없다 |
+| P3A-13 | #323 | `e06b2506` | [progress-13.md](progress-13.md) | `Store`에 본문 있는 메서드 0개(4절), 파사드 게이트 4종(3절) |
+
+- 각 PR의 diff를 줄 단위로 검토한 기록은 없다. `progress-N.md`에 적힌 명령 결과를 마감 검증이 다시 확인한 것도 아니다.
+- 단계별 PR의 CI 결과는 확인하지 못했다(8절 N6).

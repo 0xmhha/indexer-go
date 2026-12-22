@@ -1,17 +1,19 @@
 # V2-P3B: PostgreSQL 정규화와 `pkg/query` (계약 변경, 기능 설계)
 
-기준 main `1d6f8ee`. 상위 문서는 [설계서 5.3·6·7 Phase 3](../../../../analysis/refactoring-v2-design.md)과 [검증서 3·4.3·5 SEC-09](../../../../analysis/refactoring-v2-verification.md)다. 선행 작업은 [V2-P3A](../v2-p3a/plan.md)다.
+기준 main `1d6f8ee`. 상위 문서는 [설계서 5.3·6·7 Phase 3](../../../../analysis/refactoring-v2-design.md)과 [검증서 3·4.3·5 SEC-09](../../../../analysis/refactoring-v2-verification.md)다. 선행 작업은 [V2-P3A](../v2-p3a/plan.md)이고 끝났다(DONE, [마감 검증](../v2-p3a/closing-validation.md)).
 
 **이 문서는 이번 차수에 구현하지 않는다.** 사용자가 검토하고 13장의 질문에 답한 뒤 다음 차수에 구현한다. 설계서 7장의 "계약 변경" 규칙에 따라 구현 전에 이 문서가 합의돼야 한다. 13장의 질문이 닫히기 전에는 `checklist.md`의 어떤 항목도 시작하지 않는다.
 
-모든 `file:line`은 `1d6f8ee` 기준이다. 숫자 성능 목표는 쓰지 않는다. 벤치마크는 `PERF-01` HOLD라 하지 않았다.
+모든 `file:line`은 `1d6f8ee` 기준이다. 아래 "재확인"에서 고친 참조만 예외다. 숫자 성능 목표는 쓰지 않는다. 벤치마크는 `PERF-01` HOLD라 하지 않았다.
+
+**재확인.** 작성 기준은 main `1d6f8ee`다. 2026-12-22에 main `9b0b1223`에서 사실을 다시 확인해 낡은 문장을 고쳤다. 설계, 열린 질문, 추천은 바꾸지 않았다. 줄 번호는 구현 전에 다시 확인한다.
 
 ## 1. 한눈에 보는 결론
 
 - 설계서는 "기존 `schema_version`에서 `schema_migrations`로 무손실 이관"이라고 쓴다. HEAD에는 `schema_version` 표가 없다. 이미 `schema_migrations(version, name, applied_at)`가 있다(`migrate.go:89-92`). 그래서 이 작업은 이름 바꾸기가 아니라 이미 쓰는 표에 네임스페이스를 얹는 일이다. 3장 1번에 이유가 있다.
 - 업그레이드는 한 번의 마이그레이션으로 끝낼 수 없다. 현재 러너는 모든 대기 마이그레이션을 한 트랜잭션에서 실행한다(`migrate.go:80-115`). 대형 표의 컬럼 승격과 백필은 이 방식으로 하면 오래 잠그고 `CREATE INDEX CONCURRENTLY`도 못 쓴다. expand, backfill, contract 세 단계로 나눈다(5장).
 - `blocks.data`, `receipts.data`는 SQL로 읽을 수 없다. 버전 바이트 뒤에 RLP다(`pkg/core/model/codec.go:187-193`). 승격 컬럼 백필은 Go 작업이어야 한다.
-- 표를 높이로 파티션하면 `transactions`, `receipts`의 `hash` 단독 PK와 `ON CONFLICT(hash)`가 깨진다(`blocks.go:93`). 파티셔닝은 표마다 가부를 가르고, 일부는 하지 않는 것을 추천한다(4.7).
+- 표를 높이로 파티션하면 `transactions`, `receipts`의 `hash` 단독 PK와 `ON CONFLICT(hash)`가 깨진다(`blocks.go:91`). 파티셔닝은 표마다 가부를 가르고, 일부는 하지 않는 것을 추천한다(4.7).
 - Pebble은 건드리지 않는다. 관계형 전용 기능은 Pebble에서 시작 시 설정 오류로 거부한다(8장).
 - 실행 수집 모드(`exec_control` 행이 있는 DB)에만 `visible_height`가 있다. 일반 모드에서 `pkg/query`는 가시성 조건을 넣지 않는다(9장).
 - 되돌리기는 단계마다 다르다. expand 단계까지는 이전 바이너리로 돌아갈 수 있게 설계한다. contract 단계 이후는 백업 복원만 가능하다(6장).
@@ -52,7 +54,7 @@
 1. `blocks`, `transactions`, `receipts`는 질의용 컬럼 몇 개와 `data bytea`를 가진다(`migrations/0001_core.sql`). `data`는 `model.Encode*`가 만든 `버전 1바이트 + RLP`다. `blockRecord.Transactions`(`codec.go:127`)와 `receiptRecord.Logs`(`codec.go:56`)가 내장 배열이다. 같은 거래가 `transactions` 표에도 있으므로 중복 저장이다.
 2. 디코더는 버전 바이트가 다르면 거부한다(`codec.go:195-202`). 새 인코딩에 새 버전 바이트를 쓰면 이전 바이너리는 읽다가 오류로 멈춘다. 오래된 DB를 잘못 읽는 사고를 막는 장치이며, 이 설계는 그것을 되돌림 차단 장치로 쓴다.
 3. 읽기는 모두 정적 뷰 `exec_visible_blocks`, `exec_visible_transactions`, `exec_visible_receipts`, `exec_visible_logs`를 지난다(`0014_execution.sql:197-206`). 뷰는 `SELECT b.* FROM blocks b WHERE ...`다. PostgreSQL은 뷰를 만들 때 `*`를 그때의 컬럼 목록으로 펼친다. **기반 표에 컬럼을 추가해도 뷰에는 나타나지 않는다.** 뷰를 다시 만들어야 하고, 뷰가 걸려 있으면 `ALTER COLUMN TYPE`도 막힌다.
-4. `transactions`는 `hash`가 단독 PK다. `writeBlockTransactions`가 `ON CONFLICT(hash)`를 쓴다(`blocks.go:93`). `receipts`는 `tx_hash`가 PK이고 `ON CONFLICT (tx_hash)`다(`blocks.go:126`). `logs`의 PK는 `(block_number, tx_index, log_index)`다.
+4. `transactions`는 `hash`가 단독 PK다. `writeBlockTransactions`가 `ON CONFLICT(hash)`를 쓴다(`blocks.go:91`). `receipts`는 `tx_hash`가 PK이고 `ON CONFLICT (tx_hash)`다(`TxReceiptLogRepo.SetReceipt`, `tx_receipts.go:34`). `logs`의 PK는 `(block_number, tx_index, log_index)`다.
 5. `transactions`, `receipts`, `blocks`, `logs`, `address_transactions`, `erc20_transfers`, `erc721_transfers`, `balance_history`는 이미 `undo_by_height` 표다(`0012_undo_by_height.sql`). 나머지 가변 표는 `undo_record` 트리거로 `undo_log`에 JSON을 쌓는다.
 6. JSON을 `bytea`에 담은 표는 `user_operations`, `bundler_stats` 등 `0003`의 표, `dex_*`(`0008`), `agg_*`(`0010`), `records`(`0011`), `exec_call_frames`(`0018`)다. 런타임에 `convert_from(data,'UTF8')::jsonb`를 쓰는 곳은 `exec_call_range.go:139` 한 곳이다.
 7. `exec_call_frames`는 `row_digest`(32바이트)와 `data`(1~262,144바이트 CHECK)를 가진다(`0018_execution_calls.sql:19-20`). `row_digest`가 `data`의 정확한 바이트에 묶여 있다면 `jsonb`로 바꾸는 순간 바이트가 달라진다. 실행 증거 표(`exec_*`, `state_*`)는 이 전환의 대상에서 뺀다(4.5).
@@ -61,7 +63,7 @@
 
 1. 풀은 하나이고 `MaxConns`는 호출부가 정한다. 실행 쓰기 경로는 `MaxConns != 4`면 거부한다(`exec_parts.go:24` 등 6곳).
 2. `ReserveQueryReader`(`query_reader.go:24-51`)가 API용 연결 하나를 고정한다. `statement_timeout`을 쓰는 코드는 HEAD에 없다(`grep -rn statement_timeout`이 0건).
-3. 실행 모드는 `Store.executionMode`(`store.go:58`, `exec_read.go:17-23`)가 `exec_control` 행 유무로 정한다. 이 모드에서 `BeginBlock`은 `ErrInvalidData`를 돌려준다(`store.go:253-258`).
+3. 실행 모드는 `Pool4Coordinator.executionMode`(`store.go:81`, `exec_read.go`)가 `exec_control` 행 유무로 정한다. 이 모드에서 `Pool4Coordinator.BeginBlock`은 `ErrInvalidData`를 돌려준다(`store.go:311-317`). `Store`는 `Pool4Coordinator`와 저장소 타입들(`BlockRepo`, `TxReceiptLogRepo`, `AddressRepo`, `ExecutionRepo` 등)을 묶는 퍼사드다(V2-P3A).
 
 ### 3.4 체인 패키지와 history
 
@@ -182,8 +184,8 @@ CREATE TABLE schema_ledger (
 | --- | --- | --- | --- |
 | `blocks` | `number` | 예 | 가능. 행 수가 적어 이득이 작다 |
 | `logs` | `(block_number, tx_index, log_index)` | 예 | 가능. 가장 큰 표 중 하나 |
-| `transactions` | `hash` | 아니오 | `ON CONFLICT(hash)`(`blocks.go:93`)와 `hash` 단독 조회(`blocks.go:184-197`)가 깨진다 |
-| `receipts` | `tx_hash` | 아니오 | 같음(`blocks.go:126`) |
+| `transactions` | `hash` | 아니오 | `ON CONFLICT(hash)`(`blocks.go:91`)와 `hash` 단독 조회(`TxReceiptLogRepo.GetTransaction`, `tx_receipts.go:44`)가 깨진다 |
+| `receipts` | `tx_hash` | 아니오 | 같음(`tx_receipts.go:34`) |
 | `balance_history`, `erc20_transfers`, `address_transactions` | 확인 필요 | 확인 필요 | `address_transactions`는 `id bigserial` PK다(`0001_core.sql`) |
 
 PostgreSQL은 파티션 표의 유니크 제약이 파티션 키를 포함해야 한다. `transactions`를 `block_number`로 파티션하려면 PK를 `(hash, block_number)`로 바꿔야 한다. 그러면 전역 유일성이 사라진다. 리오그 후 같은 해시가 다른 높이에 다시 들어올 때, 옛 높이 행은 `undo_by_height`가 먼저 지우므로 중복이 생기지 않는다고 추정한다. 하지만 `hash` 단독 조회(영수증 조회, `GetTransaction`)는 모든 파티션의 인덱스를 훑게 된다. 해시를 높이로 바꾸는 별도 표(`tx_locator`)가 필요하다.
@@ -231,7 +233,7 @@ PostgreSQL은 파티션 표의 유니크 제약이 파티션 키를 포함해야
 
 ### 4.10 `history`와 `unbounded_queries` 푸시다운
 
-- `history`의 여섯 함수를 PostgreSQL 집계 SQL로 대체한다. Pebble 백엔드는 기존 `history`를 그대로 쓴다. `internal/storage/history`는 두 구현이 공유하는 코드다(`CLAUDE.md`의 Storage 항목). 푸시다운은 `port` 구현(`Store.GetGasStatsByBlockRange` 등, `historical.go`)에서 한다. `history` 패키지 자체는 건드리지 않는다.
+- `history`의 여섯 함수를 PostgreSQL 집계 SQL로 대체한다. Pebble 백엔드는 기존 `history`를 그대로 쓴다. `internal/storage/history`는 두 구현이 공유하는 코드다(`CLAUDE.md`의 Storage 항목). 푸시다운은 `port` 구현(`AddressRepo.GetGasStatsByBlockRange` 등, `historical.go`)에서 한다. `history` 패키지 자체는 건드리지 않는다.
 - 결과가 같아야 한다. `TestPostgresMatchesPebble`이 이 포트들도 비교한다(`dumpPorts`). 푸시다운 뒤에도 같은 기댓값이다. 단 집계에서 동률 처리 순서와 `big.Int` 반올림이 Go 구현과 같은지 확인해야 한다. `TopMiners` 등에서 동률 키의 정렬이 결정적이어야 한다(Go 구현의 정렬 규칙을 SQL `ORDER BY`에 그대로 옮긴다).
 - `unbounded_queries.go`는 PostgreSQL일 때만 `QueryEngine` 경로를 쓴다. `scannedThrough`, 10,000블록 제한 응답 계약(`CLAUDE.md`의 Pagination)은 유지한다. 구현이 달라도 응답이 같아야 한다. 계약이 바뀌는 것은 Phase 6이다.
 
@@ -310,7 +312,7 @@ Pebble은 폐기하지 않는다(설계서 5.3 항목 5). 이 설계의 어느 �
 2. 뷰가 없는 파생 표(`address_transactions`, `erc20_transfers`, `tx_fee_delegation`, `block_wbft`, `declared_*`)는 선택지가 둘이다. (가) 표마다 `exec_visible_<table>` 뷰를 만든다. (나) `SQLCompiler`가 `WHERE height <= $N`을 붙인다. `$N`은 읽기 스냅샷 안에서 `exec_control.visible_height`를 읽은 값이다. 뷰 쪽이 정적이라 우회하기 어렵지만 표마다 뷰를 유지해야 한다. 컴파일러 쪽은 유연하지만 조건을 빠뜨리면 미공개 행이 샌다. 추천은 (가)이고, (나)는 뷰가 없는 표에 대한 방어선으로 함께 쓴다. 13장 질문 11이다.
 3. 스냅샷 안에서 `visible_height`를 한 번 읽고 같은 값을 모든 조건에 쓴다. `ReadSnapshot`이 이미 `RepeatableRead, ReadOnly` 트랜잭션을 연다(`exec_read.go`). 같은 경로를 쓴다.
 4. 롤백 중(`Rewinding`)에는 읽기를 막는다(`executionStatePoint`, `exec_visible_state.go:11-26`). `pkg/query`도 같은 검사를 거친다.
-5. 일반 모드에서는 `exec_control` 행이 없어 `visible_height` 조회가 필요 없다. `Store.executionMode`(atomic) 값으로 분기한다. 모드는 시작 때 정해지고 중간에 켜지지 않는다(`exec_read.go`의 주석 "never hot-enabled").
+5. 일반 모드에서는 `exec_control` 행이 없어 `visible_height` 조회가 필요 없다. `Pool4Coordinator.executionMode`(atomic) 값으로 분기한다. 모드는 시작 때 정해지고 중간에 켜지지 않는다(`exec_read.go`의 주석 "never hot-enabled").
 6. `exec_*`, `state_*` 증거 표는 `pkg/query`의 카탈로그에 넣지 않는다. 이 표들은 기존 `ExecutionRepo` 읽기 API로만 읽는다.
 
 ## 10. 불변 계약 보존
@@ -367,7 +369,7 @@ go test -race ./pkg/query/... ./pkg/storage/postgres/...
 
 | ID | 내용 | 단계 | 비고 |
 | --- | --- | --- | --- |
-| P3B-0 | 3A 완료 확인. 열린 설계 3건(6장의 구버전 바이너리 테스트, 4.4의 로그 필드 대조, 4.5의 숫자 필드 대조)을 스파이크로 닫는다 | 설계 | 코드는 버린다 |
+| P3B-0 | 3A 완료 확인(DONE). 열린 설계 3건(6장의 구버전 바이너리 테스트, 4.4의 로그 필드 대조, 4.5의 숫자 필드 대조)을 스파이크로 닫는다 | 설계 | 코드는 버린다 |
 | P3B-1 | 원장과 체크섬, 네임스페이스 러너, 읽기 전용 검사 | expand | 기존 25개 이관 |
 | P3B-2 | 마이그레이션 트랜잭션 분리(CONCURRENTLY 지원), `schema_backfills`와 백필 러너 | expand | |
 | P3B-3 | 코어 컬럼 expand + 뷰 재생성 + 쓰기 경로 채우기 | expand | 3A의 저장소 분해 위에서 `BlockRepo`, `TxReceiptLogRepo`만 고친다 |

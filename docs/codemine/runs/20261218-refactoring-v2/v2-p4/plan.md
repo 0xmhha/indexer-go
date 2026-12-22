@@ -6,9 +6,11 @@
 [검증서](../../../../analysis/refactoring-v2-verification.md) §3 Phase 4 행, §4.1, §4.2다.
 이 문서가 설계서와 다르면 §2의 정정 목록이 우선한다. 체크 항목은 [checklist.md](checklist.md)에 있다.
 
+**재확인.** 작성 기준은 main `1d6f8ee`다. 2026-12-22에 main `9b0b1223`에서 사실을 다시 확인해 낡은 문장을 고쳤다. 설계, 열린 질문, 추천은 바꾸지 않았다. 줄 번호는 구현 전에 다시 확인한다. 다시 확인한 것은 이 저장소의 사실이다. §1의 세 체인 저장소 사실은 다시 확인하지 않았다.
+
 ## 0. 선행 조건과 범위
 
-- 선행: Phase 2(capability, 멀티체인 격리)와 Phase 3B(PostgreSQL 정규화, 네임스페이스 마이그레이션).
+- 선행: Phase 2(capability, 멀티체인 격리, 끝남)와 Phase 3B(PostgreSQL 정규화, 네임스페이스 마이그레이션, 구현 전). Phase 2는 `wemixheader`와 `consensuslayer` 패키지를 만들지 않았다(§6.1).
 - 범위 안: `pkg/syncnet`, Go CL 어댑터, `x/wbft`, `x/wemix`, 두 실행기 모듈, `x/stablenet` P2P 피드 모듈.
 - 범위 밖: 실제 노드·피어 접속, 배포, 운영 GC, 성능 측정(OPS-02, OPS-05, PERF-01 HOLD).
   모든 테스트는 루프백 모의 피어와 오프라인 픽스처만 쓴다.
@@ -70,9 +72,9 @@
   봉인자 수가 `QuorumSize() = ceil(N - (N-1)/3)` 이상이어야 한다(`consensus/wbft/validator/default.go:222-229`).
   서명 대상은 `keccak256(WBFTHashWithRoundNumber(round) || sealType)`다(`consensus/wbft/core/core.go:464-468`).
   봉인자 공개키를 집계해 `signature.Verify`로 검증한다. DST는 `BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_`다(`crypto/bls/blst/signature.go:22`).
-- 이 저장소에는 StableNet용 독립 검증이 이미 있다. `x/stablenet/consensus/independent.go:255-300`은
+- 이 저장소에는 StableNet용 독립 검증이 이미 있다. `x/stablenet/consensus/independent.go`의 `verifyIndependentSeal`은
   `blst`로 FastAggregateVerify를 하고 정족수 `(2N+3)/3`을 쓴다. 이 값은 `ceil(N-(N-1)/3)`과 같다(N=3,4,5,6으로 확인).
-  `Extra`가 10요소가 아니면 거부한다(`independent.go:286`). 등록 지점은 `pkg/chains/consensus.go`의 `RegisterConsensus`다.
+  `Extra`가 10요소가 아니면 거부한다(`capabilities/wbft`의 `FilteredExtraForRound`를 `StableNet` 레이아웃으로 호출한다). 등록 지점은 `pkg/chains/consensus.go`의 `RegisterConsensus`다.
 
 ### 1.3 WBFT 전환과 체인 정체성
 
@@ -95,7 +97,7 @@
 
 ### 1.5 확인하지 못한 것
 
-- 업스트림 go-ethereum v1.16.5 소스는 로컬 모듈 캐시에 없다. `eth/69`, `BlockRangeUpdate`, `core/forkid` 업스트림 API는 확인 안 됨.
+- 작성 때는 업스트림 go-ethereum v1.16.5 소스가 로컬 모듈 캐시에 없었다. `9b0b1223` 재확인 때는 있다. `core/forkid`가 있고 `eth/protocols/eth`에 `ETH69`와 `BlockRangeUpdate`가 나온다. 내용은 아직 읽지 않았으므로 `eth/69`와 `core/forkid` API는 확인 안 됨.
   세 대상 저장소에는 `ETH69`와 `BlockRangeUpdate`가 없음을 grep으로 확인했다.
 - Go CL(Prysm 등) 소스와 Beacon API 사양은 로컬에 없다. §5의 CL 항목은 공개 사양을 기억한 것이다.
   구현 전에 사양 릴리스 태그를 고정하고 값을 다시 읽어야 한다.
@@ -109,7 +111,7 @@
 | --- | --- | --- | --- |
 | C1 | §2.1, §5.1: `"mir"` v65/66/68, 별칭 `"eth"` | `"mir"`는 v65/66 이름이다. v68은 노드가 `"eth"`로 광고하고 `"mir"`와 `"eth"`를 모두 받는다(§1.1) | 로컬은 `"eth"/68`을 광고하면 W와 맞는다. `"mir"/66`, `"mir"/65`는 선택 작업(V2-P4-13)으로 분리한다 |
 | C2 | §2.1: W 해시는 표준 RLP Keccak256 | PoW 모드에서만 WEMIX 4필드를 뺀다. 기본 PoA에서는 4필드를 포함한 전체 RLP를 해시한다(§1.2) | 사실 기반 의견: 인덱서는 W 계열 비WBFT 헤더를 "와이어 RLP의 keccak256"으로 해시하면 두 경우를 모두 맞춘다. PoW 시대 헤더는 4필드가 와이어에 없기 때문이다. 골든으로 검증한다 |
-| C3 | §5.2: WBFT `Extra` 코덱을 "Anzeon `gasTip` 유무"로 매개변수화 | B는 9요소이고 `EpochInfo`에 `Stabilizing`이 있다. S는 10요소이고 `Candidates`를 쓴다(§1.2) | `capabilities/wbft` 레이아웃 매개변수에 요소 수, `EpochInfo` 모양, 봉인 위치를 모두 넣는다. 현행 `x/stablenet/header.go:19`의 `extraFields = 10`은 B 헤더를 걸러내지 못한다 |
+| C3 | §5.2: WBFT `Extra` 코덱을 "Anzeon `gasTip` 유무"로 매개변수화 | B는 9요소이고 `EpochInfo`에 `Stabilizing`이 있다. S는 10요소이고 `Candidates`를 쓴다(§1.2) | `capabilities/wbft` 레이아웃 매개변수에 요소 수, `EpochInfo` 모양, 봉인 위치를 모두 넣는다. 레이아웃 분리는 `pkg/chains/capabilities/wbft`에 있다(`Standard` 9요소, `StableNet` 10요소). `x/stablenet`은 `StableNet`만 쓰므로 B 헤더에 필터 해시를 적용하지 않는다. `Standard`는 합성 벡터로만 검증됐고 `EpochInfo` 타입은 `StableNet` 모양만 있다(`capabilities/wbft/doc.go`) |
 | C4 | §2.1, §5.2: "WPoA→WBFT 하이브리드 해시" | 난이도 1이 두 시대에 같아서 난이도로 분기할 수 없다. B의 `Header.Hash()`는 `Extra` 디코딩 실패에 기대어 WPoA를 우회한다(§1.3) | `HybridHeaderHasher`는 `DalgonaBlock` 높이로 분기한다. `Extra` 디코딩 성공 여부로 분기하지 않는다 |
 | C5 | §5.1: "WBFT는 2/3+ BLS 집계 서명" | 정족수는 `ceil(N-(N-1)/3)`이고 준비 봉인과 커밋 봉인 둘 다 검증한다. 서명 대상은 라운드가 들어간 필터 해시다(§1.2) | 정확한 식으로 고정한다. 이미 있는 `chains.ConsensusVerifier`(`independent.go`)를 재사용한다 |
 | C6 | §5.1: 서명 검증을 전파 블록 후보 조건에 넣음 | W와 B의 WPoA 구간 `MinerNodeSig`는 거버넌스 상태가 있어야 검증된다. 헤더만으로는 검증하지 못한다(§1.2) | 이 구간의 후보 조건은 앵커, 부모 해시 사슬, 해시, 본문·영수증 commitment다. 생산자 서명은 INV-4의 fresh canonical 단계가 보장한다 |
@@ -118,7 +120,7 @@
 | C9 | §5.1: "검증 전 바이트는 `window`에 넣지 않는다(현행 정책 유지)" | 현행은 반대다. `ethpeer.fetch`는 헤더 높이와 keccak만 보고 세 데이터셋을 넘긴다. 본문과 영수증 commitment는 `window.Append` 뒤 `Assemble`에서 검증한다(`peer.go:435-449`, `capture/pipeline.go:108`, `:204`) | 정책 유지가 아니라 새 동작이다. `syncnet`에 append 전 게이트를 만든다(V2-P4-09) |
 | C10 | §5.1: 포크 필터는 표준 `forkid.Filter` | 세 체인의 포크 ID는 체인 고유 `ChainConfig` 필드(Pangyo, Applepie, Brioche, Croissant, Dalgona, Boho, ProvisionalWBFT)를 포함한다(§1.1). 업스트림 `forkid.NewFilter`는 업스트림 `*params.ChainConfig`를 받아 쓸 수 없다 | 저장소 안에 EIP-2124를 구현하고 체인 모듈이 `ForkSchedule`(블록 목록, 시간 목록, 제네시스 시간)을 주입한다 |
 | C11 | §5.1: 버전 `[69, 68, 66, 65]` | 대상 체인 중 69는 없다. W는 68, 66, 65, B와 S는 68뿐이다(§1.1) | 69는 범용 go-ethereum 프로필 전용이고 선택 작업이다. 업스트림 소스가 없어 확인 안 됨 |
-| C12 | §5.1: `HeaderHasher`를 새로 주입 | 이미 `chains.HeaderCodec.DecodeHeaderRLP`가 있다(`pkg/chains/profile.go:52-58`). 다만 `evm.Profile` 구현은 업스트림 `types.Header`의 21개 위치 필드를 가정해 W와 B 헤더를 읽지 못한다(`pkg/chains/evm/header.go:55-80`, `:169-200`) | 새 인터페이스를 만들지 않는다. Phase 2의 `wemixheader` capability와 `WithHeaderDecoder` 훅을 필수 선행으로 둔다 |
+| C12 | §5.1: `HeaderHasher`를 새로 주입 | 이미 `chains.HeaderCodec.DecodeHeaderRLP`가 있다(`pkg/chains/profile.go:52-58`). 다만 `evm.Profile`의 기본 디코더는 업스트림 `types.Header`의 위치 필드를 가정해 W와 B 헤더를 읽지 못한다(`pkg/chains/evm/header.go`의 `decodeHeader`) | 새 인터페이스를 만들지 않는다. `WithHeaderDecoder` 훅은 Phase 2에서 생겼다(`pkg/chains/evm/hooks.go`). `wemixheader` capability는 Phase 2에서 설계만 했고 코드가 없다. 둘이 필수 선행이다 |
 | C13 | §7 Phase 4: `x/wbft`, `x/wemix`를 "코어 수정 0줄"로 추가 | 코어 쪽 수정이 필요하다. `cmd/indexer/main.go`의 `otherProducts`, `main_test`, `pkg/chains/testdata/chain-identifiers.txt`, `Makefile`의 executor 타깃, CI 모듈 루프(`.github/workflows/ci.yml:61`, `:83`, `:158`), 피드 설정 스키마 | 필요한 코어 수정 목록을 §6.5에 고정한다. "0줄"은 체인 고유 분기가 없다는 뜻으로 고쳐 읽는다 |
 | C14 | §2.1: `x/wemix`와 `x/wbft`를 서로 다른 체인처럼 기술 | 같은 체인(1111/1112)의 두 클라이언트 시대다. 식별자도 같다(§1.3) | 프로필 구조를 사용자가 정해야 한다(열린 질문 Q1) |
 
@@ -217,7 +219,7 @@ type ProtocolProfile struct {
 - `ID(head, time)`과 `Filter(remote)`를 구현한다. 오류는 `ErrRemoteStale`, `ErrLocalIncompatibleOrStale` 두 값을 쓴다.
 - `ForkPolicy=Exact`는 현행 의미(정확히 같아야 함)를 유지한다. Arc는 이 정책이다.
 - 차등 검증: 업스트림 `core/forkid`를 테스트에서만 import해 메인넷, Sepolia, Holesky 설정으로 같은 ID가 나오는지 본다.
-  업스트림 소스가 로컬에 없어 이 항목은 구현 때 가능 여부를 먼저 확인한다(확인 안 됨).
+  업스트림 API를 아직 읽지 않았으므로 이 항목은 구현 때 가능 여부를 먼저 확인한다(확인 안 됨).
 - 체인 고유 포크 목록(Pangyo 등)은 체인 모듈이 `ForkSchedule`로 준다. 값은 §7.2의 골든에서 가져온다.
   자리표시자 포크(`1_000_000_000`)도 `Next`에 들어가므로 일정에 포함한다. 클라이언트 버전이 다르면 일정이 달라지므로
   일정은 "감사한 클라이언트 커밋"에 묶어 둔다.
@@ -295,7 +297,7 @@ type ProtocolProfile struct {
 
 ## 5. Go Consensus Layer 어댑터
 
-패키지: `pkg/chains/capabilities/consensuslayer`(Phase 2에서 뼈대), 모델은 `pkg/core/model/consensus_layer.go`, 포트는 `pkg/core/port`.
+패키지: `pkg/chains/capabilities/consensuslayer`(아직 없다. Phase 2는 뼈대를 만들지 않았다), 모델은 `pkg/core/model/consensus_layer.go`, 포트는 `pkg/core/port`.
 이 절의 사양 값(엔드포인트, 상수, 깊이)은 공개 사양을 기억한 것이다. 확인 안 됨. 구현 전에 사양 릴리스 태그를 고정하고 값을 다시 읽는다.
 
 ### 5.1 신뢰 모델
@@ -338,8 +340,9 @@ libp2p GossipSub, discv5는 범위 밖이다(Q4). `ConsensusSource` 포트 뒤�
 
 ### 6.1 Phase 2 선행 산출물(이 단계가 소비)
 
-`pkg/chains/capabilities/{feedelegation, wbft, wemixheader}`, `evm.Profile`의 `WithHeaderDecoder`, `WithBodyDecoder`,
-`WithReceiptDecoder`, `WithBinaryReceiptDecoder`, `WithBlobSchedule`, 공유 `0x16` 등록, `(ChainID, Address)` KnownToken 키.
+Phase 2에서 생긴 것: `pkg/chains/capabilities/{feedelegation, wbft}`, `evm.Profile`의 `WithHeaderDecoder`, `WithBodyDecoder`,
+`WithReceiptDecoder`, `WithBinaryReceiptDecoder`, `WithBlobSchedule`, 공유 `0x16` 등록, 프로필이 토큰을 정의하는 `chains.KnownTokenProfile`(`(ChainID, Address)` 전역 키를 대신한다).
+생기지 않은 것: `pkg/chains/capabilities/wemixheader`. Phase 2는 설계만 남겼고([V2-P2 계획](../v2-p2/plan.md)의 V2-P2-d), `wemix.header` 모델 확장 키는 저장 형식 추가라 Phase 4 설계 승인이 필요하다고 적었다.
 없으면 V2-P4-21 이후는 시작하지 못한다. 거버넌스·시스템 컨트랙트 Feature는 Phase 5 범위다. 이 단계의 프로필에는 넣지 않는다.
 
 ### 6.2 `x/wbft`
@@ -367,7 +370,7 @@ libp2p GossipSub, discv5는 범위 밖이다(Q4). `ConsensusSource` 포트 뒤�
 ### 6.5 실행기 모듈(`x/wbft/executor`, `x/wemix/executor`)
 
 - 세 클라이언트 모두 모듈 경로가 `github.com/ethereum/go-ethereum`이라 루트 모듈에서 둘 이상을 `replace`하지 못한다.
-  실행기는 별도 `go.mod`로 둔다. 현행 `x/stablenet/executor/go.mod:94`가 같은 방식이다(`github.com/stable-net/go-stablenet` 고정 버전으로 replace).
+  실행기는 별도 `go.mod`로 둔다. 현행 `x/stablenet/executor/go.mod:97`이 같은 방식이다(`github.com/stable-net/go-stablenet` 고정 버전으로 replace).
 - 현행 StableNet 실행기가 고정한 커밋은 `4d17eea018c8`이고 로컬 S 저장소는 `996e7901b`다. 실행기는 감사한 커밋에 묶고 로컬 HEAD를 따르지 않는다.
 - W와 B 실행기의 replace 대상(공개 저장소 주소와 고정 버전)은 이 문서에 쓸 수 없다. 사용자 입력이 필요하다(Q2).
   로컬 경로를 `go.mod`에 커밋하지 않는다(내부 경로 노출 금지).
@@ -379,7 +382,7 @@ libp2p GossipSub, discv5는 범위 밖이다(Q4). `ConsensusSource` 포트 뒤�
 | 파일 | 수정 |
 | --- | --- |
 | `cmd/indexer/main.go` `otherProducts` | `indexer-wemix`, `indexer-wbft` 항목 추가. `main_test`가 프로필 감지 규칙과 같은지 확인 |
-| `pkg/chains/testdata/chain-identifiers.txt`, `chain_identifiers_test.go` 정규식 | 설계서대로 `wemix`, `wbft`, `arc`, `beacon` 식별자를 추가 검사. 한도 갱신 |
+| `pkg/chains/testdata/chain-identifiers.txt`, `chain_identifiers_test.go` | `wemix`, `wbft`, `arc`, `beacon` 검사는 이미 있다(`wbft`는 정규식, 나머지는 단어 단위 `chainWords`). 남은 일은 한도 갱신 |
 | `pkg/chains/coupling_test.go` | 새 `x/<chain>`과 `pkg/syncnet` 스캔. 체인 간 import 0건 |
 | `Makefile`, `.github/workflows/ci.yml` | 실행기 모듈 타깃과 모듈 루프 |
 | 피드 설정 | §4.9. 선택 키만 |
@@ -395,14 +398,14 @@ libp2p GossipSub, discv5는 범위 밖이다(Q4). `ConsensusSource` 포트 뒤�
 
 | 목적 | 후보 모듈 | 현재 상태 | 비고 |
 | --- | --- | --- | --- |
-| SSZ 디코드와 `HashTreeRoot` | `github.com/ferranbt/fastssz` v0.1.4 | 루트 `go.mod:63` `// indirect`, `go.sum:80-81`. B와 S는 v0.1.2(`go.mod:27`) | 직접 의존으로 승격. 코드 생성 도구(`sszgen`)가 추가 도구 의존이다 |
-| BLS12-381 | `github.com/supranational/blst` v0.3.16 | 루트 `go.mod:100` `// indirect`이나 `x/stablenet/consensus/independent.go:16`이 이미 직접 import. B와 S도 v0.3.16(`go.mod:63`) | cgo다. 직접 표기로 정리한다. 기존 사용이므로 신규 모듈은 아니다 |
+| SSZ 디코드와 `HashTreeRoot` | `github.com/ferranbt/fastssz` v0.1.4 | 루트 `go.mod:59` `// indirect`. B와 S는 v0.1.2(`go.mod:27`) | 직접 의존으로 승격. 코드 생성 도구(`sszgen`)가 추가 도구 의존이다 |
+| BLS12-381 | `github.com/supranational/blst` v0.3.16 | 루트 `go.mod`에 이미 직접 의존이다. `x/stablenet/consensus/independent.go`가 import한다. B와 S도 v0.3.16(`go.mod:63`) | cgo다. 직접 표기는 끝났다. 기존 사용이므로 신규 모듈은 아니다 |
 | KZG | `go-ethereum/crypto/kzg4844` | 이미 사용(`evmblob/proof/blob.go:16`). 내부적으로 `c-kzg-4844/v2` v2.1.3(`go.mod:61`)와 `go-eth-kzg` v1.4.0(`go.mod:54`) | 새 모듈 없음. 셀 증명(PeerDAS) 지원 여부는 업스트림 소스가 없어 확인 안 됨 |
-| 해시 가속 | `prysmaticlabs/gohashtree` v0.0.4-beta, `minio/sha256-simd` v1.0.0 | `go.sum`에만 있음 | `fastssz`의 하위 의존. 직접 쓰지 않는다 |
+| 해시 가속 | `prysmaticlabs/gohashtree` v0.0.4-beta, `minio/sha256-simd` v1.0.0 | `gohashtree`는 `go.sum`에만, `sha256-simd`는 `go.mod`에 `// indirect`로 있음 | `fastssz`의 하위 의존. 직접 쓰지 않는다 |
 | libp2p, discv5 | `go-libp2p` 등 | `go.sum`에 없음 | 이 단계에서는 추가하지 않는다(Q4) |
 | Beacon 클라이언트 라이브러리(Prysm 타입 등) | 없음 | `go.sum`에 없음 | 추가하지 않는다. REST와 SSE는 표준 라이브러리로 직접 구현한다 |
 
-`ethereum/go-ethereum` v1.16.5 자체는 이미 의존이다. 로컬 캐시에 소스가 없어 이번에 읽지 못했다.
+`ethereum/go-ethereum` v1.16.5 자체는 이미 의존이다. 작성 때는 로컬 캐시에 소스가 없어 읽지 못했다. 지금은 있다(§1.5).
 
 ---
 

@@ -6,6 +6,8 @@
 
 이 문서는 구현 문서다. 이번 차수에서는 구현하지 않는다. 사용자가 검토한 뒤 다음 차수에 구현한다.
 
+**재확인.** 작성 기준은 main `1d6f8ee`다. 2026-12-22에 main `9b0b1223`에서 사실을 다시 확인해 낡은 문장을 고쳤다. 설계, 열린 질문, 추천은 바꾸지 않았다. 줄 번호는 구현 전에 다시 확인한다.
+
 ## 1. 목적
 
 프론트엔드 개발자가 백엔드 Go 소스를 읽지 않고 연동할 수 있게 한다. 세 가지를 만든다.
@@ -18,7 +20,7 @@
 
 ## 2. 현재 코드에서 확인한 사실
 
-HEAD(`1d6f8ee`)에서 파일을 열어 확인했다.
+HEAD(`1d6f8ee`)에서 파일을 열어 확인했고, `9b0b1223`에서 바뀐 행을 고쳤다.
 
 | 주제 | 확인한 사실 | 위치 |
 | --- | --- | --- |
@@ -27,18 +29,18 @@ HEAD(`1d6f8ee`)에서 파일을 열어 확인했다.
 | 프론트엔드 문서 수 | `documents.json`은 137개 항목(파일과 문서 쌍)이다. 검증서의 "137개 오퍼레이션"은 항목 수이며, 한 문서에 오퍼레이션이 둘 이상일 수 있어 오퍼레이션 수와 같다고 확인하지 못했다. | `pkg/app/testdata/frontend/documents.json` |
 | 문서는 고정 사본 | `documents.json`은 다른 저장소(`indexer-frontend`)의 문서를 얼린 사본이다. `-update`로만 갱신하고 경로는 `INDEXER_FRONTEND_DIR`이다. | `pkg/app/frontend_test.go:115-121` |
 | 검증 규칙 | 목록에 있는데 동작하면 실패하고, 목록에 없는데 안 되면 실패한다. | `pkg/app/frontend_test.go:25-29`, `known-invalid.txt` 머리말 |
-| 기존 이전 안내 | `docs/FRONTEND_MIGRATION.md`가 이미 있다. AA 필드 대응 표 4행과 일반 안내만 있고 26건 전수 표는 아니다. | `docs/FRONTEND_MIGRATION.md:12-18` |
+| 기존 이전 안내 | `docs/FRONTEND_MIGRATION.md`가 이미 있다. AA 필드 대응 표 4행, 일반 안내, 요청 상한 안내("Limits a client can hit")가 있고 26건 전수 표는 아니다. | `docs/FRONTEND_MIGRATION.md` |
 | API 안내의 코드 참조 | `docs/API.md`가 "인자·반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다"고 안내한다. | `docs/API.md:97` |
 | REST 안내의 코드 참조 | "상세 인자·범위·오류 동작은 ... `internal/api/rest`를 확인한다". | `docs/API.md:87` |
-| 스키마 스냅샷 형식 | 스냅샷은 `Type.field(args): Type` 줄 형식이다. GraphQL SDL이 아니다. | `pkg/app/testdata/api/graphql-schema.txt:1-3` |
+| 스키마 스냅샷 형식 | 스냅샷은 `Type.field(args): Type` 줄 형식이다. GraphQL SDL이 아니다. 모든 옵션을 켠 스키마의 스냅샷(`graphql-schema-full.txt`)도 있다(V2-P0-1). | `pkg/app/testdata/api/graphql-schema.txt:1-3`, `graphql-schema-full.txt` |
 | JSON-RPC 스냅샷 | 메서드 이름만 있다. 인자와 반환 스키마가 없다. | `pkg/app/testdata/api/jsonrpc-methods.txt` |
 | 스냅샷 빌드 방식 | 이 바이너리의 운영 배선으로 만든다. 체인 패키지가 링크되면 확장을 등록한다. 내성(introspection) 쿼리를 쓴다. | `pkg/app/api_snapshot_test.go:21-30` |
 | REST 경로 표 | 경로별 파라미터 표(`param{name, kind, required}`)가 코드에 있다. OpenAPI의 원천으로 쓸 수 있다. | `internal/api/rest/rest.go:93-172` |
 | WS 메시지 | 알림 스트림 메시지 타입(`StreamMessage`)이 구조체로 있다. | `internal/notifications/streams.go:30-41` |
-| 구독 변수 | `fromSequence`는 필드 인자가 아니라 구독 처리기의 변수다. 스키마에 나타나지 않는다. | `docs/API.md:105`, `pkg/api/graphql/subscription.go:61` |
+| 구독 변수 | `fromSequence`는 필드 인자가 아니라 구독 처리기의 변수다. 스키마에 나타나지 않는다. | `docs/API.md:135`, `pkg/api/graphql/subscription.go:62` |
 | OpenRPC | 없다. `rpc.discover`, `/openrpc.json`은 코드에 없다. Phase 6이 만든다. | `grep -ri openrpc pkg internal` 결과 없음 |
 | `/v2/...` | 없다. `/v2/rpc`, `/v2/ws/stream`은 Phase 6 산출물이다. 현행은 `/rpc`, `/graphql/ws`, `/v1/subscriptions/stream`, `/ws`다. | `pkg/api/server.go:325`, `docs/API.md` |
-| `/ws` | 이벤트를 받지 않는 허브다. 구독 경로로 안내하지 않는다. | `docs/API.md:111`, `CLAUDE.md` |
+| `/ws` | 이벤트를 받지 않는 허브다. 구독 경로로 안내하지 않는다. | `docs/API.md:139`, `CLAUDE.md` |
 | 문서 CI 분류 | `docs/` 아래 `.md`, 이미지만 문서 전용이다. `.json` 스펙 파일은 문서 전용이 아니다. 따라서 스펙 파일만 고친 PR도 코드 검사를 돈다. | `scripts/ci_scope.py:19-24` |
 | 링크 검사 | `scripts/check_docs.py`가 상대 링크와 앵커를 검사한다. | `scripts/check_docs.py:1-40` |
 | 종합 자격 명령 | `make test-race`, `make test-postgres`, `make test-examples`가 있다. 전체 회귀는 `workflow_dispatch`의 `full=true`다. | `Makefile:103,141,145`, `.github/workflows/ci.yml:1-12` |

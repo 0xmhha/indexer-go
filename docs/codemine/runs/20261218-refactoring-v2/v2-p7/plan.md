@@ -6,6 +6,8 @@
 
 이 문서는 구현 문서다. 이번 차수에서는 구현하지 않는다. 사용자가 검토한 뒤 다음 차수에 구현한다.
 
+**재확인.** 작성 기준은 main `1d6f8ee`다. 2026-12-22에 main `9b0b1223`에서 사실을 다시 확인해 낡은 문장을 고쳤다. 설계, 열린 질문, 추천은 바꾸지 않았다. 줄 번호는 구현 전에 다시 확인한다.
+
 ## 1. 목적
 
 온체인 이상 행위를 결정적으로 감지해 저장하고, 외부 LLM 에이전트가 읽기 전용으로 조회하게 한다.
@@ -19,7 +21,7 @@
 
 ## 2. 현재 코드에서 확인한 사실
 
-모두 HEAD(`1d6f8ee`)에서 파일을 열어 확인했다.
+HEAD(`1d6f8ee`)에서 파일을 열어 확인했고, `9b0b1223`에서 바뀐 행을 고쳤다.
 
 | 주제 | 확인한 사실 | 위치 |
 | --- | --- | --- |
@@ -27,18 +29,18 @@
 | 인프라 감시 | `internal/nativeobserve`는 빌려 온 관측값을 검증하는 패키지다. 온체인 행위와 무관하다. 같은 계열로 `vmobserve`, `nativealerts`, `nativemonitor`, `monitorpredicate`가 있다. | `internal/nativeobserve/types.go:1-2` |
 | CEL 환경 | 변수는 `block.*`, `chain.id`, `tx.*`, `log.*`, `event.<arg>`뿐이다. 함수는 `bigCmp`뿐이다. DB를 읽는 함수가 없다. | `internal/notifications/expression.go:134-156` |
 | CEL 비용 | 등록 시점에 비용을 추정하고(`sizeBound`), 실행은 `CostLimit(100_000)`으로 끊는다. 식 길이 상한은 2048이다. | `expression.go:48-60,160-191` |
-| CEL 캐시 | 컴파일 결과는 전역 `sync.Map`이고 상한이 없다. Phase 0이 LRU 4,096으로 바꾼다. | `expression.go:69` |
+| CEL 캐시 | 컴파일 결과는 전역 LRU이고 상한은 4,096이다(`maxExpressionCache`, `internal/lru`). Phase 0에서 바뀌었다. | `internal/notifications/expression.go`(`expressionCache`) |
 | CEL 평가 시점 | 알림의 fast 경로는 `BlockTap`으로 블록이 저장되기 전에 평가한다. | `pkg/fetch/fetcher_events.go:59-63`, `CLAUDE.md`(notifications) |
-| API 키 | 키는 `map[string]string`(키 → 라벨)이다. 스코프가 없다. `EnableAPIKeyAuth` 설정은 있으나 기본 `false`다. | `pkg/api/config.go:116-123,153`, `internal/api/middleware/auth.go:111-129` |
+| API 키 | 키는 `map[string]string`(키 → 라벨)이다. 라벨에 스코프를 준다(`api.key_scopes`, 없으면 `notify_write`). `agent_read`는 상수만 있고 강제하는 곳이 없다. `api.enable_api_key_auth`는 기본 `false`다. | `internal/api/middleware/scope.go`, `internal/config/api.go`, `pkg/api/config.go` |
 | 키 해석 | 키 없음은 통과하고, 모르는 키는 401이다. 키는 헤더, `?api_key=`, Bearer에서 읽는다. | `auth.go:95-129` |
-| 역할 | `all`, `ingest`, `api` 세 가지다. `projection` 역할은 없다. | `internal/config/config.go:506-509` |
-| api 역할 제약 | PostgreSQL만 된다. 멀티체인 모드는 `all`만 된다. | `config.go:1688-1700` |
-| api 역할 기동 | DB를 읽기 전용으로 열고도 노드 RPC 클라이언트를 만들고 `testConnection`을 호출한다. | `pkg/app/role.go:38,49,50` |
+| 역할 | `all`, `ingest`, `api` 세 가지다. `projection` 역할은 없다. | `internal/config/indexer.go:81-84` |
+| api 역할 제약 | PostgreSQL만 된다. 멀티체인 모드는 `all`만 된다. | `internal/config/validate.go`(`validateNode`) |
+| api 역할 기동 | DB를 읽기 전용으로 열고도 노드 RPC 클라이언트를 만들고 `testConnection`을 호출한다. | `pkg/app/role.go`(`apiNodeSteps`) |
 | API 예약 연결 | 읽기 전용 스토어와 `MaxConns<4` 풀은 예약을 하지 않는다(`return nil, nil`). | `pkg/storage/postgres/query_reader.go:35-37` |
 | 쓰기 가능 접두사 | 읽기 전용 스토어도 `WritablePrefixes`로 지정한 KV만 쓴다. | `pkg/storage/postgres/store.go:50-52` |
 | CLI | 루트 명령이 색인을 하고 하위 명령은 `resume-check`, `version`뿐이다. | `cmd/cli/commands.go:35` |
 | 이벤트 | `EventTypeReorg`가 있고 `events.RegisterCodec`으로 코덱을 등록한다. | `pkg/events/types.go:31`, `codec.go:38-40` |
-| 알림 스트림 | `/v1/subscriptions/stream`은 키 라벨이 없으면 401이다. | `pkg/api/subscription_stream.go:69-71` |
+| 알림 스트림 | `/v1/subscriptions/stream`은 키 라벨이 없으면 401, `notify_write` 스코프가 없으면 403이다. | `pkg/api/subscription_stream.go` |
 | 스키마 수 | 설계서는 "78개 테이블"이라 쓴다. 마이그레이션의 `CREATE TABLE` 고유 이름은 grep으로 77개다. 파티션과 조건부 생성을 구분하지 못했으므로 차이는 확인 못 했다. | `pkg/storage/postgres/migrations/` |
 
 ## 3. 설계서 정정 사항
@@ -50,14 +52,14 @@
    그러나 읽기 전용 스토어는 예약하지 않는다(`query_reader.go:35-37`).
    MCP는 api 역할에서 돌므로 예약이 없다. MCP가 풀을 독점하지 못하도록 MCP 전용 동시성 상한을 코드로 둔다(§7.4).
 2. **`/chains/{id}/mcp`는 api 역할에서 열 수 없다.**
-   멀티체인 모드는 `node.role: all`만 허용한다(`config.go:1699-1700`).
+   멀티체인 모드는 `node.role: all`만 허용한다(`internal/config/validate.go`의 `validateNode`).
    설계서는 MCP를 api 역할에서 돌리면서 멀티체인 경로도 약속하므로 서로 부딪힌다.
    이번 문서는 체인당 api 프로세스 하나를 기본으로 하고, 멀티체인 경로는 `all` 역할에서만 열린다고 정한다. 결정은 열린 질문 1이다.
 3. **api 역할은 노드 RPC 클라이언트를 이미 가진다.**
-   `apiNodeSteps`의 client 단계와 connection 단계가 `initClient`와 `testConnection`을 부른다(`role.go:49-50`). `bootstrapSteps`가 api 역할에서 이 단계를 고른다.
+   `apiNodeSteps`의 client 단계와 connection 단계가 `initClient`와 `testConnection`을 부른다(`role.go`). `bootstrapSteps`가 api 역할에서 이 단계를 고른다.
    "MCP는 RPC5를 호출하지 않는다"는 약속은 프로세스에 클라이언트가 없다는 뜻이 아니다. MCP 의존성 그래프에 `rpcproxy`와 `client`를 넣지 않고 AST 테스트로 막는다(§7.4).
 4. **`projection` 역할이 없다.**
-   설계서는 "별도 `node.role: api`/`projection` 프로세스"를 말하지만 `projection` 역할은 코드에 없다(`config.go:506-509`).
+   설계서는 "별도 `node.role: api`/`projection` 프로세스"를 말하지만 `projection` 역할은 코드에 없다(`internal/config/indexer.go:81-84`).
    이상 감지 워커는 쓰기를 하므로 api 역할(읽기 전용)에서 돌 수 없다. Phase 5가 만드는 projection 실행 위치를 쓴다. 그 전에는 `all`/`ingest`에서만 연다.
 5. **"Streamable HTTP/SSE"는 전송 방식을 둘로 읽게 한다.**
    MCP 명세에서 독립 HTTP+SSE 전송은 2024-11-05 방식이고 Streamable HTTP가 대체했다. 구현 대상은 Streamable HTTP 하나다. SSE는 그 안에서 응답을 스트리밍하는 수단일 뿐이다. 명세 버전은 §6에 가정으로 적었다.
@@ -66,7 +68,7 @@
    윈도우 함수는 이상 감지 전용 환경에서만 선언하고 알림 환경(`expressionEnv`)에는 넣지 않는다(§5).
 7. **`MIGRATION_27.md`가 아니라 26건이다.** Phase 8 문서에서 다룬다.
 8. **"78개 테이블"** 은 위 표처럼 확인 못 했다. 문서에는 숫자를 쓰지 않는다.
-9. **`agent_read` 스코프는 지금 없다.** Phase 0의 인증 작업(`v2-p0-3`)이 스코프 모델을 만든다. MCP 구현은 그 모델에 의존한다.
+9. **`agent_read` 스코프의 강제 지점이 없다.** Phase 0의 인증 작업(`v2-p0-3`)이 스코프 모델과 `agent_read` 상수를 만들었다. 강제는 MCP(Phase 7) 몫이다. MCP 구현은 그 모델에 의존한다.
 
 ## 4. 범위
 
@@ -199,7 +201,7 @@
 **인증과 스코프.**
 
 - `agent_read` 스코프가 있는 키만 `/mcp`에 들어온다. 스코프가 없는 키, 모르는 키, 키 없음은 401/403이다. `APIKeyIdentify`처럼 "키 없음은 통과"를 쓰지 않는다(`auth.go:111-129`).
-- `?api_key=` 쿼리 전달은 받지 않는다. Bearer 헤더만 받는다(Phase 0이 URL 키 전달을 막는다).
+- `?api_key=` 쿼리 전달은 받지 않는다. Bearer 헤더만 받는다(Phase 0은 URL 키 전달 거부를 범위에서 뺐다. 공용 미들웨어에 기대지 않고 MCP가 직접 거부한다).
 - stdio는 프로세스 소유자 신뢰다. 키 대신 설정 파일의 DB 읽기 권한이 경계다. 문서에 쓴다.
 
 **쿼터(키별).** 분당 호출 수, 동시 실행 2, 응답 64 KiB, SQL 타임아웃 2초. 기본값은 설정으로 바꿀 수 있고 하드 상한은 코드에 둔다(설정으로 올릴 수 없는 값). 한도를 넘으면 도구 오류(`isError`)와 `retry_after`를 돌려준다. 키별 상태 맵은 상한이 있는 LRU다(무제한 맵 금지).
@@ -242,8 +244,8 @@
 | --- | --- | --- |
 | Phase 3B `pkg/query` | `QuerySpec`, 화이트리스트, 윈도우 소스, `indexer_query_relational` | P7-6, P7-8, P7-10 일부 |
 | Phase 5 projection | 워커 실행 위치, 체크포인트, 커밋 신호 | P7-5 |
-| Phase 0 인증(`v2-p0-3`) | `agent_read` 스코프, URL 키 차단 | P7-9 |
-| Phase 0 `expressionCache` LRU | 캐시 상한 모델 재사용 | P7-6 |
+| Phase 0 인증(`v2-p0-3`, 끝남) | `agent_read` 스코프. URL 키 거부는 Phase 0 범위 밖이었다 | P7-9 |
+| Phase 0 `expressionCache` LRU (끝남) | 캐시 상한 모델 재사용 | P7-6 |
 | Phase 4 | Go CL 감지기 | 이번 범위 밖 |
 | Phase 6 | OpenRPC, GraphQL 스키마 리소스 | `schema/openrpc` 리소스 |
 

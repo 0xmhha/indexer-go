@@ -148,11 +148,11 @@
 
 ## P5-14 `pkg/projection` 레지스트리
 
-- [ ] 선행: Phase 1의 `ManagedFeedAssembler` 위치를 확인했다.
+- [ ] 선행: Phase 1의 `ManagedFeedAssembler` 위치를 확인했다(`9b0b1223`에서는 `pkg/app/managed_feed_assembler.go`).
 - [ ] RED: 알 수 없는 프로젝션 이름이 `Supported`의 하드코딩 때문에 설정 검증을 통과하지 못한다(등록한 이름도).
 - [ ] `Descriptor`, `Registry`(인스턴스, 전역 없음), `Supported`, `Tasks`.
 - [ ] summary, lookup, search를 `Descriptor`로 옮긴다. 동작은 바꾸지 않는다.
-- [ ] `managed_feed.go`의 검증과 `extraTasks`가 레지스트리를 쓴다.
+- [ ] `managed_feed.go`의 검증과 `managed_feed_assembler.go`의 `extraTasks`가 레지스트리를 쓴다.
 - [ ] 중복 이름 등록은 오류.
 - [ ] 기존 `internal/projection`, `evmlookup`, `pkg/app` 프로젝션 테스트가 기댓값 변경 없이 통과한다.
 - [ ] `goleak`.
