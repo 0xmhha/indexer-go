@@ -62,6 +62,7 @@ type chainRoutes struct {
 
 	mu       sync.Mutex
 	handlers map[string]*chainHandlers
+	closed   bool // no handlers are built any more: nothing would close them
 }
 
 // chainHandlers are one chain's API handlers over one store.
@@ -154,7 +155,8 @@ func chainErrorMessage(status int) string {
 }
 
 // lookup returns the chain's handlers, or the HTTP status to answer with:
-// 404 for an unknown chain, 503 for a chain that is not running, 500 when its
+// 404 for an unknown chain, 503 for a chain that is not running or whose
+// reader cannot be reserved and once the server stopped, 500 when its
 // handlers cannot be built.
 func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 	store, bus, ok := cr.chains.ChainStore(id)
@@ -168,6 +170,9 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 	}
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
+	if cr.closed {
+		return nil, http.StatusServiceUnavailable
+	}
 	old, ok := cr.handlers[id]
 	if ok && old.store == store {
 		return old, http.StatusOK
@@ -222,10 +227,12 @@ func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventB
 	return h, http.StatusOK
 }
 
-// close stops the background work of every chain's handlers.
+// close stops the background work of every chain's handlers. Requests are
+// answered with 503 from then on.
 func (cr *chainRoutes) close() {
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
+	cr.closed = true
 	for id, h := range cr.handlers {
 		h.stop()
 		delete(cr.handlers, id)

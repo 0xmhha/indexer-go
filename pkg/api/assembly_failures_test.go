@@ -97,16 +97,19 @@ func TestPlaygroundEndpointIsEscaped(t *testing.T) {
 	for name, tc := range map[string]struct {
 		server *Server
 		path   string
+		want   string
 	}{
-		"chain id":        {multi, "/chains/" + url.PathEscape(hostile) + "/playground"},
-		"configured path": {single, "/playground"},
-		"request query":   {single, "/playground?endpoint=" + url.QueryEscape("<script>alert(1)")},
+		"chain id": {multi, "/chains/" + url.PathEscape(hostile) + "/playground",
+			`"/chains/x%27%22%3Cscript%3Ealert%281%29/graphql"`},
+		"configured path": {single, "/playground", `"/\u003c/script\u003e\u003cscript\u003ealert(1)//"`},
+		"request query": {single, "/playground?endpoint=" + url.QueryEscape("<script>alert(1)"),
+			`"/\u003c/script\u003e\u003cscript\u003ealert(1)//"`},
 	} {
 		w := asmDo(tc.server, http.MethodGet, tc.path, "")
 		require.Equal(t, http.StatusOK, w.Code, name)
 		assert.Equal(t, "text/html", w.Header().Get("Content-Type"), name)
 		assert.NotContains(t, w.Body.String(), "<script>alert", name)
-		assert.NotContains(t, w.Body.String(), "endpoint: '/graphql'", name)
+		assert.Contains(t, w.Body.String(), "endpoint: "+tc.want+",", name)
 	}
 }
 
@@ -118,6 +121,24 @@ func TestPlaygroundDefaultEndpoint(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.PlaygroundHandler()(w, httptest.NewRequest(http.MethodGet, "/playground", nil))
 	assert.Contains(t, w.Body.String(), `endpoint: "/graphql",`)
+}
+
+// TestStoppedServerBuildsNoChainHandlers: a request that arrives after Stop,
+// over a connection the shutdown did not end, reserves and starts nothing.
+func TestStoppedServerBuildsNoChainHandlers(t *testing.T) {
+	store := &asmReserving{}
+	bus := asmBus(t)
+	chains := newAsmChains(map[string]port.QueryStore{})
+	chains.set("a", store, bus)
+	s, err := NewServerWithOptions(asmConfig(reserving), zap.NewNop(), nil, &ServerOptions{Chains: chains})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, asmDo(s, http.MethodGet, "/chains/a/playground", "").Code)
+	require.NoError(t, s.Stop(context.Background()))
+
+	assert.Equal(t, http.StatusServiceUnavailable, asmDo(s, http.MethodGet, "/chains/a/playground", "").Code)
+	assert.EqualValues(t, 1, store.reserved.Load())
+	assert.EqualValues(t, 1, store.closed.Load())
+	assert.Zero(t, engineSubscribers(bus))
 }
 
 // TestServerStopTwice: Stop can be called again, also while another Stop

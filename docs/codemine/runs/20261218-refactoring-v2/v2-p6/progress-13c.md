@@ -53,3 +53,14 @@ playground의 endpoint 문자열은 이제 큰따옴표로 나온다. 알 수 �
 - 읽기 예약 실패의 503 본문은 여전히 `chain is not running`이다.
 - 단일 체인의 생성자가 panic하면 이벤트 허브와 rate limiter의 고루틴은 정리하지 않는다. 기동이 실패하는 경로다.
 - `pkg/api` 전체에 `goleak.VerifyTestMain`을 걸면 서버를 멈추지 않는 기존 테스트 때문에 실패한다. 걸지 않았다.
+
+## 6. 리뷰 뒤에 바꾼 것
+
+`review-13c.md`의 지적 가운데 N1, N2, N3, E1을 고쳤다.
+
+- 서버를 멈춘 뒤에 온 체인 요청은 핸들러를 만들지 않고 503으로 답한다. 전에는 핸들러를 새로 만들었고 아무도 닫지 않았다(`TestStoppedServerBuildsNoChainHandlers`).
+- playground 테스트가 이스케이프한 endpoint를 직접 비교한다.
+- playground 템플릿은 한 번만 파싱한다. 응답 쓰기 실패는 debug 로그로 남긴다.
+- `docs/API.md`에 503이 나는 경우를 덧붙이고, `Stop`의 주석을 실제 동작에 맞췄다.
+
+E2부터 E5는 전부터 있던 동작이고 이번 범위가 아니다.

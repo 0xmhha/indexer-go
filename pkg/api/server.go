@@ -397,9 +397,10 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop gracefully stops the API server. It can be called again, also while
-// another call runs: each call waits, within its own context, for the HTTP
-// server to shut down.
+// Stop gracefully stops the API server, waiting for the HTTP server until ctx
+// ends or the shutdown timeout passes. It can be called again, also while
+// another call runs; it then waits for the background work that call is
+// stopping, whatever its own ctx.
 func (s *Server) Stop(ctx context.Context) error {
 	s.logger.Info("stopping API server")
 
