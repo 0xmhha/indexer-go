@@ -6,6 +6,8 @@
 
 이 문서는 구현 문서다. 이번 차수에서는 구현하지 않는다. 사용자가 검토한 뒤 다음 차수에 구현한다.
 
+**재확인.** 작성 기준은 main `1d6f8ee`다. 2026-12-22에 main `9b0b1223`에서 사실을 다시 확인해 낡은 문장을 고쳤다. 설계, 열린 질문, 추천은 바꾸지 않았다. 줄 번호는 구현 전에 다시 확인한다.
+
 ## 1. 목적
 
 블록 밖에서 만드는 가공 데이터를 세 계층으로 정리한다. 각 계층의 실행 시점, 트랜잭션, 되돌리기 방식은 서로 다르다.
@@ -66,10 +68,10 @@
 | 프로젝션의 정체 | `internal/projection`은 캡처 네임스페이스의 사실(facts) 워커다. 출력, 커서, outbox가 캡처 저장소에 있고 기능 writer의 undo/outbox와 무관하다. 메인 outbox를 소비하지 않는다. | `internal/projection/summary.go:1-3` |
 | 하드코딩 | 지원 이름 셋을 `Supported`가 `==`로 비교한다. 이름마다 `if`로 분기한다. | `internal/projection/summary.go:24-26,40-47` |
 | 폴링 | 워커가 머리 높이를 50ms마다 다시 본다. 세 곳이다. | `internal/projection/summary.go:72,155`, `pkg/chainfeed/evmlookup/worker.go:160` |
-| 배선 | 프로젝션은 `source.feed.projections`로 켜고, 같은 프로세스 안의 `extraTasks`로 돈다. `Supported`가 설정 검증에도 쓰인다. | `pkg/app/managed_feed.go:62-66,363-365` |
+| 배선 | 프로젝션은 `source.feed.projections`로 켜고, 같은 프로세스 안의 `extraTasks`로 돈다. `Supported`가 설정 검증에도 쓰인다. | `pkg/app/managed_feed.go`(`Supported` 검증), `pkg/app/managed_feed_assembler.go`(`extraTasks`) |
 | 깨움 선례 | 캡처 파이프라인의 `pause(ctx, interval, wake)`가 신호 채널을 이미 쓴다. | `pkg/capture/resolved.go:18-25` |
 | outbox 신호 | `OutboxBus.Notify()`가 있다. 호출처는 릴레이 하나다. | `pkg/stream/outboxbus.go:81`, `pkg/fetch/outbox.go:125` |
-| 역할 | `all`, `ingest`, `api` 세 가지다. `projection` 역할은 없다. | `internal/config/config.go:506-509` |
+| 역할 | `all`, `ingest`, `api` 세 가지다. `projection` 역할은 없다. | `internal/config/indexer.go:81-84` |
 | `LISTEN` | 코드 어디에도 없다. | `grep LISTEN` |
 | `pkg/projection` | 없다. | `ls pkg` |
 
@@ -86,7 +88,7 @@
 6. **`LISTEN`을 쓰려면 쓰는 쪽 변경이 필요하다.** 설계서는 받는 쪽(`LISTEN` 연결 1개)만 다룬다. 알림을 보내는 `NOTIFY`(또는 `pg_notify`)는 ingest의 블록 트랜잭션에 문장을 하나 더하는 일이다. 연결은 늘지 않는다. 그러나 커밋 경로가 바뀌고 커밋 직렬화 비용이 생길 수 있다. 확인 못 했다. 성능 측정은 HOLD라서 이번 범위에서는 `NOTIFY`를 넣지 않는다. 열린 질문 4다.
 7. **`token.holders`는 새 기능 이름이다.** 지금 등록된 기능에 없다. `Name`, `Requires`, 기본값, `OrderIndependent` 여부(아니다: 누적 잔액)를 정해야 한다.
 8. **`internal_transactions`는 쓰는 곳이 없고, 같은 정보의 정본이 따로 있다.** 실행 모드의 `exec_call_frames`가 호출 프레임의 정본이다. 문서는 이를 "두 번째 잔액 투영을 만들지 않는다"는 원칙 아래 둔다(`EXECUTION_CALL_TRACES.md`). 같은 내용을 `internal_transactions`에 한 번 더 쓰면 사본이 둘이 된다. 열린 질문 2다.
-9. **`systemcontracts` 크기가 다르다.** 설계서는 5,400줄이라 쓴다. 테스트를 뺀 본체는 4,389줄이고 `api/`를 더하면 7,034줄이다(`x/stablenet/systemcontracts`).
+9. **`systemcontracts` 크기가 다르다.** 설계서는 5,400줄이라 쓴다. 테스트를 뺀 본체는 4,300줄이고 `api/`를 더하면 6,945줄이다(`x/stablenet/systemcontracts`).
 10. **`dex.orderbook` 분리는 작다.** 이미 블록 핸들러가 없고 서비스는 App이 만든다. 남은 일은 계약(`feature.Service`)을 이름 붙이고, App 안의 개별 배선과 전역 `Attach`를 없애는 것이다.
 11. **`BytecodeSize`는 이 Phase가 고치지 않는다.** 설계서 §2.3 8번과 Phase 0이 맡는다(`v2-p0-5`). 이 문서는 고쳐졌는지만 확인한다.
 
@@ -273,7 +275,7 @@ func (r *Registry) Tasks(names []string, d Deps) ([]Task, error)
 ```
 
 - 레지스트리는 인스턴스다. 전역 등록(`init()`)은 쓰지 않는다. `pkg/app`이 기본 셋(summary, lookup, search)을 등록해 만든다.
-- 기존 세 워커는 동작을 바꾸지 않고 `Descriptor`로 감싼다. `managed_feed.go:62-66`의 설정 검증은 `Registry.Supported`를 쓴다.
+- 기존 세 워커는 동작을 바꾸지 않고 `Descriptor`로 감싼다. `managed_feed.go`의 설정 검증은 `Registry.Supported`를 쓴다.
 - 체크포인트는 지금 캡처 저장소의 워커 커서(`InitializeWorker`, `CommitWorker`)를 그대로 쓴다. 새 커서 저장소를 만들지 않는다. 설계서의 `projection_cursors`는 새 테이블이 아니라 이 기존 커서의 이름으로 읽는다. (Phase 7은 이 체크포인트를 쓴다.)
 - 워커가 쓰는 출력은 기존 `CommitWorker`의 JSON이다(`MaxWorkerOutput` 상한). 정규화 출력 테이블은 이번 범위 밖이다(열린 질문 8).
 
@@ -302,9 +304,9 @@ func (r *Registry) Tasks(names []string, d Deps) ([]Task, error)
 | 의존 | 이유 | 영향받는 하위 작업 |
 | --- | --- | --- |
 | Phase 0 `v2-p0-5` | `BytecodeSize` 수정. 이 문서는 확인만 한다. | 없음(확인) |
-| Phase 1 | `pkg/app`이 쪼개진 뒤 `orderbook.go`, `records.go`, `managed_feed.go`의 위치가 바뀐다. | P5-8, P5-12, P5-14 |
+| Phase 1 (끝남) | `orderbook.go`, `records.go`는 그대로다. 프로젝션 task 배선은 `managed_feed_assembler.go`로 옮겨졌다. | P5-8, P5-12, P5-14 |
 | Phase 2 | `capabilities/wbft` 추출, StableNet 골든 고정. `Block.Geth` 제거까지 끝났다(5.3). | 없음 |
-| Phase 3A | `GetReceipts` 등 배치 조회. 이 Phase의 하위 작업은 직접 쓰지 않는다. | 없음 |
+| Phase 3A (끝남) | `GetReceipts` 등 배치 조회. 이 Phase의 하위 작업은 직접 쓰지 않는다. | 없음 |
 | Phase 3B | `schema_migrations`, `SchemaCatalog`, `pkg/query`. | P5-10(DDL 방식), P5-12(카탈로그 훅) |
 | Phase 4 | 설계서의 흐름도는 P4를 P5의 선행으로 둔다. Go CL 어댑터는 이 문서의 어떤 하위 작업에도 필요하지 않다. 코드로 확인한 이유가 없어서 선행으로 두지 않는다. | 없음 |
 

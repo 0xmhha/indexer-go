@@ -7,7 +7,7 @@
 
 ## 시작 전 확인
 
-- [ ] Phase 2와 Phase 3B가 머지됐고 `pkg/chains/capabilities/{wbft,wemixheader,feedelegation}`가 있다
+- [ ] Phase 2와 Phase 3B가 머지됐고 `pkg/chains/capabilities/{wbft,wemixheader,feedelegation}`가 있다. 2026-12-22 `9b0b1223` 기준: Phase 2는 머지됐고 `wbft`, `feedelegation`은 있다. Phase 3B는 구현 전이고 `wemixheader`는 없다(Phase 2는 설계만 했다)
 - [ ] 사용자가 열린 질문 Q1~Q7에 답했다(특히 Q1, Q2, Q3)
 - [ ] 기준 main과 브랜치, 작업 트리 상태를 확인했다. 다른 사람의 변경을 되돌리지 않는다
 - [ ] `~/Work/github/chain/*`는 읽기만 한다. 로컬 경로를 `go.mod`나 문서에 커밋하지 않는다
@@ -54,7 +54,7 @@
 - [ ] 골든 차등: 세 체인 설정에서 ID와 `Next`가 일치한다
 - [ ] 호환 미래 포크 통과, 비호환 체인 거부, 오래된 원격 거부
 - [ ] `ForkPolicy=Exact`가 현행 Arc 동작과 같다
-- [ ] 업스트림 `core/forkid` 차등은 소스를 확인할 수 있을 때만 한다. 불가하면 보고하고 항목을 닫지 않는다
+- [ ] 업스트림 `core/forkid` 차등은 소스를 확인할 수 있을 때만 한다(`9b0b1223` 재확인 때 모듈 캐시에 소스가 있다). 불가하면 보고하고 항목을 닫지 않는다
 
 ## V2-P4-06 `Engine`/`Session`
 

@@ -27,7 +27,7 @@
 - [ ] `GRAPHQL_AGGREGATION.md`: 블록 상세, 주소 개요, 토큰과 잔액과 전송, 체인 확장 프래그먼트, 복잡도 예산(`max_depth` 15, `max_complexity` 5000) 계산법.
 - [ ] `WEBSOCKET_STREAMING.md`: `streamSequence` → 스냅샷 → `fromSequence = 위치 + 1` 재개 순서, `SLOW_SUBSCRIBER`와 `SEQUENCE_TOO_OLD` 복구, Reorg 시 UI 되돌림, 알림 스트림 인증.
 - [ ] 각 문서의 첫 문장이 문서의 요지다. 한 개념은 한 용어로 쓴다.
-- [ ] 문서에 `/ws` 허브를 구독 경로로 안내하지 않는다(`docs/API.md:111`).
+- [ ] 문서에 `/ws` 허브를 구독 경로로 안내하지 않는다(`docs/API.md:139`).
 
 ## P8-3 마이그레이션 표
 

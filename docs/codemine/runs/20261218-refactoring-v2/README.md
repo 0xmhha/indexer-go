@@ -119,6 +119,10 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-22 V2-P2 D20 (A): `x/stablenet/consensus.ParseWBFTExtra(*types.Header)`를 지우고 테스트를 `ParseWBFTExtraBytes`로 옮긴다. 운영 호출처가 없고, StableNet이 보고하는 것과 다른 go-ethereum 해시를 `BlockHash`에 넣으며, `Extra`는 있고 `Number`가 없는 헤더에서 panic이 난다. panic만 고치는 안(후보 B)은 틀린 해시가 남아 고르지 않았다. 저장소 밖에서 쓰는지는 확인하지 못했다. 같은 PR에서 이미 끝난 P5-6과 P5-7의 기록을 고치고 `internal/constants`의 쓰지 않는 `ChainConfig`를 지운다(`v2-p2/progress-d20.md`).
 - 2026-12-22 D21: 마감 검증 뒤에 남은 후속을 작업 5개로 나눠 이어서 처리한다. 소스 검증 수정([plan](v2-p0-2/plan-single-source.md)), solc 내려받기 제한([plan](v2-p0-2/plan-solc-download.md)), 메타데이터 검사, PostgreSQL 저장소 연결 정리, 작은 정리다. solc를 전용 디렉터리에서 실행하는 수정은 앞서 끝났다(#335).
 - 2026-12-22 D22: 검증은 컴파일러가 메타데이터를 붙인 코드에서만 메타데이터를 떼고 비교한다([plan](v2-p0-2/plan-metadata-source.md)).
+- 2026-12-22 D24 (A): 같은 불변 변수의 모든 위치가 같은 값인지 검증할 때 확인한다. 값을 기록하고 보여 주는 일은 V2-P6에서 한다.
+- 2026-12-22 D25: P3A 단계 4~13의 검토와 검증 기록은 소급해 쓰지 않고 [closing-validation](v2-p3a/closing-validation.md)으로 갈음한다. 단계와 PR의 표를 그 문서에 둔다.
+- 2026-12-22 D26: 다음 차수는 V2-P6을 V2-P3B보다 먼저 한다. V2-P6은 3B를 쓰지 않고, 3B의 이득과 비용은 성능 측정이 HOLD인 동안 확인할 수 없다. 3B가 필요한 다중 조건 조회 메서드는 3B 뒤로 둔다. 구현 전에 계획 문서를 현재 코드에 맞춘다.
+- 2026-12-22 D27: V2-P6 열린 질문 1, 2, 5, 6, 7(c), 9~12를 정했다([plan §11](v2-p6/plan.md)). 구조 검사기로 시작하고, 이벤트 합치기는 넣지 않고, 현행 스키마의 `String` 입력을 유지한다. 기존 `/rpc`는 `id` 없는 요청에 지금처럼 응답한다. 질문 3, 4, 7(a), 7(b), 8은 사용자가 정한다.
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
@@ -137,7 +141,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - (처리됨, `v2-p1/plan-small-cleanups.md`) P1-e 후속: `ManagerConfig` 매핑 테스트가 `reflect`와 `unsafe`로 비공개 필드를 읽는다. `ManagerConfig`를 만드는 코드를 순수 함수로 빼면 `unsafe` 없이 시험할 수 있다.
 - (처리됨, `v2-p3a/plan-repository-wiring.md`) P3A-13 후속: `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 인터페이스 값으로 들어간다. 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`에 나뉘어 있어서다. 두 저장소를 묶는 작은 어댑터를 두면 저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일이 없어진다.
 - (처리됨, `v2-p3a/plan-repository-wiring.md`) P3A 마감 검증 후속: `knownTokens`와 `tokenFetcher` 필드가 아직 `Pool4Coordinator`에 있다. `TokenRepo`로 옮긴다(#327 리뷰 I1과 같은 항목). `TestStoreIsFacadeOnly`는 저장소 필드가 `*Store`를 들고 있는지 보지 않는다. 위 어댑터 작업과 함께 게이트를 보강한다(의견).
-- P3A 마감 검증 후속: 단계 4~13에는 `review-N.md`와 `validation-N.md`가 없다. 소급해 쓸지 `closing-validation.md`로 갈음할지 정한다.
+- (처리됨, D25) P3A 마감 검증 후속: 단계 4~13에는 `review-N.md`와 `validation-N.md`가 없다. 소급해 쓸지 `closing-validation.md`로 갈음할지 정한다.
 - (처리됨, `v2-p1/plan-small-cleanups.md`) P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
 - `App`의 운영 감시 필드 묶음(`opsMonitor`, `observation`, `ownObservation`, `rawObserver`, `haltMu`, `haltRun`과 `shutdown.statsDetach`)이 다섯 파일에 흩어져 있다. 다음 분해 후보다 (V2-P1 마감 검증).
 - (처리됨, D20) `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증). (처리됨, `v2-p1/plan-small-cleanups.md`) 같은 파일의 `ChainType`, `ConsensusType`과 그 상수, `DefaultQuorumNumerator`, `DefaultQuorumDenominator`, `DefaultBlockTime`도 패키지 밖에서 쓰는 곳이 없어 지웠다.

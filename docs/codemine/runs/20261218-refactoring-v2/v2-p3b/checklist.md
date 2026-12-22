@@ -5,7 +5,7 @@
 ## 착수 전 게이트
 
 - [ ] 13장 질문 1~12에 사용자 결정이 기록됐다. 결정 기록 위치를 `progress.md`에 둔다.
-- [ ] V2-P3A가 DONE이다(저장소 분해가 먼저다).
+- [x] V2-P3A가 DONE이다(저장소 분해가 먼저다). 2026-12-22에 main `9b0b1223`에서 확인했다.
 - [ ] 로컬 일회용 DB만 쓴다. 운영 DB 적용과 사본 측정은 질문 12의 답이 없으면 하지 않는다.
 
 ## P3B-0 스파이크 (코드는 버린다)
@@ -93,7 +93,7 @@
 
 ## P3B-10 푸시다운 (PG)
 
-- [ ] `Store`의 `GetGasStatsByBlockRange`, `GetTopMiners`, `GetTopAddressesByGasUsed`, `GetTopAddressesByTxCount`, `GetAddressStats`, `GetTokenBalances`를 집계 SQL로 바꾼다. `internal/storage/history`는 건드리지 않는다.
+- [ ] `AddressRepo`의 `GetGasStatsByBlockRange`, `GetTopMiners`, `GetTopAddressesByGasUsed`, `GetTopAddressesByTxCount`, `GetAddressStats`, `GetTokenBalances`를 집계 SQL로 바꾼다. `internal/storage/history`는 건드리지 않는다.
 - [ ] `TestHistoryPushdownMatchesGoImplementation`(동률 정렬 포함).
 - [ ] `unbounded_queries.go`가 PostgreSQL일 때만 엔진을 쓴다. `scannedThrough` 응답 계약 무변경.
 - [ ] `TestPostgresMatchesPebble` 무변경.
