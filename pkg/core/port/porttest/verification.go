@@ -28,6 +28,8 @@ func verificationFixture(addr common.Address, offset int64) *port.ContractVerifi
 		ConstructorArguments: "0x00",
 		VerifiedAt:           time.Unix(int64(baseTime)+offset, 0).UTC(),
 		LicenseType:          "MIT",
+		MatchGrade:           port.MatchGradeExact,
+		EVMVersion:           "cancun",
 	}
 }
 

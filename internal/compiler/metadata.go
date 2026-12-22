@@ -19,30 +19,55 @@ const (
 	outputSelectionKey = "outputSelection"
 )
 
-// metadataAppended reports whether solc appended metadata to the code of a
-// contract, going by the metadata it reported for that contract. Yul has no
-// metadata, and settings.metadata.appendCBOR (0.8.18 on) turns it off. The
-// settings are taken from what the compiler reports, not from the request,
-// because compiler releases read unusual requests differently. Metadata that
-// is missing or cannot be read gives false, which asks for more of the code to
-// be equal, not less.
-func metadataAppended(metadata string) bool {
+// compiledSettings are what a verification reads from the metadata solc
+// reported for a contract.
+type compiledSettings struct {
+	// metadataAppended reports whether solc appended metadata to the code.
+	metadataAppended bool
+	// evmVersion is the EVM version solc compiled for, or empty.
+	evmVersion string
+}
+
+// reportedSettings reads the metadata solc reported for a contract. Yul has no
+// metadata, and settings.metadata.appendCBOR (0.8.18 on) turns the appended
+// metadata off. The settings are taken from what the compiler reports, not from
+// the request, because compiler releases read unusual requests differently.
+// Metadata that is missing or cannot be read gives the zero value: nothing
+// appended, which asks for more of the code to be equal, not less.
+func reportedSettings(metadata string) compiledSettings {
 	var reported *struct {
 		Settings *struct {
-			Metadata struct {
+			EVMVersion string `json:"evmVersion"`
+			Metadata   struct {
 				AppendCBOR *bool `json:"appendCBOR"`
 			} `json:"metadata"`
 		} `json:"settings"`
 	}
 	if json.Unmarshal([]byte(metadata), &reported) != nil || reported == nil || reported.Settings == nil {
-		return false
+		return compiledSettings{}
 	}
 	appendCBOR := reported.Settings.Metadata.AppendCBOR
-	return appendCBOR == nil || *appendCBOR
+	return compiledSettings{
+		metadataAppended: appendCBOR == nil || *appendCBOR,
+		evmVersion:       reported.Settings.EVMVersion,
+	}
+}
+
+// inputEVMVersion is the EVM version a standard json input asks for, or empty.
+func inputEVMVersion(input []byte) string {
+	var request struct {
+		Settings struct {
+			EVMVersion string `json:"evmVersion"`
+		} `json:"settings"`
+	}
+	if json.Unmarshal(input, &request) != nil {
+		return ""
+	}
+	return request.Settings.EVMVersion
 }
 
 // withMetadataSelected adds the metadata output to every list of contract
-// outputs in a standard json input, so that metadataAppended has something to
+// outputs in a standard json input, so that reportedSettings has something to
 // read. It changes no code: the selection is not part of metadata or bytecode.
 // Empty lists stay empty, because solc leaves such a contract uncompiled and
 // compiling it could raise new errors. An input with nothing to add, or one of

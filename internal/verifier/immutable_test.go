@@ -50,13 +50,13 @@ func TestCompareBytecodeWithImmutablesRejectsBadPositions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var match bool
+			var got Comparison
 			var err error
 			require.NotPanics(t, func() {
-				match, err = v.CompareBytecodeWithImmutables(deployedCode, appended(compiledCode, tt.refs))
+				got, err = v.CompareBytecodeWithImmutables(deployedCode, appended(compiledCode, tt.refs))
 			})
 			require.ErrorIs(t, err, ErrInvalidImmutableReference)
-			assert.False(t, match)
+			assert.False(t, got.Match)
 		})
 	}
 }
@@ -88,13 +88,13 @@ func TestCompareBytecodeWithImmutablesPositionLimits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var match bool
+			var got Comparison
 			var err error
 			require.NotPanics(t, func() {
-				match, err = v.CompareBytecodeWithImmutables(tt.deployed, appended(tt.compiled, tt.refs))
+				got, err = v.CompareBytecodeWithImmutables(tt.deployed, appended(tt.compiled, tt.refs))
 			})
 			require.ErrorIs(t, err, tt.wantErr)
-			assert.Equal(t, tt.want, match)
+			assert.Equal(t, tt.want, got.Match)
 		})
 	}
 }

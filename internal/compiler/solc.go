@@ -187,7 +187,10 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 	// request compile and are read the same way.
 	input := []byte(opts.SourceCode)
 	contractName := opts.ContractName
+	requestedEVMVersion := opts.EVMVersion
 	if s.isStandardJsonInput(opts.SourceCode) {
+		// The input carries its own settings; opts.EVMVersion is not applied.
+		requestedEVMVersion = inputEVMVersion(input)
 		input = withMetadataSelected(input)
 	} else {
 		if input, err = singleSourceInput(opts); err != nil {
@@ -207,6 +210,9 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 		return nil, err
 	}
 	result.CompilerVersion = opts.CompilerVersion
+	if result.EVMVersion == "" {
+		result.EVMVersion = requestedEVMVersion
+	}
 
 	return result, nil
 }
@@ -304,11 +310,13 @@ func (s *SolcCompiler) parseStandardJsonOutput(output []byte, contractName strin
 	}
 
 	// The deployed (runtime) code is what a node returns for the address.
+	settings := reportedSettings(contract.Metadata)
 	return &CompilationResult{
 		Bytecode:            contract.Evm.DeployedBytecode.Object,
 		ABI:                 string(contract.Abi),
 		Metadata:            contract.Metadata,
-		MetadataAppended:    metadataAppended(contract.Metadata),
+		MetadataAppended:    settings.metadataAppended,
+		EVMVersion:          settings.evmVersion,
 		ImmutableReferences: contract.Evm.DeployedBytecode.ImmutableReferences,
 	}, nil
 }

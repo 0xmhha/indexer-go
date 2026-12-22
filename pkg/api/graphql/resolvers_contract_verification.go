@@ -38,6 +38,8 @@ type ContractVerificationResponse struct {
 	ConstructorArguments string `json:"constructorArguments,omitempty"`
 	VerifiedAt           string `json:"verifiedAt,omitempty"`
 	LicenseType          string `json:"licenseType,omitempty"`
+	// MatchGrade is nil, and so null, for a contract that is not verified.
+	MatchGrade *string `json:"matchGrade,omitempty"`
 }
 
 // resolveContractVerification handles the contractVerification query
@@ -260,6 +262,8 @@ func (s *Schema) storeVerificationResult(
 		ConstructorArguments: vParams.constructorArguments,
 		VerifiedAt:           time.Now(),
 		LicenseType:          vParams.licenseType,
+		MatchGrade:           result.MatchGrade,
+		EVMVersion:           result.EVMVersion,
 	}
 
 	// Another request may have verified the address while this one compiled.
@@ -291,5 +295,16 @@ func toVerificationResponse(verification *port.ContractVerification) *ContractVe
 		ConstructorArguments: verification.ConstructorArguments,
 		VerifiedAt:           verification.VerifiedAt.Format(time.RFC3339),
 		LicenseType:          verification.LicenseType,
+		MatchGrade:           matchGradeValue(verification),
 	}
+}
+
+// matchGradeValue is the matchGrade of a stored record, or nil when the record
+// does not verify its contract.
+func matchGradeValue(verification *port.ContractVerification) *string {
+	if !verification.IsVerified {
+		return nil
+	}
+	grade := verification.MatchGrade.APIValue()
+	return &grade
 }

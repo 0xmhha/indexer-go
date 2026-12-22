@@ -484,6 +484,8 @@ func (h *Handler) processVerification(
 		ConstructorArguments: constructorArgs,
 		VerifiedAt:           time.Now(),
 		LicenseType:          licenseType,
+		MatchGrade:           result.MatchGrade,
+		EVMVersion:           result.EVMVersion,
 	}
 
 	if err := verificationWriter.SetContractVerification(ctx, verification); err != nil {

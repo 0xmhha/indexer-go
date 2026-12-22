@@ -190,6 +190,7 @@ func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, e
 			"sourceCode":           verification.SourceCode,
 			"abi":                  verification.ABI,
 			"constructorArguments": verification.ConstructorArguments,
+			"matchGrade":           matchGradeValue(verification),
 		}
 	}
 
