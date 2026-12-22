@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
 )
 
@@ -130,30 +129,16 @@ func TestWBFTExtraRLP_EncodeDecodeRLP(t *testing.T) {
 	}
 }
 
-func TestParseWBFTExtra_NilHeader(t *testing.T) {
-	_, err := ParseWBFTExtra(nil)
-	if err == nil {
-		t.Fatal("Expected error for nil header, got nil")
-	}
-	expectedMsg := "header cannot be nil"
-	if err.Error() != expectedMsg {
-		t.Errorf("Error message = %q, want %q", err.Error(), expectedMsg)
-	}
-}
-
 func TestParseWBFTExtra_EmptyExtra(t *testing.T) {
-	header := &types.Header{
-		Number: big.NewInt(100),
-		Extra:  []byte{},
-	}
-
-	_, err := ParseWBFTExtra(header)
-	if err == nil {
-		t.Fatal("Expected error for empty extra, got nil")
-	}
-	expectedMsg := "header extra data is empty"
-	if err.Error() != expectedMsg {
-		t.Errorf("Error message = %q, want %q", err.Error(), expectedMsg)
+	for name, extra := range map[string][]byte{"nil": nil, "empty": {}} {
+		_, err := ParseWBFTExtraBytes(extra, 100, 0, common.Hash{})
+		if err == nil {
+			t.Fatalf("%s: expected error for empty extra, got nil", name)
+		}
+		expectedMsg := "header extra data is empty"
+		if err.Error() != expectedMsg {
+			t.Errorf("%s: error message = %q, want %q", name, err.Error(), expectedMsg)
+		}
 	}
 }
 
@@ -196,18 +181,17 @@ func TestParseWBFTExtra_ValidData(t *testing.T) {
 		t.Fatalf("Failed to encode WBFT extra: %v", err)
 	}
 
-	header := &types.Header{
-		Number: big.NewInt(100),
-		Extra:  extraBytes,
-	}
-
-	result, err := ParseWBFTExtra(header)
+	blockHash := common.HexToHash("0xb10c")
+	result, err := ParseWBFTExtraBytes(extraBytes, 100, 0, blockHash)
 	if err != nil {
-		t.Fatalf("ParseWBFTExtra failed: %v", err)
+		t.Fatalf("ParseWBFTExtraBytes failed: %v", err)
 	}
 
 	if result.BlockNumber != 100 {
 		t.Errorf("BlockNumber mismatch: got %d, want 100", result.BlockNumber)
+	}
+	if result.BlockHash != blockHash {
+		t.Errorf("BlockHash mismatch: got %s, want %s", result.BlockHash, blockHash)
 	}
 	if result.PrevRound != 1 {
 		t.Errorf("PrevRound mismatch: got %d, want 1", result.PrevRound)
@@ -278,15 +262,9 @@ func TestParseWBFTExtra_WithEpochInfo(t *testing.T) {
 		t.Fatalf("Failed to encode WBFT extra: %v", err)
 	}
 
-	header := &types.Header{
-		Number: big.NewInt(100),
-		Time:   1234567890,
-		Extra:  extraBytes,
-	}
-
-	result, err := ParseWBFTExtra(header)
+	result, err := ParseWBFTExtraBytes(extraBytes, 100, 1234567890, common.Hash{})
 	if err != nil {
-		t.Fatalf("ParseWBFTExtra failed: %v", err)
+		t.Fatalf("ParseWBFTExtraBytes failed: %v", err)
 	}
 
 	if result.EpochInfo == nil {
@@ -355,23 +333,14 @@ func TestParseWBFTExtra_InvalidCandidateAddressLength(t *testing.T) {
 		t.Fatalf("Failed to encode WBFT extra: %v", err)
 	}
 
-	header := &types.Header{
-		Number: big.NewInt(100),
-		Extra:  extraBytes,
-	}
-
-	_, err = ParseWBFTExtra(header)
+	_, err = ParseWBFTExtraBytes(extraBytes, 100, 0, common.Hash{})
 	if err == nil {
 		t.Error("expected error for invalid candidate address length")
 	}
 }
 
 func TestParseWBFTExtra_InvalidRLP(t *testing.T) {
-	header := &types.Header{
-		Number: big.NewInt(100),
-		Extra:  []byte{0x01, 0x02, 0x03}, // Invalid RLP data
-	}
-	_, err := ParseWBFTExtra(header)
+	_, err := ParseWBFTExtraBytes([]byte{0x01, 0x02, 0x03}, 100, 0, common.Hash{})
 	if err == nil {
 		t.Error("expected error for invalid RLP data")
 	}

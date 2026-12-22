@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// parseCharCases pins ParseWBFTExtra for a fixed table of extra data, so
+// parseCharCases pins ParseWBFTExtraBytes for a fixed table of extra data, so
 // moving the RLP shapes to the WBFT capability cannot change its results.
 
 func parseCharSeal(b byte) *WBFTAggregatedSealRLP {
@@ -70,7 +70,7 @@ func parseCharCases(t testing.TB) []parseCharCase {
 
 func parseCharSummary(c parseCharCase) string {
 	h := &types.Header{Number: big.NewInt(25), Time: 77, Extra: c.extra}
-	e, err := ParseWBFTExtra(h)
+	e, err := ParseWBFTExtraBytes(c.extra, 25, 77, h.Hash())
 	if err != nil {
 		// The rlp library appends the Go type name of the decode target
 		// ("for struct {...}"), which names the package declaring the seal
@@ -107,26 +107,5 @@ func TestParseWBFTExtraCharacterization(t *testing.T) {
 	require.Len(t, parseCharWant, len(cases))
 	for _, c := range cases {
 		require.Equal(t, parseCharWant[c.name], parseCharSummary(c), c.name)
-	}
-}
-
-// TestParseWBFTExtraBytesMatchesHeader pins that the model-fed parser gives
-// the header parser's result for every characterization case, errors included.
-func TestParseWBFTExtraBytesMatchesHeader(t *testing.T) {
-	for _, c := range parseCharCases(t) {
-		h := &types.Header{Number: big.NewInt(25), Time: 77, Extra: c.extra}
-		want, wantErr := ParseWBFTExtra(h)
-		got, gotErr := ParseWBFTExtraBytes(c.extra, 25, 77, h.Hash())
-		require.Equal(t, wantErr, gotErr, c.name)
-		require.Equal(t, want, got, c.name)
-	}
-}
-
-// TestParseWBFTExtraEmptyHeader pins the error for a header without extra
-// data and without a number: it is reported, not a nil-number panic.
-func TestParseWBFTExtraEmptyHeader(t *testing.T) {
-	_, err := ParseWBFTExtra(&types.Header{})
-	if err == nil || err.Error() != "header extra data is empty" {
-		t.Fatalf("ParseWBFTExtra(empty header) error = %v, want header extra data is empty", err)
 	}
 }

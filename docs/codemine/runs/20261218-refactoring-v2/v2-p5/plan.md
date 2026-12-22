@@ -18,7 +18,7 @@
 
 ## 2. 현재 코드에서 확인한 사실
 
-모두 HEAD(`1d6f8ee`)에서 파일을 열어 확인했다.
+모두 `1d6f8ee`에서 파일을 열어 확인했다. `Geth` 두 행과 `BytecodeSize` 행은 2026-12-22에 main `14bb1f4a`에서 다시 확인해 고쳤다.
 
 ### 2.1 Tier 1
 
@@ -35,9 +35,9 @@
 | 백필 | 백필은 `backfill.Only(name)`로 기능 하나만 담은 파이프라인을 쓴다. 앞선 기능의 산출물이 같은 `Block`에 없다. | `pkg/feature/state.go:223-231`, `pkg/fetch/recover.go:139,171-190` |
 | 쓰기 계획 | 실행 모드의 `WriterPlan`은 기능 단위마다 체크포인트를 쓴다. 단위 사이에 문장이 끼어든다. | `pkg/feature/writers.go:92-122` |
 | 결정성 검사 | `RequireDeterministic`은 네 경로다(처음부터, 한 번 더, 중간 정지 후 재시작, 나중에 켜서 백필). 재편성은 검사하지 않는다. | `pkg/feature/featuretest/featuretest.go:43-97` |
-| `Geth` 사용처 | 운영 코드 네 곳이다. `token.transfers`, `aa`, `stablenet.wbft`, `stablenet.system_contracts`. | `internal/features/token/transfers.go:98`, `internal/features/aa/aa.go:53,132,154`, `x/stablenet/features/wbft/wbft.go:80`, `x/stablenet/features/systemcontracts/systemcontracts.go:60` |
-| `Geth` 변환 | `fetch` 패키지는 같은 변환을 이벤트 발행에도 쓴다(`NewBlockEvent(fb.geth)`). `Block`에서 `Geth`를 빼도 변환 비용은 남는다. | `pkg/fetch/index_block.go:99`, `pkg/fetch/fetcher_events.go:46` |
-| `BytecodeSize` | `len(contract.Bytes())`는 주소 길이 20이다. | `internal/features/address/address.go:81` |
+| `Geth` 사용처 | 없다. Phase 2에서 모두 모델로 옮겼다(5.3). | `pkg/feature/feature.go`, `pkg/feature/model_only_test.go` |
+| `Geth` 변환 | `fetch` 패키지에 변환본이 없다. 이벤트는 모델로 만든다(#328). | `pkg/fetch/fetched.go` |
+| `BytecodeSize` | `len(tx.Input)`, 곧 init code 크기를 쓴다. Phase 0에서 고쳤다(#271). | `internal/features/address/address.go:81` |
 | `token.holders` | 쓰기 함수 `ProcessERC20TransferForHolders`와 `UpdateTokenHolder`를 운영 코드에서 호출하는 곳이 없다. 호출은 테스트와 저장소 내부뿐이다. 그래도 GraphQL `tokenHolders`는 이 테이블을 읽는다. | `pkg/storage/pebble_token_holder.go:319`, `pkg/storage/postgres/tokens.go:113`, `pkg/api/graphql/resolvers_token.go:165,174` |
 | 홀더 되돌리기 | `token_holders`, `token_holder_stats`는 이미 `undo_track` 대상이다. | `pkg/storage/postgres/migrations/0006_reorgs.sql:93-94` |
 | 내부 트랜잭션 | `SaveInternalTransactions`를 호출하는 운영 코드가 없다. `internalTransactions` 조회는 항상 빈 결과를 낸다. | `pkg/storage/pebble_address_index.go:836`, `pkg/storage/postgres/address.go:134`, `pkg/api/graphql/resolvers_address.go:380,422` |
@@ -96,7 +96,7 @@
 
 - `ArtifactBag`과 이를 쓰는 `dex.trades`, `agg.candles`, `agg.timeseries`.
 - `featuretest`의 다섯 번째 경로(재편성 뒤 재색인).
-- `feature.Block`에서 `Geth` 제거(체인 중립 기능 먼저, 체인 전용은 Phase 2 뒤).
+- `feature.Block`에서 `Geth` 제거. Phase 2에서 끝났다(5.3).
 - `token.holders` 기능과 `internal_transactions` 읽기 경로.
 - `dex.orderbook`의 `feature.Service` 계약.
 - `pkg/declared` v2 컴파일러와 PostgreSQL 실테이블, 진화와 재빌드.
@@ -141,13 +141,13 @@ func GetArtifact[T any](b *Block, k ArtifactKey[T]) (v T, ok bool)
 - 캔들 병합은 이미 순서 무관이다(`merge.go:89-113`). 목록이 같으면 결과도 같다.
 - `Requires`와 `After`는 그대로 둔다. 가방이 없어도 앞 기능이 먼저 도는 보장이 필요하다.
 
-### 5.3 `Block.Geth` 제거
+### 5.3 `Block.Geth` 제거 (Phase 2에서 끝남)
 
-- `Block.Geth`, `GethReceipts`, `TxWithReceipt.GethTx`, `GethReceipt`를 지운다(`feature.go:44-52,194-195`).
-- `fetchedBlock.geth`는 이벤트 발행이 계속 쓰므로 `fetch` 안에 남는다.
-- 체인 중립 먼저: `token.transfers`는 `ReadTransfer(*types.Log, ...)`가 geth 로그를 받는다(`transfers.go:73`). `agg/timeseries.go:161`도 `gethconv.LogToGeth`로 이를 부른다. `ReadTransfer`를 `*model.Log`로 바꾼다. `aa`는 `ProcessSetCodeTransactionAt` 등이 geth 타입을 받으므로 시그니처를 모델 타입으로 바꾸는 별도 작업이 든다.
-- 체인 전용(`wbft`, `systemcontracts`)은 Phase 2가 `capabilities/wbft`를 뽑은 뒤에 한다. `wbft.go:80`은 `ParseWBFTExtra(b.Geth.Header())`를 쓴다. StableNet 0x16 해시 드리프트 위험이 있어서 Phase 2의 골든 고정이 선행이다.
-- 이 하위 작업은 기능 PR이 아니라 리팩토링 PR이다. 골든, 스냅샷 기댓값을 바꾸지 않는다.
+이 절의 작업(P5-6, P5-7)은 Phase 2의 e1~e5에서 모두 끝났다. 2026-12-22에 main `14bb1f4a`의 코드로 확인했다.
+
+- `Block.Geth`, `GethReceipts`, `TxWithReceipt.GethTx`, `GethReceipt`가 없다(#298). `pkg/feature/model_only_test.go`가 다시 생기지 않게 막는다.
+- `fetchedBlock.geth`도 없다. 이벤트는 모델로 만든다(#328).
+- `token.transfers`와 `agg`(#283), `aa`(#296), `wbft`(#295), `systemcontracts`(#274)가 모델 타입을 쓴다.
 
 ### 5.4 `token.holders`
 
@@ -156,7 +156,7 @@ func GetArtifact[T any](b *Block, k ArtifactKey[T]) (v T, ok bool)
 - 누적 잔액이라 `OrderIndependent`가 아니다. 백필은 오프라인으로 처음부터 순서대로 돈다. 온라인 백필 대상이 아니다.
 - 되돌리기는 이미 `undo_track`이다. 재편성 뒤 값이 원래 값으로 돌아오는지 테스트로 확인한다.
 - 이벤트로 계산한 잔액은 `rebasing`, 수수료 부과, 이벤트 없는 민팅 토큰에서 실제 잔액과 다르다. 현재 구현은 음수가 되면 0으로 올린다(`pebble_token_holder.go:344`). 이 보정은 오차를 숨긴다. 보정이 일어난 횟수를 센다(메트릭 또는 `Stats` 필드). 문서에 "이벤트 기반 잔액"이라고 밝힌다. 설정으로 켠 사람에게만 노출한다.
-- 제네시스부터 있는 토큰(`chains.RegisterKnownToken`)은 초기 공급량이 이벤트에 없다. 이 경우 음수 보정이 잦다. 알려진 토큰은 보정 횟수를 따로 센다.
+- 제네시스부터 있는 토큰(프로필의 `KnownTokens(chainID)`)은 초기 공급량이 이벤트에 없다. 이 경우 음수 보정이 잦다. 알려진 토큰은 보정 횟수를 따로 센다.
 
 ### 5.5 `internal_transactions` 읽기 경로
 
@@ -303,7 +303,7 @@ func (r *Registry) Tasks(names []string, d Deps) ([]Task, error)
 | --- | --- | --- |
 | Phase 0 `v2-p0-5` | `BytecodeSize` 수정. 이 문서는 확인만 한다. | 없음(확인) |
 | Phase 1 | `pkg/app`이 쪼개진 뒤 `orderbook.go`, `records.go`, `managed_feed.go`의 위치가 바뀐다. | P5-8, P5-12, P5-14 |
-| Phase 2 | `capabilities/wbft` 추출, StableNet 골든 고정. `Block.Geth` 제거의 체인 전용 부분이 기다린다. | P5-7 |
+| Phase 2 | `capabilities/wbft` 추출, StableNet 골든 고정. `Block.Geth` 제거까지 끝났다(5.3). | 없음 |
 | Phase 3A | `GetReceipts` 등 배치 조회. 이 Phase의 하위 작업은 직접 쓰지 않는다. | 없음 |
 | Phase 3B | `schema_migrations`, `SchemaCatalog`, `pkg/query`. | P5-10(DDL 방식), P5-12(카탈로그 훅) |
 | Phase 4 | 설계서의 흐름도는 P4를 P5의 선행으로 둔다. Go CL 어댑터는 이 문서의 어떤 하위 작업에도 필요하지 않다. 코드로 확인한 이유가 없어서 선행으로 두지 않는다. | 없음 |
@@ -316,7 +316,7 @@ func (r *Registry) Tasks(names []string, d Deps) ([]Task, error)
 
 ### 6.3 먼저 할 수 있는 일
 
-Phase 3B와 무관하게 시작할 수 있다: P5-1, P5-2, P5-3, P5-4, P5-6(체인 중립 부분), P5-9, P5-14, P5-15.
+Phase 3B와 무관하게 시작할 수 있다: P5-1, P5-2, P5-3, P5-4, P5-9, P5-14, P5-15.
 
 ## 7. 하위 작업 (PR 단위)
 
@@ -329,8 +329,8 @@ PR 하나는 한 묶음만 다룬다. 리팩토링과 기능을 섞지 않는다
 | P5-3 | `featuretest` 다섯 번째 경로(재편성 뒤 재색인), 가방 동치 검사 | 테스트 | 없음 | 소 |
 | P5-4 | `token.holders` 기능 | 기능 | P5-1(가방 사용 시) | 중 |
 | P5-5 | `internalTransactions`를 `ExecutionCallReader`로 읽기, "수집 안 함" 표시 | 기능 | 열린 질문 2 | 중 |
-| P5-6 | `Block.Geth` 제거 a: `token.transfers`, `agg`, `aa` | 리팩토링 | 없음 | 중 |
-| P5-7 | `Block.Geth` 제거 b: `wbft`, `systemcontracts` | 리팩토링 | Phase 2 | 소 |
+| P5-6 | `Block.Geth` 제거 a: `token.transfers`, `agg`, `aa` | 끝남(Phase 2) | - | - |
+| P5-7 | `Block.Geth` 제거 b: `wbft`, `systemcontracts` | 끝남(Phase 2) | - | - |
 | P5-8 | `feature.Service`와 `dex.orderbook` 이전, 전역 `Attach` 제거 | 리팩토링 | Phase 1 | 소 |
 | P5-9 | `declared` v2 컴파일러: `TableSchema`, 타입 매핑, 식별자 검증(DB 없음) | 기능 | 없음 | 중 |
 | P5-10 | PostgreSQL `declared_<name>` 생성, 타입 있는 쓰기, `undo_by_height`, 포트 계약 | 기능 | P5-9, 3B(DDL 방식) | 대 |

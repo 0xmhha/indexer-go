@@ -1,11 +1,10 @@
 package consensus
 
 import (
-	"math/big"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
-	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,13 +18,13 @@ const (
 )
 
 func TestParseWBFTExtraLiveHeaders(t *testing.T) {
-	genesis, err := ParseWBFTExtra(&types.Header{Number: big.NewInt(0), Extra: hexutil.MustDecode(liveGenesisExtra)})
+	genesis, err := ParseWBFTExtraBytes(hexutil.MustDecode(liveGenesisExtra), 0, 0, common.Hash{})
 	require.NoError(t, err)
 	require.NotNil(t, genesis.EpochInfo, "genesis carries the first epoch")
 	require.Len(t, genesis.EpochInfo.Validators, 3)
 	require.Nil(t, genesis.CommittedSeal)
 
-	block, err := ParseWBFTExtra(&types.Header{Number: big.NewInt(5), Extra: hexutil.MustDecode(liveBlock5Extra)})
+	block, err := ParseWBFTExtraBytes(hexutil.MustDecode(liveBlock5Extra), 5, 0, common.Hash{})
 	require.NoError(t, err)
 	require.NotNil(t, block.CommittedSeal)
 	require.NotNil(t, block.PreparedSeal)
