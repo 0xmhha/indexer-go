@@ -26,64 +26,6 @@ const (
 	ConsensusTypeTendermint ConsensusType = "tendermint"
 )
 
-// ChainConfig holds chain-specific configuration
-// This structure is designed to be extensible for different chain types
-type ChainConfig struct {
-	// Basic chain info
-	ChainType     ChainType     `yaml:"chain_type"`
-	ConsensusType ConsensusType `yaml:"consensus_type"`
-
-	// Consensus parameters
-	Consensus ConsensusConfig `yaml:"consensus"`
-
-	// Native token configuration
-	NativeToken TokenConfig `yaml:"native_token"`
-}
-
-// ConsensusConfig holds consensus-specific parameters
-type ConsensusConfig struct {
-	// EpochLength is the number of blocks per epoch
-	EpochLength uint64 `yaml:"epoch_length"`
-
-	// QuorumNumerator and QuorumDenominator define the quorum threshold
-	// e.g., 2/3 majority = numerator:2, denominator:3
-	QuorumNumerator   uint64 `yaml:"quorum_numerator"`
-	QuorumDenominator uint64 `yaml:"quorum_denominator"`
-
-	// BlockTime is the expected block production interval
-	BlockTime time.Duration `yaml:"block_time"`
-
-	// ConfirmationBlocks is the number of blocks to consider a transaction final
-	ConfirmationBlocks uint64 `yaml:"confirmation_blocks"`
-}
-
-// TokenConfig holds native token configuration
-type TokenConfig struct {
-	Name     string `yaml:"name"`
-	Symbol   string `yaml:"symbol"`
-	Decimals int    `yaml:"decimals"`
-}
-
-// DefaultChainConfig returns default configuration for StableOne chain
-func DefaultChainConfig() *ChainConfig {
-	return &ChainConfig{
-		ChainType:     ChainTypeEVM,
-		ConsensusType: ConsensusTypeWBFT,
-		Consensus: ConsensusConfig{
-			EpochLength:        DefaultEpochLength,
-			QuorumNumerator:    DefaultQuorumNumerator,
-			QuorumDenominator:  DefaultQuorumDenominator,
-			BlockTime:          DefaultBlockTime,
-			ConfirmationBlocks: DefaultConfirmationBlocks,
-		},
-		NativeToken: TokenConfig{
-			Name:     DefaultNativeTokenName,
-			Symbol:   DefaultNativeTokenSymbol,
-			Decimals: DefaultNativeTokenDecimals,
-		},
-	}
-}
-
 // WBFT Consensus Constants (StableOne specific)
 const (
 	// DefaultEpochLength is the default number of blocks per epoch

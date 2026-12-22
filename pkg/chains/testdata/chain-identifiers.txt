@@ -1,7 +1,7 @@
 # Chain-specific identifiers and strings per package outside x/<chain>/, pkg/chains/<profile>/ and examples/chainprofile/ (TestChainIdentifierLimits).
 cmd/indexer 4
 internal/config 12
-internal/constants 3
+internal/constants 2
 internal/features/address 1
 internal/features/token 1
 internal/storage/history 3
