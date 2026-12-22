@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/config"
+	"github.com/0xmhha/indexer-go/internal/multichain"
 )
 
 // childCall is one call of a fake chain App factory.
@@ -74,7 +75,7 @@ func TestMultiChainSupervisorWithoutApp(t *testing.T) {
 	s := newMultiChainSupervisor(cfg, zap.NewNop(), children.newChild, failed.policy)
 	require.NoError(t, s.initManager())
 	require.NotNil(t, s.manager)
-	managed := managedChains(t, s.manager)
+	managed := managedChains(t, cfg)
 	require.Len(t, managed, 2)
 
 	require.NoError(t, s.manager.Start(t.Context()))
@@ -88,6 +89,19 @@ func TestMultiChainSupervisorWithoutApp(t *testing.T) {
 		cc := managed[i]
 		require.Equal(t, s.chainAppConfig(&cc), call.cfg, "chain %s configuration", cc.ID)
 		require.Equal(t, wantAdapter[cc.ID], call.adapter, "chain %s profile", cc.ID)
+	}
+
+	// The name reaches no chain App, so it is read from the manager itself.
+	held := map[string]*multichain.ChainInfo{}
+	for _, info := range s.manager.ListChains() {
+		held[info.ID] = info
+	}
+	require.Len(t, held, 2)
+	for _, cc := range managed {
+		info := held[cc.ID]
+		require.NotNil(t, info, "chain %s in the manager", cc.ID)
+		require.Equal(t, []any{cc.Name, cc.ChainID, cc.RPCEndpoint, cc.WSEndpoint, cc.AdapterType, cc.StartHeight},
+			[]any{info.Name, info.ChainID, info.RPCEndpoint, info.WSEndpoint, info.AdapterType, info.StartHeight}, "chain %s in the manager", cc.ID)
 	}
 
 	got := failed.snapshot()

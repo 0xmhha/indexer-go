@@ -122,24 +122,24 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
 - (처리됨, #285 `e0920fc`) `pkg/storage/encoder.go:198,224` `DecodeBalanceSnapshot`의 길이 `int` 변환 오버플로 패닉 경로 (P0-5 review).
-- `/api`(etherscan) 요청 본문 상한 없음. P0-4의 본문 크기 항목에 포함한다 (P0-2 review).
+- (처리됨, #293 `e2d565e`) `/api`(etherscan) 요청 본문 상한 없음. P0-4의 본문 크기 항목에 포함한다 (P0-2 review).
 - (처리됨, `v2-p0-2/plan-solc-download.md`의 `verifier.allowed_versions`) `compiler.auto_download`가 켜져 있으면 공개 검증 요청으로 목록의 모든 solc 버전을 받게 할 수 있다 (P0-2 review).
 - (처리됨, `v2-p0-2/plan-single-source.md`) etherscan 경로가 폼의 `evmversion`을 무시한다 (P0-2 review).
 - V2-P0-2 재검토 권장: (앞의 둘은 처리됨, `v2-p0-2/plan-single-source.md`) 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. (처리됨, `v2-p0-2/plan-metadata-check.md`) 메타데이터 블롭의 키 중복과 키별 값 형태를 검사한다. 두 쪽 길이가 같을 때만 떼는 것은 컴파일 설정에 따라 정상 길이가 달라질 수 있어 하지 않는다.
 - V2-P6 연결 조건: GraphQL 검증 경로를 연결할 때 etherscan과 같은 대기 잡 집합이나 조건부 저장 포트를 써야 같은 주소의 동시 검증이 서로 덮어쓰지 않는다.
-- V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
+- V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). (처리됨, `v2-p1/plan-small-cleanups.md`) ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
 - (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.
 - (처리됨, #305 `82c256f`) `pkg/storage` goleak 도입 중 발견: `pebble.Open`이 실패하면 Pebble이 만든 디스크 상태 검사 파일시스템의 고루틴이 프로세스가 끝날 때까지 남는다. `NewPebbleStorage`가 래퍼를 직접 만들어 `opts.FS`로 넘기고, Open 실패 때와 `PebbleStorage.Close`에서 닫는다. 멀티체인에서 열기에 실패한 체인을 다시 시작할 때마다 고루틴이 하나씩 늘던 문제다.
 - (처리됨, #307 `5d99d30`) `ChainInstance.Stop`이 ctx 만료로 Start의 끝을 기다리다 포기하면, 이미 `Indexer`를 넘겨받은 run 고루틴의 인덱서를 닫지 않았다. 이제 포기한 경로도 `Indexer`를 가져가 run이 끝난 뒤 닫는다. `TestStopTimedOutDuringStartTailClosesIndexer`가 고정하고, #303의 `stopIndexerBus` 우회는 뺐다.
 
 - P1-g1 특성화에서 발견(잠재 위험, 운영 코드에 쓰는 곳 없음): `chainAppConfig`가 설정을 얕게 복사한다(`cfg := *s.config`). `API.AllowedOrigins`, `TrustedProxies`, `Keys`, `KeyScopes`, `Notifications.OperatorLabels` 등은 전역 설정과 다른 체인이 같은 배열과 맵을 쓰고, `RPC.FallbackEndpoints`와 `Source.Feed`는 체인 항목과 같은 것을 쓴다. 한 체인이 이 값을 고치면 다른 체인에도 보인다. 깊은 복사나 읽기 전용 보장을 V2-P0-6의 후속으로 정한다.
-- P1-e 후속: `ManagerConfig` 매핑 테스트가 `reflect`와 `unsafe`로 비공개 필드를 읽는다. `ManagerConfig`를 만드는 코드를 순수 함수로 빼면 `unsafe` 없이 시험할 수 있다.
+- (처리됨, `v2-p1/plan-small-cleanups.md`) P1-e 후속: `ManagerConfig` 매핑 테스트가 `reflect`와 `unsafe`로 비공개 필드를 읽는다. `ManagerConfig`를 만드는 코드를 순수 함수로 빼면 `unsafe` 없이 시험할 수 있다.
 - (처리됨, `v2-p3a/plan-repository-wiring.md`) P3A-13 후속: `AddressRepo.blocks`와 `ContractRepo.blocks`에는 조립된 `Store`가 인터페이스 값으로 들어간다. 블록 읽기가 `BlockRepo`와 `TxReceiptLogRepo`에 나뉘어 있어서다. 두 저장소를 묶는 작은 어댑터를 두면 저장소가 퍼사드를 거쳐 다른 저장소를 부르는 일이 없어진다.
 - (처리됨, `v2-p3a/plan-repository-wiring.md`) P3A 마감 검증 후속: `knownTokens`와 `tokenFetcher` 필드가 아직 `Pool4Coordinator`에 있다. `TokenRepo`로 옮긴다(#327 리뷰 I1과 같은 항목). `TestStoreIsFacadeOnly`는 저장소 필드가 `*Store`를 들고 있는지 보지 않는다. 위 어댑터 작업과 함께 게이트를 보강한다(의견).
 - P3A 마감 검증 후속: 단계 4~13에는 `review-N.md`와 `validation-N.md`가 없다. 소급해 쓸지 `closing-validation.md`로 갈음할지 정한다.
-- P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
+- (처리됨, `v2-p1/plan-small-cleanups.md`) P1-g3 후속: `v2-p7/plan.md:57`이 옛 이름 `initAPINode`를 가리킨다. 지금은 `apiNodeSteps`와 `initChangeStream`이다. P7 구현 전에 고친다.
 - `App`의 운영 감시 필드 묶음(`opsMonitor`, `observation`, `ownObservation`, `rawObserver`, `haltMu`, `haltRun`과 `shutdown.statsDetach`)이 다섯 파일에 흩어져 있다. 다음 분해 후보다 (V2-P1 마감 검증).
-- (처리됨, D20) `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증). 같은 파일의 `ChainType`, `ConsensusType`과 그 상수, `DefaultQuorumNumerator`, `DefaultQuorumDenominator`, `DefaultBlockTime`도 패키지 밖에서 쓰는 곳이 없다. 지울지는 아직 정하지 않았다.
+- (처리됨, D20) `internal/constants/chain.go`의 `ChainConfig`와 `DefaultChainConfig`는 쓰는 곳이 없다. 지울 대상이다 (V2-P1 마감 검증). (처리됨, `v2-p1/plan-small-cleanups.md`) 같은 파일의 `ChainType`, `ConsensusType`과 그 상수, `DefaultQuorumNumerator`, `DefaultQuorumDenominator`, `DefaultBlockTime`도 패키지 밖에서 쓰는 곳이 없어 지웠다.
 - WBFT 가스 팁이 빈 값(`0x80`)일 때 두 해석이 다르다. `ParseWBFTExtraBytes`는 `GasTip`을 0으로, `pkg/chains/capabilities/wbft`의 `GasTip`은 nil로 돌려준다. 옛 코드부터 그랬다(`v2-p2/review-c.md`). 의미를 맞출지 정한다.
 
 ## 겹쳐 쌓은 브랜치의 rebase 기준

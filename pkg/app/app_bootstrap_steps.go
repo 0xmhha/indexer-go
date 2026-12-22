@@ -115,6 +115,9 @@ func (a *App) ingestSteps() []bootstrapStep {
 	return []bootstrapStep{
 		{bootMode, func(context.Context) error {
 			a.logger.Info("Single-chain mode", zap.String("role", a.config.NodeRole()))
+			if a.config.NodeRole() == config.RoleIngest && a.config.Verifier.Enabled {
+				a.logger.Warn("verifier.enabled is ignored by an ingest process: it serves no verification API")
+			}
 			return nil
 		}},
 		{bootRPCArchive, func(context.Context) error { return a.startRPCArchive() }},

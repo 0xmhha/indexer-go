@@ -253,8 +253,8 @@ const (
 	GenesisBlockNumber = 0
 )
 
-// Note: Chain-specific constants like DefaultEpochLength, DefaultConfirmationBlocks,
-// DefaultBlockTime, QuorumNumerator/Denominator are now in chain.go
+// Note: Chain-specific constants like DefaultEpochLength and
+// DefaultConfirmationBlocks are in chain.go
 
 // Retry and Backoff Constants
 const (

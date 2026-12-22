@@ -71,8 +71,8 @@ func HeaderHash(h *types.Header, l Layout) common.Hash {
 
 // GasTip returns the gas tip in WBFT extra data, or nil if the extra data is
 // not a list of layout l, the layout has no gas tip, or the tip is empty or
-// malformed. An empty value is no tip, not a zero tip (go-stablenet decodes
-// the field with rlp:"nil").
+// malformed. An empty value (0x80) is no tip here, not a zero tip; decoding
+// into ExtraRLP gives a zero tip for the same bytes.
 func GasTip(extra []byte, l Layout) *big.Int {
 	if !l.HasGasTip() {
 		return nil

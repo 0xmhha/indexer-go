@@ -19,9 +19,13 @@ import (
 func (a *App) initAPIServer() error {
 	a.logger.Info("Initializing API server...")
 
+	// The RPC proxy and the contract verifier serve the API only, so an
+	// ingest process, which serves health and metrics, builds neither.
+	ingest := a.config.NodeRole() == config.RoleIngest
+
 	// Initialize RPC Proxy for contract call queries (single-chain mode;
 	// multichain mode has no process-wide node)
-	if a.client != nil {
+	if a.client != nil && !ingest {
 		if err := a.initRPCProxy(); err != nil {
 			a.logger.Warn("Failed to initialize RPC Proxy, contract call queries will be disabled", zap.Error(err))
 		}
@@ -29,7 +33,7 @@ func (a *App) initAPIServer() error {
 
 	// Initialize Contract Verifier for Etherscan-compatible API; it stores
 	// what it verifies, so an API process (read-only) has none.
-	if a.config.NodeRole() != config.RoleAPI {
+	if a.config.NodeRole() != config.RoleAPI && !ingest {
 		if err := a.initContractVerifier(); err != nil {
 			a.logger.Warn("Failed to initialize Contract Verifier, contract verification will be disabled", zap.Error(err))
 		}
@@ -68,7 +72,7 @@ func (a *App) initAPIServer() error {
 		ShutdownTimeout:            constants.DefaultShutdownTimeout,
 	}
 	apiConfig.EnableWebSocketKeepAlive = a.config.API.EnableWebSocketKeepAlive
-	if a.config.NodeRole() == config.RoleIngest {
+	if ingest {
 		// API processes serve the API (R4-1); this one serves health and
 		// metrics.
 		apiConfig.HealthOnly = true
