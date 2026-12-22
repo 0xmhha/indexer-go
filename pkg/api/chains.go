@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -10,13 +9,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 
-	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
-	"github.com/0xmhha/indexer-go/internal/api/rest"
 	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/urlredact"
-	"github.com/0xmhha/indexer-go/pkg/api/graphql"
-	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -46,25 +41,11 @@ type ChainNotifications interface {
 type chainRoutes struct {
 	chains         ChainStores
 	logger         *zap.Logger
-	keepAlive      bool
 	reserveReaders bool
-	direct         bool
-	// subLimit is the server's, shared by every chain's subscription server.
-	subLimit         *graphql.ConnectionLimit
-	maxSubscriptions int
-	// declaredOnly serves each chain as an indexer of declared data
-	// (indexer.mode declared): GraphQL extensions only, no JSON-RPC or
-	// REST, like the single-chain server.
-	declaredOnly bool
-
-	streamOutbox func(port.QueryStore) port.Outbox
-
-	limits  graphql.Limits
-	origins apimiddleware.Origins
-
-	// maxFiltersPerClient caps each chain's active JSON-RPC filters per
-	// client address (api.jsonrpc.max_filters_per_client).
-	maxFiltersPerClient int
+	// spec is what the server's configuration gives every chain; each build
+	// adds the chain's own store, bus, logger and notifications. The custom
+	// paths and the RPC proxy do not apply to chains.
+	spec chainSpec
 
 	mu       sync.Mutex
 	handlers map[string]*chainHandlers
@@ -72,73 +53,46 @@ type chainRoutes struct {
 
 // chainHandlers are one chain's API handlers over one store.
 type chainHandlers struct {
+	*chainAPI
 	store       port.QueryStore
 	queryReader port.QueryReaderLease
-	graphql     *graphql.Handler
-	sub         http.Handler
-	subServer   *graphql.SubscriptionServer // owns sub's engine; stop closes it
-	rpc         *jsonrpc.Server
-	rest        http.Handler
-	routes      map[string]http.Handler // registered routes by method and pattern
-	// streams serves the chain's notification stream; nil without one.
-	streams *subscriptionStreams
 }
 
-// streamHandler is the chain's notification stream, 404 without one.
-func (h *chainHandlers) streamHandler() http.Handler {
-	if h.streams == nil {
-		return http.NotFoundHandler()
-	}
-	return h.streams
-}
-
-// stop ends the handlers' background work and stream connections.
+// stop ends the handlers' background work and releases their reader.
 func (h *chainHandlers) stop() {
-	if h.subServer != nil {
-		h.subServer.Close()
-	}
+	h.Close()
 	if h.queryReader != nil {
 		h.queryReader.Close()
-	}
-	h.rpc.Close()
-	if h.streams != nil {
-		h.streams.close()
 	}
 }
 
 func (s *Server) mountChainRoutes(chains ChainStores) {
+	spec := s.chainSpec()
+	// REST reuses the chain's GraphQL handler, so GraphQL is built whatever
+	// is mounted.
+	spec.underID, spec.graphQL = true, true
+	spec.jsonRPC, spec.rest = !spec.declaredOnly, !spec.declaredOnly
 	cr := &chainRoutes{
 		chains:         chains,
 		logger:         s.logger,
-		keepAlive:      s.config.EnableWebSocketKeepAlive,
 		reserveReaders: s.config.ReserveQueryReader,
-		direct:         s.config.DirectSubscriptions,
-		declaredOnly:   s.config.DeclaredOnly,
+		spec:           spec,
 		handlers:       map[string]*chainHandlers{},
-		limits:         s.graphqlLimits(),
-		origins:        s.origins,
-
-		subLimit:         s.subLimit,
-		maxSubscriptions: s.config.GraphQLMaxSubscriptionsPerConnection,
-
-		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
-
-		streamOutbox: s.streamOutbox,
 	}
 	s.chainRoutes = cr
 	s.router.Get("/chains", cr.list)
 	if s.config.EnableGraphQL {
 		s.router.Handle("/chains/{id}/graphql", cr.serve(func(h *chainHandlers) http.Handler { return h.graphql }))
-		s.router.Get("/chains/{id}/graphql/ws", cr.serve(func(h *chainHandlers) http.Handler { return h.sub }))
+		s.router.Get("/chains/{id}/graphql/ws", cr.serve(func(h *chainHandlers) http.Handler { return h.sub.Handler() }))
 		s.router.Get("/chains/{id}/playground", cr.serve(func(h *chainHandlers) http.Handler { return h.graphql.PlaygroundHandler() }))
 	}
-	if s.config.EnableJSONRPC && !cr.declaredOnly {
+	if s.config.EnableJSONRPC && !spec.declaredOnly {
 		s.router.Post("/chains/{id}/rpc", cr.serve(func(h *chainHandlers) http.Handler { return h.rpc }))
 	}
 	if _, ok := chains.(ChainNotifications); ok {
 		s.router.Get("/chains/{id}"+SubscriptionStreamPath, cr.serve(func(h *chainHandlers) http.Handler { return h.streamHandler() }))
 	}
-	if s.config.EnableREST && !cr.declaredOnly {
+	if s.config.EnableREST && !spec.declaredOnly {
 		s.router.Handle("/chains/{id}/v1/*", cr.serve(func(h *chainHandlers) http.Handler { return h.rest }))
 	}
 	for _, r := range registeredRoutes() {
@@ -147,7 +101,7 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 				zap.String("method", r.Method), zap.String("pattern", r.Pattern))
 			continue
 		}
-		key := r.Method + " " + r.Pattern
+		key := r.key()
 		s.router.Method(r.Method, "/chains/{id}"+r.Pattern, cr.serve(func(h *chainHandlers) http.Handler { return h.routes[key] }))
 		s.logger.Info("Route registered per chain", zap.String("method", r.Method), zap.String("pattern", "/chains/{id}"+r.Pattern))
 	}
@@ -196,18 +150,25 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 	if ok {
 		old.stop() // the chain restarted with a new store
 	}
-	logger := cr.logger.With(zap.String("chain", id))
+	h, status := cr.open(id, store, bus)
+	if h != nil {
+		cr.handlers[id] = h
+	}
+	return h, status
+}
+
+// open reserves the chain's reader and builds its handlers over store, or
+// returns the HTTP status to answer with.
+func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventBus) (*chainHandlers, int) {
+	spec := cr.spec
+	spec.store, spec.bus = store, bus
+	spec.logger = cr.logger.With(zap.String("chain", id))
 	var lease port.QueryReaderLease
 	if cr.reserveReaders {
-		if reserver, ok := store.(port.QueryReaderReserver); ok {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			var err error
-			lease, err = reserver.ReserveQueryReader(ctx)
-			cancel()
-			if err != nil {
-				logger.Error("failed to reserve chain API reader", zap.Error(err))
-				return nil, http.StatusServiceUnavailable
-			}
+		var err error
+		if lease, err = reserveQueryReader(store); err != nil {
+			spec.logger.Error("failed to reserve chain API reader", zap.Error(err))
+			return nil, http.StatusServiceUnavailable
 		}
 	}
 	ready := false
@@ -217,59 +178,17 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 		}
 	}()
 
-	outbox := cr.streamOutbox(store)
-	opts := &graphql.HandlerOptions{Limits: cr.limits, ExtensionsOnly: cr.declaredOnly}
-	if outbox != nil {
-		opts.Stream = outbox
-	}
-	var (
-		notifier notifications.Service
-		streams  *notifications.Streams
-	)
 	if cn, ok := cr.chains.(ChainNotifications); ok {
-		if svc, st, ok := cn.ChainNotifications(id); ok {
-			notifier, streams = svc, st
-			opts.NotificationService = svc
+		if svc, streams, ok := cn.ChainNotifications(id); ok {
+			spec.notifier, spec.streams = svc, streams
 		}
 	}
-	gql, err := graphql.NewHandlerWithOptions(store, logger, opts)
+	gql, err := spec.newGraphQL()
 	if err != nil {
-		logger.Error("failed to create GraphQL handler", zap.Error(err))
+		spec.logger.Error("failed to create GraphQL handler", zap.Error(err))
 		return nil, http.StatusInternalServerError
 	}
-	sub := graphql.NewSubscriptionServer(bus, logger, cr.keepAlive)
-	sub.SetDirect(cr.direct)
-	sub.SetCheckOrigin(cr.origins.CheckWebSocketOrigin)
-	sub.SetLimits(cr.subLimit, cr.maxSubscriptions)
-	if outbox != nil {
-		sub.SetOutbox(outbox)
-	}
-	restHandler := rest.NewHandler(gql)
-	restHandler.SetMaxOffset(cr.limits.MaxOffset)
-	h := &chainHandlers{
-		store:       store,
-		queryReader: lease,
-		graphql:     gql,
-		sub:         sub.Handler(),
-		subServer:   sub,
-		rpc:         jsonrpc.NewServer(store, logger),
-		rest:        restHandler,
-		routes:      map[string]http.Handler{},
-	}
-	h.rpc.SetMaxFiltersPerClient(cr.maxFiltersPerClient)
-	h.rpc.SetMaxOffset(cr.limits.MaxOffset)
-	if notifier != nil {
-		h.rpc.SetNotificationService(notifier)
-	}
-	if streams != nil {
-		h.streams = newSubscriptionStreams(streams, cr.origins.CheckWebSocketOrigin, logger)
-	}
-	for _, r := range registeredRoutes() {
-		if chainRoutable(r) {
-			h.routes[r.Method+" "+r.Pattern] = readRouteOver(r, store, logger)
-		}
-	}
-	cr.handlers[id] = h
+	h := &chainHandlers{chainAPI: spec.build(gql), store: store, queryReader: lease}
 	ready = true
 	return h, http.StatusOK
 }

@@ -7,19 +7,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
-	"strings"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/api/etherscan"
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
-	"github.com/0xmhha/indexer-go/internal/api/rest"
 	"github.com/0xmhha/indexer-go/internal/api/websocket"
-	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
-	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/go-chi/chi/v5"
@@ -30,14 +26,13 @@ import (
 
 // Server represents the API server
 type Server struct {
-	config       *Config
-	logger       *zap.Logger
-	storage      port.QueryStore
-	eventBus     *events.EventBus
-	router       *chi.Mux
-	server       *http.Server
-	wsServer     *websocket.Server
-	gqlSubServer *graphql.SubscriptionServer
+	config   *Config
+	logger   *zap.Logger
+	storage  port.QueryStore
+	eventBus *events.EventBus
+	router   *chi.Mux
+	server   *http.Server
+	wsServer *websocket.Server
 	// subLimit counts the subscription connections of every GraphQL
 	// subscription server: the root's and each chain's.
 	subLimit            *graphql.ConnectionLimit
@@ -45,15 +40,14 @@ type Server struct {
 	verifier            verifier.Verifier
 	notificationService notifications.Service
 	notificationStreams *notifications.Streams
-	subStreams          *subscriptionStreams
 	chains              ChainStores
 	origins             apimiddleware.Origins
 	trustedProxies      []netip.Prefix
 
-	// Background work the server stops: the rate limiter's cleanup, the
-	// JSON-RPC filter managers (root and per chain).
+	// Background work the server stops: the rate limiter's cleanup and the
+	// handlers of the root chain (api, nil without one) and of each chain.
 	rateLimiter *apimiddleware.RateLimiter
-	rpcServer   *jsonrpc.Server
+	api         *chainAPI
 	chainRoutes *chainRoutes
 	queryReader port.QueryReaderLease
 	etherscan   *etherscan.Handler
@@ -105,13 +99,8 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 		}
 	}()
 	if config.ReserveQueryReader {
-		if reserver, ok := store.(port.QueryReaderReserver); ok {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			s.queryReader, err = reserver.ReserveQueryReader(ctx)
-			cancel()
-			if err != nil {
-				return nil, fmt.Errorf("reserve API query reader: %w", err)
-			}
+		if s.queryReader, err = reserveQueryReader(store); err != nil {
+			return nil, fmt.Errorf("reserve API query reader: %w", err)
 		}
 	}
 
@@ -160,19 +149,16 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 	return s, nil
 }
 
-// graphqlLimits are the bounds of GraphQL requests.
-func (s *Server) graphqlLimits() graphql.Limits {
-	return graphql.Limits{MaxDepth: s.config.GraphQLMaxDepth, MaxComplexity: s.config.GraphQLMaxComplexity, MaxOffset: s.config.maxOffset()}
-}
-
-// streamOutbox returns the change stream's outbox of store when the server
-// serves it (StreamResume), nil otherwise.
-func (s *Server) streamOutbox(store port.QueryStore) port.Outbox {
-	if !s.config.StreamResume || store == nil {
-		return nil
+// reserveQueryReader reserves the reader of a store that offers one, nil for
+// other stores.
+func reserveQueryReader(store port.QueryStore) (port.QueryReaderLease, error) {
+	reserver, ok := store.(port.QueryReaderReserver)
+	if !ok {
+		return nil, nil
 	}
-	ob, _ := store.(port.Outbox)
-	return ob
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return reserver.ReserveQueryReader(ctx)
 }
 
 // SetEventBus sets the EventBus for the server (optional)
@@ -180,8 +166,8 @@ func (s *Server) SetEventBus(bus *events.EventBus) {
 	s.eventBus = bus
 
 	// Set EventBus for GraphQL Subscription server if it exists
-	if s.gqlSubServer != nil {
-		s.gqlSubServer.SetEventBus(bus)
+	if s.api != nil && s.api.sub != nil {
+		s.api.sub.SetEventBus(bus)
 		s.logger.Info("EventBus set for GraphQL subscriptions")
 	}
 }
@@ -300,100 +286,7 @@ func (s *Server) setupRoutes() {
 		// Multichain mode: every chain's API is under /chains/{id}/.
 		return
 	}
-
-	// GraphQL endpoints
-	if s.config.EnableGraphQL {
-		s.logger.Info("GraphQL API enabled", zap.String("path", s.config.GraphQLPath))
-
-		// Create GraphQL handler with optional RPC Proxy and Notification Service
-		outbox := s.streamOutbox(s.storage)
-		opts := &graphql.HandlerOptions{
-			RPCProxy:            s.rpcProxy,
-			NotificationService: s.notificationService,
-			Limits:              s.graphqlLimits(),
-			ExtensionsOnly:      s.config.DeclaredOnly,
-		}
-		if outbox != nil {
-			opts.Stream = outbox
-		}
-		graphqlHandler, err := graphql.NewHandlerWithOptions(s.storage, s.logger, opts)
-		if err != nil {
-			s.logger.Error("failed to create GraphQL handler", zap.Error(err))
-		} else {
-			s.router.Handle(s.config.GraphQLPath, graphqlHandler)
-			s.router.Get(s.config.GraphQLPlaygroundPath, graphqlHandler.PlaygroundHandler())
-			s.logger.Info("GraphQL playground enabled", zap.String("path", s.config.GraphQLPlaygroundPath))
-		}
-
-		// Create GraphQL Subscription server (EventBus will be set later via SetEventBus)
-		s.gqlSubServer = graphql.NewSubscriptionServer(nil, s.logger, s.config.EnableWebSocketKeepAlive)
-		s.gqlSubServer.SetDirect(s.config.DirectSubscriptions)
-		s.gqlSubServer.SetCheckOrigin(s.origins.CheckWebSocketOrigin)
-		s.gqlSubServer.SetLimits(s.subLimit, s.config.GraphQLMaxSubscriptionsPerConnection)
-		if outbox != nil {
-			s.gqlSubServer.SetOutbox(outbox)
-		}
-		s.router.Get("/graphql/ws", s.gqlSubServer.Handler())
-		s.logger.Info("GraphQL subscriptions endpoint registered",
-			zap.String("path", "/graphql/ws"),
-			zap.Bool("keep_alive", s.config.EnableWebSocketKeepAlive))
-	}
-
-	if s.notificationStreams != nil {
-		s.subStreams = newSubscriptionStreams(s.notificationStreams, s.origins.CheckWebSocketOrigin, s.logger)
-		s.router.Get(SubscriptionStreamPath, s.subStreams.ServeHTTP)
-		s.logger.Info("Notification stream endpoint registered", zap.String("path", SubscriptionStreamPath))
-	}
-
-	s.mountRoutes()
-
-	if s.config.DeclaredOnly {
-		s.logger.Info("Declared data only: no explorer, REST, JSON-RPC or Etherscan API")
-		return
-	}
-
-	// REST API of the most polled paths, over the same resolvers
-	if s.config.EnableREST {
-		restPath := strings.TrimRight(s.config.RESTPath, "/")
-		if restPath == "" {
-			restPath = constants.DefaultRESTPath
-		}
-		gql, err := graphql.NewHandler(s.storage, s.logger)
-		if err != nil {
-			s.logger.Error("failed to create the REST API", zap.Error(err))
-		} else {
-			restHandler := rest.NewHandler(gql)
-			restHandler.SetMaxOffset(s.config.maxOffset())
-			s.router.Handle(restPath+"/*", restHandler)
-			s.logger.Info("REST API enabled", zap.String("path", restPath))
-		}
-	}
-
-	// JSON-RPC endpoints
-	if s.config.EnableJSONRPC {
-		s.logger.Info("JSON-RPC API enabled", zap.String("path", s.config.JSONRPCPath))
-
-		// Create JSON-RPC handler
-		jsonrpcServer := jsonrpc.NewServer(s.storage, s.logger)
-		jsonrpcServer.SetMaxFiltersPerClient(s.config.JSONRPCMaxFiltersPerClient)
-		s.rpcServer = jsonrpcServer
-		jsonrpcServer.SetMaxOffset(s.config.maxOffset())
-
-		// Set notification service if available
-		if s.notificationService != nil {
-			jsonrpcServer.SetNotificationService(s.notificationService)
-			s.logger.Info("Notification service configured for JSON-RPC")
-		}
-
-		s.router.Post(s.config.JSONRPCPath, jsonrpcServer.ServeHTTP)
-	}
-
-	// Etherscan-compatible API endpoints (for Forge verification)
-	etherscanHandler := etherscan.NewHandler(s.storage, s.verifier, s.logger)
-	s.etherscan = etherscanHandler
-	s.router.Get("/api", etherscanHandler.ServeHTTP)
-	s.router.Post("/api", etherscanHandler.ServeHTTP)
-	s.logger.Info("Etherscan-compatible API enabled", zap.String("path", "/api"))
+	s.mountRootChain()
 }
 
 // HealthResponse represents the health check response
@@ -524,22 +417,16 @@ func (s *Server) Stop(ctx context.Context) error {
 }
 
 // stopBackground stops the goroutines the server started besides the HTTP
-// server: the rate limiter's cleanup and the JSON-RPC filter managers.
+// server: the rate limiter's cleanup and those of the API handlers.
 func (s *Server) stopBackground() {
 	if s.rateLimiter != nil {
 		s.rateLimiter.Stop()
 	}
-	if s.rpcServer != nil {
-		s.rpcServer.Close()
+	if s.api != nil {
+		s.api.Close()
 	}
 	if s.chainRoutes != nil {
 		s.chainRoutes.close()
-	}
-	if s.subStreams != nil {
-		s.subStreams.close()
-	}
-	if s.gqlSubServer != nil {
-		s.gqlSubServer.Close()
 	}
 	if s.queryReader != nil {
 		s.queryReader.Close()
