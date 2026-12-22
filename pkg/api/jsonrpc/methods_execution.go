@@ -26,3 +26,31 @@ func (h *Handler) getExecutionState(ctx context.Context, kind string, params jso
 	}
 	return value, nil
 }
+
+func (h *Handler) getExecutionAccount(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
+	return h.getExecutionState(ctx, "account", params)
+}
+
+func (h *Handler) getExecutionStorage(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
+	return h.getExecutionState(ctx, "storage", params)
+}
+
+func (h *Handler) getExecutionCode(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
+	return h.getExecutionState(ctx, "code", params)
+}
+
+// executionSpecs describes the methods of this file.
+func executionSpecs() []Spec {
+	address := required("address", ParamAddress)
+	return []Spec{
+		{Name: "getExecutionAccount", Summary: "Returns an account of the visible execution state.",
+			Params: []ParamDescriptor{address}, ParamStructure: ParamsByName, Access: AccessRead,
+			builtin: (*Handler).getExecutionAccount},
+		{Name: "getExecutionStorage", Summary: "Returns a storage slot of the visible execution state.",
+			Params: []ParamDescriptor{address, required("slot", ParamHash)}, ParamStructure: ParamsByName, Access: AccessRead,
+			builtin: (*Handler).getExecutionStorage},
+		{Name: "getExecutionCode", Summary: "Returns the code of an account in the visible execution state.",
+			Params: []ParamDescriptor{address}, ParamStructure: ParamsByName, Access: AccessRead,
+			builtin: (*Handler).getExecutionCode},
+	}
+}

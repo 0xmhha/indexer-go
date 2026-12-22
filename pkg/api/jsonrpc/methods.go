@@ -31,16 +31,20 @@ type Handler struct {
 	abiDecoder    *abiDecoder.Decoder
 	notifications notifications.Service // nil when notifications are off
 	maxOffset     int                   // largest list offset a request may give; 0: no limit
+	registry      map[string]*Spec      // methods by name; not changed after NewHandler
 }
 
 // NewHandler creates a new JSON-RPC handler
 func NewHandler(store port.QueryStore, logger *zap.Logger) *Handler {
+	// Before anything is started: a name taken twice panics.
+	registry := newRegistry()
 	h := &Handler{
 		storage:       store,
 		logger:        logger,
 		filterManager: NewFilterManager(context.Background(), 5*time.Minute), // 5 minute filter timeout
 		abiDecoder:    abiDecoder.NewDecoder(),
 		maxOffset:     constants.DefaultMaxOffset,
+		registry:      registry,
 	}
 
 	// Load all stored ABIs into the decoder
@@ -102,167 +106,60 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 	if rpcErr := checkParamsOffset(params, h.maxOffset); rpcErr != nil {
 		return nil, rpcErr
 	}
-	if strings.HasPrefix(method, "notification_") || method == "setContractABI" || method == "deleteContractABI" || registeredMutation(method) {
-		return h.handleMethod(ctx, method, params)
+	spec, ok := h.registry[method]
+	if !ok {
+		// The notification_ names ask for their scope whether or not the
+		// method is served.
+		if strings.HasPrefix(method, notificationPrefix) {
+			if rpcErr := requireScope(ctx, middleware.ScopeNotifyWrite, notificationSubject); rpcErr != nil {
+				return nil, rpcErr
+			}
+		}
+		return nil, NewError(MethodNotFound, fmt.Sprintf("method '%s' not found", method), nil)
+	}
+	if spec.Scope != "" && spec.Scope != middleware.ScopePublicRead {
+		if rpcErr := requireScope(ctx, spec.Scope, spec.scopeSubject()); rpcErr != nil {
+			return nil, rpcErr
+		}
+	}
+	if !spec.usesSnapshot() {
+		return h.call(ctx, spec, params)
 	}
 	var result interface{}
 	var rpcErr *Error
-	err := port.WithQuerySnapshot(ctx, h.storage, func(view context.Context) error { result, rpcErr = h.handleMethod(view, method, params); return nil })
+	err := port.WithQuerySnapshot(ctx, h.storage, func(view context.Context) error { result, rpcErr = h.call(view, spec, params); return nil })
 	if err != nil {
 		return nil, NewError(-32050, "query snapshot unavailable", map[string]interface{}{"retryable": errors.Is(err, port.ErrExecutionRewinding), "reason": err.Error()})
 	}
 	return result, rpcErr
 }
 
-func (h *Handler) handleMethod(ctx context.Context, method string, params json.RawMessage) (interface{}, *Error) {
-	// Notification settings hold webhook destinations and secrets, and
-	// creating one makes the server send requests: only callers with an
-	// API key the server accepted (middleware.APIKeyIdentify) that holds
-	// notify_write may use them. ABI management changes how every log of a
-	// contract is decoded, so it needs admin_abi.
-	switch {
-	case strings.HasPrefix(method, "notification_"):
-		if rpcErr := requireScope(ctx, middleware.ScopeNotifyWrite, "notification methods"); rpcErr != nil {
-			return nil, rpcErr
-		}
-	case method == "setContractABI" || method == "deleteContractABI":
-		if rpcErr := requireScope(ctx, middleware.ScopeAdminABI, method); rpcErr != nil {
-			return nil, rpcErr
-		}
+// call runs the handler of spec.
+func (h *Handler) call(ctx context.Context, spec *Spec, params json.RawMessage) (interface{}, *Error) {
+	if spec.builtin != nil {
+		return spec.builtin(h, ctx, params)
 	}
-	switch method {
-	case "getExecutionCalls":
-		return h.getExecutionCalls(ctx, params)
-	case "getExecutionAccount":
-		return h.getExecutionState(ctx, "account", params)
-	case "getExecutionStorage":
-		return h.getExecutionState(ctx, "storage", params)
-	case "getExecutionCode":
-		return h.getExecutionState(ctx, "code", params)
-	case "getLatestHeight":
-		return h.getLatestHeight(ctx, params)
-	case "getBlock":
-		return h.getBlock(ctx, params)
-	case "getBlockByHash":
-		return h.getBlockByHash(ctx, params)
-	case "getTxResult":
-		return h.getTxResult(ctx, params)
-	case "getTxReceipt":
-		return h.getTxReceipt(ctx, params)
-	// Historical data methods
-	case "getBlocksByTimeRange":
-		return h.getBlocksByTimeRange(ctx, params)
-	case "getBlockByTimestamp":
-		return h.getBlockByTimestamp(ctx, params)
-	case "getTransactionsByAddressFiltered":
-		return h.getTransactionsByAddressFiltered(ctx, params)
-	case "getAddressBalance":
-		return h.getAddressBalance(ctx, params)
-	case "getBalanceHistory":
-		return h.getBalanceHistory(ctx, params)
-	case "getBlockCount":
-		return h.getBlockCount(ctx, params)
-	case "getTransactionCount":
-		return h.getTransactionCount(ctx, params)
-	// Address indexing methods
-	case "getContractCreation":
-		return h.getContractCreation(ctx, params)
-	case "getContractsByCreator":
-		return h.getContractsByCreator(ctx, params)
-	case "getInternalTransactions":
-		return h.getInternalTransactions(ctx, params)
-	case "getInternalTransactionsByAddress":
-		return h.getInternalTransactionsByAddress(ctx, params)
-	case "getERC20Transfer":
-		return h.getERC20Transfer(ctx, params)
-	case "getERC20TransfersByToken":
-		return h.getERC20TransfersByToken(ctx, params)
-	case "getERC20TransfersByAddress":
-		return h.getERC20TransfersByAddress(ctx, params)
-	case "getERC721Transfer":
-		return h.getERC721Transfer(ctx, params)
-	case "getERC721TransfersByToken":
-		return h.getERC721TransfersByToken(ctx, params)
-	case "getERC721TransfersByAddress":
-		return h.getERC721TransfersByAddress(ctx, params)
-	case "getERC721Owner":
-		return h.getERC721Owner(ctx, params)
-	// Ethereum-compatible log filtering methods
-	case "eth_getLogs":
-		return h.ethGetLogs(ctx, params)
-	// Ethereum-compatible filter methods
-	case "eth_newFilter":
-		return h.ethNewFilter(ctx, params)
-	case "eth_newBlockFilter":
-		return h.ethNewBlockFilter(ctx, params)
-	case "eth_newPendingTransactionFilter":
-		return h.ethNewPendingTransactionFilter(ctx, params)
-	case "eth_uninstallFilter":
-		return h.ethUninstallFilter(ctx, params)
-	case "eth_getFilterChanges":
-		return h.ethGetFilterChanges(ctx, params)
-	case "eth_getFilterLogs":
-		return h.ethGetFilterLogs(ctx, params)
-	// ABI management methods
-	case "setContractABI":
-		return h.setContractABI(ctx, params)
-	case "getContractABI":
-		return h.getContractABI(ctx, params)
-	case "deleteContractABI":
-		return h.deleteContractABI(ctx, params)
-	case "listContractABIs":
-		return h.listContractABIs(ctx, params)
-	case "decodeLog":
-		return h.decodeLog(ctx, params)
-	// EIP-7702 SetCode methods
-	case "getSetCodeAuthorization":
-		return h.getSetCodeAuthorization(ctx, params)
-	case "getSetCodeAuthorizationsByTx":
-		return h.getSetCodeAuthorizationsByTx(ctx, params)
-	case "getSetCodeAuthorizationsByTarget":
-		return h.getSetCodeAuthorizationsByTarget(ctx, params)
-	case "getSetCodeAuthorizationsByAuthority":
-		return h.getSetCodeAuthorizationsByAuthority(ctx, params)
-	case "getAddressSetCodeInfo":
-		return h.getAddressSetCodeInfo(ctx, params)
-	case "getSetCodeTransactionsInBlock":
-		return h.getSetCodeTransactionsInBlock(ctx, params)
-	case "getRecentSetCodeTransactions":
-		return h.getRecentSetCodeTransactions(ctx, params)
-	case "getSetCodeTransactionCount":
-		return h.getSetCodeTransactionCount(ctx, params)
-	// Notification methods
-	case "notification_getSettings":
-		return h.getNotificationSettings(ctx, params)
-	case "notification_getSetting":
-		return h.getNotificationSetting(ctx, params)
-	case "notification_createSetting":
-		return h.createNotificationSetting(ctx, params)
-	case "notification_updateSetting":
-		return h.updateNotificationSetting(ctx, params)
-	case "notification_deleteSetting":
-		return h.deleteNotificationSetting(ctx, params)
-	case "notification_list":
-		return h.getNotifications(ctx, params)
-	case "notification_get":
-		return h.getNotification(ctx, params)
-	case "notification_getStats":
-		return h.getNotificationStats(ctx, params)
-	case "notification_getHistory":
-		return h.getDeliveryHistory(ctx, params)
-	case "notification_test":
-		return h.testNotificationSetting(ctx, params)
-	case "notification_retry":
-		return h.retryNotification(ctx, params)
-	case "notification_cancel":
-		return h.cancelNotification(ctx, params)
-	case "notification_checkExpressions":
-		return h.checkNotificationExpressions(ctx, params)
-	default:
-		if fn, ok := registeredMethod(method); ok {
-			return fn(ctx, MethodDeps{Storage: h.storage, Logger: h.logger}, params)
-		}
-		return nil, NewError(MethodNotFound, fmt.Sprintf("method '%s' not found", method), nil)
+	return spec.Handler(ctx, MethodDeps{Storage: h.storage, Logger: h.logger}, params)
+}
+
+// coreSpecs describes the methods of this file.
+func coreSpecs() []Spec {
+	return []Spec{
+		{Name: "getLatestHeight", Summary: "Returns the latest indexed block height.",
+			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).getLatestHeight},
+		{Name: "getBlock", Summary: "Returns a block by number.",
+			Params: []ParamDescriptor{{Name: "number", Type: ParamNumeric, Required: true,
+				Description: "a number, or a string of decimal digits"}},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getBlock},
+		{Name: "getBlockByHash", Summary: "Returns a block by hash.",
+			Params:         []ParamDescriptor{required("hash", ParamHash)},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getBlockByHash},
+		{Name: "getTxResult", Summary: "Returns a transaction by hash.",
+			Params:         []ParamDescriptor{required("hash", ParamHash)},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getTxResult},
+		{Name: "getTxReceipt", Summary: "Returns the receipt of a transaction.",
+			Params:         []ParamDescriptor{required("hash", ParamHash)},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getTxReceipt},
 	}
 }
 

@@ -418,3 +418,24 @@ func (h *Handler) newFilter(ctx context.Context, t FilterType, lf *port.LogFilte
 	}
 	return id, nil
 }
+
+// filterSpecs describes the methods of this file. Filters are kept in
+// memory, so the methods that change them only read the store.
+func filterSpecs() []Spec {
+	filterID := []ParamDescriptor{required("filterId", ParamString)}
+	return []Spec{
+		{Name: "eth_newFilter", Summary: "Creates a log filter.",
+			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: logFilterFields()}},
+			ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethNewFilter},
+		{Name: "eth_newBlockFilter", Summary: "Creates a filter of new blocks.",
+			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).ethNewBlockFilter},
+		{Name: "eth_newPendingTransactionFilter", Summary: "Creates a filter of pending transactions.",
+			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).ethNewPendingTransactionFilter},
+		{Name: "eth_uninstallFilter", Summary: "Removes a filter.",
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethUninstallFilter},
+		{Name: "eth_getFilterChanges", Summary: "Returns what a filter matched since the last poll.",
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethGetFilterChanges},
+		{Name: "eth_getFilterLogs", Summary: "Returns every log a log filter matches.",
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethGetFilterLogs},
+	}
+}

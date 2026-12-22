@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	abiDecoder "github.com/0xmhha/indexer-go/internal/abi"
+	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -259,4 +260,41 @@ func (h *Handler) decodeLog(ctx context.Context, params json.RawMessage) (interf
 	}
 
 	return decoded, nil
+}
+
+// abiSpecs describes the methods of this file. Each takes one object in an
+// array. Setting and deleting change how logs are decoded.
+func abiSpecs() []Spec {
+	object := func(fields ...ParamDescriptor) []ParamDescriptor {
+		return []ParamDescriptor{{Name: "contract", Type: ParamObject, Required: true, Fields: fields}}
+	}
+	address := required("address", ParamAddress)
+	return []Spec{
+		{Name: "setContractABI", Summary: "Stores the ABI of a contract.",
+			Params:         object(required("address", ParamAddress), optional("name", ParamString), required("abi", ParamString)),
+			ParamStructure: ParamsByPosition, Access: AccessMutate, Scope: middleware.ScopeAdminABI,
+			builtin: (*Handler).setContractABI},
+		{Name: "getContractABI", Summary: "Returns the stored ABI of a contract.",
+			Params: object(address), ParamStructure: ParamsByPosition, Access: AccessRead,
+			builtin: (*Handler).getContractABI},
+		{Name: "deleteContractABI", Summary: "Deletes the stored ABI of a contract.",
+			Params: object(ParamDescriptor{Name: "address", Type: ParamAddress,
+				Description: "without it nothing is deleted and the answer is a success"}),
+			ParamStructure: ParamsByPosition, Access: AccessMutate, Scope: middleware.ScopeAdminABI,
+			builtin: (*Handler).deleteContractABI},
+		{Name: "listContractABIs", Summary: "Returns the contracts that have an ABI.",
+			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).listContractABIs},
+		{Name: "decodeLog", Summary: "Decodes a log with the ABI of its contract.",
+			Params: []ParamDescriptor{{Name: "log", Type: ParamObject, Required: true, Fields: []ParamDescriptor{
+				address,
+				{Name: "topics", Type: ParamArray, Required: true, Description: "hashes; the first names the event"},
+				{Name: "data", Type: ParamString, Description: "hex; needed when the event has arguments that are not indexed"},
+				optional("blockNumber", ParamInteger),
+				optional("txHash", ParamHash),
+				optional("txIndex", ParamInteger),
+				optional("blockHash", ParamHash),
+				optional("logIndex", ParamInteger),
+			}}},
+			ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).decodeLog},
+	}
 }

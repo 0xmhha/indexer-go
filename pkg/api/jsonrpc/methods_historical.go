@@ -537,3 +537,37 @@ func historicalNextCursor(next string) interface{} {
 	}
 	return next
 }
+
+// historicalSpecs describes the methods of this file.
+func historicalSpecs() []Spec {
+	address := required("address", ParamAddress)
+	return []Spec{
+		{Name: "getBlocksByTimeRange", Summary: "Returns the blocks of a time range.",
+			Params:         pageParams(required("fromTime", ParamNumeric), required("toTime", ParamNumeric)),
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getBlocksByTimeRange},
+		{Name: "getBlockByTimestamp", Summary: "Returns the block closest to a timestamp.",
+			Params:         []ParamDescriptor{required("timestamp", ParamNumeric)},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getBlockByTimestamp},
+		{Name: "getTransactionsByAddressFiltered", Summary: "Returns the transactions of an address that match a filter.",
+			Params: pageParams(address, ParamDescriptor{Name: "filter", Type: ParamObject, Required: true,
+				Fields: []ParamDescriptor{
+					required("fromBlock", ParamNumeric),
+					required("toBlock", ParamNumeric),
+					optional("minValue", ParamString),
+					optional("maxValue", ParamString),
+					optional("txType", ParamInteger),
+					optional("successOnly", ParamBoolean),
+				}}),
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getTransactionsByAddressFiltered},
+		{Name: "getAddressBalance", Summary: "Returns the balance of an address at a block.",
+			Params:         []ParamDescriptor{address, optional("blockNumber", ParamNumeric)},
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getAddressBalance},
+		{Name: "getBalanceHistory", Summary: "Returns the balance changes of an address in a block range.",
+			Params:         pageParams(address, required("fromBlock", ParamNumeric), required("toBlock", ParamNumeric)),
+			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getBalanceHistory},
+		{Name: "getBlockCount", Summary: "Returns the number of indexed blocks.",
+			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).getBlockCount},
+		{Name: "getTransactionCount", Summary: "Returns the number of indexed transactions.",
+			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).getTransactionCount},
+	}
+}
