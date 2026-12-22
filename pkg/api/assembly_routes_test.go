@@ -157,12 +157,11 @@ func TestAssemblyRoutesAnswer(t *testing.T) {
 		assert.Equal(t, "route /ext/{name} "+tc.height, asmDo(s, http.MethodGet, p+"/ext/x", "").Body.String())
 		assert.Equal(t, "route /ext/{name} "+tc.height, asmDo(s, http.MethodPost, p+"/ext/x", "").Body.String())
 
-		// The playground always points at /graphql, also for a chain, where
-		// multichain mode serves nothing at that path.
+		// The playground points at the GraphQL endpoint beside it.
 		play := asmDo(s, http.MethodGet, p+"/playground", "")
 		assert.Equal(t, http.StatusOK, play.Code, p)
 		assert.Equal(t, "text/html", play.Header().Get("Content-Type"), p)
-		assert.Contains(t, play.Body.String(), "endpoint: '/graphql',", p)
+		assert.Contains(t, play.Body.String(), `endpoint: "`+p+`/graphql",`, p)
 	}
 	assert.Equal(t, http.StatusOK, asmDo(single, http.MethodGet, "/ext-order/1", "").Code)
 	assert.Equal(t, http.StatusNotFound, asmDo(multi, http.MethodGet, "/chains/a/ext-order/1", "").Code,
@@ -180,8 +179,8 @@ func TestAssemblyRoutesAnswer(t *testing.T) {
 }
 
 // TestAssemblyCustomPaths: the custom paths apply to the single-chain
-// server; subscriptions stay at /graphql/ws and the playground keeps naming
-// /graphql.
+// server, and the playground names the configured GraphQL path;
+// subscriptions stay at /graphql/ws.
 func TestAssemblyCustomPaths(t *testing.T) {
 	for configured, mounted := range map[string]string{"/api-rest": "/api-rest", "/api-rest/": "/api-rest", "/": "/v1", "": "/v1"} {
 		s := asmServer(t, asmConfig(func(c *Config) {
@@ -190,6 +189,6 @@ func TestAssemblyCustomPaths(t *testing.T) {
 		assert.Equal(t, http.StatusOK, asmDo(s, http.MethodGet, mounted+"/blocks", "").Code, "rest %q", configured)
 		assert.Contains(t, asmGraphQL(s, "/q", "{latestHeight}"), `"latestHeight":"7"`)
 		assert.Contains(t, asmRPC(s, "/node", "getLatestHeight"), `"height":7`)
-		assert.Contains(t, asmDo(s, http.MethodGet, "/q-play", "").Body.String(), "endpoint: '/graphql',")
+		assert.Contains(t, asmDo(s, http.MethodGet, "/q-play", "").Body.String(), `endpoint: "/q",`)
 	}
 }

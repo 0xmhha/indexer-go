@@ -174,7 +174,7 @@ func TestAssemblyDeclaredOnly(t *testing.T) {
 // TestAssemblyHandlerCannotBeBuilt: with declared data only and no extension
 // the schema is empty and cannot be built. The single-chain server starts
 // without GraphQL and playground routes but keeps /graphql/ws; a chain
-// answers 500 with the message of an unknown chain.
+// answers 500 saying the chain's API is unavailable, without the cause.
 func TestAssemblyHandlerCannotBeBuilt(t *testing.T) {
 	cfg := asmConfig(func(c *Config) { c.DeclaredOnly, c.ReserveQueryReader = true, true })
 	singleStore, chainStore := &asmReserving{}, &asmReserving{}
@@ -188,7 +188,7 @@ func TestAssemblyHandlerCannotBeBuilt(t *testing.T) {
 		w := asmDo(multi, http.MethodGet, path, "")
 		assert.Equal(t, http.StatusInternalServerError, w.Code, path)
 		assert.Equal(t, "application/json", w.Header().Get("Content-Type"), path)
-		assert.JSONEq(t, `{"error":"chain not found"}`, w.Body.String(), path)
+		assert.JSONEq(t, `{"error":"chain API is unavailable"}`, w.Body.String(), path)
 	}
 	assert.EqualValues(t, 3, chainStore.reserved.Load(), "a failed build is tried again")
 	assert.EqualValues(t, 3, chainStore.closed.Load(), "a failed build releases its reader")

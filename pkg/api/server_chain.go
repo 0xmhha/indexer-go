@@ -76,7 +76,7 @@ func (s *Server) mountRootChain() {
 func (s *Server) mountRootGraphQL() {
 	if s.api.graphql != nil {
 		s.router.Handle(s.config.GraphQLPath, s.api.graphql)
-		s.router.Get(s.config.GraphQLPlaygroundPath, s.api.graphql.PlaygroundHandler())
+		s.router.Get(s.config.GraphQLPlaygroundPath, s.api.graphql.PlaygroundHandlerAt(s.config.GraphQLPath))
 		s.logger.Info("GraphQL playground enabled", zap.String("path", s.config.GraphQLPlaygroundPath))
 	}
 	if s.api.sub != nil {

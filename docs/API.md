@@ -18,6 +18,13 @@
 
 멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics만 제공한다.
 
+멀티체인의 체인별 GraphQL에는 RPC proxy를 연결하지 않는다. 그래서 노드를 호출하는 필드는 비활성이다.
+
+- `contractCall`, `liveBalance`, `transactionStatus`, `internalTransactionsRPC`, `rpcProxyMetrics`는 체인별 스키마에 없다. 요청하면 검증 오류가 난다.
+- 주소 개요의 `currentBalance`와 `nonce`는 채워지지 않는다. `isContract`는 색인한 정보로만 판단한다.
+
+`/chains/{id}/playground`는 `/chains/{id}/graphql`로 요청하고, 단일 체인의 playground는 설정한 GraphQL 경로로 요청한다. 체인의 핸들러를 만들 수 없으면 500과 `{"error":"chain API is unavailable"}`로 답하고 원인은 서버 로그에 남긴다. 다음 요청에서 다시 만든다. 체인이 실행 중이 아니거나 DB 읽기 연결을 예약하지 못하면 503이다.
+
 ## 2. GraphQL API
 
 높이·금액·해시·주소처럼 모델의 큰 숫자/hex 값은 해당 스키마의 String 형식을 따른다. 반환 필드와 인자는 snapshot 또는 실제 introspection으로 확인한다. 기본 블록 필드는 `number`, `timestamp`, `transactionCount`다.
