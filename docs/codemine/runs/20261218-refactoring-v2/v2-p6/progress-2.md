@@ -75,6 +75,6 @@
 ## 리뷰 뒤에 바꾼 것
 
 - `decodeLog`의 `address`, `topics`와 `getContractABI`의 `address`를 필수로 적었다. 빠지면 항상 실패하기 때문이다. `Required`의 뜻도 "없으면 요청이 실패한다"로 고쳤다. `decodeLog`의 `data`와 `deleteContractABI`의 `address`는 빠졌을 때의 동작을 설명에 적었다. 응답은 바꾸지 않았다.
-- `RegisterSpec`이 모르는 `Access`, `ParamStructure`와, `notification_` 이름에 적은 다른 스코프를 거절한다(panic). 전에는 조용히 다른 뜻으로 처리했다.
+- `RegisterSpec`이 모르는 `Access`, `ParamStructure`, `Scope`와, `notification_` 이름에 적은 다른 스코프를 거절한다(panic). 전에는 조용히 다른 뜻으로 처리했다.
 - `TestBuiltinDispatchTable`: 60개 메서드의 핸들러, 스코프, snapshot 여부를 표로 고정한다. 기댓값은 이전 switch 소스에서 뽑았다.
 - P6-3에서 정할 것: 인자가 모두 선택인 by-name 메서드도 `params` 객체가 필요한 점, 배열 원소의 타입, 다른 필드 값에 따라 필수가 되는 필드를 설명에 담는 방법.

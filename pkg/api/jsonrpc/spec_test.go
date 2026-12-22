@@ -267,6 +267,7 @@ func TestRegistrationPanics(t *testing.T) {
 		for _, spec := range []Spec{
 			{Name: "test_bad", Access: "write"},
 			{Name: "test_bad", ParamStructure: "by-names"},
+			{Name: "test_bad", Scope: "admin_abii"},
 			{Name: "notification_bad", Scope: middleware.ScopeAdminABI},
 			{Name: "notification_bad", Scope: middleware.ScopePublicRead},
 		} {
