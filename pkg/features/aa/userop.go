@@ -2,7 +2,6 @@ package aa
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
@@ -45,25 +44,6 @@ func NewUserOpProcessor(logger *zap.Logger, storage UserOpIndexer) *UserOpProces
 // before the first block; the map is not copied.
 func (p *UserOpProcessor) SetEntryPoints(entryPoints map[common.Address]userop.EntryPointVersion) {
 	p.entryPoints = entryPoints
-}
-
-// ProcessUserOpsFromBlock processes all ERC-4337 UserOperations from a block's receipts.
-// It scans all transaction receipts for known EntryPoint event logs and extracts UserOp data.
-// The recorded block hash is the model block's Hash (as the chain reports it) and the
-// bundler of each UserOperation is the transaction's model From.
-func (p *UserOpProcessor) ProcessUserOpsFromBlock(
-	ctx context.Context,
-	block *model.Block,
-	receipts []*model.Receipt,
-) error {
-	receiptMap := buildReceiptMap(receipts)
-	var bundles []UserOpBundle
-	for _, tx := range block.Transactions {
-		if receipt, ok := receiptMap[tx.Hash]; ok && receipt != nil {
-			bundles = append(bundles, UserOpBundle{Sender: getTransactionSender(tx), Receipt: receipt})
-		}
-	}
-	return p.ProcessUserOps(ctx, block.Number, block.Hash, block.Time, bundles)
 }
 
 // UserOpBundle is one transaction of a block that may carry UserOperations:
@@ -390,6 +370,3 @@ type accountDeployedInfo struct {
 	factory   *common.Address
 	paymaster *common.Address
 }
-
-// Ensure hex import is used
-var _ = hex.EncodeToString
