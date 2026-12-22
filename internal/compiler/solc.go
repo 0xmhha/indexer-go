@@ -116,7 +116,12 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 		return nil, err
 	}
 
-	solcPath := s.getCompilerPath(opts.CompilerVersion)
+	// solc runs in a directory of its own, so a relative BinDir has to be
+	// resolved here, against the process's directory.
+	solcPath, err := filepath.Abs(s.getCompilerPath(opts.CompilerVersion))
+	if err != nil {
+		return nil, fmt.Errorf("%w: failed to resolve path: %v", ErrCompilerNotFound, err)
+	}
 	if err := s.validateSolcPath(solcPath); err != nil {
 		return nil, err
 	}
@@ -137,7 +142,7 @@ func (s *SolcCompiler) Compile(ctx context.Context, opts *CompilationOptions) (*
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
 	defer cancel()
 
-	output, err := s.executeSolcCommand(compileCtx, solcPath, args)
+	output, err := s.executeSolcCommand(compileCtx, tmpDir, solcPath, args)
 	if err != nil {
 		return nil, err
 	}
@@ -164,11 +169,18 @@ func (s *SolcCompiler) isStandardJsonInput(sourceCode string) bool {
 
 // compileWithStandardJson compiles using Standard JSON Input format
 func (s *SolcCompiler) compileWithStandardJson(ctx context.Context, solcPath string, opts *CompilationOptions) (*CompilationResult, error) {
+	workDir, err := newWorkDir()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(workDir) }()
+
 	compileCtx, cancel := s.createCompilationContext(ctx, opts)
 	defer cancel()
 
 	// Execute solc with --standard-json flag
 	cmd := exec.CommandContext(compileCtx, solcPath, "--standard-json")
+	cmd.Dir = workDir // empty: sources come only from the input
 	cmd.Stdin = strings.NewReader(opts.SourceCode)
 	cmd.WaitDelay = solcWaitDelay
 
@@ -369,11 +381,26 @@ func (s *SolcCompiler) ensureCompilerAvailable(ctx context.Context, version stri
 	return nil
 }
 
+// newWorkDir creates the empty directory one solc run uses. The path is
+// absolute even when TMPDIR is not, because solc runs inside the directory
+// and is given paths below it. The caller removes it.
+func newWorkDir() (string, error) {
+	tempRoot, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve temp directory: %w", err)
+	}
+	dir, err := os.MkdirTemp(tempRoot, "solc-compile-*")
+	if err != nil {
+		return "", fmt.Errorf("failed to create temp directory: %w", err)
+	}
+	return dir, nil
+}
+
 // prepareSourceFile creates a temporary directory and writes the source code to a file
 func (s *SolcCompiler) prepareSourceFile(sourceCode string) (tmpDir string, sourceFile string, err error) {
-	tmpDir, err = os.MkdirTemp("", "solc-compile-*")
+	tmpDir, err = newWorkDir()
 	if err != nil {
-		return "", "", fmt.Errorf("failed to create temp directory: %w", err)
+		return "", "", err
 	}
 
 	sourceFile = filepath.Join(tmpDir, "contract.sol")
@@ -418,9 +445,11 @@ func (s *SolcCompiler) createCompilationContext(ctx context.Context, opts *Compi
 	return context.WithTimeout(parent, time.Duration(s.config.MaxCompilationTime)*time.Second)
 }
 
-// executeSolcCommand executes the solc command and returns the output
-func (s *SolcCompiler) executeSolcCommand(ctx context.Context, solcPath string, args []string) ([]byte, error) {
+// executeSolcCommand executes the solc command in workDir, against which solc
+// resolves imports, and returns the output. solcPath is absolute.
+func (s *SolcCompiler) executeSolcCommand(ctx context.Context, workDir, solcPath string, args []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, solcPath, args...)
+	cmd.Dir = workDir
 	cmd.WaitDelay = solcWaitDelay
 	output, err := cmd.CombinedOutput()
 	if err != nil {
