@@ -128,8 +128,8 @@ func (p *Profile) EncodeHeaderJSON(raw json.RawMessage) ([]byte, error) {
 			extra.SlotNumber = &slot
 		}
 	}
-	if h.Number == nil || !h.Number.IsUint64() {
-		return nil, fmt.Errorf("evm: header number")
+	if _, e := headerNumber(&h); e != nil {
+		return nil, e
 	}
 	hash, e := p.hashHeader(&h, extra)
 	if e != nil {
@@ -149,8 +149,8 @@ func (p *Profile) DecodeHeaderRLP(raw []byte) (*model.Block, error) {
 	if e != nil {
 		return nil, e
 	}
-	if h.Number == nil || !h.Number.IsUint64() {
-		return nil, fmt.Errorf("evm: header number")
+	if _, e := headerNumber(h); e != nil {
+		return nil, e
 	}
 	b := headerToModel(h)
 	b.Hash, e = p.hashHeader(h, fields)
@@ -201,4 +201,14 @@ func (p *Profile) decodeHeader(raw []byte) (*types.Header, *HeaderFields, error)
 		return nil, nil, err
 	}
 	return &h, fields, nil
+}
+
+// headerNumber returns the block number of h. A header without a number or
+// with one above the uint64 range is ErrInvalidHeaderNumber; truncating it
+// would index the block under another height.
+func headerNumber(h *types.Header) (uint64, error) {
+	if h.Number == nil || !h.Number.IsUint64() {
+		return 0, ErrInvalidHeaderNumber
+	}
+	return h.Number.Uint64(), nil
 }

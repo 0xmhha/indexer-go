@@ -3,12 +3,78 @@ package systemcontracts
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/rlp"
 )
+
+// errCodecTruncated reports input that ends inside a field.
+var errCodecTruncated = errors.New("data too short")
+
+// errCodecLength reports a length prefix that exceeds the remaining input.
+var errCodecLength = errors.New("invalid length")
+
+// reader is a bounds-checked cursor over the custom binary formats. The first
+// failure is kept in err and every later read returns zero values, so a
+// decoder checks err once at the end. Length prefixes are compared with the
+// remaining input as uint64 before any conversion to int or allocation.
+type reader struct {
+	data []byte
+	off  int
+	err  error
+}
+
+// fixed returns the next n bytes, or nil and records an error if fewer remain.
+func (r *reader) fixed(n int) []byte {
+	if r.err != nil {
+		return nil
+	}
+	if n < 0 || n > len(r.data)-r.off {
+		r.err = fmt.Errorf("%w for field at offset %d", errCodecTruncated, r.off)
+		return nil
+	}
+	b := r.data[r.off : r.off+n]
+	r.off += n
+	return b
+}
+
+func (r *reader) u8() byte {
+	if b := r.fixed(1); b != nil {
+		return b[0]
+	}
+	return 0
+}
+
+func (r *reader) u32() uint32 {
+	if b := r.fixed(4); b != nil {
+		return binary.BigEndian.Uint32(b)
+	}
+	return 0
+}
+
+func (r *reader) u64() uint64 {
+	if b := r.fixed(8); b != nil {
+		return binary.BigEndian.Uint64(b)
+	}
+	return 0
+}
+
+// lenPrefixed reads an 8-byte length and that many bytes. The returned slice
+// aliases the input.
+func (r *reader) lenPrefixed(field string) []byte {
+	n := r.u64()
+	if r.err != nil {
+		return nil
+	}
+	if n > uint64(len(r.data)-r.off) {
+		r.err = fmt.Errorf("%w: %s length %d exceeds remaining %d bytes", errCodecLength, field, n, len(r.data)-r.off)
+		return nil
+	}
+	return r.fixed(int(n)) //nolint:gosec // n is at most len(data)
+}
 
 // System Contract Event Encoders
 
@@ -204,98 +270,39 @@ func DecodeProposal(data []byte) (*Proposal, error) {
 		return nil, fmt.Errorf("data too short: %d bytes", len(data))
 	}
 
-	offset := 0
+	r := &reader{data: data}
 	proposal := &Proposal{}
 
-	// Read blockNumber
-	proposal.BlockNumber = binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
+	proposal.BlockNumber = r.u64()
+	copy(proposal.TxHash[:], r.fixed(common.HashLength))
+	copy(proposal.Contract[:], r.fixed(common.AddressLength))
 
-	// Read txHash
-	copy(proposal.TxHash[:], data[offset:offset+32])
-	offset += 32
+	proposalID := r.lenPrefixed("proposalID")
+	proposal.ProposalID = new(big.Int).SetBytes(proposalID)
 
-	// Read contract address
-	copy(proposal.Contract[:], data[offset:offset+20])
-	offset += 20
+	copy(proposal.Proposer[:], r.fixed(common.AddressLength))
+	copy(proposal.ActionType[:], r.fixed(len(proposal.ActionType)))
 
-	// Read proposalID
-	proposalIDLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-	if proposalIDLen > 0 {
-		if offset+int(proposalIDLen) > len(data) {
-			return nil, fmt.Errorf("invalid proposalID length: %d", proposalIDLen)
-		}
-		proposal.ProposalID = new(big.Int).SetBytes(data[offset : offset+int(proposalIDLen)])
-		offset += int(proposalIDLen)
-	} else {
-		proposal.ProposalID = big.NewInt(0)
+	if callData := r.lenPrefixed("callData"); len(callData) > 0 {
+		proposal.CallData = append([]byte(nil), callData...)
 	}
 
-	// Read proposer
-	copy(proposal.Proposer[:], data[offset:offset+20])
-	offset += 20
+	proposal.MemberVersion = new(big.Int).SetBytes(r.lenPrefixed("memberVersion"))
 
-	// Read actionType
-	copy(proposal.ActionType[:], data[offset:offset+32])
-	offset += 32
+	proposal.RequiredApprovals = r.u32()
+	proposal.Approved = r.u32()
+	proposal.Rejected = r.u32()
+	proposal.Status = ProposalStatus(r.u8())
+	proposal.CreatedAt = r.u64()
 
-	// Read callData
-	callDataLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-	if callDataLen > 0 {
-		if offset+int(callDataLen) > len(data) {
-			return nil, fmt.Errorf("invalid callData length: %d", callDataLen)
-		}
-		proposal.CallData = make([]byte, callDataLen)
-		copy(proposal.CallData, data[offset:offset+int(callDataLen)])
-		offset += int(callDataLen)
-	}
-
-	// Read memberVersion
-	memberVersionLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-	if memberVersionLen > 0 {
-		if offset+int(memberVersionLen) > len(data) {
-			return nil, fmt.Errorf("invalid memberVersion length: %d", memberVersionLen)
-		}
-		proposal.MemberVersion = new(big.Int).SetBytes(data[offset : offset+int(memberVersionLen)])
-		offset += int(memberVersionLen)
-	} else {
-		proposal.MemberVersion = big.NewInt(0)
-	}
-
-	// Read requiredApprovals
-	proposal.RequiredApprovals = binary.BigEndian.Uint32(data[offset : offset+4])
-	offset += 4
-
-	// Read approved
-	proposal.Approved = binary.BigEndian.Uint32(data[offset : offset+4])
-	offset += 4
-
-	// Read rejected
-	proposal.Rejected = binary.BigEndian.Uint32(data[offset : offset+4])
-	offset += 4
-
-	// Read status
-	proposal.Status = ProposalStatus(data[offset])
-	offset++
-
-	// Read createdAt
-	proposal.CreatedAt = binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-
-	// Read executedAt (optional)
-	hasExecutedAt := data[offset]
-	offset++
-	if hasExecutedAt == 1 {
-		if offset+8 > len(data) {
-			return nil, fmt.Errorf("data too short for executedAt")
-		}
-		executedAt := binary.BigEndian.Uint64(data[offset : offset+8])
+	if r.u8() == 1 {
+		executedAt := r.u64()
 		proposal.ExecutedAt = &executedAt
 	}
 
+	if r.err != nil {
+		return nil, r.err
+	}
 	return proposal, nil
 }
 
@@ -439,49 +446,25 @@ func DecodeValidatorChangeEvent(data []byte) (*ValidatorChangeEvent, error) {
 		return nil, fmt.Errorf("data too short: %d bytes", len(data))
 	}
 
-	offset := 0
+	r := &reader{data: data}
 	event := &ValidatorChangeEvent{}
 
-	// Read blockNumber
-	event.BlockNumber = binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
+	event.BlockNumber = r.u64()
+	copy(event.TxHash[:], r.fixed(common.HashLength))
+	copy(event.Validator[:], r.fixed(common.AddressLength))
+	event.Action = string(r.lenPrefixed("action"))
 
-	// Read txHash
-	copy(event.TxHash[:], data[offset:offset+32])
-	offset += 32
-
-	// Read validator
-	copy(event.Validator[:], data[offset:offset+20])
-	offset += 20
-
-	// Read action
-	actionLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-	if offset+int(actionLen) > len(data) {
-		return nil, fmt.Errorf("invalid action length: %d", actionLen)
-	}
-	event.Action = string(data[offset : offset+int(actionLen)])
-	offset += int(actionLen)
-
-	// Read oldValidator (optional)
-	hasOldValidator := data[offset]
-	offset++
-	if hasOldValidator == 1 {
-		if offset+20 > len(data) {
-			return nil, fmt.Errorf("data too short for oldValidator")
-		}
+	if r.u8() == 1 {
 		var oldValidator common.Address
-		copy(oldValidator[:], data[offset:offset+20])
+		copy(oldValidator[:], r.fixed(common.AddressLength))
 		event.OldValidator = &oldValidator
-		offset += 20
 	}
 
-	// Read timestamp
-	if offset+8 > len(data) {
-		return nil, fmt.Errorf("data too short for timestamp")
-	}
-	event.Timestamp = binary.BigEndian.Uint64(data[offset : offset+8])
+	event.Timestamp = r.u64()
 
+	if r.err != nil {
+		return nil, r.err
+	}
 	return event, nil
 }
 
@@ -555,67 +538,28 @@ func DecodeMemberChangeEvent(data []byte) (*MemberChangeEvent, error) {
 		return nil, fmt.Errorf("data too short: %d bytes", len(data))
 	}
 
-	offset := 0
+	r := &reader{data: data}
 	event := &MemberChangeEvent{}
 
-	// Read contract
-	copy(event.Contract[:], data[offset:offset+20])
-	offset += 20
+	copy(event.Contract[:], r.fixed(common.AddressLength))
+	event.BlockNumber = r.u64()
+	copy(event.TxHash[:], r.fixed(common.HashLength))
+	copy(event.Member[:], r.fixed(common.AddressLength))
+	event.Action = string(r.lenPrefixed("action"))
 
-	// Read blockNumber
-	event.BlockNumber = binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-
-	// Read txHash
-	copy(event.TxHash[:], data[offset:offset+32])
-	offset += 32
-
-	// Read member
-	copy(event.Member[:], data[offset:offset+20])
-	offset += 20
-
-	// Read action
-	actionLen := binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
-	if offset+int(actionLen) > len(data) {
-		return nil, fmt.Errorf("invalid action length: %d", actionLen)
-	}
-	event.Action = string(data[offset : offset+int(actionLen)])
-	offset += int(actionLen)
-
-	// Read oldMember (optional)
-	hasOldMember := data[offset]
-	offset++
-	if hasOldMember == 1 {
-		if offset+20 > len(data) {
-			return nil, fmt.Errorf("data too short for oldMember")
-		}
+	if r.u8() == 1 {
 		var oldMember common.Address
-		copy(oldMember[:], data[offset:offset+20])
+		copy(oldMember[:], r.fixed(common.AddressLength))
 		event.OldMember = &oldMember
-		offset += 20
 	}
 
-	// Read totalMembers
-	if offset+8 > len(data) {
-		return nil, fmt.Errorf("data too short for totalMembers")
-	}
-	event.TotalMembers = binary.BigEndian.Uint64(data[offset : offset+8])
-	offset += 8
+	event.TotalMembers = r.u64()
+	event.NewQuorum = r.u32()
+	event.Timestamp = r.u64()
 
-	// Read newQuorum
-	if offset+4 > len(data) {
-		return nil, fmt.Errorf("data too short for newQuorum")
+	if r.err != nil {
+		return nil, r.err
 	}
-	event.NewQuorum = binary.BigEndian.Uint32(data[offset : offset+4])
-	offset += 4
-
-	// Read timestamp
-	if offset+8 > len(data) {
-		return nil, fmt.Errorf("data too short for timestamp")
-	}
-	event.Timestamp = binary.BigEndian.Uint64(data[offset : offset+8])
-
 	return event, nil
 }
 
