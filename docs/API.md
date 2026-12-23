@@ -117,6 +117,10 @@ curl -s http://127.0.0.1:8080/rpc \
 
 프로젝트 메서드 이름과 Ethereum 호환 메서드 일부를 제공한다. 모든 Ethereum RPC가 구현돼 있다고 가정하지 않는다. 예를 들어 현재 목록에는 `getLatestHeight`, `getBlock`, `getTxResult`, `getTxReceipt`, `eth_getLogs`, filter 메서드가 있고 `eth_subscribe`는 없다. 메서드의 인자는 아래 OpenRPC 문서에서 확인한다. 반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다.
 
+### 컨트랙트 ABI 등록
+
+`setContractABI`와 `deleteContractABI`(스코프 `admin_abi`)는 ABI를 저장하고, 같은 체인의 GraphQL과 JSON-RPC 로그 decode에 다음 요청부터 반영한다. 멀티체인의 체인끼리는 ABI를 나누지 않는다. 저장이 실패하면 `-32603`이고 decode에 쓰는 ABI는 바뀌지 않는다. 저장된 ABI는 핸들러를 만들 때 한 번 읽는다. 따라서 같은 데이터베이스를 쓰는 다른 프로세스가 바꾼 ABI는 다시 시작하기 전까지 반영하지 않는다(`node.role: api` 프로세스 포함).
+
 ### OpenRPC 문서
 
 서버는 제공하는 메서드를 OpenRPC 1.3.2 문서로 설명한다. `rpc.discover` 메서드와 `GET /openrpc.json`(멀티체인은 `GET /chains/{id}/openrpc.json`)이 같은 문서를 돌려준다.

@@ -55,6 +55,17 @@ type Decoder struct {
 	// contracts holds the loaded ABIs. An ABI is replaced, never changed, so
 	// it can be read after the lock is released.
 	contracts map[common.Address]*ContractABI
+
+	changes sync.Mutex // see LockChanges
+}
+
+// LockChanges makes the caller the only one changing stored ABIs until it
+// calls unlock. It is held across the write to the store and the LoadABI or
+// UnloadABI that follows, so that two changes of one contract cannot leave the
+// store and the decoder with different ABIs. Decoding does not wait for it.
+func (d *Decoder) LockChanges() (unlock func()) {
+	d.changes.Lock()
+	return d.changes.Unlock
 }
 
 // NewDecoder creates a new ABI decoder

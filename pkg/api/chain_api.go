@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/abi"
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/api/rest"
 	"github.com/0xmhha/indexer-go/internal/notifications"
@@ -118,14 +120,27 @@ func (spec chainSpec) build(gql *graphql.Handler) *chainAPI {
 			a.routes[r.key()] = readRouteOver(r, spec.store, spec.logger)
 		}
 	}
-	if spec.rest {
-		a.rest = spec.newREST(gql)
-	}
-	if spec.jsonRPC {
-		a.rpc = spec.newJSONRPC()
+	if spec.rest || spec.jsonRPC {
+		decoder := spec.abiDecoderOf(gql)
+		if spec.rest {
+			a.rest = spec.newREST(gql, decoder)
+		}
+		if spec.jsonRPC {
+			a.rpc = spec.newJSONRPC(decoder)
+		}
 	}
 	built = true
 	return a
+}
+
+// abiDecoderOf returns the decoder the chain's handlers share, so that an ABI
+// set or removed through JSON-RPC takes effect in all of them: gql's, or one
+// loaded here when there is no gql. The stored ABIs are loaded once per chain.
+func (spec chainSpec) abiDecoderOf(gql *graphql.Handler) *abi.Decoder {
+	if gql != nil {
+		return gql.ABIDecoder()
+	}
+	return abi.NewStoredDecoder(context.Background(), spec.store, spec.logger)
 }
 
 // newSubscriptions attaches the bus last: the engine starts with the bus, so
@@ -148,11 +163,13 @@ func (spec chainSpec) newSubscriptions() *graphql.SubscriptionServer {
 
 // newREST serves REST over gql, or over a GraphQL handler of its own when
 // there is no gql or gql reaches the node: REST must not call the node
-// (address/overview would). It returns nil when that handler fails.
-func (spec chainSpec) newREST(gql *graphql.Handler) http.Handler {
+// (address/overview would). That handler decodes with decoder too. It returns
+// nil when that handler fails.
+func (spec chainSpec) newREST(gql *graphql.Handler, decoder *abi.Decoder) http.Handler {
 	if gql == nil || spec.rpcProxy != nil {
 		var err error
-		if gql, err = graphql.NewHandler(spec.store, spec.logger); err != nil {
+		opts := &graphql.HandlerOptions{ABIDecoder: decoder}
+		if gql, err = graphql.NewHandlerWithOptions(spec.store, spec.logger, opts); err != nil {
 			spec.logger.Error("failed to create the REST API", zap.Error(err))
 			return nil
 		}
@@ -162,8 +179,8 @@ func (spec chainSpec) newREST(gql *graphql.Handler) http.Handler {
 	return h
 }
 
-func (spec chainSpec) newJSONRPC() *jsonrpc.Server {
-	srv := jsonrpc.NewServer(spec.store, spec.logger)
+func (spec chainSpec) newJSONRPC(decoder *abi.Decoder) *jsonrpc.Server {
+	srv := jsonrpc.NewServerWithOptions(spec.store, spec.logger, jsonrpc.Options{ABIDecoder: decoder})
 	srv.SetMaxFiltersPerClient(spec.maxFiltersPerClient)
 	srv.SetMaxOffset(spec.limits.MaxOffset)
 	if spec.notifier != nil {

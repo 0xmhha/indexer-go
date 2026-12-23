@@ -37,15 +37,29 @@ type Handler struct {
 	documentTag   string                // its entity tag
 }
 
+// Options configure a handler or a server. The zero value is what NewHandler
+// and NewServer use.
+type Options struct {
+	// ABIDecoder is shared with the other handlers of the same store, so that
+	// an ABI set or removed here takes effect in them. Whoever made it has
+	// loaded the stored ABIs. Nil gives the handler a decoder of its own.
+	ABIDecoder *abiDecoder.Decoder
+}
+
 // NewHandler creates a new JSON-RPC handler
 func NewHandler(store port.QueryStore, logger *zap.Logger) *Handler {
+	return NewHandlerWithOptions(store, logger, Options{})
+}
+
+// NewHandlerWithOptions creates a new JSON-RPC handler with options.
+func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts Options) *Handler {
 	// Before anything is started: a name taken twice panics.
 	registry := newRegistry()
 	h := &Handler{
 		storage:       store,
 		logger:        logger,
 		filterManager: NewFilterManager(context.Background(), 5*time.Minute), // 5 minute filter timeout
-		abiDecoder:    abiDecoder.NewDecoder(),
+		abiDecoder:    opts.ABIDecoder,
 		maxOffset:     constants.DefaultMaxOffset,
 		registry:      registry,
 	}
@@ -57,51 +71,11 @@ func NewHandler(store port.QueryStore, logger *zap.Logger) *Handler {
 	}
 	h.document, h.documentTag = document, documentTag(document)
 
-	// Load all stored ABIs into the decoder
-	if err := h.loadStoredABIs(context.Background()); err != nil {
-		logger.Warn("failed to load stored ABIs", zap.Error(err))
-		// Don't fail initialization, ABIs can be loaded later
+	if h.abiDecoder == nil {
+		h.abiDecoder = abiDecoder.NewStoredDecoder(context.Background(), store, logger)
 	}
 
 	return h
-}
-
-// loadStoredABIs loads all ABIs from storage into the decoder
-func (h *Handler) loadStoredABIs(ctx context.Context) error {
-	addresses, err := h.storage.ListABIs(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to list ABIs: %w", err)
-	}
-
-	loaded := 0
-	for _, addr := range addresses {
-		abiJSON, err := h.storage.GetABI(ctx, addr)
-		if err != nil {
-			h.logger.Warn("failed to get ABI",
-				zap.String("address", addr.Hex()),
-				zap.Error(err),
-			)
-			continue
-		}
-
-		// Load into decoder
-		if err := h.abiDecoder.LoadABI(addr, "", string(abiJSON)); err != nil {
-			h.logger.Warn("failed to load ABI into decoder",
-				zap.String("address", addr.Hex()),
-				zap.Error(err),
-			)
-			continue
-		}
-
-		loaded++
-	}
-
-	h.logger.Info("loaded ABIs from storage",
-		zap.Int("total", len(addresses)),
-		zap.Int("loaded", loaded),
-	)
-
-	return nil
 }
 
 // Close cleans up handler resources
