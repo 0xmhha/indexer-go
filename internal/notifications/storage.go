@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -114,12 +115,6 @@ func (s *PebbleStorage) ListSettings(ctx context.Context, filter *SettingsFilter
 	}
 
 	err := s.store.Iterate(ctx, prefix, func(key, value []byte) bool {
-		// Skip items before offset
-		if count < offset {
-			count++
-			return true
-		}
-
 		// Check limit
 		if len(settings) >= limit {
 			return false
@@ -149,8 +144,13 @@ func (s *PebbleStorage) ListSettings(ctx context.Context, filter *SettingsFilter
 			}
 		}
 
+		// The offset counts the settings the filter keeps.
+		if count < offset {
+			count++
+			return true
+		}
+
 		settings = append(settings, &setting)
-		count++
 		return true
 	})
 
@@ -325,10 +325,12 @@ func pendingTime(n *Notification) int64 {
 func (s *PebbleStorage) ListNotifications(ctx context.Context, filter *NotificationsFilter) ([]*Notification, error) {
 	var prefix []byte
 
-	// Determine which index to use
+	// Determine which index to use. The status index holds one status; the
+	// filters below apply whichever is read.
+	byStatus := filter != nil && filter.SettingID == "" && len(filter.Status) == 1
 	if filter != nil && filter.SettingID != "" {
 		prefix = NotificationSettingIndexKeyPrefix(filter.SettingID)
-	} else if filter != nil && len(filter.Status) > 0 {
+	} else if byStatus {
 		prefix = NotificationStatusIndexKeyPrefix(string(filter.Status[0]))
 	} else {
 		prefix = NotificationKeyPrefix()
@@ -355,7 +357,7 @@ func (s *PebbleStorage) ListNotifications(ctx context.Context, filter *Notificat
 		var loadErr error
 
 		// If using index, value is the notification ID
-		if filter != nil && (filter.SettingID != "" || len(filter.Status) > 0) {
+		if byStatus || (filter != nil && filter.SettingID != "") {
 			notification, loadErr = s.GetNotification(ctx, string(value))
 		} else {
 			notification = &Notification{}
@@ -372,14 +374,20 @@ func (s *PebbleStorage) ListNotifications(ctx context.Context, filter *Notificat
 			if !bytes.Equal(key, NotificationSettingIndexKey(notification.SettingID, notification.CreatedAt.UnixNano(), notification.ID)) {
 				return true
 			}
-		} else if filter != nil && len(filter.Status) > 0 {
+		} else if byStatus {
 			if !bytes.Equal(key, NotificationStatusIndexKey(string(notification.Status), notification.CreatedAt.UnixNano(), notification.ID)) {
 				return true
 			}
 		}
 
-		// Apply time filters
+		// Apply filters
 		if filter != nil {
+			if len(filter.Status) > 0 && !slices.Contains(filter.Status, notification.Status) {
+				return true
+			}
+			if len(filter.EventTypes) > 0 && !slices.Contains(filter.EventTypes, notification.EventType) {
+				return true
+			}
 			if filter.FromTime != nil && notification.CreatedAt.Before(*filter.FromTime) {
 				return true
 			}
