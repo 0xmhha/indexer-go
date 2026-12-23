@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"sync"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
@@ -48,14 +46,14 @@ func (s *Schema) resolveLatestHeight(p graphql.ResolveParams) (interface{}, erro
 // resolveBlock resolves a block by number
 func (s *Schema) resolveBlock(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	numberStr, ok := p.Args["number"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid block number")
+	numberStr, err := argRequired[string](p.Args, "number", "invalid block number")
+	if err != nil {
+		return nil, err
 	}
 
-	number, err := strconv.ParseUint(numberStr, 10, 64)
+	number, err := argUint("number", numberStr, "invalid block number format")
 	if err != nil {
-		return nil, fmt.Errorf("invalid block number format: %w", err)
+		return nil, err
 	}
 
 	block, err := s.storage.GetBlock(ctx, number)
@@ -72,12 +70,12 @@ func (s *Schema) resolveBlock(p graphql.ResolveParams) (interface{}, error) {
 // resolveBlockByHash resolves a block by hash
 func (s *Schema) resolveBlockByHash(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	hashStr, ok := p.Args["hash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid block hash")
+	hashStr, err := argRequired[string](p.Args, "hash", "invalid block hash")
+	if err != nil {
+		return nil, err
 	}
 
-	hash := common.HexToHash(hashStr)
+	hash := argHashLenient(hashStr)
 	block, err := s.storage.GetBlockByHash(ctx, hash)
 	if err != nil {
 		s.logger.Error("failed to get block by hash",
@@ -125,7 +123,7 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 
 	// Validate range
 	if filter.NumberFrom > filter.NumberTo {
-		return nil, fmt.Errorf("invalid block range: numberFrom (%d) > numberTo (%d)", filter.NumberFrom, filter.NumberTo)
+		return nil, refuseArgument("filter.numberFrom", "invalid block range: numberFrom (%d) > numberTo (%d)", filter.NumberFrom, filter.NumberTo)
 	}
 
 	// Calculate block range based on pagination mode
@@ -224,27 +222,27 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 	ctx := p.Context
 
 	// Parse start and end block numbers
-	startNumberStr, ok := p.Args["startNumber"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid startNumber")
+	startNumberStr, err := argRequired[string](p.Args, "startNumber", "invalid startNumber")
+	if err != nil {
+		return nil, err
 	}
-	endNumberStr, ok := p.Args["endNumber"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid endNumber")
+	endNumberStr, err := argRequired[string](p.Args, "endNumber", "invalid endNumber")
+	if err != nil {
+		return nil, err
 	}
 
-	startNumber, err := strconv.ParseUint(startNumberStr, 10, 64)
+	startNumber, err := argUint("startNumber", startNumberStr, "invalid startNumber format")
 	if err != nil {
-		return nil, fmt.Errorf("invalid startNumber format: %w", err)
+		return nil, err
 	}
-	endNumber, err := strconv.ParseUint(endNumberStr, 10, 64)
+	endNumber, err := argUint("endNumber", endNumberStr, "invalid endNumber format")
 	if err != nil {
-		return nil, fmt.Errorf("invalid endNumber format: %w", err)
+		return nil, err
 	}
 
 	// Validate range
 	if startNumber > endNumber {
-		return nil, fmt.Errorf("startNumber (%d) cannot be greater than endNumber (%d)", startNumber, endNumber)
+		return nil, refuseArgument("startNumber", "startNumber (%d) cannot be greater than endNumber (%d)", startNumber, endNumber)
 	}
 
 	// Limit range to 100 blocks for performance
@@ -346,12 +344,12 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 // resolveTransaction resolves a transaction by hash
 func (s *Schema) resolveTransaction(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	hashStr, ok := p.Args["hash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid transaction hash")
+	hashStr, err := argRequired[string](p.Args, "hash", "invalid transaction hash")
+	if err != nil {
+		return nil, err
 	}
 
-	hash := common.HexToHash(hashStr)
+	hash := argHashLenient(hashStr)
 	tx, location, err := s.storage.GetTransaction(ctx, hash)
 	if err != nil {
 		s.logger.Error("failed to get transaction",
@@ -401,7 +399,7 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 	// Set default and validate block range
 	blockFrom, blockTo, cut := s.normalizeBlockRange(filter.BlockNumberFrom, filter.BlockNumberTo, latestHeight, true)
 	if blockFrom > blockTo {
-		return nil, fmt.Errorf("invalid block range: blockNumberFrom (%d) > blockNumberTo (%d)", blockFrom, blockTo)
+		return nil, refuseArgument("filter.blockNumberFrom", "invalid block range: blockNumberFrom (%d) > blockNumberTo (%d)", blockFrom, blockTo)
 	}
 
 	// Read the blocks one at a time and keep only the matches, so a long
@@ -548,12 +546,12 @@ func toInterfaceSlice(maps []map[string]interface{}) []interface{} {
 // resolveTransactionsByAddress resolves transactions by address
 func (s *Schema) resolveTransactionsByAddress(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -615,12 +613,12 @@ func (s *Schema) resolveTransactionsByAddress(p graphql.ResolveParams) (interfac
 // are complete (storage schema v2), so they are returned as stored.
 func (s *Schema) resolveReceipt(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	hashStr, ok := p.Args["transactionHash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid transaction hash")
+	hashStr, err := argRequired[string](p.Args, "transactionHash", "invalid transaction hash")
+	if err != nil {
+		return nil, err
 	}
 
-	hash := common.HexToHash(hashStr)
+	hash := argHashLenient(hashStr)
 	receipt, err := s.storage.GetReceipt(ctx, hash)
 	if err != nil {
 		s.logger.Error("failed to get receipt",
@@ -635,14 +633,14 @@ func (s *Schema) resolveReceipt(p graphql.ResolveParams) (interface{}, error) {
 // resolveReceiptsByBlock resolves receipts by block number
 func (s *Schema) resolveReceiptsByBlock(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	numberStr, ok := p.Args["blockNumber"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid block number")
+	numberStr, err := argRequired[string](p.Args, "blockNumber", "invalid block number")
+	if err != nil {
+		return nil, err
 	}
 
-	number, err := strconv.ParseUint(numberStr, 10, 64)
+	number, err := argUint("blockNumber", numberStr, "invalid block number format")
 	if err != nil {
-		return nil, fmt.Errorf("invalid block number format: %w", err)
+		return nil, err
 	}
 
 	receipts, err := s.storage.GetReceiptsByBlockNumber(ctx, number)
@@ -690,7 +688,7 @@ func (s *Schema) resolveLogs(p graphql.ResolveParams) (interface{}, error) {
 	// Set default and validate block range
 	blockFrom, blockTo, cut := s.normalizeBlockRange(filter.BlockNumberFrom, filter.BlockNumberTo, latestHeight, false)
 	if blockFrom > blockTo {
-		return nil, fmt.Errorf("invalid block range: blockNumberFrom (%d) > blockNumberTo (%d)", blockFrom, blockTo)
+		return nil, refuseArgument("filter.blockNumberFrom", "invalid block range: blockNumberFrom (%d) > blockNumberTo (%d)", blockFrom, blockTo)
 	}
 
 	// Collect and filter logs

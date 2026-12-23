@@ -127,6 +127,12 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 
 `eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 
+### GraphQL 인자 오류
+
+내장 GraphQL 조회와 알림 설정 API가 주소·해시·정수 인자를 거절하면 오류에 `extensions.code: INVALID_ARGUMENT`와 `extensions.argument`가 붙는다. `argument`는 인자 이름이고 input 객체의 필드는 `filter.fromBlock`처럼 점으로 잇는다. 비었거나 빠진 필수 인자도 같다. 메시지는 전과 같다. 스키마가 non-null로 선언한 인자를 생략하면 해석기 전에 라이브러리가 거절하므로 `extensions`가 없다. 범위의 순서가 뒤집혔으면 `argument`는 아래쪽 경계의 이름이다. 잘못된 `pagination.after`(`invalid pagination cursor`), 컨트랙트 검증(`contractVerification`, `verifyContract`), 실행 조회(`execution...`), 구독, 체인과 기능 확장의 조회에는 아직 붙지 않는다.
+
+현재 스키마의 인자 타입은 `String`이다. 대부분의 주소·해시 인자는 형식을 검사하지 않는다. 길면 앞을 자르고 짧으면 0으로 채워 다른 값으로 조회하므로, 클라이언트가 형식을 확인해 보내야 한다. 위 규칙을 따르는 조회 가운데 40자리 16진수(`0x`는 없어도 된다)만 받는 것은 `tokenBalances(address)`와 `contractCall(address)`이다. 알림 설정의 필터, 컨트랙트 검증, 구독은 각자 형식을 검사한다.
+
 JSON-RPC 인증 오류 코드는 다음과 같다.
 
 | 코드 | 뜻 |

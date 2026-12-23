@@ -17,12 +17,12 @@ import (
 func (s *Schema) resolveUserOperation(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	hashStr, ok := p.Args["hash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid hash")
+	hashStr, err := argRequired[string](p.Args, "hash", "invalid hash")
+	if err != nil {
+		return nil, err
 	}
 
-	opHash := common.HexToHash(hashStr)
+	opHash := argHashLenient(hashStr)
 
 	userOpReader := s.storage
 
@@ -50,7 +50,7 @@ func (s *Schema) resolveUserOperations(p graphql.ResolveParams) (interface{}, er
 
 	// If sender filter is provided, use GetUserOpsBySender
 	if senderStr, ok := p.Args["sender"].(string); ok && senderStr != "" {
-		sender := common.HexToAddress(senderStr)
+		sender := argAddressLenient(senderStr)
 		ops, next, err := userOpReader.GetUserOpsBySender(ctx, sender, pagination.page())
 		if err != nil {
 			if errors.Is(err, port.ErrInvalidCursor) {
@@ -99,12 +99,12 @@ func (s *Schema) resolveUserOperations(p graphql.ResolveParams) (interface{}, er
 func (s *Schema) resolveUserOperationsByAddress(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	senderStr, ok := p.Args["sender"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid sender address")
+	senderStr, err := argRequired[string](p.Args, "sender", "invalid sender address")
+	if err != nil {
+		return nil, err
 	}
 
-	sender := common.HexToAddress(senderStr)
+	sender := argAddressLenient(senderStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -161,14 +161,14 @@ func (s *Schema) resolveBundlers(p graphql.ResolveParams) (interface{}, error) {
 func (s *Schema) resolveBundler(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
 	userOpReader := s.storage
 
-	stats, err := userOpReader.GetBundlerStats(ctx, common.HexToAddress(addressStr))
+	stats, err := userOpReader.GetBundlerStats(ctx, argAddressLenient(addressStr))
 	if err != nil {
 		s.logger.Error("failed to get bundler stats", zap.String("address", addressStr), zap.Error(err))
 		return nil, err
@@ -217,14 +217,14 @@ func (s *Schema) resolveFactories(p graphql.ResolveParams) (interface{}, error) 
 func (s *Schema) resolveFactory(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
 	userOpReader := s.storage
 
-	stats, err := userOpReader.GetFactoryStats(ctx, common.HexToAddress(addressStr))
+	stats, err := userOpReader.GetFactoryStats(ctx, argAddressLenient(addressStr))
 	if err != nil {
 		s.logger.Error("failed to get factory stats", zap.String("address", addressStr), zap.Error(err))
 		return nil, err
@@ -272,14 +272,14 @@ func (s *Schema) resolvePaymasters(p graphql.ResolveParams) (interface{}, error)
 func (s *Schema) resolvePaymaster(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
 	userOpReader := s.storage
 
-	stats, err := userOpReader.GetPaymasterStats(ctx, common.HexToAddress(addressStr))
+	stats, err := userOpReader.GetPaymasterStats(ctx, argAddressLenient(addressStr))
 	if err != nil {
 		s.logger.Error("failed to get paymaster stats", zap.String("address", addressStr), zap.Error(err))
 		return nil, err
@@ -324,14 +324,14 @@ func (s *Schema) resolveSmartAccounts(p graphql.ResolveParams) (interface{}, err
 func (s *Schema) resolveSmartAccount(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
 	userOpReader := s.storage
 
-	account, err := userOpReader.GetSmartAccount(ctx, common.HexToAddress(addressStr))
+	account, err := userOpReader.GetSmartAccount(ctx, argAddressLenient(addressStr))
 	if err != nil {
 		if err == port.ErrNotFound {
 			return nil, nil

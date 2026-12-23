@@ -3,7 +3,6 @@ package graphql
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/ethereum/go-ethereum/common"
@@ -17,12 +16,11 @@ func (s *Schema) resolveRegisteredContract(p graphql.ResolveParams) (interface{}
 		return nil, fmt.Errorf("contract registration service not available")
 	}
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
-
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 	reg, err := s.contractRegistrationService.GetContract(p.Context, address)
 	if err != nil {
 		return nil, nil // Not found
@@ -66,7 +64,7 @@ func (s *Schema) resolveDynamicContractEvents(p graphql.ResolveParams) (interfac
 
 	if filter, ok := p.Args["filter"].(map[string]interface{}); ok {
 		if addr, ok := filter["contract"].(string); ok && addr != "" {
-			a := common.HexToAddress(addr)
+			a := argAddressLenient(addr)
 			contractAddr = &a
 		}
 		if names, ok := filter["eventNames"].([]interface{}); ok {
@@ -77,16 +75,16 @@ func (s *Schema) resolveDynamicContractEvents(p graphql.ResolveParams) (interfac
 			}
 		}
 		if fb, ok := filter["fromBlock"].(string); ok {
-			parsed, err := strconv.ParseUint(fb, 10, 64)
+			parsed, err := argUint("filter.fromBlock", fb, fmt.Sprintf("invalid fromBlock value %q", fb))
 			if err != nil {
-				return nil, fmt.Errorf("invalid fromBlock value %q: %w", fb, err)
+				return nil, err
 			}
 			fromBlock = parsed
 		}
 		if tb, ok := filter["toBlock"].(string); ok {
-			parsed, err := strconv.ParseUint(tb, 10, 64)
+			parsed, err := argUint("filter.toBlock", tb, fmt.Sprintf("invalid toBlock value %q", tb))
 			if err != nil {
-				return nil, fmt.Errorf("invalid toBlock value %q: %w", tb, err)
+				return nil, err
 			}
 			toBlock = parsed
 		}
@@ -229,7 +227,7 @@ func (s *Schema) resolveRegisterContract(p graphql.ResolveParams) (interface{}, 
 
 	input, ok := p.Args["input"].(map[string]interface{})
 	if !ok {
-		return nil, fmt.Errorf("invalid input")
+		return nil, refuseArgument("input", "invalid input")
 	}
 
 	addressStr, _ := input["address"].(string)
@@ -238,9 +236,9 @@ func (s *Schema) resolveRegisterContract(p graphql.ResolveParams) (interface{}, 
 
 	var blockNumber uint64
 	if bn, ok := input["blockNumber"].(string); ok {
-		parsed, err := strconv.ParseUint(bn, 10, 64)
+		parsed, err := argUint("input.blockNumber", bn, fmt.Sprintf("invalid blockNumber value %q", bn))
 		if err != nil {
-			return nil, fmt.Errorf("invalid blockNumber value %q: %w", bn, err)
+			return nil, err
 		}
 		blockNumber = parsed
 	}
@@ -264,13 +262,12 @@ func (s *Schema) resolveUnregisterContract(p graphql.ResolveParams) (interface{}
 		return nil, fmt.Errorf("contract registration service not available")
 	}
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
-
-	address := common.HexToAddress(addressStr)
-	err := s.contractRegistrationService.UnregisterContract(p.Context, address)
+	address := argAddressLenient(addressStr)
+	err = s.contractRegistrationService.UnregisterContract(p.Context, address)
 	if err != nil {
 		return false, err
 	}

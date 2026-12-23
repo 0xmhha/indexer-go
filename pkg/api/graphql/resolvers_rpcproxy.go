@@ -6,7 +6,6 @@ import (
 	"math/big"
 
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
@@ -27,21 +26,18 @@ func (s *Schema) resolveContractCall(p graphql.ResolveParams) (interface{}, erro
 	}
 
 	// Extract parameters
-	addressStr, ok := p.Args["address"].(string)
-	if !ok || addressStr == "" {
-		return nil, fmt.Errorf("address is required")
+	// An empty address is refused before the method, a malformed one after.
+	if _, err := argNonEmpty(p.Args, "address", "address is required"); err != nil {
+		return nil, err
 	}
-
-	methodName, ok := p.Args["method"].(string)
-	if !ok || methodName == "" {
-		return nil, fmt.Errorf("method is required")
+	methodName, err := argNonEmpty(p.Args, "method", "method is required")
+	if err != nil {
+		return nil, err
 	}
-
-	// Validate address
-	if !common.IsHexAddress(addressStr) {
-		return nil, fmt.Errorf("invalid address format")
+	address, err := argAddress(p.Args, "address", "address is required", "invalid address format")
+	if err != nil {
+		return nil, err
 	}
-	address := common.HexToAddress(addressStr)
 
 	// Get optional parameters
 	var params json.RawMessage
@@ -68,7 +64,7 @@ func (s *Schema) resolveContractCall(p graphql.ResolveParams) (interface{}, erro
 	resp, err := s.rpcProxy.ContractCall(ctx, req)
 	if err != nil {
 		s.logger.Error("contract call failed",
-			zap.String("address", addressStr),
+			zap.Any("address", p.Args["address"]),
 			zap.String("method", methodName),
 			zap.Error(err))
 		return nil, err
@@ -100,12 +96,12 @@ func (s *Schema) resolveTransactionStatus(p graphql.ResolveParams) (interface{},
 	}
 
 	// Extract txHash parameter
-	txHashStr, ok := p.Args["txHash"].(string)
-	if !ok || txHashStr == "" {
-		return nil, fmt.Errorf("txHash is required")
+	txHashStr, err := argNonEmpty(p.Args, "txHash", "txHash is required")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	// Get transaction status
 	resp, err := s.rpcProxy.GetTransactionStatus(ctx, txHash)
@@ -148,12 +144,12 @@ func (s *Schema) resolveInternalTransactionsRPC(p graphql.ResolveParams) (interf
 	}
 
 	// Extract txHash parameter
-	txHashStr, ok := p.Args["txHash"].(string)
-	if !ok || txHashStr == "" {
-		return nil, fmt.Errorf("txHash is required")
+	txHashStr, err := argNonEmpty(p.Args, "txHash", "txHash is required")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	// Get internal transactions
 	resp, err := s.rpcProxy.GetInternalTransactions(ctx, txHash)
@@ -219,19 +215,19 @@ func (s *Schema) resolveLiveBalance(p graphql.ResolveParams) (interface{}, error
 	}
 
 	// Get address parameter
-	addressStr, ok := p.Args["address"].(string)
-	if !ok || addressStr == "" {
-		return nil, fmt.Errorf("address is required")
+	addressStr, err := argNonEmpty(p.Args, "address", "address is required")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	// Get optional block number
 	var blockNumber *big.Int
 	if blockNumArg, ok := p.Args["blockNumber"].(string); ok && blockNumArg != "" {
-		blockNumber = new(big.Int)
-		if _, success := blockNumber.SetString(blockNumArg, 10); !success {
-			return nil, fmt.Errorf("invalid block number: %s", blockNumArg)
+		blockNumber, err = argBigInt("blockNumber", blockNumArg, "invalid block number: "+blockNumArg)
+		if err != nil {
+			return nil, err
 		}
 	}
 

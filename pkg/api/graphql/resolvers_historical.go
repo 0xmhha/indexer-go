@@ -3,8 +3,6 @@ package graphql
 import (
 	"errors"
 	"fmt"
-	"math/big"
-	"strconv"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
@@ -18,24 +16,24 @@ import (
 func (s *Schema) resolveBlocksByTimeRange(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	fromTimeStr, ok := p.Args["fromTime"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromTime")
-	}
-
-	toTimeStr, ok := p.Args["toTime"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toTime")
-	}
-
-	fromTime, err := strconv.ParseUint(fromTimeStr, 10, 64)
+	fromTimeStr, err := argRequired[string](p.Args, "fromTime", "invalid fromTime")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromTime format: %w", err)
+		return nil, err
 	}
 
-	toTime, err := strconv.ParseUint(toTimeStr, 10, 64)
+	toTimeStr, err := argRequired[string](p.Args, "toTime", "invalid toTime")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toTime format: %w", err)
+		return nil, err
+	}
+
+	fromTime, err := argUint("fromTime", fromTimeStr, "invalid fromTime format")
+	if err != nil {
+		return nil, err
+	}
+
+	toTime, err := argUint("toTime", toTimeStr, "invalid toTime format")
+	if err != nil {
+		return nil, err
 	}
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
@@ -76,14 +74,14 @@ func (s *Schema) resolveBlocksByTimeRange(p graphql.ResolveParams) (interface{},
 func (s *Schema) resolveBlockByTimestamp(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	timestampStr, ok := p.Args["timestamp"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid timestamp")
+	timestampStr, err := argRequired[string](p.Args, "timestamp", "invalid timestamp")
+	if err != nil {
+		return nil, err
 	}
 
-	timestamp, err := strconv.ParseUint(timestampStr, 10, 64)
+	timestamp, err := argUint("timestamp", timestampStr, "invalid timestamp format")
 	if err != nil {
-		return nil, fmt.Errorf("invalid timestamp format: %w", err)
+		return nil, err
 	}
 
 	histStorage := s.storage
@@ -103,27 +101,27 @@ func (s *Schema) resolveBlockByTimestamp(p graphql.ResolveParams) (interface{}, 
 func (s *Schema) resolveTransactionsByAddressFiltered(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	// Parse filter
 	filterArgs, ok := p.Args["filter"].(map[string]interface{})
 	if !ok {
-		return nil, fmt.Errorf("invalid filter")
+		return nil, refuseArgument("filter", "invalid filter")
 	}
 
 	filter, err := parseHistoricalTransactionFilter(filterArgs)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse filter: %w", err)
+		return nil, refuseWith("failed to parse filter", err)
 	}
 
 	// Convert fromTime/toTime to block numbers (overrides fromBlock/toBlock)
 	if fromTimeStr, ok := filterArgs["fromTime"].(string); ok && fromTimeStr != "" {
-		if ft, success := new(big.Int).SetString(fromTimeStr, 10); success {
+		if ft, ok := argBigIntLenient(fromTimeStr); ok {
 			block, err := s.storage.GetBlockByTimestamp(ctx, ft.Uint64())
 			if err == nil && block != nil {
 				filter.FromBlock = block.Number
@@ -131,7 +129,7 @@ func (s *Schema) resolveTransactionsByAddressFiltered(p graphql.ResolveParams) (
 		}
 	}
 	if toTimeStr, ok := filterArgs["toTime"].(string); ok && toTimeStr != "" {
-		if tt, success := new(big.Int).SetString(toTimeStr, 10); success {
+		if tt, ok := argBigIntLenient(toTimeStr); ok {
 			block, err := s.storage.GetBlockByTimestamp(ctx, tt.Uint64())
 			if err == nil && block != nil {
 				filter.ToBlock = block.Number
@@ -188,19 +186,19 @@ func (s *Schema) resolveTransactionsByAddressFiltered(p graphql.ResolveParams) (
 func (s *Schema) resolveAddressBalance(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	// Parse block number (optional, defaults to 0 for latest)
 	var blockNumber uint64 = 0
 	if blockNumberStr, ok := p.Args["blockNumber"].(string); ok {
-		bn, err := strconv.ParseUint(blockNumberStr, 10, 64)
+		bn, err := argUint("blockNumber", blockNumberStr, "invalid blockNumber format")
 		if err != nil {
-			return nil, fmt.Errorf("invalid blockNumber format: %w", err)
+			return nil, err
 		}
 		blockNumber = bn
 	}
@@ -223,31 +221,31 @@ func (s *Schema) resolveAddressBalance(p graphql.ResolveParams) (interface{}, er
 func (s *Schema) resolveBalanceHistory(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
-	}
-
-	address := common.HexToAddress(addressStr)
-
-	fromBlockStr, ok := p.Args["fromBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromBlock")
-	}
-
-	toBlockStr, ok := p.Args["toBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toBlock")
-	}
-
-	fromBlock, err := strconv.ParseUint(fromBlockStr, 10, 64)
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromBlock format: %w", err)
+		return nil, err
 	}
 
-	toBlock, err := strconv.ParseUint(toBlockStr, 10, 64)
+	address := argAddressLenient(addressStr)
+
+	fromBlockStr, err := argRequired[string](p.Args, "fromBlock", "invalid fromBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toBlock format: %w", err)
+		return nil, err
+	}
+
+	toBlockStr, err := argRequired[string](p.Args, "toBlock", "invalid toBlock")
+	if err != nil {
+		return nil, err
+	}
+
+	fromBlock, err := argUint("fromBlock", fromBlockStr, "invalid fromBlock format")
+	if err != nil {
+		return nil, err
+	}
+
+	toBlock, err := argUint("toBlock", toBlockStr, "invalid toBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
@@ -336,12 +334,12 @@ func (s *Schema) resolveTopMiners(p graphql.ResolveParams) (interface{}, error) 
 	// Get block range parameters (optional)
 	var fromBlock, toBlock uint64
 	if fb, ok := p.Args["fromBlock"].(string); ok {
-		if fbInt, err := strconv.ParseUint(fb, 10, 64); err == nil {
+		if fbInt, ok := argUintLenient(fb); ok {
 			fromBlock = fbInt
 		}
 	}
 	if tb, ok := p.Args["toBlock"].(string); ok {
-		if tbInt, err := strconv.ParseUint(tb, 10, 64); err == nil {
+		if tbInt, ok := argUintLenient(tb); ok {
 			toBlock = tbInt
 		}
 	}
@@ -379,15 +377,10 @@ func (s *Schema) resolveTokenBalances(p graphql.ResolveParams) (interface{}, err
 	ctx := p.Context
 
 	// Get address parameter
-	addrStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addr, err := argAddress(p.Args, "address", "invalid address", "invalid address format")
+	if err != nil {
+		return nil, err
 	}
-
-	if !common.IsHexAddress(addrStr) {
-		return nil, fmt.Errorf("invalid address format")
-	}
-	addr := common.HexToAddress(addrStr)
 
 	// Get tokenType parameter (optional)
 	tokenType := ""
@@ -400,7 +393,7 @@ func (s *Schema) resolveTokenBalances(p graphql.ResolveParams) (interface{}, err
 	balances, err := histStorage.GetTokenBalances(ctx, addr, tokenType)
 	if err != nil {
 		s.logger.Error("failed to get token balances",
-			zap.String("address", addrStr),
+			zap.Any("address", p.Args["address"]),
 			zap.String("tokenType", tokenType),
 			zap.Error(err))
 		return nil, err
@@ -455,40 +448,40 @@ func parseHistoricalTransactionFilter(args map[string]interface{}) (*port.Transa
 
 	// Parse fromBlock
 	if fromBlockStr, ok := args["fromBlock"].(string); ok {
-		fb, err := strconv.ParseUint(fromBlockStr, 10, 64)
+		fb, err := argUint("filter.fromBlock", fromBlockStr, "invalid fromBlock")
 		if err != nil {
-			return nil, fmt.Errorf("invalid fromBlock: %w", err)
+			return nil, err
 		}
 		filter.FromBlock = fb
 	} else {
-		return nil, fmt.Errorf("fromBlock is required")
+		return nil, refuseArgument("filter.fromBlock", "fromBlock is required")
 	}
 
 	// Parse toBlock
 	if toBlockStr, ok := args["toBlock"].(string); ok {
-		tb, err := strconv.ParseUint(toBlockStr, 10, 64)
+		tb, err := argUint("filter.toBlock", toBlockStr, "invalid toBlock")
 		if err != nil {
-			return nil, fmt.Errorf("invalid toBlock: %w", err)
+			return nil, err
 		}
 		filter.ToBlock = tb
 	} else {
-		return nil, fmt.Errorf("toBlock is required")
+		return nil, refuseArgument("filter.toBlock", "toBlock is required")
 	}
 
 	// Parse optional minValue
 	if minValueStr, ok := args["minValue"].(string); ok {
-		minValue, success := new(big.Int).SetString(minValueStr, 10)
-		if !success {
-			return nil, fmt.Errorf("invalid minValue format")
+		minValue, err := argBigInt("filter.minValue", minValueStr, "invalid minValue format")
+		if err != nil {
+			return nil, err
 		}
 		filter.MinValue = minValue
 	}
 
 	// Parse optional maxValue
 	if maxValueStr, ok := args["maxValue"].(string); ok {
-		maxValue, success := new(big.Int).SetString(maxValueStr, 10)
-		if !success {
-			return nil, fmt.Errorf("invalid maxValue format")
+		maxValue, err := argBigInt("filter.maxValue", maxValueStr, "invalid maxValue format")
+		if err != nil {
+			return nil, err
 		}
 		filter.MaxValue = maxValue
 	}
@@ -515,16 +508,14 @@ func parseHistoricalTransactionFilter(args map[string]interface{}) (*port.Transa
 
 	// Parse optional minGasUsed
 	if minGasUsedStr, ok := args["minGasUsed"].(string); ok && minGasUsedStr != "" {
-		gasUsed, err := strconv.ParseUint(minGasUsedStr, 10, 64)
-		if err == nil {
+		if gasUsed, ok := argUintLenient(minGasUsedStr); ok {
 			filter.MinGasUsed = &gasUsed
 		}
 	}
 
 	// Parse optional maxGasUsed
 	if maxGasUsedStr, ok := args["maxGasUsed"].(string); ok && maxGasUsedStr != "" {
-		gasUsed, err := strconv.ParseUint(maxGasUsedStr, 10, 64)
-		if err == nil {
+		if gasUsed, ok := argUintLenient(maxGasUsedStr); ok {
 			filter.MaxGasUsed = &gasUsed
 		}
 	}
@@ -549,23 +540,23 @@ func (s *Schema) resolveGasStats(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
 	// Parse fromBlock
-	fromBlockStr, ok := p.Args["fromBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromBlock")
-	}
-	fromBlock, err := strconv.ParseUint(fromBlockStr, 10, 64)
+	fromBlockStr, err := argRequired[string](p.Args, "fromBlock", "invalid fromBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromBlock format: %w", err)
+		return nil, err
+	}
+	fromBlock, err := argUint("fromBlock", fromBlockStr, "invalid fromBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	// Parse toBlock
-	toBlockStr, ok := p.Args["toBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toBlock")
-	}
-	toBlock, err := strconv.ParseUint(toBlockStr, 10, 64)
+	toBlockStr, err := argRequired[string](p.Args, "toBlock", "invalid toBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toBlock format: %w", err)
+		return nil, err
+	}
+	toBlock, err := argUint("toBlock", toBlockStr, "invalid toBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	histStorage := s.storage
@@ -594,30 +585,30 @@ func (s *Schema) resolveAddressGasStats(p graphql.ResolveParams) (interface{}, e
 	ctx := p.Context
 
 	// Parse address
-	addrStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
-	address := common.HexToAddress(addrStr)
+	address := argAddressLenient(addressStr)
 
 	// Parse fromBlock
-	fromBlockStr, ok := p.Args["fromBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromBlock")
-	}
-	fromBlock, err := strconv.ParseUint(fromBlockStr, 10, 64)
+	fromBlockStr, err := argRequired[string](p.Args, "fromBlock", "invalid fromBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromBlock format: %w", err)
+		return nil, err
+	}
+	fromBlock, err := argUint("fromBlock", fromBlockStr, "invalid fromBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	// Parse toBlock
-	toBlockStr, ok := p.Args["toBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toBlock")
-	}
-	toBlock, err := strconv.ParseUint(toBlockStr, 10, 64)
+	toBlockStr, err := argRequired[string](p.Args, "toBlock", "invalid toBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toBlock format: %w", err)
+		return nil, err
+	}
+	toBlock, err := argUint("toBlock", toBlockStr, "invalid toBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	histStorage := s.storage
@@ -655,23 +646,23 @@ func (s *Schema) resolveTopAddressesByGasUsed(p graphql.ResolveParams) (interfac
 	}
 
 	// Parse fromBlock
-	fromBlockStr, ok := p.Args["fromBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromBlock")
-	}
-	fromBlock, err := strconv.ParseUint(fromBlockStr, 10, 64)
+	fromBlockStr, err := argRequired[string](p.Args, "fromBlock", "invalid fromBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromBlock format: %w", err)
+		return nil, err
+	}
+	fromBlock, err := argUint("fromBlock", fromBlockStr, "invalid fromBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	// Parse toBlock
-	toBlockStr, ok := p.Args["toBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toBlock")
-	}
-	toBlock, err := strconv.ParseUint(toBlockStr, 10, 64)
+	toBlockStr, err := argRequired[string](p.Args, "toBlock", "invalid toBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toBlock format: %w", err)
+		return nil, err
+	}
+	toBlock, err := argUint("toBlock", toBlockStr, "invalid toBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	histStorage := s.storage
@@ -715,23 +706,23 @@ func (s *Schema) resolveTopAddressesByTxCount(p graphql.ResolveParams) (interfac
 	}
 
 	// Parse fromBlock
-	fromBlockStr, ok := p.Args["fromBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromBlock")
-	}
-	fromBlock, err := strconv.ParseUint(fromBlockStr, 10, 64)
+	fromBlockStr, err := argRequired[string](p.Args, "fromBlock", "invalid fromBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromBlock format: %w", err)
+		return nil, err
+	}
+	fromBlock, err := argUint("fromBlock", fromBlockStr, "invalid fromBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	// Parse toBlock
-	toBlockStr, ok := p.Args["toBlock"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toBlock")
-	}
-	toBlock, err := strconv.ParseUint(toBlockStr, 10, 64)
+	toBlockStr, err := argRequired[string](p.Args, "toBlock", "invalid toBlock")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toBlock format: %w", err)
+		return nil, err
+	}
+	toBlock, err := argUint("toBlock", toBlockStr, "invalid toBlock format")
+	if err != nil {
+		return nil, err
 	}
 
 	histStorage := s.storage
@@ -766,23 +757,23 @@ func (s *Schema) resolveNetworkMetrics(p graphql.ResolveParams) (interface{}, er
 	ctx := p.Context
 
 	// Parse fromTime
-	fromTimeStr, ok := p.Args["fromTime"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid fromTime")
-	}
-	fromTime, err := strconv.ParseUint(fromTimeStr, 10, 64)
+	fromTimeStr, err := argRequired[string](p.Args, "fromTime", "invalid fromTime")
 	if err != nil {
-		return nil, fmt.Errorf("invalid fromTime format: %w", err)
+		return nil, err
+	}
+	fromTime, err := argUint("fromTime", fromTimeStr, "invalid fromTime format")
+	if err != nil {
+		return nil, err
 	}
 
 	// Parse toTime
-	toTimeStr, ok := p.Args["toTime"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid toTime")
-	}
-	toTime, err := strconv.ParseUint(toTimeStr, 10, 64)
+	toTimeStr, err := argRequired[string](p.Args, "toTime", "invalid toTime")
 	if err != nil {
-		return nil, fmt.Errorf("invalid toTime format: %w", err)
+		return nil, err
+	}
+	toTime, err := argUint("toTime", toTimeStr, "invalid toTime format")
+	if err != nil {
+		return nil, err
 	}
 
 	histStorage := s.storage
@@ -810,11 +801,11 @@ func (s *Schema) resolveNetworkMetrics(p graphql.ResolveParams) (interface{}, er
 func (s *Schema) resolveAddressStats(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	histStorage := s.storage
 

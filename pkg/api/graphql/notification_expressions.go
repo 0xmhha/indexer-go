@@ -3,7 +3,6 @@ package graphql
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 
 	"github.com/graphql-go/graphql"
 
@@ -82,8 +81,8 @@ func inputUint(m map[string]interface{}, key string) (uint64, error) {
 	if s == "" {
 		return 0, nil
 	}
-	n, err := strconv.ParseUint(s, 10, 64)
-	if err != nil {
+	n, ok := argUintLenient(s)
+	if !ok {
 		return 0, fmt.Errorf("%s %q is not a decimal number", key, s)
 	}
 	return n, nil
@@ -111,10 +110,10 @@ func parseExpressionCheck(in map[string]interface{}) (notifications.ExpressionCh
 		c.Block = &notifications.SampleBlock{Hash: inputString(b, "hash")}
 		var err error
 		if c.Block.Number, err = inputUint(b, "number"); err != nil {
-			return c, fmt.Errorf("block: %w", err)
+			return c, refuseArgument("input.block.number", "block: %w", err)
 		}
 		if c.Block.Time, err = inputUint(b, "time"); err != nil {
-			return c, fmt.Errorf("block: %w", err)
+			return c, refuseArgument("input.block.time", "block: %w", err)
 		}
 	}
 	return c, nil

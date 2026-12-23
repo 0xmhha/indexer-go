@@ -48,9 +48,9 @@ func (s *Schema) resolveNotificationSetting(p graphql.ResolveParams) (interface{
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -101,9 +101,9 @@ func (s *Schema) resolveNotification(p graphql.ResolveParams) (interface{}, erro
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -128,9 +128,9 @@ func (s *Schema) resolveNotificationStats(p graphql.ResolveParams) (interface{},
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	settingID, ok := p.Args["settingId"].(string)
-	if !ok {
-		return nil, fmt.Errorf("settingId is required")
+	settingID, err := argRequired[string](p.Args, "settingId", "settingId is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -152,9 +152,9 @@ func (s *Schema) resolveDeliveryHistory(p graphql.ResolveParams) (interface{}, e
 		return []interface{}{}, nil
 	}
 
-	notificationID, ok := p.Args["notificationId"].(string)
-	if !ok {
-		return nil, fmt.Errorf("notificationId is required")
+	notificationID, err := argRequired[string](p.Args, "notificationId", "notificationId is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -185,7 +185,7 @@ func (s *Schema) resolveCreateNotificationSetting(p graphql.ResolveParams) (inte
 
 	input, ok := p.Args["input"].(map[string]interface{})
 	if !ok {
-		return nil, fmt.Errorf("input is required")
+		return nil, refuseArgument("input", "input is required")
 	}
 
 	ctx := p.Context
@@ -212,14 +212,14 @@ func (s *Schema) resolveUpdateNotificationSetting(p graphql.ResolveParams) (inte
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	input, ok := p.Args["input"].(map[string]interface{})
 	if !ok {
-		return nil, fmt.Errorf("input is required")
+		return nil, refuseArgument("input", "input is required")
 	}
 
 	ctx := p.Context
@@ -255,9 +255,9 @@ func (s *Schema) resolveDeleteNotificationSetting(p graphql.ResolveParams) (inte
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -278,9 +278,9 @@ func (s *Schema) resolveTestNotificationSetting(p graphql.ResolveParams) (interf
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -302,9 +302,9 @@ func (s *Schema) resolveRetryNotification(p graphql.ResolveParams) (interface{},
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -325,9 +325,9 @@ func (s *Schema) resolveCancelNotification(p graphql.ResolveParams) (interface{}
 		return nil, fmt.Errorf("notification service not enabled")
 	}
 
-	id, ok := p.Args["id"].(string)
-	if !ok {
-		return nil, fmt.Errorf("id is required")
+	id, err := argRequired[string](p.Args, "id", "id is required")
+	if err != nil {
+		return nil, err
 	}
 
 	ctx := p.Context
@@ -508,7 +508,12 @@ func parseNotifyFilter(m map[string]interface{}) (*notifications.NotifyFilter, e
 	if event, ok := m["event"].(string); ok {
 		in.Event = event
 	}
-	return in.Parse()
+	// Parse only judges its input, so every error of it refuses the filter.
+	filter, err := in.Parse()
+	if err != nil {
+		return nil, refuseArgument("input.filter", "%w", err)
+	}
+	return filter, nil
 }
 
 func parseNotificationDestination(m map[string]interface{}) notifications.Destination {
