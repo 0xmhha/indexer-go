@@ -371,6 +371,9 @@ func (p *SystemContractEventParser) parseMinterRemovedEvent(ctx context.Context,
 
 // parseMasterMinterChangedEvent parses MasterMinterChanged(address indexed newMasterMinter)
 func (p *SystemContractEventParser) parseMasterMinterChangedEvent(ctx context.Context, log *model.Log) error {
+	if len(log.Topics) != 2 {
+		return fmt.Errorf("invalid MasterMinterChanged event: expected 2 topics, got %d", len(log.Topics))
+	}
 	newMasterMinter := common.BytesToAddress(log.Topics[1].Bytes())
 
 	// This event is informational only, no storage action needed for now
@@ -419,16 +422,7 @@ func (p *SystemContractEventParser) parseProposalCreatedEvent(ctx context.Contex
 	requiredApprovals := uint32(new(big.Int).SetBytes(log.Data[64:96]).Uint64())
 
 	// callData: dynamic bytes starting at offset pointed by data[96:128]
-	callDataOffset := new(big.Int).SetBytes(log.Data[96:128]).Uint64()
-	var callData []byte
-	if callDataOffset < uint64(len(log.Data)) && callDataOffset+32 <= uint64(len(log.Data)) {
-		callDataLength := new(big.Int).SetBytes(log.Data[callDataOffset : callDataOffset+32]).Uint64()
-		callDataStart := callDataOffset + 32
-		callDataEnd := callDataStart + callDataLength
-		if callDataEnd <= uint64(len(log.Data)) {
-			callData = log.Data[callDataStart:callDataEnd]
-		}
-	}
+	callData, _ := dynamicBytes(log.Data, log.Data[96:128])
 
 	proposal := &Proposal{
 		Contract:          log.Address,
@@ -979,16 +973,8 @@ func (p *SystemContractEventParser) parseDepositMintProposedEvent(ctx context.Co
 	amount := new(big.Int).SetBytes(log.Data[32:64])
 
 	// bankReference: dynamic string starting at offset pointed by data[64:96]
-	var bankReference string
-	bankRefOffset := new(big.Int).SetBytes(log.Data[64:96]).Uint64()
-	if bankRefOffset < uint64(len(log.Data)) && bankRefOffset+32 <= uint64(len(log.Data)) {
-		bankRefLength := new(big.Int).SetBytes(log.Data[bankRefOffset : bankRefOffset+32]).Uint64()
-		bankRefStart := bankRefOffset + 32
-		bankRefEnd := bankRefStart + bankRefLength
-		if bankRefEnd <= uint64(len(log.Data)) {
-			bankReference = string(log.Data[bankRefStart:bankRefEnd])
-		}
-	}
+	bankRef, _ := dynamicBytes(log.Data, log.Data[64:96])
+	bankReference := string(bankRef)
 
 	proposal := &DepositMintProposal{
 		ProposalID:    proposalID,
@@ -1105,22 +1091,11 @@ func (p *SystemContractEventParser) parseBurnExecutedEvent(ctx context.Context, 
 	from := common.BytesToAddress(log.Topics[1].Bytes())
 	amount := new(big.Int).SetBytes(log.Topics[2].Bytes())
 
-	// Parse withdrawalId from data (string is dynamic)
+	// Parse withdrawalId from data (string is dynamic): offset, length, bytes.
 	var withdrawalID string
-	if len(log.Data) > 0 {
-		// First 32 bytes: offset to string
-		// Second 32 bytes: length of string
-		// Remaining bytes: string data
-		if len(log.Data) >= 64 {
-			offset := new(big.Int).SetBytes(log.Data[0:32]).Uint64()
-			if offset+32 <= uint64(len(log.Data)) {
-				length := new(big.Int).SetBytes(log.Data[offset : offset+32]).Uint64()
-				dataStart := offset + 32
-				if dataStart+length <= uint64(len(log.Data)) {
-					withdrawalID = string(log.Data[dataStart : dataStart+length])
-				}
-			}
-		}
+	if len(log.Data) >= 64 {
+		value, _ := dynamicBytes(log.Data, log.Data[0:32])
+		withdrawalID = string(value)
 	}
 
 	event := &BurnEvent{
@@ -1354,18 +1329,11 @@ func (p *SystemContractEventParser) parseProposalExecutionSkippedEvent(ctx conte
 	account := common.BytesToAddress(log.Topics[1].Bytes())
 	proposalID := new(big.Int).SetBytes(log.Topics[2].Bytes())
 
-	// Parse reason from data (dynamic string)
+	// Parse reason from data (dynamic string): offset, length, bytes.
 	var reason string
 	if len(log.Data) >= 64 {
-		// First 32 bytes: offset to string
-		offset := new(big.Int).SetBytes(log.Data[0:32]).Uint64()
-		if offset+32 <= uint64(len(log.Data)) {
-			length := new(big.Int).SetBytes(log.Data[offset : offset+32]).Uint64()
-			dataStart := offset + 32
-			if dataStart+length <= uint64(len(log.Data)) {
-				reason = string(log.Data[dataStart : dataStart+length])
-			}
-		}
+		value, _ := dynamicBytes(log.Data, log.Data[0:32])
+		reason = string(value)
 	}
 
 	event := &ProposalExecutionSkippedEvent{
@@ -1398,3 +1366,32 @@ func (p *SystemContractEventParser) parseProposalExecutionSkippedEvent(ctx conte
 
 	return nil
 }
+
+// dynamicBytes returns the dynamic ABI value of data whose offset is the word
+// offsetWord. ok is false when the offset or the length does not fit in data.
+// Both are compared with the bytes that remain, because adding to them could
+// wrap.
+func dynamicBytes(data, offsetWord []byte) (value []byte, ok bool) {
+	offset, ok := wordAtMost(offsetWord, len(data)-abiWordSize)
+	if !ok {
+		return nil, false
+	}
+	tail := data[offset+abiWordSize:]
+	length, ok := wordAtMost(data[offset:offset+abiWordSize], len(tail))
+	if !ok {
+		return nil, false
+	}
+	return tail[:length], true
+}
+
+// wordAtMost reads an ABI unsigned word that must not exceed limit.
+func wordAtMost(word []byte, limit int) (int, bool) {
+	v := new(big.Int).SetBytes(word)
+	if limit < 0 || !v.IsUint64() || v.Uint64() > uint64(limit) {
+		return 0, false
+	}
+	return int(v.Uint64()), true
+}
+
+// abiWordSize is the size of one ABI word.
+const abiWordSize = 32

@@ -170,6 +170,9 @@ const postStateLength = common.HashLength
 // post-state root and no status (a block before Byzantium) fails with
 // ErrPreByzantiumReceipt; reading it would store Status 0.
 func defaultReceiptDecoder(raw json.RawMessage) (*model.Receipt, error) {
+	if isNullEntry(raw) {
+		return nil, errors.New("null entry in receipts")
+	}
 	var r types.Receipt
 	if err := r.UnmarshalJSON(raw); err != nil {
 		return nil, err
@@ -185,6 +188,11 @@ func defaultReceiptDecoder(raw json.RawMessage) (*model.Receipt, error) {
 			return nil, fmt.Errorf("%w: root %#x", ErrPreByzantiumReceipt, r.PostState)
 		}
 		return nil, errors.New("receipt has neither status nor root")
+	}
+	for i, l := range r.Logs {
+		if l == nil {
+			return nil, fmt.Errorf("logs[%d] is null", i)
+		}
 	}
 	return gethconv.ReceiptFromGeth(&r), nil
 }

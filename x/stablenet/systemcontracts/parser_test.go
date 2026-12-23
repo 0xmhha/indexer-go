@@ -557,6 +557,14 @@ func TestParseMasterMinterChangedEvent(t *testing.T) {
 	}
 }
 
+func TestParseMasterMinterChangedEventWithoutItsTopic(t *testing.T) {
+	parser, _ := newTestParser()
+	log := &model.Log{Address: NativeCoinAdapterAddress, Topics: []common.Hash{EventSigMasterMinterChanged}}
+	if err := parser.parseMasterMinterChangedEvent(context.Background(), log); err == nil {
+		t.Fatal("an event without its topic must be refused")
+	}
+}
+
 // ========== Proposal Event Tests ==========
 
 func TestParseProposalCreatedEvent(t *testing.T) {

@@ -36,7 +36,7 @@ UNMAPPED = "unmapped"  # target "context" of a kernel import of an unmapped pack
 CONTEXTS = {
     "kernel": [
         "pkg/core/model", "pkg/core/value", "pkg/core/port",
-        "internal/publicerror", "internal/urlredact",
+        "internal/publicerror", "internal/urlredact", "internal/recovered",
     ],
     "capabilities": ["pkg/chains", "x/*"],
     "ingestion": [

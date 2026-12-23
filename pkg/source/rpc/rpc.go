@@ -15,6 +15,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	gethrpc "github.com/ethereum/go-ethereum/rpc"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/source"
@@ -174,7 +175,12 @@ func (s *Source) BlockWithReceipts(ctx context.Context, n uint64) (*model.Block,
 	if batch[1].Error == nil && !isNull(rawReceipts) {
 		receiptsDone = make(chan decoded, 1)
 		go func() {
-			rs, err := s.profile.DecodeReceipts(rawReceipts)
+			var rs []*model.Receipt
+			// A panic here would not reach the caller's goroutine.
+			err := recovered.Call(func() (err error) {
+				rs, err = s.profile.DecodeReceipts(rawReceipts)
+				return err
+			})
 			receiptsDone <- decoded{rs, err}
 		}()
 	}
