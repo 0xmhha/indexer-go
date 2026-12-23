@@ -161,7 +161,7 @@ JSON-RPC 인증 오류 코드는 다음과 같다.
 
 ### 노드를 읽지 못할 때
 
-`contractCall`, `transactionStatus`, `internalTransactionsRPC`, `liveBalance`처럼 노드를 읽는 조회가 노드의 답을 받지 못하면 메시지는 `the node could not be read, retry later`로 고정이다. 앞에는 전처럼 `contract call failed: `, `failed to get transaction: ` 같은 조회별 머리말이 붙는다. `dexOrderBook`의 `reconciliation.error`도 같다. 노드가 JSON-RPC 오류로 답한 것(예: `execution reverted`), 인자·ABI 오류, `RATE_LIMITED`, `CIRCUIT_OPEN`, 요청 자체의 취소는 전과 같은 메시지다. 원인은 서버 로그에 남고 노드 URL은 scheme과 host만 적는다.
+`contractCall`, `transactionStatus`, `internalTransactionsRPC`, `liveBalance`처럼 노드를 읽는 조회가 노드의 답을 받지 못하면 메시지는 `the node could not be read, retry later`로 고정이다. 앞에는 전처럼 `contract call failed: `, `failed to get transaction: ` 같은 조회별 머리말이 붙는다. `dexOrderBook`의 `reconciliation.error`도 같다. 노드가 JSON-RPC 오류로 답한 것(예: `execution reverted`), 인자·ABI 오류, `RATE_LIMITED`, `CIRCUIT_OPEN`, 요청 자체의 취소는 전과 같은 메시지다. 원인은 서버 로그에 남고(`dexOrderBook`은 debug 수준) 노드 URL은 scheme과 host만 적는다.
 
 ## 5. WebSocket·구독·알림
 
