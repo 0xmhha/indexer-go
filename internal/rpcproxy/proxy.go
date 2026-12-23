@@ -115,13 +115,13 @@ func (p *Proxy) Stop() error {
 
 // ContractCall executes a contract call and returns decoded result
 func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*ContractCallResponse, error) {
-	// Build cache key
-	paramsStr := string(req.Params)
+	// Build cache key. A call without an ABI does not name the stored one:
+	// after the stored ABI changes, an answer lives until its TTL ends.
 	blockStr := "latest"
 	if req.BlockNumber != nil {
 		blockStr = req.BlockNumber.String()
 	}
-	cacheKey := p.keyBuilder.ContractCall(req.ContractAddress.Hex(), req.MethodName, paramsStr+blockStr)
+	cacheKey := p.keyBuilder.ContractCall(req.ContractAddress.Hex(), req.MethodName, string(req.Params), blockStr, req.ABI)
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		// Get ABI
@@ -449,7 +449,7 @@ func (p *Proxy) Call(ctx context.Context, msg ethereum.CallMsg, block *big.Int) 
 		blockStr = block.String()
 		ttl = p.config.Cache.ImmutableTTL
 	}
-	cacheKey := p.keyBuilder.ContractCall(msg.To.Hex(), "eth_call", fmt.Sprintf("%x@%s", msg.Data, blockStr))
+	cacheKey := p.keyBuilder.EthCall(msg.To.Hex(), msg.Data, blockStr)
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()

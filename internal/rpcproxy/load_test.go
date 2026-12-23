@@ -30,6 +30,8 @@ import (
 type fakeNode struct {
 	calls   sync.Map // method -> *atomic.Int64
 	release chan struct{}
+	// callResult is the data eth_call returns, as hex ("": 0x01).
+	callResult string
 }
 
 func (n *fakeNode) count(method string) int64 {
@@ -61,6 +63,9 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result = `"0x01"`
+		if n.callResult != "" {
+			result = `"` + n.callResult + `"`
+		}
 	case "eth_getBalance":
 		result = `"0x64"`
 	case "eth_getCode":
