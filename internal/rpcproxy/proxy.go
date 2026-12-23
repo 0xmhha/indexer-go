@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
 
+	abidata "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
@@ -125,13 +126,13 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		// Get ABI
-		var contractABI abi.ABI
+		var call *abidata.Call
 		var err error
 
 		if req.ABI != "" {
 			// Use provided ABI
-			contractABI, err = abi.JSON(strings.NewReader(req.ABI))
-			if err != nil {
+			call, err = abidata.FindCall(req.ABI, req.MethodName)
+			if err != nil && !errors.Is(err, abidata.ErrNoMethod) {
 				return nil, 0, fmt.Errorf("failed to parse provided ABI: %w", publicerror.Input(err))
 			}
 		} else {
@@ -143,15 +144,13 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 			if verification.ABI == "" {
 				return nil, 0, ErrABINotFound
 			}
-			contractABI, err = abi.JSON(strings.NewReader(verification.ABI))
-			if err != nil {
+			call, err = abidata.FindCall(verification.ABI, req.MethodName)
+			if err != nil && !errors.Is(err, abidata.ErrNoMethod) {
 				return nil, 0, fmt.Errorf("failed to parse stored ABI: %w", err)
 			}
 		}
 
-		// Find method in ABI
-		method, exists := contractABI.Methods[req.MethodName]
-		if !exists {
+		if errors.Is(err, abidata.ErrNoMethod) {
 			return nil, 0, ErrMethodNotFound
 		}
 
@@ -164,13 +163,13 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		}
 
 		// Convert params to correct types based on ABI
-		convertedParams, err := p.convertParams(method.Inputs, params)
+		convertedParams, err := p.convertParams(call.Inputs, params)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to convert parameters: %w", publicerror.Input(err))
 		}
 
 		// Pack the call data
-		callData, err := packCall(contractABI, req.MethodName, convertedParams)
+		callData, err := packCall(call, convertedParams)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to pack call data: %w", publicerror.Input(err))
 		}
@@ -199,8 +198,8 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		var decoded interface{}
 		decodedOk := false
 
-		if len(method.Outputs) > 0 {
-			outputs, err := method.Outputs.Unpack(result)
+		if len(call.Outputs) > 0 {
+			outputs, err := call.Unpack(result)
 			if err == nil && len(outputs) > 0 {
 				if len(outputs) == 1 {
 					decoded = p.formatOutput(outputs[0])
@@ -719,24 +718,24 @@ var errParamsDoNotFit = errors.New("the parameters do not fit the ABI")
 // packCall encodes a call. The abi package expects values of the ABI's Go
 // types and panics on some others; the parameters come from the request, so
 // that is an error of the request.
-func packCall(contractABI abi.ABI, method string, params []interface{}) (data []byte, err error) {
+func packCall(call *abidata.Call, params []interface{}) (data []byte, err error) {
 	defer func() {
 		if recover() != nil {
 			data, err = nil, errParamsDoNotFit
 		}
 	}()
-	return contractABI.Pack(method, params...)
+	return call.Pack(params)
 }
 
 // convertParams converts JSON params to ABI-compatible types
-func (p *Proxy) convertParams(inputs abi.Arguments, params []interface{}) ([]interface{}, error) {
+func (p *Proxy) convertParams(inputs []abidata.Param, params []interface{}) ([]interface{}, error) {
 	if len(params) != len(inputs) {
 		return nil, fmt.Errorf("parameter count mismatch: expected %d, got %d", len(inputs), len(params))
 	}
 
 	result := make([]interface{}, len(params))
 	for i, input := range inputs {
-		converted, err := p.convertParam(input.Type, params[i])
+		converted, err := p.convertParam(input.Type.Leaf, params[i])
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert parameter %d (%s): %w", i, input.Name, err)
 		}

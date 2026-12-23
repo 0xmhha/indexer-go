@@ -4,11 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math/big"
-	"strings"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+
+	abidata "github.com/0xmhha/indexer-go/internal/abi"
 )
 
 // ContractParser defines the interface for parsing contract events
@@ -91,7 +92,7 @@ type ContractABI struct {
 
 // NewContractABI creates a new ContractABI from raw ABI JSON
 func NewContractABI(address common.Address, name string, abiJSON string) (*ContractABI, error) {
-	parsedABI, err := abi.JSON(strings.NewReader(abiJSON))
+	parsedABI, err := abidata.Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -152,7 +153,7 @@ func (p *ABILogParser) Parse(log *types.Log) (*ParsedEvent, error) {
 
 	// Parse non-indexed arguments from data
 	if len(log.Data) > 0 {
-		values, err := event.Inputs.UnpackValues(log.Data)
+		values, err := abidata.Unpack(event.Inputs, log.Data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to unpack event data: %w", err)
 		}
