@@ -115,7 +115,7 @@ func TestWebSocketOriginCheck(t *testing.T) {
 	defer srv.Close()
 	base := "ws" + strings.TrimPrefix(srv.URL, "http")
 
-	for _, path := range []string{"/graphql/ws", "/ws"} {
+	for _, path := range []string{"/graphql/ws"} {
 		for origin, ok := range map[string]bool{
 			"":                         true,
 			"https://explorer.example": true,

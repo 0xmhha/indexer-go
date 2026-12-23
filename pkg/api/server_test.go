@@ -122,7 +122,6 @@ func TestNewServer(t *testing.T) {
 				ShutdownTimeout: 30 * time.Second,
 				EnableGraphQL:   false,
 				EnableJSONRPC:   false,
-				EnableWebSocket: false,
 			},
 			wantErr: true,
 		},
@@ -400,10 +399,6 @@ func TestConfigDefaults(t *testing.T) {
 
 	if !config.EnableJSONRPC {
 		t.Error("expected JSON-RPC to be enabled by default")
-	}
-
-	if !config.EnableWebSocket {
-		t.Error("expected WebSocket to be enabled by default")
 	}
 
 	// Test Address() method

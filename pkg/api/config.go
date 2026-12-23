@@ -86,9 +86,6 @@ type Config struct {
 	// EnableJSONRPC enables JSON-RPC API
 	EnableJSONRPC bool
 
-	// EnableWebSocket enables WebSocket subscriptions
-	EnableWebSocket bool
-
 	// EnableREST serves the REST API of the most polled paths under
 	// RESTPath (default /v1)
 	EnableREST bool
@@ -127,9 +124,6 @@ type Config struct {
 
 	// JSONRPCPath is the JSON-RPC endpoint path (default: /rpc)
 	JSONRPCPath string
-
-	// WebSocketPath is the WebSocket endpoint path (default: /ws)
-	WebSocketPath string
 
 	// ShutdownTimeout is the graceful shutdown timeout
 	ShutdownTimeout time.Duration
@@ -172,14 +166,12 @@ func DefaultConfig() *Config {
 		MaxHeaderBytes:             constants.DefaultMaxHeaderBytes,
 		EnableGraphQL:              true,
 		EnableJSONRPC:              true,
-		EnableWebSocket:            true,
 		EnableREST:                 true,
 		RESTPath:                   constants.DefaultRESTPath,
 		EnableWebSocketKeepAlive:   false, // Disabled by default
 		GraphQLPath:                constants.DefaultGraphQLPath,
 		GraphQLPlaygroundPath:      constants.DefaultGraphQLPlaygroundPath,
 		JSONRPCPath:                constants.DefaultJSONRPCPath,
-		WebSocketPath:              constants.DefaultWebSocketPath,
 		ShutdownTimeout:            constants.DefaultShutdownTimeout,
 		EnableRateLimit:            true,
 		RateLimitPerSecond:         constants.DefaultRateLimitPerSecond,
@@ -219,8 +211,8 @@ func (c *Config) Validate() error {
 
 	// At least one API must be enabled, except for a server that serves
 	// only health and metrics.
-	if !c.HealthOnly && !c.EnableGraphQL && !c.EnableJSONRPC && !c.EnableWebSocket && !c.EnableREST {
-		return errors.New("at least one API (GraphQL, JSON-RPC, WebSocket or REST) must be enabled")
+	if !c.HealthOnly && !c.EnableGraphQL && !c.EnableJSONRPC && !c.EnableREST {
+		return errors.New("at least one API (GraphQL, JSON-RPC or REST) must be enabled")
 	}
 
 	if c.EnableRateLimit && (c.RateLimitPerSecond <= 0 || c.RateLimitBurst <= 0) {

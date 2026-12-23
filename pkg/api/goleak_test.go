@@ -30,7 +30,7 @@ func (c oneChain) ListChains() []*multichain.ChainInfo { return []*multichain.Ch
 
 // TestServerStopReleasesGoroutines (refactoring plan R0-7, C1): a server
 // with every part that runs in the background (rate limiter cleanup,
-// JSON-RPC filter managers at the root and per chain, the /ws hub, GraphQL
+// JSON-RPC filter managers at the root and per chain, GraphQL
 // subscriptions) leaves no goroutine behind once it is stopped and its
 // event bus has stopped, as the app shuts down.
 func TestServerStopReleasesGoroutines(t *testing.T) {
@@ -39,7 +39,7 @@ func TestServerStopReleasesGoroutines(t *testing.T) {
 		bus := events.NewEventBus(16, 16)
 		go bus.Run()
 		cfg := DefaultConfig()
-		cfg.EnableRateLimit, cfg.EnableJSONRPC, cfg.EnableWebSocket, cfg.EnableGraphQL = true, true, true, true
+		cfg.EnableRateLimit, cfg.EnableJSONRPC, cfg.EnableGraphQL = true, true, true
 		var (
 			s   *Server
 			err error

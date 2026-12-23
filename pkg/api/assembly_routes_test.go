@@ -57,12 +57,12 @@ func TestAssemblyRouteTable(t *testing.T) {
 		asmEchoRoute(http.MethodGet, "/ext-number/{id:[0-9]+}", nil),
 	)
 	allOff := func(c *Config) {
-		c.EnableGraphQL, c.EnableJSONRPC, c.EnableREST, c.EnableWebSocket = false, false, false, false
+		c.EnableGraphQL, c.EnableJSONRPC, c.EnableREST = false, false, false
 	}
 	custom := func(rest string) func(*Config) {
 		return func(c *Config) {
 			c.GraphQLPath, c.GraphQLPlaygroundPath = "/q", "/q-play"
-			c.JSONRPCPath, c.WebSocketPath, c.RESTPath = "/node", "/events", rest
+			c.JSONRPCPath, c.RESTPath = "/node", rest
 		}
 	}
 	declared := func(c *Config) { c.DeclaredOnly = true }
@@ -95,7 +95,6 @@ func TestAssemblyRouteTable(t *testing.T) {
 	}{
 		{"single default", nil, single},
 		{"single notification streams", nil, singleStreams},
-		{"single only websocket", []func(*Config){allOff, func(c *Config) { c.EnableWebSocket = true }}, single},
 		{"single only graphql", []func(*Config){allOff, func(c *Config) { c.EnableGraphQL = true }}, single},
 		{"single only jsonrpc", []func(*Config){allOff, func(c *Config) { c.EnableJSONRPC = true }}, single},
 		{"single only rest, streams", []func(*Config){allOff, func(c *Config) { c.EnableREST = true }}, singleStreams},
@@ -104,12 +103,11 @@ func TestAssemblyRouteTable(t *testing.T) {
 		{"single REST path slash", []func(*Config){custom("/")}, single},
 		{"single REST path empty", []func(*Config){custom("")}, single},
 		{"single health only", []func(*Config){healthOnly}, singleStreams},
-		{"single health only without websocket", []func(*Config){healthOnly, allOff}, singleStreams},
+		{"single health only without APIs", []func(*Config){healthOnly, allOff}, singleStreams},
 		{"single declared only", []func(*Config){declared}, declaredSingle},
 		{"multi default", nil, multi},
 		{"multi with chain notifications", nil, notifying},
 		{"multi custom paths", []func(*Config){custom("/api-rest")}, multi},
-		{"multi all off except websocket", []func(*Config){allOff, func(c *Config) { c.EnableWebSocket = true }}, notifying},
 		{"multi only jsonrpc", []func(*Config){allOff, func(c *Config) { c.EnableJSONRPC = true }}, multi},
 		{"multi only rest", []func(*Config){allOff, func(c *Config) { c.EnableREST = true }}, multi},
 		{"multi declared only", []func(*Config){declared}, notifying},

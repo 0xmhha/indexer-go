@@ -82,9 +82,6 @@ const (
 	// DefaultJSONRPCPath is the default JSON-RPC endpoint path
 	DefaultJSONRPCPath = "/rpc"
 
-	// DefaultWebSocketPath is the default WebSocket endpoint path
-	DefaultWebSocketPath = "/ws"
-
 	// DefaultGraphQLSubscriptionPath is the default GraphQL subscription (WebSocket) path
 	DefaultGraphQLSubscriptionPath = "/graphql/ws"
 

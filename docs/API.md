@@ -15,7 +15,6 @@
 | `/v1/subscriptions/stream` | API key 소유자의 알림 stream |
 | `/v1/auth/ws-ticket` | 브라우저가 알림 stream을 열 때 쓰는 일회용 티켓 발급(POST) |
 | `/api` | Etherscan 호환 API |
-| `/ws` | 별도 hub. 현재 색인 파이프라인의 이벤트가 연결되지 않음 |
 | `/health`, `/metrics` | 상태·Prometheus 지표 |
 
 멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/openrpc.json`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics만 제공한다.
@@ -315,7 +314,7 @@ API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 k
 
 다른 출처의 페이지에서 발급을 요청하려면 그 출처가 `api.allowed_origins`에 있어야 한다. CORS는 `POST`와 `X-API-Key` 헤더를 허용한다.
 
-`/ws` hub의 프로토콜은 존재하지만 현재 수집 파이프라인이 그 hub로 이벤트를 보내지 않는다. 이를 새 블록의 운영 구독 경로로 안내하지 않는다.
+`/ws` hub는 제거했고 `/ws`는 404다. 새 블록과 로그의 구독은 `/graphql/ws`를 쓴다.
 
 ## 6. 접근과 검증 범위
 

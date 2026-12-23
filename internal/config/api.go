@@ -11,11 +11,14 @@ import (
 
 // APIConfig holds API server configuration
 type APIConfig struct {
-	Enabled                  bool     `yaml:"enabled"`
-	Host                     string   `yaml:"host"`
-	Port                     int      `yaml:"port"`
-	EnableGraphQL            bool     `yaml:"enable_graphql"`
-	EnableJSONRPC            bool     `yaml:"enable_jsonrpc"`
+	Enabled       bool   `yaml:"enabled"`
+	Host          string `yaml:"host"`
+	Port          int    `yaml:"port"`
+	EnableGraphQL bool   `yaml:"enable_graphql"`
+	EnableJSONRPC bool   `yaml:"enable_jsonrpc"`
+	// EnableWebSocket is not used: it served the /ws event hub, which was
+	// removed. It stays readable for one release, and true is reported
+	// (UnsupportedSettings).
 	EnableWebSocket          bool     `yaml:"enable_websocket"`
 	EnableWebSocketKeepAlive bool     `yaml:"enable_websocket_keepalive"`
 	EnableCORS               bool     `yaml:"enable_cors"`

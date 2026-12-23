@@ -36,10 +36,11 @@ database:
   postgres:
     max_conns: 2
 
-# Storage Configuration
-storage:
-  # Enable address indexing for contract tracking, token balances, and transfer history
-  address_indexing: false
+# Features (address.index, which tracks contracts, token balances and transfer
+# history by address, is on by default)
+# features:
+#   address.index:
+#     enabled: false
 
 # Logging Configuration
 log:
@@ -77,8 +78,6 @@ api:
   enable_graphql: true
   # Enable JSON-RPC API
   enable_jsonrpc: true
-  # Enable WebSocket subscriptions
-  enable_websocket: true
   # Enable WebSocket keep-alive (ping/pong)
   # When enabled, server sends ping every 54 seconds with 60 second timeout
   # Default: false (disabled)

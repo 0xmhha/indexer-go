@@ -255,11 +255,11 @@
 ## P6-20 `/ws` 허브 제거
 
 - [x] 선행: 질문 8이 정해졌다(D29).
-- [ ] `internal/api/websocket/`와 `/ws` 등록을 지운다.
-- [ ] 설정 키 `api.enable_websocket`, `--websocket`, `INDEXER_API_WEBSOCKET` 처리: 한 릴리스 동안 받고 시작할 때 경고한다. 기본값은 `false`다. 이 키만 켠 설정은 `/graphql/ws`를 안내하며 거절한다. `Config.Validate`의 "하나는 켜져 있어야 한다" 검사를 고친다.
-- [ ] `CLAUDE.md`, `docs`의 `/ws` 언급을 고친다.
-- [ ] `goleak` 대상에서 해당 패키지가 빠진다.
-- [ ] `/ws`가 없음을 확인하는 라우트 테스트를 더한다.
+- [x] `internal/api/websocket/`와 `/ws` 등록을 지운다.
+- [x] 설정 키 `api.enable_websocket`, `--websocket`, `INDEXER_API_WEBSOCKET` 처리: 한 릴리스 동안 받고 시작할 때 경고한다. 기본값은 `false`다. 이 키만 켠 설정은 `/graphql/ws`를 안내하며 거절한다. `Config.Validate`의 "하나는 켜져 있어야 한다" 검사를 고친다.
+- [x] `CLAUDE.md`, `docs`의 `/ws` 언급을 고친다.
+- [x] `goleak` 대상에서 해당 패키지가 빠진다.
+- [x] `/ws`가 없음을 확인하는 라우트 테스트를 더한다.
 
 ## P6-21 프런트엔드 문서 26건 분류
 

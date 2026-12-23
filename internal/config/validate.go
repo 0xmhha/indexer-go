@@ -40,6 +40,9 @@ func (c *Config) Validate() error {
 	if err := c.API.validate(); err != nil {
 		return err
 	}
+	if err := c.validateAPISelection(); err != nil {
+		return err
+	}
 	if err := c.validateNotifications(); err != nil {
 		return err
 	}
@@ -261,6 +264,18 @@ func (c *Config) validateNode() error {
 	return nil
 }
 
+// validateAPISelection refuses a configuration whose only enabled API is the
+// removed /ws event hub: it would serve nothing. An ingest process serves no
+// API whatever these settings say.
+func (c *Config) validateAPISelection() error {
+	a := c.API
+	if !a.Enabled || c.NodeRole() == RoleIngest || !a.EnableWebSocket || a.EnableGraphQL || a.EnableJSONRPC || a.EnableREST {
+		return nil
+	}
+	return fmt.Errorf("api.enable_websocket enables nothing (the /ws event hub was removed) and no other API is enabled: " +
+		"enable api.enable_graphql (GraphQL subscriptions are served at /graphql/ws), api.enable_jsonrpc or api.enable_rest")
+}
+
 // UnsupportedSettings lists settings that are read but have no effect yet,
 // so startup can warn instead of silently ignoring them.
 func (c *Config) UnsupportedSettings() []string {
@@ -284,6 +299,9 @@ func (c *Config) UnsupportedSettings() []string {
 	}
 	if c.Resilience.Enabled {
 		out = append(out, "resilience.enabled has no effect: WebSocket resilience was removed after v0.1.0")
+	}
+	if c.API.EnableWebSocket {
+		out = append(out, "api.enable_websocket has no effect: the /ws event hub was removed; subscribe with GraphQL at /graphql/ws and remove the setting")
 	}
 	if len(c.AccountAbstraction.EntryPointAddresses) > 0 {
 		out = append(out, "account_abstraction.entry_point_addresses is not supported; name EntryPoints with their versions in features.aa.erc4337.entry_points")

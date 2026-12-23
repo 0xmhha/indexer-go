@@ -44,7 +44,7 @@ internal/                       Engine-only packages an extension module cannot 
   multichain/                   Multi-chain orchestration (one database and pipeline per chain under <db>/chains/<id>)
   rpcproxy/, rpcbatch/, client/ Node RPC proxy with cache and circuit breaker; batching; go-ethereum client
   notifications/, opsguard/, opsinspect/, verifier/, compiler/   Services the engine runs
-  api/{etherscan,indexing,middleware,rest,websocket}/   API parts behind pkg/api (websocket: /ws hub, not fed by the indexer yet)
+  api/{etherscan,indexing,middleware,rest}/   API parts behind pkg/api
   source/{era,replay,nodefeed}/ Era1, recorded JSON-RPC and IPC sources behind pkg/source
   features/{aa,address,agg,balance,dex,token}/   Built-in features (pkg/features/records stays public)
   feedtelemetry/, indexingstatus/, progress/, projection/, storage/history/, userop/, module/, abi/, token/
@@ -143,10 +143,11 @@ api:
   port: 8080
   enable_graphql: true
   enable_jsonrpc: true
-  enable_websocket: true
 ```
 
 Pre-configured: `configs/config-{anvil,devnet,sepolia}.yaml`
+
+`api.enable_websocket` (`--websocket`, `INDEXER_API_WEBSOCKET`) named the removed `/ws` hub: it is accepted for one release, defaults to false, true is reported at startup and a configuration with no other API enabled is refused (`enable_websocket_keepalive` belongs to GraphQL subscriptions and stays).
 
 Settings that are read but not wired (`eventbus.type` other than local, the `eventbus.redis`/`eventbus.kafka` sections and `INDEXER_EVENTBUS_REDIS_*`/`INDEXER_EVENTBUS_KAFKA_*` variables (content discarded), `node.priority`, `account_abstraction.entry_point_addresses`, replaced by `features.aa.erc4337.entry_points`) are reported at startup (`Config.UnsupportedSettings`), and so are `watchlist.enabled` and `resilience.enabled`, whose packages were removed after v0.1.0; `database.readonly: true` is rejected (an API process opens the database read-only with `node.role: api`). Command-line flags override the configuration only when given explicitly.
 
@@ -163,7 +164,6 @@ Settings that are read but not wired (`eventbus.type` other than local, the `eve
 | `/v1/...` | HTTP GET | REST API of the most polled paths (blocks, transactions, address balance/overview/tokens/transactions, stats); responses equal the GraphQL response of a fixed document, with ETag/Cache-Control; successful responses are kept for 1s and concurrent identical requests share one execution (`internal/api/rest`, R4-4, R4-5) |
 | `/v1/subscriptions/stream` | WebSocket | Notifications of an API key's stream settings and fast path `lagging` messages (key required) |
 | `/v1/auth/ws-ticket` | HTTP POST | Single-use ticket for a browser's stream connection (key required) |
-| `/ws` | WebSocket | Event hub (currently receives no events) |
 | `/health` | HTTP | Health check |
 | `/metrics` | Prometheus | Metrics |
 
@@ -187,7 +187,7 @@ Settings that are read but not wired (`eventbus.type` other than local, the `eve
 - PostgreSQL: `make test-postgres` runs the adapter tests and the whole `pkg/app` end-to-end suite on PostgreSQL (`INDEXER_TEST_DRIVER=postgres`, `INDEXER_TEST_POSTGRES`; `pkg/app/testdb_test.go` gives every test database a schema and dumps it for the keyspace comparisons; tests of Pebble itself call `pebbleOnly`). `TestPostgresMatchesPebble` indexes the scenarios with both drivers and compares every read port
 - Service level (R5-5, G3): `make test-slo` (`TestSLOLoad` and `TestNotificationLatency`, `INDEXER_LOAD_SLO=1`, about four minutes; the latter checks the fast stream p99 from the node showing a block <= 20 ms and from the fast path <= 10 ms) indexes a DEX load chain (`testchain.BuildDEXLoadMixed`: trades on a V2 pair, a V3 pool and a perpetual order book market in turn) block by block with the live loop and the API, with 1,000 WebSocket `dexTrade` subscribers at 10 trades/s; end-to-end p99 (node shows block -> subscriber has trade) must be <= 250 ms, and 1% non-reading subscribers may not make it more than 20% worse (the median p99 of `INDEXER_LOAD_ROUNDS` alternating runs of each kind, default 2, since one run's p99 is about its slowest of 60 blocks). Load fixtures cancel and join each live fetcher before closing its App, including between rounds; sharing only the parent test context left old loops alive (reproduced and covered by race repetitions). `INDEXER_LOAD_DIAGNOSTICS=1` logs the pipeline snapshot, including `database_commit` (undo, durability wait and publication of staged storage state; excludes RPC, queue and feature handling). Every round identifies its slowest ingest and receipt block. Percentiles use nearest rank so a slow block in 60 contributes to ingest p99. `INDEXER_LOAD_*` variables change the load for reports
 - Examples: `make test-examples` builds each module under `examples/` (separate go.mod, `replace` to the repository) and runs its tests; `examples/receipts` builds its own indexer binary with its handlers and checks it over HTTP against `pkg/testchain`. `examples/chainprofile` registers a distinct higher-priority Arc testnet profile, retaining native accounting/native coin/binary interfaces; its local tests cover selection and hash/sender tampering. No package carries a compatibility promise; pin the indexer version (docs/EXTENDING.md, docs/CHAIN_CUSTOMIZATION.md).
-- Goroutine leaks (R0-7): `goleak.VerifyTestMain` gates the packages that start goroutines (fetch, api/graphql, api/websocket, events, stream, rpcpool, notifications, features/dex/orderbook); `pkg/api` and `internal/rpcproxy` test that `Stop` releases everything they started
+- Goroutine leaks (R0-7): `goleak.VerifyTestMain` gates the packages that start goroutines (fetch, api/graphql, events, stream, rpcpool, notifications, features/dex/orderbook); `pkg/api` and `internal/rpcproxy` test that `Stop` releases everything they started
 - Benchmarks: EventBus performance tests
 
 ### Dependencies

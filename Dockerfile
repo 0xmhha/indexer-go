@@ -63,4 +63,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
 
 # Run indexer
 ENTRYPOINT ["/app/indexer"]
-CMD ["--rpc", "http://localhost:8545", "--db", "/data", "--api", "--graphql", "--jsonrpc", "--websocket"]
+CMD ["--rpc", "http://localhost:8545", "--db", "/data", "--api", "--graphql", "--jsonrpc"]

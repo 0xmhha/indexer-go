@@ -50,7 +50,7 @@ API server:
       --api-port int      Port the API listens on (api.port, $INDEXER_API_PORT) (default 8080)
       --graphql           Serve GraphQL (api.enable_graphql, $INDEXER_API_GRAPHQL)
       --jsonrpc           Serve JSON-RPC (api.enable_jsonrpc, $INDEXER_API_JSONRPC)
-      --websocket         Serve WebSocket (api.enable_websocket, $INDEXER_API_WEBSOCKET)
+      --websocket         No effect: the /ws event hub was removed (api.enable_websocket, $INDEXER_API_WEBSOCKET)
 
 Start:
       --adapter string   Chain profile id (evm) or alias; detected from the node if empty or "auto"
