@@ -162,16 +162,16 @@ func (h *Handler) Validate(document string) []string {
 // Execute runs a GraphQL document against the served schema, without the
 // request limits (for fixed documents such as the REST API's).
 func (h *Handler) Execute(ctx context.Context, document string, variables map[string]interface{}) *graphql.Result {
-	doc, err := parser.Parse(parser.ParseParams{Source: source.NewSource(&source.Source{Body: []byte(document), Name: "GraphQL request"})})
+	parsed, err := parseDocument(document)
 	if err != nil {
 		return &graphql.Result{Errors: gqlerrors.FormatErrors(err)}
 	}
 	schema := h.schema.schema
-	validated := validateExecutionDocument(&schema, doc)
+	validated := validateExecutionDocument(&schema, parsed.ast)
 	if !validated.IsValid {
-		return &graphql.Result{Errors: validated.Errors}
+		return parsed.locate(&graphql.Result{Errors: validated.Errors})
 	}
-	return h.executeParsed(ctx, schema, doc, "", variables)
+	return parsed.locate(h.executeParsed(ctx, schema, parsed.ast, "", variables))
 }
 
 // ExecuteQuery executes a GraphQL query for tests using the same read boundary.

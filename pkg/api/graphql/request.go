@@ -11,8 +11,6 @@ import (
 
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/gqlerrors"
-	"github.com/graphql-go/graphql/language/parser"
-	"github.com/graphql-go/graphql/language/source"
 	graphqlhandler "github.com/graphql-go/handler"
 )
 
@@ -43,14 +41,13 @@ func (h *Handler) serveRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	finish = requestPhase(r.Context(), "parse")
-	doc, err := parser.Parse(parser.ParseParams{Source: source.NewSource(&source.Source{
-		Body: []byte(opts.Query), Name: "GraphQL request",
-	})})
+	parsed, err := parseDocument(opts.Query)
 	finishRequestPhase(finish)
 	if err != nil {
 		h.writeResult(w, r, &graphql.Result{Errors: gqlerrors.FormatErrors(err)})
 		return
 	}
+	doc := parsed.ast
 	if h.limits.enabled() {
 		finish = requestPhase(r.Context(), "limits")
 		limit := h.checkDocumentLimits(doc, opts.Variables)
@@ -71,7 +68,7 @@ func (h *Handler) serveRequest(w http.ResponseWriter, r *http.Request) {
 	validated := validateExecutionDocument(&schema, doc)
 	finishRequestPhase(finish)
 	if !validated.IsValid {
-		h.writeResult(w, r, &graphql.Result{Errors: validated.Errors})
+		h.writeResult(w, r, parsed.locate(&graphql.Result{Errors: validated.Errors}))
 		return
 	}
 	finish = requestPhase(r.Context(), "execution")
@@ -81,7 +78,7 @@ func (h *Handler) serveRequest(w http.ResponseWriter, r *http.Request) {
 		defer budget.close()
 		ctx = context.WithValue(ctx, verifyBudgetKey{}, budget)
 	}
-	result := h.executeParsed(ctx, schema, doc, opts.OperationName, opts.Variables)
+	result := parsed.locate(h.executeParsed(ctx, schema, doc, opts.OperationName, opts.Variables))
 	finishRequestPhase(finish)
 	h.writeResult(w, r, result)
 }
