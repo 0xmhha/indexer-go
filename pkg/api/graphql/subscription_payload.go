@@ -300,7 +300,7 @@ func (s *Schema) subscriptionSource(ctx context.Context, shared *sharedEvent) (i
 				return source, err
 			}
 		}
-		return transactionEventSource(ev), nil
+		return s.transactionEventSource(ev), nil
 	case *events.LogEvent:
 		if shared.kind == "logs" {
 			return s.logToMap(ev.Log), nil
@@ -336,6 +336,21 @@ func (s *Schema) storedTransaction(ctx context.Context, ev *events.TransactionEv
 func notCarried(field string) func() interface{} {
 	return func() interface{} {
 		panic(publicerror.Input(fmt.Errorf("the event does not carry %s; query it", field)))
+	}
+}
+
+// markNotCarried makes every field of the type that source has no value for
+// answer notCarried, except those with a resolver, which find their own.
+// Taking the names from the schema covers the fields only some chains have.
+func (s *Schema) markNotCarried(typeName string, source map[string]interface{}) {
+	object, ok := s.schema.Type(typeName).(*graphql.Object)
+	if !ok {
+		return
+	}
+	for name, field := range object.Fields() {
+		if _, carried := source[name]; !carried && field.Resolve == nil {
+			source[name] = notCarried(name)
+		}
 	}
 }
 
@@ -384,7 +399,7 @@ func blockEventSource(ev *events.BlockEvent) map[string]interface{} {
 
 // transactionEventSource is what a transaction event carries, with the
 // transaction of a pending one.
-func transactionEventSource(ev *events.TransactionEvent) map[string]interface{} {
+func (s *Schema) transactionEventSource(ev *events.TransactionEvent) map[string]interface{} {
 	out := map[string]interface{}{
 		"hash":           ev.Hash.Hex(),
 		"from":           ev.From.Hex(),
@@ -405,10 +420,7 @@ func transactionEventSource(ev *events.TransactionEvent) map[string]interface{} 
 	}
 	tx := ev.Tx // only a pending transaction's event has it
 	if tx == nil {
-		for _, field := range []string{"gasPrice", "maxFeePerGas", "maxPriorityFeePerGas", "chainId", "accessList",
-			"feePayer", "feePayerSignatures", "authorizationList"} {
-			out[field] = notCarried(field)
-		}
+		s.markNotCarried("Transaction", out)
 		return out
 	}
 	out["nonce"] = fmt.Sprintf("%d", tx.Nonce())

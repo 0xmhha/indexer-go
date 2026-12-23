@@ -265,7 +265,9 @@ func TestAbsentFieldsAnswerErrors(t *testing.T) {
 		{"nullable without a header", `subscription { newBlock { number baseFeePerGas } }`, block,
 			`{"newBlock":{"number":"10","baseFeePerGas":null}}`, "the event does not carry baseFeePerGas; query it"},
 		{"non-null of a transaction", `subscription { newTransaction { value gas } }`, tx, `null`,
-			"Cannot return null for non-nullable field Transaction.gas."},
+			"the event does not carry gas; query it"},
+		{"a field of some chains only", `subscription { newTransaction { value feePayer } }`, tx,
+			`{"newTransaction":{"value":"5","feePayer":null}}`, "the event does not carry feePayer; query it"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newFormatServer(t, false, zap.NewNop())
