@@ -52,3 +52,24 @@ func TestErrorRedactsURLErrorAndKeepsChain(t *testing.T) {
 	plain := errors.New("plain")
 	assert.Equal(t, plain, urlredact.Error(plain))
 }
+
+// TestErrorRedactsNestedURLs: a *url.Error caused by another one (a redirect,
+// a proxy) has both URLs reduced to scheme and host.
+func TestErrorRedactsNestedURLs(t *testing.T) {
+	cause := errors.New("cause")
+	inner := &url.Error{Op: "parse", URL: "http://second.invalid/placeholder-second?q=1", Err: cause}
+	outer := &url.Error{Op: "Post", URL: "http://first.invalid/placeholder-first", Err: fmt.Errorf("redirect: %w", inner)}
+	got := urlredact.Error(fmt.Errorf("call: %w", outer))
+	want := `call: Post "http://first.invalid": redirect: parse "http://second.invalid": cause`
+	if got.Error() != want {
+		t.Errorf("Error() = %q, want %q", got.Error(), want)
+	}
+	if !errors.Is(got, cause) {
+		t.Error("cause not reachable")
+	}
+	for err := got; err != nil; err = errors.Unwrap(err) {
+		if strings.Contains(err.Error(), "placeholder") {
+			t.Errorf("chain keeps a path: %q", err)
+		}
+	}
+}

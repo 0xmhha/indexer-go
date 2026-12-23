@@ -22,8 +22,9 @@ func URL(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// Error returns err with the URL of its first *url.Error replaced by URL's
-// result, in the message and in the wrapped *url.Error. The cause of that
+// Error returns err with the URL of its first *url.Error, and of the
+// *url.Errors that one was caused by, replaced by URL's result, in the message
+// and in the wrapped *url.Error. The cause of the innermost
 // *url.Error stays reachable through errors.Is and errors.As. Errors without
 // a *url.Error, and nil, are returned unchanged. Wrappers around the
 // *url.Error contribute their text but are not kept in the chain.
@@ -33,8 +34,8 @@ func Error(err error) error {
 		return err
 	}
 	redacted := URL(ue.URL)
-	clean := &url.Error{Op: ue.Op, URL: redacted, Err: ue.Err}
-	msg := err.Error()
+	clean := &url.Error{Op: ue.Op, URL: redacted, Err: Error(ue.Err)}
+	msg := strings.ReplaceAll(err.Error(), ue.Error(), clean.Error())
 	if ue.URL != "" {
 		msg = strings.ReplaceAll(msg, ue.URL, redacted)
 	}
