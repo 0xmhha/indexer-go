@@ -26,6 +26,7 @@ GET /playground
 POST /rpc
 GET /subscribers
 * /v1/*
+POST /v1/auth/ws-ticket
 GET /v1/subscriptions/stream
 GET /version
 GET /ws
@@ -70,6 +71,7 @@ GET /health
 * /metrics
 GET /subscribers
 * /v1/*
+POST /v1/auth/ws-ticket
 GET /v1/subscriptions/stream
 GET /version
 == single custom paths
@@ -153,6 +155,7 @@ GET /health
 * /metrics
 GET /playground
 GET /subscribers
+POST /v1/auth/ws-ticket
 GET /v1/subscriptions/stream
 GET /version
 GET /ws
@@ -181,6 +184,7 @@ GET /chains/{id}/v1/subscriptions/stream
 GET /health
 * /metrics
 GET /subscribers
+POST /v1/auth/ws-ticket
 GET /version
 GET /ws
 == multi custom paths
@@ -203,6 +207,7 @@ GET /chains/{id}/v1/subscriptions/stream
 GET /health
 * /metrics
 GET /subscribers
+POST /v1/auth/ws-ticket
 GET /version
 GET /ws
 == multi only jsonrpc
@@ -231,6 +236,7 @@ GET /chains/{id}/v1/subscriptions/stream
 GET /health
 * /metrics
 GET /subscribers
+POST /v1/auth/ws-ticket
 GET /version
 GET /ws
 == multi health only
