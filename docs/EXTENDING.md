@@ -95,6 +95,7 @@ func init() {
 - PostgreSQL 실행 수집의 query는 공개 generation의 read snapshot 안에서 처리한다. GraphQL mutation과 `jsonrpc.RegisterMutationMethod(name, fn)`로 등록한 쓰기는 이 읽기 전용 transaction에서 제외한다. 기존 `jsonrpc.RegisterMethod`는 query 등록이며, DB에 쓰는 확장은 mutation으로 선언해야 한다. 일반 RPC 수집 모드의 읽기/쓰기 동작은 유지한다. GraphQL 확장의 query 필드는 이 snapshot 안에서 실행되므로 resolver에서 노드 RPC를 호출하지 않는다.
 - 등록형 GET/HEAD route도 요청 단위 snapshot을 사용한다. 장시간 event/file stream은 `api.Route{Streaming: true, ...}`로 선언하여 연결 전체가 read transaction을 보유하지 않게 한다. stream에서 DB 조회가 필요하면 짧은 작업별로 `port.WithQuerySnapshot`을 사용한다. rewrite/restore 중에는 재시도 오류를 그대로 전달하고 임의0·없음으로 바꾸지 않는다.
 - `fetch.IndexingOf(ctx, store)`: 색인한 블록, live loop가 마지막으로 본 노드의 목표 블록(finality 정책 기준), 그 차이(`Lag`). "아직 색인 전"과 "색인이 늦음"을 구분할 때 쓴다(예제의 503 `RPC_STALE`). API 전용 프로세스(`node.role api`)에서는 `Polled`가 false다.
+- `model.ExtCodec.JSON`(`*model.ExtJSON`): 모델 확장의 v2 JSON 형식이며 반드시 지정한다. 없으면 `RegisterExtCodec`이 panic한다. 일부러 아무것도 보이지 않는 확장은 `model.NoJSON()`을 쓴다. 최상위에 쓸 이름을 `Names`에 선언하고, `Encode`가 최상위 필드와 `extensions.<키 이름>`에 들어갈 값을 돌려준다. 표준 필드 이름이나 다른 확장이 선언한 이름을 선언하면 등록이 panic한다. JSON으로 `null`인 값은 뺀다. UTF-8이 아니거나 object key가 겹치는 값은 인코딩 오류다. 아직 이 인코딩을 쓰는 API는 없다.
 
 ## 5. 시험
 

@@ -11,6 +11,25 @@ D29에서 정한 이름이다. v1 이름 79개 전부의 v2 이름을 적었다.
 - 대상만 다른 v1 메서드는 하나로 합친다. 서로 배타적인 선택자는 정확히 하나만 받고, 둘 이상이거나 없으면 `-32602`다. `idx_listSetCodeTransactions`와 `wbft_getEpoch`는 선택자를 생략하면 최신을 뜻한다.
 - 한 번 공개한 이름은 v2 안에서 없애거나 뜻을 바꾸지 않는다.
 
+## v2 JSON 형식
+
+블록, 트랜잭션, receipt, 로그는 `pkg/core/model/jsonv2`가 만든다. `eth_*`, `idx_*`, 알림 본문 v2가 같은 형식을 쓴다. 공개한 뒤에는 필드를 더하는 것만 할 수 있다.
+
+- 이름과 형식은 Ethereum 실행 JSON-RPC 명세를 따른다. 수량은 앞의 0이 없는 0x 16진수, 블록 `nonce`는 8바이트, `logsBloom`은 256바이트, 데이터는 0x 16진수, 주소는 소문자다. 필드 순서는 고정이다.
+- `type`은 체인의 타입이고(StableNet fee delegation은 `0x16`), `hash`는 모델 hash다. go-ethereum 타입으로 다시 계산하지 않는다.
+- 항상 있는 필드: 트랜잭션 `to`와 receipt `contractAddress`(없으면 `null`), `transactions`, `uncles`, `logs`, `topics`(빈 배열), typed 트랜잭션의 `accessList`(빈 배열), 로그의 `removed`.
+- 그 밖의 선택 필드는 값이 있을 때만 쓴다. 모르는 값을 0으로 쓰지 않는다. `size`가 0이면 뺀다. `totalDifficulty`는 저장하지 않으므로 쓰지 않는다.
+- 타입을 해석하지 못한 트랜잭션(opaque)은 `accessList`와 `yParity`를 쓰지 않는다. 읽지 않은 값이기 때문이다.
+- receipt의 `from`, `to`는 그 트랜잭션에서 가져온다. 트랜잭션의 블록 hash, 번호, index는 블록에서 가져온다.
+- 타입 0과 1의 `gasPrice`는 서명한 값이다. 실제 지불한 가격은 receipt의 `effectiveGasPrice`다.
+- 나머지 타입에서 채굴된 트랜잭션의 `gasPrice`는 receipt의 `effectiveGasPrice`다. receipt를 주지 않거나 그 값이 없으면 `gasPrice`를 뺀다. 지불 가격을 모르고, 체인마다 계산이 London 식과 다를 수 있기 때문이다. 따라서 `eth_*` 메서드는 항상 receipt를 함께 줘야 한다.
+- 블록에 들어가지 않은(pending) 트랜잭션은 `blockHash`, `blockNumber`, `transactionIndex`가 `null`이고, fee market 타입의 `gasPrice`는 `maxFeePerGas`다. go-ethereum의 응답과 같다.
+- 로그에는 지금 `blockTimestamp`가 없다. 이름은 예약해 두었다.
+- Byzantium 이전 receipt의 `root`는 모델에 없다. 모델이 갖게 되면 그런 receipt는 `status` 대신 `root`를 쓴다.
+- StableNet의 `feePayer`, `fv`, `fr`, `fs`와 `blockAccessListHash`, `slotNumber`는 최상위에 쓴다. 그 밖의 확장 값은 `extensions.<확장 키 이름>`에 쓴다. 지금은 `extensions."stablenet.fee_delegation"`의 `senderTransactionHash`, `feePayerInvalid`뿐이다.
+- `feePayer`는 gas를 지불한 계정이다. 선언한 fee payer가 없으면 sender다. 트랜잭션에 fee payer 서명이 없으면(`fv`, `fr`, `fs`가 모두 0) 세 필드를 뺀다.
+- `senderTransactionHash`는 sender의 내부 EIP-1559 트랜잭션 hash다. 서명까지 포함한 값이며 sender가 서명한 hash가 아니다.
+
 ## 표
 
 | v1 | v2 | 합친 파라미터 | 핵심 |

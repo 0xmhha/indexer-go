@@ -92,7 +92,7 @@
 - [x] 선행: 질문 2, 4가 정해졌다(D27, D29).
 - [ ] RED: `eth_chainId` 등이 `-32601`.
 - [x] 이름표를 정했다([method-names-v2.md](method-names-v2.md)).
-- [ ] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다.
+- [x] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다. (패키지 `pkg/core/model/jsonv2`와 시험만 만들었다. `internal/notifications`와 `pkg/api/jsonrpc`는 아직 쓰지 않는다. `progress-7a.md`)
 - [ ] 핵심 메서드: `idx_getLatestHeight`, `idx_getBlock`, `idx_getTransaction`, `idx_getReceipt`, `idx_listTransactions`(`after`, `nextCursor`).
 - [ ] `rpc_modules`.
 - [ ] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다.

@@ -125,6 +125,7 @@ func TestExtensions(t *testing.T) {
 	model.RegisterExtCodec(stored, model.ExtCodec{
 		Encode: func(v any) ([]byte, error) { return []byte(v.(string)), nil },
 		Decode: func(b []byte) (any, error) { return string(b), nil },
+		JSON:   model.NoJSON(),
 	})
 
 	r := &model.Receipt{}
@@ -141,7 +142,7 @@ func TestExtensions(t *testing.T) {
 	require.ErrorIs(t, err, model.ErrUnknownExtension, "an extension that cannot be stored must not be dropped silently")
 
 	require.Panics(t, func() {
-		model.RegisterExtCodec(model.NewExtKey("model_test.stored"), model.ExtCodec{})
+		model.RegisterExtCodec(model.NewExtKey("model_test.stored"), model.ExtCodec{JSON: model.NoJSON()})
 	})
 }
 

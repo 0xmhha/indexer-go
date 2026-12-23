@@ -47,10 +47,14 @@ func (e *Extensions) Set(k *ExtKey, v any) {
 	(*e)[k] = v
 }
 
-// ExtCodec converts one extension value to and from bytes for storage.
+// ExtCodec converts one extension value to and from bytes for storage, and
+// describes its JSON form.
 type ExtCodec struct {
 	Encode func(v any) ([]byte, error)
 	Decode func(data []byte) (any, error)
+	// JSON is the public JSON form and is required; an extension that shows
+	// nothing says so with NoJSON.
+	JSON *ExtJSON
 }
 
 var (
@@ -60,13 +64,16 @@ var (
 
 // RegisterExtCodec makes values under k storable. The key's name is written
 // with the value, so it must be unique and must not change once data is
-// stored. It panics if another key already uses the name.
+// stored. It panics if another key already uses the name, if c has no JSON
+// form, or if that form declares a standard name or one another extension
+// declares.
 func RegisterExtCodec(k *ExtKey, c ExtCodec) {
 	extKeysMu.Lock()
 	defer extKeysMu.Unlock()
 	if other, ok := extKeys[k.name]; ok && other != k {
 		panic(fmt.Sprintf("model: extension name %q registered twice", k.name))
 	}
+	checkExtJSON(k, c.JSON)
 	k.codec = &c
 	extKeys[k.name] = k
 }
