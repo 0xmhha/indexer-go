@@ -9,6 +9,7 @@
 | `eventTypes`를 쓰는 곳이 없었다 | 레코드에 적용한다 |
 | 설정 목록의 `offset`이 필터에 맞지 않는 설정도 셌다 | 필터에 맞는 설정만 센다 |
 | 음수 `offset`이 오류를 냈다 | 0으로 읽는다. 다른 목록과 같다 |
+| 아주 큰 `limit`에 `offset`을 더하면 정수 범위를 넘어 기본값 100개까지만 읽었다 | 더한 값을 최댓값에서 멈춘다 |
 
 GraphQL과 JSON-RPC(`notification_getSettings`, `notification_list`)가 같은 코드를 쓴다.
 
@@ -18,4 +19,10 @@ GraphQL과 JSON-RPC(`notification_getSettings`, `notification_list`)가 같은 �
 
 ## RED
 
-`list_paging_test.go`의 세 테스트가 수정 전에 모두 실패했다. 저장소는 key 순서가 있는 Pebble을 쓴다.
+`list_paging_test.go`의 네 테스트가 수정 전에 모두 실패했다. 저장소는 key 순서가 있는 Pebble을 쓴다.
+
+## 리뷰
+
+독립 리뷰가 필터, 페이지, 상태 갱신의 조합을 전수로 비교했고 새 결함을 찾지 못했다. 리뷰에서 나온 `limit` 넘침과 빠진 음수 `offset` 테스트를 더했다.
+
+JSON-RPC의 `eventTypes`는 저장된 값(`block`, `transaction` 등)과 비교한다. `BLOCK`처럼 GraphQL enum 이름을 보내면 빈 목록을 받는다.

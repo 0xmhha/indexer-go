@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -111,6 +112,32 @@ func TestNotificationListAppliesEveryFilter(t *testing.T) {
 			first := list(NotificationsFilter{Status: statuses[:2], Limit: 5})
 			rest := list(NotificationsFilter{Status: statuses[:2], Limit: 5, Offset: 5})
 			assert.Len(t, append(first, rest...), 8, name)
+		}
+	}
+}
+
+// TestExtremePagesOfOneSetting: page values at the ends of their range read
+// what the store holds, of a setting with more notifications than the default
+// limit.
+func TestExtremePagesOfOneSetting(t *testing.T) {
+	ctx := context.Background()
+	svc := listService(t, 1).(*NotificationService)
+	const stored = 150 // listService stores one
+	for i := range stored - 1 {
+		require.NoError(t, svc.storage.SaveNotification(ctx, &Notification{
+			ID: fmt.Sprintf("m%03d", i), SettingID: "s00", Status: DeliveryStatusSent, CreatedAt: time.Unix(int64(1000+i), 0),
+		}))
+	}
+	for _, caller := range []string{"alice", "ops"} {
+		for _, c := range []struct{ offset, limit, want int }{
+			{1, math.MaxInt, stored - 1},
+			{math.MaxInt, math.MaxInt, 0},
+			{-20, 30, 30},
+			{math.MinInt, 30, 30},
+		} {
+			got, err := ForCaller(svc, caller).ListNotifications(ctx, &NotificationsFilter{SettingID: "s00", Offset: c.offset, Limit: c.limit})
+			require.NoError(t, err)
+			assert.Len(t, got, c.want, "%s offset %d limit %d", caller, c.offset, c.limit)
 		}
 	}
 }
