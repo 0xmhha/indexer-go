@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"math/big"
-	"strconv"
 
 	"github.com/ethereum/go-ethereum/common"
 	gql "github.com/graphql-go/graphql"
@@ -200,26 +199,27 @@ func (s *Schema) resolveProposals(p gql.ResolveParams) (interface{}, error) {
 		filter = map[string]interface{}{}
 	}
 
-	// Parse contract (optional - if not provided, queries all contracts)
-	contract := common.Address{} // Zero address queries all contracts
-	contractStr := ""
+	// Only an omitted contract selects every contract; a given value,
+	// readable or not, selects the address it parses to.
+	query := sc.ProposalFilter{}
+	contractStr := "all"
 	if contractVal, ok := filter["contract"].(string); ok {
 		contractStr = contractVal
-		contract = common.HexToAddress(contractStr)
+		contract := common.HexToAddress(contractVal)
+		query.Contract = &contract
 	}
 
-	// Parse status (optional)
-	status := sc.ProposalStatusNone
+	// An omitted status selects every status.
+	status := sc.ProposalStatusAll
 	if statusStr, ok := filter["status"].(string); ok {
 		status = parseProposalStatusEnum(statusStr)
 	}
 
-	// Parse proposer (optional) - will be filtered client-side
-	var proposer common.Address
-	var hasProposerFilter bool
+	query.Status = status
+
 	if proposerStr, ok := filter["proposer"].(string); ok && proposerStr != "" {
-		proposer = common.HexToAddress(proposerStr)
-		hasProposerFilter = true
+		proposer := common.HexToAddress(proposerStr)
+		query.Proposer = &proposer
 	}
 
 	// Get pagination parameters
@@ -243,24 +243,22 @@ func (s *Schema) resolveProposals(p gql.ResolveParams) (interface{}, error) {
 		return nil, fmt.Errorf("storage does not implement SystemContractReader")
 	}
 
-	proposals, err := reader.GetProposals(ctx, contract, status, limit, offset)
+	// One row past the page tells whether a further match exists.
+	proposals, err := reader.GetProposals(ctx, query, limit+1, offset)
 	if err != nil {
-		logContract := contractStr
-		if logContract == "" {
-			logContract = "all"
-		}
 		s.logger.Error("failed to get proposals",
-			zap.String("contract", logContract),
+			zap.String("contract", contractStr),
 			zap.Error(err))
 		return nil, err
 	}
 
+	hasNextPage := len(proposals) > limit
+	if hasNextPage {
+		proposals = proposals[:limit]
+	}
+
 	var nodes []map[string]interface{}
 	for _, proposal := range proposals {
-		// Apply proposer filter if specified
-		if hasProposerFilter && proposal.Proposer != proposer {
-			continue
-		}
 		nodes = append(nodes, s.proposalToMap(proposal))
 	}
 
@@ -268,7 +266,7 @@ func (s *Schema) resolveProposals(p gql.ResolveParams) (interface{}, error) {
 		"nodes":      nodes,
 		"totalCount": len(nodes),
 		"pageInfo": map[string]interface{}{
-			"hasNextPage":     len(nodes) >= limit,
+			"hasNextPage":     hasNextPage,
 			"hasPreviousPage": offset > 0,
 			"startCursor":     nil,
 			"endCursor":       nil,
@@ -456,16 +454,7 @@ func (s *Schema) resolveMintEvents(p gql.ResolveParams) (interface{}, error) {
 		return nil, fmt.Errorf("invalid filter")
 	}
 
-	// Parse block range
-	var fromBlock, toBlock uint64
-	if fb, ok := filter["fromBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(fb, 10, 64)
-		fromBlock = parsed
-	}
-	if tb, ok := filter["toBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(tb, 10, 64)
-		toBlock = parsed
-	}
+	fromBlock, toBlock := filterBlockRange(filter)
 
 	// Parse optional minter address (support both 'minter' and 'address' fields)
 	var minter common.Address
@@ -529,16 +518,7 @@ func (s *Schema) resolveBurnEvents(p gql.ResolveParams) (interface{}, error) {
 		return nil, fmt.Errorf("invalid filter")
 	}
 
-	// Parse block range
-	var fromBlock, toBlock uint64
-	if fb, ok := filter["fromBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(fb, 10, 64)
-		fromBlock = parsed
-	}
-	if tb, ok := filter["toBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(tb, 10, 64)
-		toBlock = parsed
-	}
+	fromBlock, toBlock := filterBlockRange(filter)
 
 	// Parse optional burner address (support both 'burner' and 'address' fields)
 	var burner common.Address
@@ -660,16 +640,7 @@ func (s *Schema) resolveGasTipHistory(p gql.ResolveParams) (interface{}, error) 
 		return nil, fmt.Errorf("invalid filter")
 	}
 
-	// Parse block range
-	var fromBlock, toBlock uint64
-	if fb, ok := filter["fromBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(fb, 10, 64)
-		fromBlock = parsed
-	}
-	if tb, ok := filter["toBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(tb, 10, 64)
-		toBlock = parsed
-	}
+	fromBlock, toBlock := filterBlockRange(filter)
 
 	reader := s.storage
 	if reader == nil {
@@ -786,19 +757,10 @@ func (s *Schema) resolveDepositMintProposals(p gql.ResolveParams) (interface{}, 
 		return nil, fmt.Errorf("invalid filter")
 	}
 
-	// Parse block range
-	var fromBlock, toBlock uint64
-	if fb, ok := filter["fromBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(fb, 10, 64)
-		fromBlock = parsed
-	}
-	if tb, ok := filter["toBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(tb, 10, 64)
-		toBlock = parsed
-	}
+	fromBlock, toBlock := filterBlockRange(filter)
 
-	// Parse optional status filter
-	status := sc.ProposalStatusNone
+	// An omitted status selects every status.
+	status := sc.ProposalStatusAll
 	if statusStr, ok := filter["status"].(string); ok && statusStr != "" {
 		status = parseProposalStatusEnum(statusStr)
 	}
@@ -833,16 +795,7 @@ func (s *Schema) resolveMinterConfigHistory(p gql.ResolveParams) (interface{}, e
 		return nil, fmt.Errorf("invalid filter")
 	}
 
-	// Parse block range
-	var fromBlock, toBlock uint64
-	if fb, ok := filter["fromBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(fb, 10, 64)
-		fromBlock = parsed
-	}
-	if tb, ok := filter["toBlock"].(string); ok {
-		parsed, _ := strconv.ParseUint(tb, 10, 64)
-		toBlock = parsed
-	}
+	fromBlock, toBlock := filterBlockRange(filter)
 
 	reader := s.storage
 	if reader == nil {
@@ -1009,6 +962,7 @@ func (s *Schema) depositMintProposalToMap(proposal *sc.DepositMintProposal) map[
 		"proposalId":      proposal.ProposalID.String(),
 		"requester":       proposal.Requester.Hex(),
 		"beneficiary":     proposal.Beneficiary.Hex(),
+		"to":              proposal.Beneficiary.Hex(),
 		"amount":          proposal.Amount.String(),
 		"depositId":       proposal.DepositID,
 		"bankReference":   proposal.BankReference,

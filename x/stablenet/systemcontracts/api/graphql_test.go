@@ -76,7 +76,7 @@ func (m *richMock) GetTotalSupply(_ context.Context) (*big.Int, error) {
 	return big.NewInt(99999999), nil
 }
 
-func (m *richMock) GetProposals(_ context.Context, _ common.Address, _ sc.ProposalStatus, _, _ int) ([]*sc.Proposal, error) {
+func (m *richMock) GetProposals(_ context.Context, _ sc.ProposalFilter, _, _ int) ([]*sc.Proposal, error) {
 	executed := uint64(1700000100)
 	return []*sc.Proposal{
 		{
