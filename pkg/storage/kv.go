@@ -2,18 +2,22 @@ package storage
 
 import (
 	"context"
+	"io"
 
 	"github.com/cockroachdb/pebble"
 )
 
-// kvStore is the subset of *pebble.DB and *pebble.Batch that PebbleStorage
-// reads and writes through. Routing every access through kv(ctx) lets a
-// caller bind a block transaction (an indexed batch) to ctx so that all
-// writes made while indexing one block commit atomically, and reads in the
-// same block see those writes.
+// kvStore is what PebbleStorage reads and writes through, over the database or
+// a batch. Routing every access through kv(ctx) lets a caller bind a block
+// transaction (an indexed batch) to ctx so that all writes made while indexing
+// one block commit atomically, and reads in the same block see those writes.
+// It is also where the driver's errors are marked (failure.go).
 type kvStore interface {
-	pebble.Reader
-	pebble.Writer
+	Get(key []byte) ([]byte, io.Closer, error)
+	NewIter(o *pebble.IterOptions) (kvIter, error)
+	Set(key, value []byte, o *pebble.WriteOptions) error
+	Delete(key []byte, o *pebble.WriteOptions) error
+	DeleteRange(start, end []byte, o *pebble.WriteOptions) error
 }
 
 // blockTxKey is the context key under which a block transaction is bound.
@@ -30,9 +34,9 @@ type blockTxBinding struct {
 // the block transaction bound to ctx by this storage instance, or the DB.
 func (s *PebbleStorage) kv(ctx context.Context) kvStore {
 	if b := s.boundBatch(ctx); b != nil {
-		return b
+		return kvBatch{b}
 	}
-	return s.db
+	return kvDB{s.db}
 }
 
 func (s *PebbleStorage) boundBatch(ctx context.Context) *pebble.Batch {
@@ -45,6 +49,9 @@ func (s *PebbleStorage) boundBatch(ctx context.Context) *pebble.Batch {
 	return nil
 }
 
+// kvDB returns the store over the database itself, whatever ctx is bound to.
+func (s *PebbleStorage) kvDB() kvDB { return kvDB{s.db} }
+
 // newBatch returns a write batch for a single storage method. Commit it with
 // commitBatch so that it joins the bound block transaction when there is one.
 func (s *PebbleStorage) newBatch(ctx context.Context) *pebble.Batch {
@@ -56,9 +63,9 @@ func (s *PebbleStorage) newBatch(ctx context.Context) *pebble.Batch {
 // when the block commits. In both cases the caller still closes b.
 func (s *PebbleStorage) commitBatch(ctx context.Context, b *pebble.Batch, opts *pebble.WriteOptions) error {
 	if outer := s.boundBatch(ctx); outer != nil {
-		return outer.Apply(b, nil)
+		return failed(outer.Apply(b, nil))
 	}
-	return b.Commit(opts)
+	return failed(b.Commit(opts))
 }
 
 // newBatchCtx returns a Batch wrapper whose Commit goes through commitBatch

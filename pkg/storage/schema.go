@@ -10,6 +10,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -257,7 +258,7 @@ func EncodeUint64(n uint64) []byte {
 // DecodeUint64 decodes bytes to uint64 in big-endian format
 func DecodeUint64(data []byte) (uint64, error) {
 	if len(data) != 8 {
-		return 0, fmt.Errorf("invalid uint64 data length: %d", len(data))
+		return 0, &model.DecodeError{Err: fmt.Errorf("invalid uint64 data length: %d", len(data))}
 	}
 	return binary.BigEndian.Uint64(data), nil
 }

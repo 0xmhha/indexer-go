@@ -294,7 +294,7 @@ func (s *PebbleStorage) deleteStaleLogIndexes(ctx context.Context, batch *pebble
 		}
 	}
 	for _, key := range logIndexKeys(prev) {
-		if err := batch.batch.Delete(key, nil); err != nil {
+		if err := failed(batch.batch.Delete(key, nil)); err != nil {
 			return fmt.Errorf("failed to delete stale log index: %w", err)
 		}
 	}
@@ -324,45 +324,45 @@ func (s *PebbleStorage) indexLogToBatch(ctx context.Context, batch *pebbleBatch,
 
 	// Store log data
 	logKey := LogKey(log.BlockNumber, log.TxIndex, log.Index)
-	if err := batch.batch.Set(logKey, encoded, nil); err != nil {
+	if err := failed(batch.batch.Set(logKey, encoded, nil)); err != nil {
 		return fmt.Errorf("failed to store log data: %w", err)
 	}
 
 	// Index by contract address
 	addrKey := LogAddressIndexKey(log.Address, log.BlockNumber, log.TxIndex, log.Index)
-	if err := batch.batch.Set(addrKey, []byte{1}, nil); err != nil {
+	if err := failed(batch.batch.Set(addrKey, []byte{1}, nil)); err != nil {
 		return fmt.Errorf("failed to store address index: %w", err)
 	}
 
 	// Index by topics
 	if len(log.Topics) > 0 {
 		topic0Key := LogTopic0IndexKey(log.Topics[0], log.BlockNumber, log.TxIndex, log.Index)
-		if err := batch.batch.Set(topic0Key, []byte{1}, nil); err != nil {
+		if err := failed(batch.batch.Set(topic0Key, []byte{1}, nil)); err != nil {
 			return fmt.Errorf("failed to store topic0 index: %w", err)
 		}
 	}
 	if len(log.Topics) > 1 {
 		topic1Key := LogTopic1IndexKey(log.Topics[1], log.BlockNumber, log.TxIndex, log.Index)
-		if err := batch.batch.Set(topic1Key, []byte{1}, nil); err != nil {
+		if err := failed(batch.batch.Set(topic1Key, []byte{1}, nil)); err != nil {
 			return fmt.Errorf("failed to store topic1 index: %w", err)
 		}
 	}
 	if len(log.Topics) > 2 {
 		topic2Key := LogTopic2IndexKey(log.Topics[2], log.BlockNumber, log.TxIndex, log.Index)
-		if err := batch.batch.Set(topic2Key, []byte{1}, nil); err != nil {
+		if err := failed(batch.batch.Set(topic2Key, []byte{1}, nil)); err != nil {
 			return fmt.Errorf("failed to store topic2 index: %w", err)
 		}
 	}
 	if len(log.Topics) > 3 {
 		topic3Key := LogTopic3IndexKey(log.Topics[3], log.BlockNumber, log.TxIndex, log.Index)
-		if err := batch.batch.Set(topic3Key, []byte{1}, nil); err != nil {
+		if err := failed(batch.batch.Set(topic3Key, []byte{1}, nil)); err != nil {
 			return fmt.Errorf("failed to store topic3 index: %w", err)
 		}
 	}
 
 	// Index by block
 	blockKey := LogBlockIndexKey(log.BlockNumber, log.TxIndex, log.Index)
-	if err := batch.batch.Set(blockKey, []byte{1}, nil); err != nil {
+	if err := failed(batch.batch.Set(blockKey, []byte{1}, nil)); err != nil {
 		return fmt.Errorf("failed to store block index: %w", err)
 	}
 

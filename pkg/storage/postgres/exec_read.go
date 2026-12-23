@@ -47,7 +47,7 @@ func (s *ExecutionRepo) ReadSnapshot(ctx context.Context, read func(context.Cont
 		return err
 	}
 	defer connRelease()
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := markTx(conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}))
 	if err != nil {
 		return err
 	}

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/stream"
 	"github.com/ethereum/go-ethereum/common"
@@ -864,7 +865,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		eventType = events.EventTypeTransaction
 		filter, err = buildTransactionFilter(sub.Variables["filter"])
 		if err != nil {
-			c.sendError(id, err.Error())
+			c.sendFailure(id, err)
 			return
 		}
 	case "newPendingTransactions":
@@ -873,7 +874,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		eventType = events.EventTypeLog
 		filter, err = buildLogFilter(sub.Variables["filter"])
 		if err != nil {
-			c.sendError(id, err.Error())
+			c.sendFailure(id, err)
 			return
 		}
 	case "chainConfig":
@@ -892,7 +893,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		if spec.Filter != nil {
 			filter, err = spec.Filter(sub.Variables)
 			if err != nil {
-				c.sendError(id, err.Error())
+				c.sendFailure(id, err)
 				return
 			}
 		}
@@ -938,6 +939,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 			case errors.Is(err, stream.ErrNoOutbox):
 				c.sendErrorCode(id, "resuming from a sequence is not supported: events are not kept (eventbus.outbox)", "RESUME_UNSUPPORTED", nil)
 			default:
+				c.logger.Error("failed to create subscription", zap.String("id", id), zap.Error(publicerror.Log(err)))
 				c.sendError(id, "failed to create subscription")
 			}
 			return
@@ -1559,6 +1561,14 @@ func (c *subscriptionClient) sendError(id string, errMsg string) {
 		Type:    "error",
 		Payload: payload,
 	})
+}
+
+// sendFailure sends what the client may read of err.
+func (c *subscriptionClient) sendFailure(id string, err error) {
+	if !publicerror.Allowed(err) {
+		c.logger.Error("subscription failed", zap.String("id", id), zap.Error(publicerror.Log(err)))
+	}
+	c.sendError(id, publicerror.Text(err))
 }
 
 // sendErrorCode sends an error message with extensions.code (and further

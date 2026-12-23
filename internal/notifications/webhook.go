@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // WebhookHandler handles webhook notification delivery.
@@ -59,7 +61,7 @@ func (h *WebhookHandler) Validate(setting *NotificationSetting) error {
 	}
 	parsedURL, err := url.Parse(setting.Destination.WebhookURL)
 	if err != nil {
-		return fmt.Errorf("invalid webhook URL: %w", err)
+		return fmt.Errorf("invalid webhook URL: %w", publicerror.Input(err))
 	}
 
 	if err := validateWebhookHeaders(setting.Destination.WebhookHeaders, h.config.SignatureHeader); err != nil {
@@ -112,7 +114,7 @@ func (h *WebhookHandler) Deliver(ctx context.Context, notification *Notification
 		result.Success = false
 		result.Error = fmt.Sprintf("failed to create request: %v", err)
 		result.Duration = time.Since(start).Milliseconds()
-		return result, err
+		return result, publicerror.Input(err)
 	}
 
 	// Set headers
@@ -137,6 +139,7 @@ func (h *WebhookHandler) Deliver(ctx context.Context, notification *Notification
 	// Send request
 	resp, err := h.client.Do(req)
 	if err != nil {
+		err = unanswered(err)
 		result.Success = false
 		result.Error = fmt.Sprintf("request failed: %v", err)
 		result.Duration = time.Since(start).Milliseconds()

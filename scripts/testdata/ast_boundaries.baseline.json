@@ -331,7 +331,7 @@
     "allowed": []
   },
   "unmapped": {
-    "count": 69,
+    "count": 68,
     "packages": [
       "internal/abi",
       "internal/api/etherscan",
@@ -379,7 +379,6 @@
       "internal/source/replay",
       "internal/storage/history",
       "internal/token",
-      "internal/urlredact",
       "internal/userop",
       "internal/verifier",
       "internal/vmobserve",

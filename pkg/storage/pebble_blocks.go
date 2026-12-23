@@ -55,7 +55,7 @@ func (s *PebbleStorage) Sync() error {
 	if err := s.ensureNotClosed(); err != nil {
 		return err
 	}
-	return s.db.Flush()
+	return failed(s.db.Flush())
 }
 
 // DeleteBlock removes a block

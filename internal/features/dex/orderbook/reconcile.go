@@ -15,6 +15,8 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 var reconciliations = promauto.NewCounterVec(prometheus.CounterOpts{
@@ -121,7 +123,8 @@ func (s *Service) compare(ctx context.Context, b *Book) *Reconciliation {
 			r.Mismatches, err = c.compareOrders(b)
 		}
 		if err != nil {
-			r.Err = err.Error()
+			r.Err = publicerror.Text(err)
+			s.logger.Debug("Order book comparison failed", zap.String("market", m.Key.Address.Hex()), zap.Error(publicerror.Log(err)))
 		}
 	}
 	switch {

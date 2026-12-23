@@ -82,11 +82,11 @@ func (tx *BlockTx) writeUndo() error {
 	if err != nil {
 		return err
 	}
-	if err := tx.batch.Set(UndoKey(h), enc, nil); err != nil {
+	if err := failed(tx.batch.Set(UndoKey(h), enc, nil)); err != nil {
 		return err
 	}
 	if h >= UndoWindow {
-		if err := tx.batch.Delete(UndoKey(h-UndoWindow), nil); err != nil {
+		if err := failed(tx.batch.Delete(UndoKey(h-UndoWindow), nil)); err != nil {
 			return err
 		}
 	}
@@ -135,15 +135,15 @@ func (s *PebbleStorage) undoBlock(ctx context.Context, h uint64, reorg *port.Reo
 	for i := len(rec.Entries) - 1; i >= 0; i-- {
 		e := rec.Entries[i]
 		if e.Existed {
-			err = tx.batch.Set(e.Key, e.Prev, nil)
+			err = failed(tx.batch.Set(e.Key, e.Prev, nil))
 		} else {
-			err = tx.batch.Delete(e.Key, nil)
+			err = failed(tx.batch.Delete(e.Key, nil))
 		}
 		if err != nil {
 			return nil, err
 		}
 	}
-	if err := tx.batch.Delete(UndoKey(h), nil); err != nil {
+	if err := failed(tx.batch.Delete(UndoKey(h), nil)); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -201,7 +201,7 @@ const parallelUndoMin = 256
 // reads the database, not the batch, which already holds this block's write.
 func (tx *BlockTx) readPrevious(entries []undoEntry) error {
 	read := func(e *undoEntry) error {
-		prev, closer, err := tx.s.db.Get(e.Key)
+		prev, closer, err := get(tx.s.db, e.Key)
 		switch {
 		case err == nil:
 			e.Existed, e.Prev = true, append([]byte(nil), prev...)

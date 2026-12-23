@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // ContractRegistration represents a registered contract
@@ -69,12 +71,12 @@ func (s *ContractRegistrationService) RegisterContract(ctx context.Context, inpu
 	// Validate ABI JSON
 	var abiData []interface{}
 	if err := json.Unmarshal([]byte(input.ABI), &abiData); err != nil {
-		return nil, fmt.Errorf("invalid ABI JSON: %w", err)
+		return nil, fmt.Errorf("invalid ABI JSON: %w", publicerror.Input(err))
 	}
 
 	// Register with parser
 	if err := s.parser.RegisterContractABI(address, input.Name, input.ABI); err != nil {
-		return nil, fmt.Errorf("failed to register parser: %w", err)
+		return nil, fmt.Errorf("failed to register parser: %w", publicerror.Input(err))
 	}
 
 	// Get event list

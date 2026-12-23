@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // SlackHandler handles Slack notification delivery.
@@ -58,7 +60,7 @@ func (h *SlackHandler) Validate(setting *NotificationSetting) error {
 	}
 
 	if err := checkDestination(setting.Destination.SlackWebhookURL, h.config.AllowPrivateDestinations); err != nil {
-		return fmt.Errorf("invalid Slack webhook URL: %w", err)
+		return fmt.Errorf("invalid Slack webhook URL: %w", publicerror.Input(err))
 	}
 	return nil
 }
@@ -96,7 +98,7 @@ func (h *SlackHandler) Deliver(ctx context.Context, notification *Notification, 
 		result.Success = false
 		result.Error = fmt.Sprintf("failed to create request: %v", err)
 		result.Duration = time.Since(start).Milliseconds()
-		return result, err
+		return result, publicerror.Input(err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -104,6 +106,7 @@ func (h *SlackHandler) Deliver(ctx context.Context, notification *Notification, 
 	// Send request
 	resp, err := h.client.Do(req)
 	if err != nil {
+		err = unanswered(err)
 		result.Success = false
 		result.Error = fmt.Sprintf("request failed: %v", err)
 		result.Duration = time.Since(start).Milliseconds()

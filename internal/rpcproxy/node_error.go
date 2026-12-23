@@ -25,6 +25,9 @@ func (e *NodeError) Error() string { return nodeFailureText }
 // Unwrap returns the cause.
 func (e *NodeError) Unwrap() error { return e.cause }
 
+// FixedText tells publicerror that Error is what a client reads.
+func (e *NodeError) FixedText() {}
+
 // PublicError returns the error of a node call as it may be answered to a
 // client. Only what is listed here keeps its text: a JSON-RPC error the node
 // answered, not-found, an ended context and the proxy's own refusals. Every

@@ -27,6 +27,9 @@ func (e *CheckError) Error() string { return "failed to check contract verificat
 // Unwrap returns the store's error.
 func (e *CheckError) Unwrap() error { return e.Err }
 
+// FixedText tells publicerror that Error is what a client reads.
+func (e *CheckError) FixedText() {}
+
 // VerifyError says the verifier failed, or the verification was cancelled.
 type VerifyError struct{ Err error }
 
@@ -34,6 +37,9 @@ func (e *VerifyError) Error() string { return "verification failed: " + PublicCa
 
 // Unwrap returns the verifier's error.
 func (e *VerifyError) Unwrap() error { return e.Err }
+
+// FixedText tells publicerror that Error is what a client reads.
+func (e *VerifyError) FixedText() {}
 
 // MismatchError says the verifier answered that the source does not verify.
 type MismatchError struct {
@@ -51,6 +57,9 @@ func (e *MismatchError) Error() string {
 // Unwrap returns the verifier's reason.
 func (e *MismatchError) Unwrap() error { return e.Err }
 
+// FixedText tells publicerror that Error is what a client reads.
+func (e *MismatchError) FixedText() {}
+
 // StoreError says the record of a successful verification was not stored.
 type StoreError struct{ Err error }
 
@@ -58,3 +67,6 @@ func (e *StoreError) Error() string { return "failed to store verification" }
 
 // Unwrap returns the store's error.
 func (e *StoreError) Unwrap() error { return e.Err }
+
+// FixedText tells publicerror that Error is what a client reads.
+func (e *StoreError) FixedText() {}

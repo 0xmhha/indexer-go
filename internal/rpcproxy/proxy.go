@@ -20,6 +20,8 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // Proxy is the main RPC proxy service
@@ -130,7 +132,7 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 			// Use provided ABI
 			contractABI, err = abi.JSON(strings.NewReader(req.ABI))
 			if err != nil {
-				return nil, 0, fmt.Errorf("failed to parse provided ABI: %w", err)
+				return nil, 0, fmt.Errorf("failed to parse provided ABI: %w", publicerror.Input(err))
 			}
 		} else {
 			// Get ABI from storage
@@ -157,20 +159,20 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		var params []interface{}
 		if len(req.Params) > 0 {
 			if err := json.Unmarshal(req.Params, &params); err != nil {
-				return nil, 0, fmt.Errorf("failed to parse parameters: %w", err)
+				return nil, 0, fmt.Errorf("failed to parse parameters: %w", publicerror.Input(err))
 			}
 		}
 
 		// Convert params to correct types based on ABI
 		convertedParams, err := p.convertParams(method.Inputs, params)
 		if err != nil {
-			return nil, 0, fmt.Errorf("failed to convert parameters: %w", err)
+			return nil, 0, fmt.Errorf("failed to convert parameters: %w", publicerror.Input(err))
 		}
 
 		// Pack the call data
 		callData, err := contractABI.Pack(req.MethodName, convertedParams...)
 		if err != nil {
-			return nil, 0, fmt.Errorf("failed to pack call data: %w", err)
+			return nil, 0, fmt.Errorf("failed to pack call data: %w", publicerror.Input(err))
 		}
 
 		// Create call message

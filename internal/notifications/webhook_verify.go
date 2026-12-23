@@ -10,6 +10,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
+
+	"go.uber.org/zap"
 )
 
 // With WebhookConfig.VerifyDestinations, a webhook URL is accepted only
@@ -50,7 +54,7 @@ func (h *WebhookHandler) VerifyDestination(ctx context.Context, setting *Notific
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, setting.Destination.WebhookURL, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("webhook URL: %w", err)
+		return fmt.Errorf("webhook URL: %w", publicerror.Input(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Indexer-Webhook/1.0")
@@ -65,7 +69,8 @@ func (h *WebhookHandler) VerifyDestination(ctx context.Context, setting *Notific
 	}
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("webhook URL did not answer the challenge: %w", err)
+		h.logger.Debug("webhook verification request failed", zap.Error(publicerror.Log(err)))
+		return fmt.Errorf("webhook URL did not answer the challenge: %w", unanswered(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
