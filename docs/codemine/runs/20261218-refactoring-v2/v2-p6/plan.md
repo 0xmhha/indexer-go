@@ -209,16 +209,16 @@ func Register[Req, Res any](r *Registry, s Spec, h func(context.Context, Deps, R
 
 | 항목 | 설계 |
 | --- | --- |
-| 경로 | `/rpc`(기존, 이행기 동안 v1 별칭), `/v1/rpc`, `/v2/rpc`. 멀티체인은 `/chains/{id}/rpc`와 `/chains/{id}/v{N}/rpc`. 헤더 `X-Indexer-Protocol-Version`도 받는다. 경로와 헤더가 다르면 `400`이다. |
-| 기본 경로의 버전 | `/rpc`는 v1이다. 설정으로 v2로 올릴 수 있다. 기본을 v2로 바꾸는 일은 이 문서가 하지 않는다. |
+| 경로 | `/rpc`(기존, v1), `/rpc/v1`, `/rpc/v2`. 멀티체인은 `/chains/{id}/rpc`와 `/chains/{id}/rpc/v{N}`. `JSONRPCPath` 설정을 바꾸면 버전 경로도 그 아래로 간다. 버전 헤더는 두지 않는다(D29). |
+| 기본 경로의 버전 | `/rpc`는 v1이다. 바꾸는 설정은 두지 않는다(D29). |
 | v1 | 지금 동작 그대로다. 번역기가 v1 이름(`getBlock`, `getTxResult` 등)을 v2 `Spec`에 이어 준다. 응답은 현행 바이트를 유지한다. `Deprecation: true`, `Sunset` 헤더(RFC 8594)와 `api_deprecated_method_calls_total{method}` 메트릭을 더한다. 헤더 추가는 호환이다. |
 | v2 | 이름 있는 파라미터만(`ParamStructure: by-name`). 키셋 커서(`after`, `nextCursor`). 응답에 `schemaVersion`, `protocolVersion` 메타. 없는 엔티티는 `result: null`. 오류 코드 표 고정. |
 | 호환 규칙 | v2 안에서는 필드 추가와 선택 인자 추가만 허용한다. 제거와 타입 변경은 v3다. 이를 어기는 변경을 막는 테스트는 OpenRPC 스냅샷 비교다(v2 문서의 이전 스냅샷 대비 제거, 타입 변경을 실패로 본다). |
-| 네임스페이스 | `idx_*`(인덱서), `wbft_*`/`wemix_*`/`stablenet_*`/`beacon_*`(체인 확장), `notify_*`(알림). 현행 이름 전체의 v2 이름 표는 사용자 검토가 필요하다(질문 4). 이 문서는 규칙만 정한다: 이름은 `<namespace>_<camelCaseVerb><Noun>`이고 읽기 메서드는 `get`/`list`/`count`로 시작한다. |
+| 네임스페이스 | `idx_*`(인덱서), `wbft_*`/`wemix_*`/`stablenet_*`/`beacon_*`(체인 확장), `notify_*`(알림). 현행 이름 전체의 v2 이름은 [method-names-v2.md](method-names-v2.md)에 정했다(D29). 이름은 `<namespace>_<camelCaseVerb><Noun>`이고 읽기 메서드는 `get`/`list`/`count`로 시작한다. |
 | 에러 | `-32000 ~ -32099`는 서버 정의 영역이다. 기존 코드(`FilterNotFound`와 `InvalidBlockRange`=`-32000`, `Unauthorized=-32001`, `Forbidden=-32002`, `RateLimited=-32005`, `-32050` 스냅샷 불가, `LimitExceeded=-32060`)를 표에 옮긴다. 새 코드는 표에만 더한다. |
 | `GET /version` | 키 `version`, `name`은 유지(호환). 더하는 키: `buildVersion`, `gitCommit`, `protocolVersions`, `defaultProtocolVersion`, `openrpcVersion`, `graphqlSchemaHash`, `chainProfile`, `enabledFeatures`. 빌드 정보(`cmd/cli`의 `version`, `commit`)는 `pkg/app`을 거쳐 `api.ServerOptions`로 주입한다(`pkg/api`가 `cmd`를 import하지 않는다). 멀티체인에서는 체인별 `chainProfile`, `enabledFeatures`를 `/chains/{id}/version`으로 준다. |
 
-- `Deprecated` 메서드의 `Sunset` 날짜는 코드에 하드코딩하지 않고 `Spec`에 둔다. 날짜 값은 사용자가 정한다(질문 4).
+- `Deprecated` 메서드의 `Sunset` 날짜는 코드에 하드코딩하지 않고 `Spec`에 둔다. 지금은 날짜를 정하지 않고 헤더도 내지 않는다(D29).
 - 표준 `eth_*` 추가(P6-7)는 `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber/Hash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`, `rpc_modules`다. `eth_getBalance`는 질문 2와 함께 정한다.
   - 인덱서가 가진 데이터로만 답한다. 블록 태그는 `latest`, `earliest`, 숫자만 받고 `pending`, `safe`, `finalized`는 가능한 범위(`finality` 설정과 일치)에서만 받는다. 못 받는 태그는 `-32602`에 이유를 쓴다.
   - 16진 수량 형식(`0x` 접두, 앞의 0 없음)과 해시 길이를 검사한다.
@@ -393,9 +393,9 @@ PR 하나는 한 묶음만 다룬다. 리팩토링과 기능을 섞지 않는다
 | P6-2 | `Spec`/`Registry` 어댑터, 디스패치를 레지스트리로, 메서드 목록 생성 | 리팩토링 | P6-1, `v2-p0-3`(머지) | 중 |
 | P6-3 | OpenRPC 생성기, `rpc.discover`, `/openrpc.json`, `rpc_modules`, 전수 일치 테스트 | 기능 | P6-2, 질문 1 | 대 |
 | P6-4 | 프로토콜 버전 경로와 협상, 오류 코드 표 | 기능 | P6-2 | 중 |
-| P6-5 | v1 번역기, `Deprecation`/`Sunset`, 메트릭 | 기능 | P6-4 | 중 |
+| P6-5 | v1 번역기, `Deprecation`/`Sunset`, 메트릭 | 미룸(D29) | P6-4 | 중 |
 | P6-6 | `GET /version` 실제 메타데이터 | 기능 | P6-3(`openrpcVersion`) | 소 |
-| P6-7 | v2 메서드(`idx_*`와 표준 `eth_*` 추가), 타입 `Req`로 이전 | 기능 | P6-4, 질문 2, 4 | 대 |
+| P6-7 | v2 핵심 메서드와 표준 `eth_*`, 공통 v2 인코딩. 나머지 이름은 미룸(D29) | 기능 | P6-4 | 중 |
 | P6-8 | `types.go` 분해, `TypeRegistry`, `AddTypeField` | 리팩토링 | Phase 1(머지) | 대 |
 | P6-9 | 인자 검증 도우미 | 기능 | P6-8 | 중 |
 | P6-10 | DataLoader, `Transaction.receipt`, `addressOverview` 분해 | 기능 | P6-8, Phase 3A(머지) | 대 |
@@ -408,11 +408,28 @@ PR 하나는 한 묶음만 다룬다. 리팩토링과 기능을 섞지 않는다
 | P6-17 | 따라잡기 제한과 singleflight | 기능 | P6-14 | 중 |
 | P6-18 | AST 구독, 스칼라 일관화, 스키마 선언 | 기능 | P6-8 | 대 |
 | P6-19 | WS 티켓 인증 | 기능 | `v2-p0-3`(머지) | 중 |
-| P6-20 | `/ws` 허브 제거 | 리팩토링 | 질문 8 | 소 |
+| P6-20 | `/ws` 허브 제거 | 리팩토링 | 없음 | 소 |
 | P6-21 | 프런트엔드 문서 26건 분류 | 문서 | P6-8 | 소 |
 | P6-22 | 압축, CBOR, `LISTEN` | 보류 | 질문 7 | - |
-| P6-23 | 알림 페이로드 v2(체인 기준 본문, D17) | 기능 | P6-4, 질문 12 | 중 |
+| P6-23 | 알림 페이로드 v2(체인 기준 본문, D17) | 기능 | P6-7의 v2 인코딩 | 중 |
 | P6-24 | 불변 변수 값의 기록과 표시(D24) | 기능 | P6-8 | 중 |
+
+### 8.1 남은 작업과 순서 (2026-12-23, D29)
+
+끝난 하위 작업은 P6-1~P6-3, P6-8~P6-10, P6-12~P6-17, P6-19, P6-21, P6-24다. 남은 것은 아래 순서로 한다. 같은 단계의 작업은 파일이 겹치지 않아 함께 진행할 수 있다.
+
+| 단계 | 작업 | 내용 |
+| --- | --- | --- |
+| 1 | P6-11 | 스냅샷과 노드 호출 분리 |
+| 1 | P6-18 | 구독 문서를 파서로 읽기, `payloadFormat`, `graphql-ws` 광고 제거 |
+| 1 | P6-20 | `/ws` 허브 제거, 설정 키 경고 |
+| 2 | P6-6 | `GET /version` |
+| 3 | P6-4 | `/rpc/v1`, `/rpc/v2`, 오류 코드 표, v1 호출 메트릭 |
+| 4 | P6-7(핵심) | 공통 v2 JSON 인코딩, 표준 `eth_*`, `idx_*` 5개, `rpc_modules` |
+| 5 | P6-23 | 알림 본문 v2. P6-7의 인코딩을 쓴다 |
+| 6 | 마감 | 작은 후속 항목, Phase 6 마감 검증 |
+
+이번 Phase에서 하지 않는 것: P6-5(v1 번역기), 이름표의 나머지 메서드, P6-22, 검증 기록의 교체. 앞의 둘은 3B가 목록 조회를 바꾼 뒤에 한다. 지금 만들면 메서드 표면이 두 배가 되고 목록 파라미터를 3B보다 먼저 굳히게 된다.
 
 각 하위 작업은 [checklist.md](checklist.md)의 같은 번호 절을 따른다.
 
@@ -494,10 +511,10 @@ GOMAXPROCS=1 go test -race -count=200 -run '^(Test<신규 케이스>)$' ./pkg/st
    결정(D27): 추천대로 한다.
 3. **`/v1/rpc`와 REST `/v1` 이름 충돌.** JSON-RPC 프로토콜 버전 경로를 REST 접두사 `/v1`과 같은 이름으로 둘까?
    추천: `/rpc/v1`, `/rpc/v2`로 둔다. 접두사가 REST와 겹치지 않고 `RESTPath` 설정과 독립이다. 설계서의 `/v2/rpc`와 다르다는 단점이 있다. 설계서 경로를 유지하려면 `RESTPath`를 `/v1`로 고정하고 충돌 테스트를 추가해야 한다.
-   사용자 결정 대기. 공개하면 바꾸기 어렵다.
+   결정(D29): `/rpc/v2`로 한다. `/rpc`와 `/rpc/v1`은 지금 동작이다. 버전 헤더와 `/rpc`를 v2로 바꾸는 설정은 만들지 않는다. 같은 것을 정하는 방법이 둘이면 어긋날 때의 규칙이 더 필요하다.
 4. **v2 메서드 이름 표와 `Sunset` 날짜.** 현행 60개 메서드 전부의 v2 이름과 지원 중단 날짜가 필요하다. 이 문서는 규칙만 정했다. 표를 누가 정할까?
    추천: 구현 서브에이전트가 규칙대로 초안을 쓰고 사용자가 검토한다. 날짜는 사용자가 정한다. 구현이 제안하지 않는다.
-   사용자 결정 대기. 날짜를 정하기 전에는 `Sunset` 헤더를 내지 않는다.
+   결정(D29): 이름표는 [method-names-v2.md](method-names-v2.md)다. 날짜는 정하지 않고 `Deprecation`과 `Sunset` 헤더도 내지 않는다. v1은 릴리스 노트에서 deprecated로 알린 뒤 최소 마이너 릴리스 두 번 동안 유지한다. 지금은 메서드별 v1 호출 메트릭만 둔다.
 5. **사용자 정의 스칼라.** `Address`, `Hash`, `BigInt`, `Bytes` 스칼라는 현행 스키마에서 `String`이던 입력 타입을 바꾼다. 프런트엔드 문서의 변수 선언이 깨질 수 있다(`$address: String!`을 선언한 문서만 137개 중 33개다). 어떻게 할까?
    추천: 현행 스키마는 `String`을 유지하고 해석기에서 검증한다(P6-9). 이름 있는 스칼라는 새 스키마 버전(예: `/v2/graphql`)에서만 도입한다. 스키마 버전 분리는 이번 범위가 아니므로 도입 시점은 따로 정한다.
    결정(D27): 추천대로 `String`을 유지한다.
@@ -506,10 +523,12 @@ GOMAXPROCS=1 go test -race -count=200 -run '^(Test<신규 케이스>)$' ./pkg/st
    결정(D27): 합치기를 빼고 배칭만 한다.
 7. **WS 호환 변경과 보류 항목.** (a) `graphql-ws` 서브프로토콜 광고를 빼면 구 프로토콜 클라이언트가 끊어진다. (b) 구독 페이로드의 숫자를 문자열로 바꾸면 현재 클라이언트가 깨진다. (c) CBOR와 압축은 새 의존성 또는 한계 확인이 필요하다. 어떻게 할까?
    추천: (a)와 (b)는 한다. 쿼리와 구독이 다른 타입을 내는 현재가 더 큰 함정이고 설계서가 요구한다. 단 변경을 `docs`에 분명히 쓴다. 영향 클라이언트 여부는 확인하지 못했으니 사용자가 판단해야 한다. (c)는 이번에 하지 않는다.
-   (a), (b)는 사용자 결정 대기. (c)는 이번에 하지 않는다(D27).
+   (c)는 이번에 하지 않는다(D27).
+   결정(D29): (a) 광고를 뺀다. 서버는 구 프로토콜의 `start`와 `stop`을 처리한 적이 없어 구 클라이언트는 지금도 구독하지 못한다. `graphql-ws`만 요청하면서 새 프로토콜 메시지를 보내는 브라우저 클라이언트는 연결이 닫힌다. 문서에 쓴다. (b) `connection_init`의 `payloadFormat: "graphql"`을 보낸 연결에만 적용한다. 그 연결은 문서를 스키마로 검증하고, 루트 필드 하나를 요구하고, 별칭과 선택 필드와 문자열 숫자를 쿼리와 같게 낸다. 보내지 않은 연결의 메시지는 바뀌지 않는다.
+   보내지 않은 연결도 문서는 파서로 읽는다. 지금 동작하는 문서는 계속 받는다. `{ newBlock }`처럼 `subscription`이 없는 문서와 루트 필드가 여럿인 문서는 연결마다 한 번 경고를 남기고 지금과 같은 구독을 만든다. 파서가 읽지 못하는 문서만 그 id에 오류로 답한다. `operationName`이 있으면 그 연산을 쓰고, 루트의 프래그먼트는 펼친다.
 8. **`/ws` 허브와 설정 키 제거.** 허브를 지우면 `api.enable_websocket` 설정 키가 없어진다(`--websocket` 플래그와 `INDEXER_API_WEBSOCKET`도 같다). strict YAML이 기존 설정을 거부한다. 한 릴리스 경고 후 제거할까, 바로 제거할까?
    추천: 한 릴리스는 키를 받되 경고하고 무시한다. 다음 릴리스에 제거한다. 운영 설정을 깨뜨리지 않는다. 단점은 죽은 키가 한 릴리스 남는다는 것이다.
-   사용자 결정 대기. 설정 키는 경고로 호환되지만 `/ws` 주소가 없어진다.
+   결정(D29): 허브와 주소는 지금 지운다(`/ws`는 404). `api.enable_websocket`, `--websocket`, `INDEXER_API_WEBSOCKET`은 한 릴리스 동안 받고 시작할 때 경고한다. 기본값은 `false`로 바꿔 기본 설정에서는 경고가 없다. 이 키만 켠 설정은 켜진 API가 없으므로 시작을 거절하고 `/graphql/ws`를 안내한다.
 9. **멀티체인 RPC 프록시.** 멀티체인 핸들러에는 RPC 프록시가 없다. 이번에 체인별 프록시를 붙일까?
    추천: 붙이지 않는다. 체인별 노드 클라이언트와 RPC5 예산이 얽혀서 범위가 크다. 멀티체인에서 RPC 프록시 필드를 비활성임을 문서와 스키마 설명에 쓴다.
    결정(D27): 추천대로 한다.
@@ -525,4 +544,7 @@ GOMAXPROCS=1 go test -race -count=200 -run '^(Test<신규 케이스>)$' ./pkg/st
    결정(D27): 추천대로 저장소에서 읽는다.
 
 13. **검증 기록의 교체.** `partial` 기록을 `exact` 검증으로 바꿀 수 있게 할까? 지금은 처음 등록된 기록이 남는다(D23). 바꾸려면 요청에 섞인 쓰지 않는 소스 파일, 해시가 보증하지 않는 필드(이름, 생성자 인자, 라이선스), 이미 검증된 주소에 다시 요청했을 때의 Etherscan 호환 응답을 함께 정해야 한다. `system`과 `unknown` 기록은 어느 쪽이든 공개 API로 바꾸지 않는다.
-   사용자 결정 대기.
+   결정(D29): 이번 Phase에서는 처음 등록된 기록을 유지한다. 교체는 위 조건을 모두 정하는 별도 작업으로 둔다. 일부만 하는 안도 같은 조건이 모두 필요해서 더 작아지지 않는다.
+14. **페이지 개수인 `totalCount`와 `logs`의 `topics`.** UserOperation, 모듈, bundler, paymaster 목록과 StableNet의 `proposals`, `mintEvents`, `burnEvents`는 `totalCount`가 페이지에 담긴 개수다. GraphQL `logs`의 `topics`는 위치와 상관없이 하나라도 맞으면 찾는다.
+   결정(D29): 둘 다 그대로 둔다. `totalCount`는 non-null이라 `null`로 바꿀 수 없고, 전체 개수를 세려면 목록 전체를 읽어야 한다. 스키마 설명과 `docs/API.md`에 뜻을 쓴다. 위치를 구분하는 필터는 요청이 있을 때 새 인자로 더한다.
+15. **알림 스트림의 `?api_key=`.** 결정(D29): 다음 릴리스에서는 받되 키 라벨마다 한 번 경고한다. 로그에 값을 쓰지 않는다. 그다음 릴리스에서 `/v1/subscriptions/stream`에 한해 거절한다. 티켓이 있는 릴리스와 거절하는 릴리스가 겹치는 기간을 두기 위해서다.
