@@ -172,9 +172,11 @@ func (p *UserOpProcessor) parseUserOpsFromReceipt(
 				// Data layout: nonce (32 bytes) + offset (32 bytes) + length (32 bytes) + revert reason bytes
 				if len(log.Data) >= 96 {
 					// ABI decode: skip nonce (32) + offset (32) + length (32), then read bytes
-					length := new(big.Int).SetBytes(log.Data[64:96]).Uint64()
-					if uint64(len(log.Data)) >= 96+length {
-						revertReasonMap[opHash] = log.Data[96 : 96+length]
+					// Compared with the bytes that remain: adding to the
+					// length could wrap.
+					length := new(big.Int).SetBytes(log.Data[64:96])
+					if length.IsUint64() && length.Uint64() <= uint64(len(log.Data)-96) {
+						revertReasonMap[opHash] = log.Data[96 : 96+length.Uint64()]
 					}
 				}
 			}

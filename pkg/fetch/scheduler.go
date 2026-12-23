@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+
+	"github.com/0xmhha/indexer-go/internal/recovered"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
 )
@@ -148,7 +151,9 @@ func (f *Fetcher) indexRange(ctx context.Context, start, end uint64, workers int
 }
 
 // fetchJob fetches one block with the retry policy: up to MaxRetries
-// retries with exponential backoff from RetryDelay.
+// retries with exponential backoff from RetryDelay. A panic while reading or
+// preparing the block is returned as its error, like any other: a read is
+// retried, and the stack is logged here.
 func (f *Fetcher) fetchJob(ctx context.Context, height uint64) *jobResult {
 	start := time.Now()
 	var lastErr error
@@ -166,13 +171,18 @@ func (f *Fetcher) fetchJob(ctx context.Context, height uint64) *jobResult {
 			}
 		}
 		fetchStart := f.pipelineMetrics.start()
-		fb, err := f.fetchOnce(ctx, height)
+		var fb *fetchedBlock
+		err := recovered.Call(func() (err error) {
+			fb, err = f.fetchOnce(ctx, height)
+			return err
+		})
 		f.pipelineMetrics.finish(stageFetch, fetchStart, err != nil)
 		if err == nil {
 			prepareStart := f.pipelineMetrics.start()
-			prepareErr := f.prepareBlock(ctx, fb)
+			prepareErr := recovered.Call(func() error { return f.prepareBlock(ctx, fb) })
 			f.pipelineMetrics.finish(stagePrepare, prepareStart, prepareErr != nil)
 			if prepareErr != nil {
+				f.logPanic(height, prepareErr)
 				return &jobResult{height: height, err: prepareErr}
 			}
 			f.metrics.RecordRequest(time.Since(start), false, false)
@@ -192,8 +202,27 @@ func (f *Fetcher) fetchJob(ctx context.Context, height uint64) *jobResult {
 			zap.Uint64("height", height),
 			zap.Int("attempt", attempt),
 			zap.Error(err),
+			panicStack(err),
 		)
 		f.metrics.RecordRequest(time.Since(start), true, false)
 	}
 	return &jobResult{height: height, err: fmt.Errorf("failed after %d attempts: %w", f.config.MaxRetries+1, lastErr)}
+}
+
+// panicStack is the log field with the stack of a recovered panic, and no
+// field for any other error.
+func panicStack(err error) zap.Field {
+	var panicked *recovered.PanicError
+	if errors.As(err, &panicked) {
+		return zap.ByteString("stack", panicked.Stack)
+	}
+	return zap.Skip()
+}
+
+// logPanic logs err with its stack if it is a recovered panic. It is for the
+// paths that return the error without logging it.
+func (f *Fetcher) logPanic(height uint64, err error) {
+	if stack := panicStack(err); stack.Type != zapcore.SkipType {
+		f.logger.Error("Block pipeline panicked", zap.Uint64("height", height), zap.Error(err), stack)
+	}
 }

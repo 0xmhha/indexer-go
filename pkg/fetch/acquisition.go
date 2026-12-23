@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/semaphore"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -152,7 +153,11 @@ func (f *Fetcher) indexAcquired(ctx context.Context, start uint64, end *uint64) 
 				size := int64(0)
 				if r.err == nil {
 					f.pipelineMetrics.acquired(next)
-					size, r.err = acquiredPayloadBytes(r.block)
+					r.err = recovered.Call(func() (err error) {
+						size, err = acquiredPayloadBytes(r.block)
+						return err
+					})
+					f.logPanic(next, r.err)
 					if r.err == nil && size > maxBytes {
 						r.err = fmt.Errorf("block %d payload %d exceeds queue_max_bytes %d", next, size, maxBytes)
 					}

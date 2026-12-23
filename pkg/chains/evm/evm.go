@@ -19,6 +19,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -232,7 +233,10 @@ func (p *Profile) DecodeBlock(raw json.RawMessage) (*model.Block, error) {
 	b.Uncles = body.Uncles
 	if body.Withdrawals != nil {
 		b.Withdrawals = make([]model.Withdrawal, 0, len(body.Withdrawals))
-		for _, w := range body.Withdrawals {
+		for i, w := range body.Withdrawals {
+			if w == nil {
+				return nil, fmt.Errorf("evm: block %d: withdrawals[%d] is null", b.Number, i)
+			}
 			b.Withdrawals = append(b.Withdrawals, model.Withdrawal{Index: w.Index, Validator: w.Validator, Address: w.Address, Amount: w.Amount})
 		}
 	}
@@ -382,6 +386,9 @@ func (p *Profile) DecodeReceipts(raw json.RawMessage) ([]*model.Receipt, error) 
 	return out, nil
 }
 
+// isNullEntry reports whether a list element is the JSON null.
+func isNullEntry(raw json.RawMessage) bool { return string(raw) == "null" }
+
 // parallelDecodeMin is the transaction or receipt count from which a
 // block's items are decoded on several cores. Decoding is dominated by
 // signature recovery (tens of microseconds per transaction), so small blocks
@@ -393,6 +400,9 @@ const parallelDecodeMin = 32
 func (p *Profile) decodeTxs(raws []json.RawMessage) ([]*model.Transaction, error) {
 	out := make([]*model.Transaction, len(raws))
 	err := parallelFor(len(raws), func(i int) error {
+		if isNullEntry(raws[i]) {
+			return fmt.Errorf("tx %d: null entry in transactions", i)
+		}
 		tx, err := p.decodeTx(raws[i])
 		if err != nil {
 			return fmt.Errorf("tx %d: %w", i, err)
@@ -433,7 +443,8 @@ func parallelFor(n int, fn func(i int) error) error {
 				if i >= n {
 					return
 				}
-				errs[i] = fn(i)
+				// A panic here would not reach the caller's goroutine.
+				errs[i] = recovered.Call(func() error { return fn(i) })
 			}
 		}()
 	}
