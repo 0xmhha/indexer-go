@@ -60,22 +60,26 @@ func (s *AARepo) GetUserOpsByFactory(ctx context.Context, factory common.Address
 // userOpPage reads one page of the operations whose column is addr, newest
 // first.
 func (s *AARepo) userOpPage(ctx context.Context, list, column string, addr common.Address, page port.Page) ([]*userop.UserOperation, string, error) {
+	return userOpList(list, column+" = $1", addr.Bytes()).run(ctx, s.q(ctx), cappedPage(page))
+}
+
+// userOpList is the list of the operations matching where, newest first.
+func userOpList(list, where string, args ...any) listQuery[*userop.UserOperation] {
 	return listQuery[*userop.UserOperation]{
 		list: list,
-		sql:  "SELECT data FROM user_operations WHERE " + column + " = $1",
-		args: []any{addr.Bytes()},
+		sql:  "SELECT data FROM user_operations WHERE " + where,
+		args: args,
 		keys: []keyCol{{"block_number", kindInt, true}, {"tx_hash", kindBytes, true}, {"bundle_index", kindInt, true}},
 		scan: scanJSON[userop.UserOperation],
 		keyOf: func(op *userop.UserOperation) []string {
 			return []string{u64s(op.BlockNumber), hexOf(op.TransactionHash.Bytes()), u64s(uint64(op.BundleIndex))}
 		},
-	}.run(ctx, s.q(ctx), cappedPage(page))
+	}
 }
 
 // GetRecentUserOps implements port.UserOpIndexReader.
-func (s *AARepo) GetRecentUserOps(ctx context.Context, limit int) ([]*userop.UserOperation, error) {
-	return queryJSON[userop.UserOperation](ctx, s.q(ctx),
-		"SELECT data FROM user_operations ORDER BY block_number DESC, tx_hash DESC, bundle_index DESC LIMIT $1", recentLimit(limit))
+func (s *AARepo) GetRecentUserOps(ctx context.Context, page port.Page) ([]*userop.UserOperation, string, error) {
+	return userOpList("userop-recent", "true").run(ctx, s.q(ctx), cappedPage(page))
 }
 
 // GetUserOpCount implements port.UserOpIndexReader.

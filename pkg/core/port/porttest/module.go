@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -34,6 +35,27 @@ func moduleAddr(n uint64) common.Address {
 func testModuleIndex(t *testing.T, newStore NewStore) {
 	ctx := context.Background()
 
+	t.Run("RecentPageLimits", func(t *testing.T) {
+		s := open[moduleStore](t, newStore)
+		const total = constants.DefaultMaxPaginationLimit + 5
+		for block := uint64(1); block <= total; block++ {
+			require.NoError(t, s.SaveInstalledModule(ctx, moduleRecord(moduleAccount, block, port.ModuleTypeValidator, block)))
+		}
+		page, _, err := s.GetRecentModuleEvents(ctx, port.Page{})
+		require.NoError(t, err)
+		assert.Len(t, page, constants.DefaultPaginationLimit, "no limit asked")
+		page, next, err := s.GetRecentModuleEvents(ctx, port.FirstPage(total))
+		require.NoError(t, err)
+		assert.Len(t, page, constants.DefaultMaxPaginationLimit, "one page at most")
+		page, _, err = s.GetRecentModuleEvents(ctx, port.Page{After: next, Limit: total})
+		require.NoError(t, err)
+		assert.Len(t, page, 5, "the rest after the cursor")
+		page, next, err = s.GetRecentModuleEvents(ctx, port.Page{Offset: constants.DefaultMaxPaginationLimit, Limit: 5})
+		require.NoError(t, err)
+		assert.Equal(t, []uint64{5, 4, 3, 2, 1}, moduleBlocks(page), "an offset beyond one page")
+		assert.Empty(t, next, "the list ends exactly at the limit")
+	})
+
 	t.Run("NotFoundOnEmptyStore", func(t *testing.T) {
 		s := open[moduleStore](t, newStore)
 		_, err := s.GetInstalledModule(ctx, moduleAccount, moduleAddr(1))
@@ -49,7 +71,7 @@ func testModuleIndex(t *testing.T, newStore NewStore) {
 		require.NoError(t, err)
 		assert.Empty(t, byType)
 		assert.Empty(t, next)
-		recent, err := s.GetRecentModuleEvents(ctx, 10)
+		recent, err := moduleItems(s.GetRecentModuleEvents(ctx, port.FirstPage(10)))
 		require.NoError(t, err)
 		assert.Empty(t, recent)
 		n, err := s.GetModuleEventCount(ctx)
@@ -93,7 +115,9 @@ func testModuleIndex(t *testing.T, newStore NewStore) {
 			"ByType": func() ([]*port.InstalledModule, error) {
 				return moduleItems(s.GetModulesByType(ctx, port.ModuleTypeExecutor, port.FirstPage(10)))
 			},
-			"Recent": func() ([]*port.InstalledModule, error) { return s.GetRecentModuleEvents(ctx, 10) },
+			"Recent": func() ([]*port.InstalledModule, error) {
+				return moduleItems(s.GetRecentModuleEvents(ctx, port.FirstPage(10)))
+			},
 		} {
 			got, err := list()
 			require.NoError(t, err, name)
@@ -185,12 +209,22 @@ func testModuleIndex(t *testing.T, newStore NewStore) {
 			})
 		}
 
-		recent, err := s.GetRecentModuleEvents(ctx, 3)
+		recent, err := moduleItems(s.GetRecentModuleEvents(ctx, port.FirstPage(3)))
 		require.NoError(t, err)
 		assert.Equal(t, []uint64{6, 5, 4}, moduleBlocks(recent), "recent: newest first across accounts, bounded by limit")
-		recent, err = s.GetRecentModuleEvents(ctx, 50)
+		recent, err = moduleItems(s.GetRecentModuleEvents(ctx, port.FirstPage(50)))
 		require.NoError(t, err)
 		assert.Equal(t, []uint64{6, 5, 4, 3, 3, 3, 2, 2, 1, 1}, moduleBlocks(recent))
+		recentList := func(page port.Page) ([]*port.InstalledModule, string, error) {
+			return s.GetRecentModuleEvents(ctx, page)
+		}
+		// Several installs share a block: pages follow the list's own order.
+		checkPaging(t, recent, moduleKey, recentList)
+		installsByType := func(page port.Page) ([]*port.InstalledModule, string, error) {
+			return s.GetModulesByType(ctx, port.ModuleTypeValidator, page)
+		}
+		checkCursorFromOtherList(t, recentList, installsByType)
+		checkCursorFromOtherList(t, installsByType, recentList)
 		n, err := s.GetModuleEventCount(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 10, n)
@@ -252,7 +286,9 @@ func testModuleIndex(t *testing.T, newStore NewStore) {
 			"ByType": func() ([]*port.InstalledModule, error) {
 				return moduleItems(s.GetModulesByType(ctx, port.ModuleTypeHook, port.FirstPage(10)))
 			},
-			"Recent": func() ([]*port.InstalledModule, error) { return s.GetRecentModuleEvents(ctx, 10) },
+			"Recent": func() ([]*port.InstalledModule, error) {
+				return moduleItems(s.GetRecentModuleEvents(ctx, port.FirstPage(10)))
+			},
 		} {
 			got, err := list()
 			require.NoError(t, err, name)
@@ -290,7 +326,7 @@ func testModuleIndex(t *testing.T, newStore NewStore) {
 		n, err := s.GetModuleEventCount(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 2, n, "two install records; the uninstall is not counted")
-		recent, err := s.GetRecentModuleEvents(ctx, 10)
+		recent, err := moduleItems(s.GetRecentModuleEvents(ctx, port.FirstPage(10)))
 		require.NoError(t, err)
 		require.Len(t, recent, 2)
 		assert.Equal(t, []uint64{5, 1}, moduleBlocks(recent), "listed at their install blocks, newest first")

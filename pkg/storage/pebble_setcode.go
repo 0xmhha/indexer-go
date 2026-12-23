@@ -348,9 +348,9 @@ func (s *PebbleStorage) GetRecentSetCodeAuthorizations(ctx context.Context, limi
 	if limit <= 0 {
 		limit = constants.DefaultPaginationLimit
 	}
-	if limit > constants.DefaultMaxPaginationLimit {
-		limit = constants.DefaultMaxPaginationLimit
-	}
+	// Twice the largest page: the APIs read two authorizations for each
+	// transaction they list.
+	limit = min(limit, 2*constants.DefaultMaxPaginationLimit)
 
 	prefix := SetCodeBlockIndexAllPrefix()
 

@@ -80,7 +80,6 @@ func (s *Schema) resolveInstalledModules(p graphql.ResolveParams) (interface{}, 
 	var records []*port.InstalledModule
 	var next string
 	var err error
-	recent := false
 
 	// Check for account filter
 	if accountStr, ok := p.Args["account"].(string); ok && accountStr != "" {
@@ -91,13 +90,8 @@ func (s *Schema) resolveInstalledModules(p graphql.ResolveParams) (interface{}, 
 		moduleType := parseModuleType(moduleTypeStr)
 		records, next, err = moduleReader.GetModulesByType(ctx, moduleType, pagination.page())
 	} else {
-		// Get recently installed modules (the first page only; this list
-		// issues no cursors)
-		if pagination.After != "" {
-			return nil, fmt.Errorf("invalid pagination cursor")
-		}
-		recent = true
-		records, err = moduleReader.GetRecentModuleEvents(ctx, pagination.Limit)
+		// Get recently installed modules
+		records, next, err = moduleReader.GetRecentModuleEvents(ctx, pagination.page())
 	}
 
 	if err != nil {
@@ -113,20 +107,10 @@ func (s *Schema) resolveInstalledModules(p graphql.ResolveParams) (interface{}, 
 	for i, record := range records {
 		nodes[i] = s.installedModuleToMap(record)
 	}
-
-	pageInfo := cursorPageInfo(pagination, next)
-	if recent {
-		pageInfo = map[string]interface{}{
-			"hasNextPage":     len(records) == pagination.Limit,
-			"hasPreviousPage": pagination.Offset > 0,
-			"startCursor":     nil,
-			"endCursor":       nil,
-		}
-	}
 	return map[string]interface{}{
 		"nodes":      nodes,
 		"totalCount": len(records),
-		"pageInfo":   pageInfo,
+		"pageInfo":   cursorPageInfo(pagination, next),
 	}, nil
 }
 

@@ -19,6 +19,7 @@ import (
 type countingTracer struct {
 	roundTrips atomic.Int64
 	statements atomic.Int64
+	rows       atomic.Int64 // rows the queries outside a batch returned
 }
 
 // queryCount is a snapshot of a countingTracer.
@@ -52,7 +53,9 @@ func (c *countingTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data 
 }
 
 // TraceQueryEnd implements pgx.QueryTracer.
-func (c *countingTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (c *countingTracer) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	c.rows.Add(data.CommandTag.RowsAffected())
+}
 
 // TraceBatchStart implements pgx.BatchTracer.
 func (c *countingTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {

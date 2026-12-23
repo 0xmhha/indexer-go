@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/userop"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -56,7 +57,9 @@ func testUserOpIndex(t *testing.T, newStore NewStore) {
 			"ByFactory": func() ([]*userop.UserOperation, error) {
 				return userOpItems(s.GetUserOpsByFactory(ctx, userOpFactory, port.FirstPage(10)))
 			},
-			"Recent": func() ([]*userop.UserOperation, error) { return s.GetRecentUserOps(ctx, 10) },
+			"Recent": func() ([]*userop.UserOperation, error) {
+				return userOpItems(s.GetRecentUserOps(ctx, port.FirstPage(10)))
+			},
 		} {
 			got, err := list()
 			require.NoError(t, err, name)
@@ -117,7 +120,9 @@ func testUserOpIndex(t *testing.T, newStore NewStore) {
 			"ByFactory": func() ([]*userop.UserOperation, error) {
 				return userOpItems(s.GetUserOpsByFactory(ctx, userOpFactory, port.FirstPage(10)))
 			},
-			"Recent": func() ([]*userop.UserOperation, error) { return s.GetRecentUserOps(ctx, 10) },
+			"Recent": func() ([]*userop.UserOperation, error) {
+				return userOpItems(s.GetRecentUserOps(ctx, port.FirstPage(10)))
+			},
 		} {
 			got, err := list()
 			require.NoError(t, err, name)
@@ -249,15 +254,60 @@ func testUserOpIndex(t *testing.T, newStore NewStore) {
 			})
 		}
 
-		recent, err := s.GetRecentUserOps(ctx, 3)
+		recent, err := userOpItems(s.GetRecentUserOps(ctx, port.FirstPage(3)))
 		require.NoError(t, err)
 		assert.Equal(t, []uint64{5, 4, 3}, userOpBlocks(recent), "recent: newest first, bounded by limit")
-		recent, err = s.GetRecentUserOps(ctx, 50)
+		recent, err = userOpItems(s.GetRecentUserOps(ctx, port.FirstPage(50)))
 		require.NoError(t, err)
 		assert.Equal(t, []uint64{5, 4, 3, 2, 2, 1, 1}, userOpBlocks(recent), "recent: every address")
+		recentList := func(page port.Page) ([]*userop.UserOperation, string, error) { return s.GetRecentUserOps(ctx, page) }
+		checkPaging(t, recent, userOpKeyHash, recentList)
+		bySender := func(page port.Page) ([]*userop.UserOperation, string, error) {
+			return s.GetUserOpsBySender(ctx, userOpSender, page)
+		}
+		checkCursorFromOtherList(t, recentList, bySender)
+		checkCursorFromOtherList(t, bySender, recentList)
 		n, err := s.GetUserOpCount(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 7, n)
+	})
+
+	t.Run("RecentPageLimits", func(t *testing.T) {
+		s := open[userOpStore](t, newStore)
+		const total = constants.DefaultMaxPaginationLimit + 5
+		for block := uint64(1); block <= total; block++ {
+			require.NoError(t, s.SaveUserOp(ctx, userOpOp(block, 0, 0, userOpSender, userOpBundler, nil, nil)))
+		}
+		page, _, err := s.GetRecentUserOps(ctx, port.Page{})
+		require.NoError(t, err)
+		assert.Len(t, page, constants.DefaultPaginationLimit, "no limit asked")
+		page, next, err := s.GetRecentUserOps(ctx, port.FirstPage(total))
+		require.NoError(t, err)
+		assert.Len(t, page, constants.DefaultMaxPaginationLimit, "one page at most")
+		page, _, err = s.GetRecentUserOps(ctx, port.Page{After: next, Limit: total})
+		require.NoError(t, err)
+		assert.Len(t, page, 5, "the rest after the cursor")
+		page, next, err = s.GetRecentUserOps(ctx, port.Page{Offset: constants.DefaultMaxPaginationLimit, Limit: 5})
+		require.NoError(t, err)
+		assert.Equal(t, []uint64{5, 4, 3, 2, 1}, userOpBlocks(page), "an offset beyond one page")
+		assert.Empty(t, next, "the list ends exactly at the limit")
+	})
+
+	t.Run("RecentWithinOneBlock", func(t *testing.T) {
+		s := open[userOpStore](t, newStore)
+		var want []*userop.UserOperation
+		for tx := uint64(0); tx < 3; tx++ {
+			for bundle := uint32(0); bundle < 3; bundle++ {
+				op := userOpOp(1, tx, bundle, userOpSender, userOpBundler, nil, nil)
+				require.NoError(t, s.SaveUserOp(ctx, op))
+				want = append(want, op)
+			}
+		}
+		recentList := func(page port.Page) ([]*userop.UserOperation, string, error) { return s.GetRecentUserOps(ctx, page) }
+		all, _, err := recentList(port.FirstPage(len(want)))
+		require.NoError(t, err)
+		assert.ElementsMatch(t, userOpHashes(want), userOpHashes(all))
+		checkPaging(t, all, userOpKeyHash, recentList)
 	})
 
 	t.Run("BySenderResumeAfterAppend", func(t *testing.T) {
@@ -300,7 +350,9 @@ func testUserOpIndex(t *testing.T, newStore NewStore) {
 			"ByFactory": func() ([]*userop.UserOperation, error) {
 				return userOpItems(s.GetUserOpsByFactory(ctx, userOpFactory, port.FirstPage(10)))
 			},
-			"Recent": func() ([]*userop.UserOperation, error) { return s.GetRecentUserOps(ctx, 10) },
+			"Recent": func() ([]*userop.UserOperation, error) {
+				return userOpItems(s.GetRecentUserOps(ctx, port.FirstPage(10)))
+			},
 		} {
 			got, err := list()
 			require.NoError(t, err, name)
@@ -328,7 +380,7 @@ func testUserOpIndex(t *testing.T, newStore NewStore) {
 		byPaymaster, err := userOpItems(s.GetUserOpsByPaymaster(ctx, userOpPaymaster, port.FirstPage(10)))
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []common.Hash{a.Hash, b.Hash}, userOpHashes(byPaymaster), "ByPaymaster")
-		recent, err := s.GetRecentUserOps(ctx, 10)
+		recent, err := userOpItems(s.GetRecentUserOps(ctx, port.FirstPage(10)))
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []common.Hash{a.Hash, b.Hash}, userOpHashes(recent), "Recent")
 	})
@@ -487,6 +539,9 @@ func userOpOp(block, txIndex uint64, bundleIndex uint32, sender, bundler common.
 		Timestamp: time.Unix(int64(baseTime+12*block), 0).UTC(),
 	}
 }
+
+// userOpKeyHash identifies an operation by its hash.
+func userOpKeyHash(op *userop.UserOperation) common.Hash { return op.Hash }
 
 // userOpCopyAddr copies an optional address so fixtures do not share it.
 func userOpCopyAddr(a *common.Address) *common.Address {

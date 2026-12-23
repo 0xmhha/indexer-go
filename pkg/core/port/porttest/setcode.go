@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -164,6 +165,22 @@ func testSetCodeIndex(t *testing.T, newStore NewStore) {
 		require.NoError(t, err)
 		require.Len(t, byBlock, 1)
 		assert.Equal(t, records[4].TxHash, byBlock[0].TxHash)
+	})
+
+	// The APIs read two authorizations per transaction they list.
+	t.Run("RecentLimits", func(t *testing.T) {
+		s := open[setCodeStore](t, newStore)
+		const most = 2 * constants.DefaultMaxPaginationLimit
+		records := make([]*port.SetCodeAuthorizationRecord, most+5)
+		for i := range records {
+			records[i] = setCodeRecord(uint64(i+1), 0, 0, setCodeAuthority, setCodeTarget)
+		}
+		require.NoError(t, s.SaveSetCodeAuthorizations(ctx, records))
+		for asked, want := range map[int]int{0: constants.DefaultPaginationLimit, most: most, most + 1: most} {
+			recent, err := s.GetRecentSetCodeAuthorizations(ctx, asked)
+			require.NoError(t, err)
+			assert.Len(t, recent, want, "limit %d", asked)
+		}
 	})
 
 	t.Run("NewestFirstAndPagination", func(t *testing.T) {

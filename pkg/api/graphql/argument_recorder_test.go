@@ -233,9 +233,9 @@ func (r *argumentRecorder) GetReceiptsByBlockNumber(_ context.Context, a1 uint64
 	return *new([]*model.Receipt), errRecorded
 }
 
-func (r *argumentRecorder) GetRecentModuleEvents(_ context.Context, a1 int) ([]*port.InstalledModule, error) {
+func (r *argumentRecorder) GetRecentModuleEvents(_ context.Context, a1 port.Page) ([]*port.InstalledModule, string, error) {
 	r.record("GetRecentModuleEvents", a1)
-	return *new([]*port.InstalledModule), errRecorded
+	return *new([]*port.InstalledModule), "", errRecorded
 }
 
 func (r *argumentRecorder) GetRecentSetCodeAuthorizations(_ context.Context, a1 int) ([]*port.SetCodeAuthorizationRecord, error) {
@@ -243,9 +243,9 @@ func (r *argumentRecorder) GetRecentSetCodeAuthorizations(_ context.Context, a1 
 	return *new([]*port.SetCodeAuthorizationRecord), errRecorded
 }
 
-func (r *argumentRecorder) GetRecentUserOps(_ context.Context, a1 int) ([]*userop.UserOperation, error) {
+func (r *argumentRecorder) GetRecentUserOps(_ context.Context, a1 port.Page) ([]*userop.UserOperation, string, error) {
 	r.record("GetRecentUserOps", a1)
-	return *new([]*userop.UserOperation), errRecorded
+	return *new([]*userop.UserOperation), "", errRecorded
 }
 
 func (r *argumentRecorder) GetReorg(_ context.Context, a1 uint64) (*port.Reorg, error) {

@@ -200,55 +200,13 @@ func (s *PebbleStorage) GetSmartAccount(ctx context.Context, address common.Addr
 	return &account, nil
 }
 
-// GetRecentUserOps retrieves the most recent UserOperations.
-func (s *PebbleStorage) GetRecentUserOps(ctx context.Context, limit int) ([]*userop.UserOperation, error) {
+// GetRecentUserOps returns one page of all UserOperations, newest first.
+func (s *PebbleStorage) GetRecentUserOps(ctx context.Context, page port.Page) ([]*userop.UserOperation, string, error) {
 	if s.closed.Load() {
-		return nil, port.ErrClosed
+		return nil, "", port.ErrClosed
 	}
 
-	if limit <= 0 {
-		limit = constants.DefaultPaginationLimit
-	}
-	if limit > constants.DefaultMaxPaginationLimit {
-		limit = constants.DefaultMaxPaginationLimit
-	}
-
-	prefix := UserOpBlockIndexAllPrefix()
-
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
-		LowerBound: prefix,
-		UpperBound: append(prefix, 0xff),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create iterator: %w", err)
-	}
-	defer func() { _ = iter.Close() }()
-
-	var ops []*userop.UserOperation
-	count := 0
-
-	// Iterate in reverse order (newest first)
-	for iter.Last(); iter.Valid() && count < limit; iter.Prev() {
-		value := iter.Value()
-		if len(value) >= 32 {
-			opHash := common.BytesToHash(value[:32])
-			op, err := s.GetUserOp(ctx, opHash)
-			if err != nil {
-				s.logger.Warn("failed to get userop from index",
-					zap.String("opHash", opHash.Hex()),
-					zap.Error(err))
-				continue
-			}
-			ops = append(ops, op)
-			count++
-		}
-	}
-
-	if err := iter.Error(); err != nil {
-		return nil, fmt.Errorf("iterator error: %w", err)
-	}
-
-	return ops, nil
+	return s.getUserOpsPage(ctx, UserOpBlockIndexAllPrefix(), page)
 }
 
 // GetUserOpCount returns the total count of UserOperations indexed.
