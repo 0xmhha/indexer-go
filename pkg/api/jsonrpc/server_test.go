@@ -442,8 +442,8 @@ func (m *mockStorage) GetPaymasterStats(ctx context.Context, paymaster common.Ad
 func (m *mockStorage) GetSmartAccount(ctx context.Context, address common.Address) (*userop.SmartAccount, error) {
 	return nil, port.ErrNotFound
 }
-func (m *mockStorage) GetRecentUserOps(ctx context.Context, limit int) ([]*userop.UserOperation, error) {
-	return nil, nil
+func (m *mockStorage) GetRecentUserOps(ctx context.Context, page port.Page) ([]*userop.UserOperation, string, error) {
+	return nil, "", nil
 }
 func (m *mockStorage) GetUserOpCount(ctx context.Context) (int, error) {
 	return 0, nil
@@ -497,8 +497,8 @@ func (m *mockStorage) GetModuleStats(ctx context.Context, module common.Address)
 func (m *mockStorage) GetAccountModules(ctx context.Context, account common.Address) (*port.AccountModules, error) {
 	return nil, port.ErrNotFound
 }
-func (m *mockStorage) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
-	return nil, nil
+func (m *mockStorage) GetRecentModuleEvents(ctx context.Context, page port.Page) ([]*port.InstalledModule, string, error) {
+	return nil, "", nil
 }
 func (m *mockStorage) GetModuleEventCount(ctx context.Context) (int, error) {
 	return 0, nil
@@ -1561,8 +1561,8 @@ func (m *mockStorageWithErrors) GetPaymasterStats(ctx context.Context, paymaster
 func (m *mockStorageWithErrors) GetSmartAccount(ctx context.Context, address common.Address) (*userop.SmartAccount, error) {
 	return nil, port.ErrNotFound
 }
-func (m *mockStorageWithErrors) GetRecentUserOps(ctx context.Context, limit int) ([]*userop.UserOperation, error) {
-	return nil, port.ErrNotFound
+func (m *mockStorageWithErrors) GetRecentUserOps(ctx context.Context, page port.Page) ([]*userop.UserOperation, string, error) {
+	return nil, "", port.ErrNotFound
 }
 func (m *mockStorageWithErrors) GetUserOpCount(ctx context.Context) (int, error) {
 	return 0, port.ErrNotFound
@@ -1616,8 +1616,8 @@ func (m *mockStorageWithErrors) GetModuleStats(ctx context.Context, module commo
 func (m *mockStorageWithErrors) GetAccountModules(ctx context.Context, account common.Address) (*port.AccountModules, error) {
 	return nil, port.ErrNotFound
 }
-func (m *mockStorageWithErrors) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
-	return nil, port.ErrNotFound
+func (m *mockStorageWithErrors) GetRecentModuleEvents(ctx context.Context, page port.Page) ([]*port.InstalledModule, string, error) {
+	return nil, "", port.ErrNotFound
 }
 func (m *mockStorageWithErrors) GetModuleEventCount(ctx context.Context) (int, error) {
 	return 0, port.ErrNotFound
@@ -2045,8 +2045,8 @@ func (m *mockStorageWithNonNotFoundErrors) GetPaymasterStats(ctx context.Context
 func (m *mockStorageWithNonNotFoundErrors) GetSmartAccount(ctx context.Context, address common.Address) (*userop.SmartAccount, error) {
 	return nil, fmt.Errorf("database connection failed")
 }
-func (m *mockStorageWithNonNotFoundErrors) GetRecentUserOps(ctx context.Context, limit int) ([]*userop.UserOperation, error) {
-	return nil, fmt.Errorf("database connection failed")
+func (m *mockStorageWithNonNotFoundErrors) GetRecentUserOps(ctx context.Context, page port.Page) ([]*userop.UserOperation, string, error) {
+	return nil, "", fmt.Errorf("database connection failed")
 }
 func (m *mockStorageWithNonNotFoundErrors) GetUserOpCount(ctx context.Context) (int, error) {
 	return 0, fmt.Errorf("database connection failed")
@@ -2100,8 +2100,8 @@ func (m *mockStorageWithNonNotFoundErrors) GetModuleStats(ctx context.Context, m
 func (m *mockStorageWithNonNotFoundErrors) GetAccountModules(ctx context.Context, account common.Address) (*port.AccountModules, error) {
 	return nil, fmt.Errorf("database connection failed")
 }
-func (m *mockStorageWithNonNotFoundErrors) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
-	return nil, fmt.Errorf("database connection failed")
+func (m *mockStorageWithNonNotFoundErrors) GetRecentModuleEvents(ctx context.Context, page port.Page) ([]*port.InstalledModule, string, error) {
+	return nil, "", fmt.Errorf("database connection failed")
 }
 func (m *mockStorageWithNonNotFoundErrors) GetModuleEventCount(ctx context.Context) (int, error) {
 	return 0, fmt.Errorf("database connection failed")

@@ -168,59 +168,11 @@ func (s *PebbleStorage) GetAccountModules(ctx context.Context, account common.Ad
 	return result, nil
 }
 
-// GetRecentModuleEvents retrieves the most recently installed modules (one
-// install record per account and module; uninstalls add no entry).
-func (s *PebbleStorage) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
-	if s.closed.Load() {
-		return nil, port.ErrClosed
-	}
-
-	if limit <= 0 {
-		limit = constants.DefaultPaginationLimit
-	}
-	if limit > constants.DefaultMaxPaginationLimit {
-		limit = constants.DefaultMaxPaginationLimit
-	}
-
-	prefix := ModuleBlockIndexAllPrefix()
-
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
-		LowerBound: prefix,
-		UpperBound: append(prefix, 0xff),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create iterator: %w", err)
-	}
-	defer func() { _ = iter.Close() }()
-
-	var records []*port.InstalledModule
-	count := 0
-
-	// Iterate in reverse order (newest first)
-	for iter.Last(); iter.Valid() && count < limit; iter.Prev() {
-		value := iter.Value()
-		if len(value) >= 40 {
-			account := common.BytesToAddress(value[:20])
-			module := common.BytesToAddress(value[20:40])
-
-			record, err := s.GetInstalledModule(ctx, account, module)
-			if err != nil {
-				s.logger.Warn("failed to get installed module",
-					zap.String("account", account.Hex()),
-					zap.String("module", module.Hex()),
-					zap.Error(err))
-				continue
-			}
-			records = append(records, record)
-			count++
-		}
-	}
-
-	if err := iter.Error(); err != nil {
-		return nil, fmt.Errorf("iterator error: %w", err)
-	}
-
-	return records, nil
+// GetRecentModuleEvents returns one page of the most recently installed
+// modules (one install record per account and module; uninstalls add no
+// entry), newest first.
+func (s *PebbleStorage) GetRecentModuleEvents(ctx context.Context, page port.Page) ([]*port.InstalledModule, string, error) {
+	return s.modulePage(ctx, ModuleBlockIndexAllPrefix(), page)
 }
 
 // GetModuleEventCount returns the total count of module install records indexed.

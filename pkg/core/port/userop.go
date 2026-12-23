@@ -57,9 +57,11 @@ type UserOpIndexReader interface {
 	// Returns ErrNotFound if the smart account does not exist.
 	GetSmartAccount(ctx context.Context, address common.Address) (*userop.SmartAccount, error)
 
-	// GetRecentUserOps retrieves the most recent UserOperations.
-	// Results are ordered by block number descending (newest first).
-	GetRecentUserOps(ctx context.Context, limit int) ([]*userop.UserOperation, error)
+	// GetRecentUserOps retrieves one page of all UserOperations, newest
+	// first (block number, then transaction hash and bundle index,
+	// descending); see Page. Entries before the page are skipped without
+	// being read.
+	GetRecentUserOps(ctx context.Context, page Page) ([]*userop.UserOperation, string, error)
 
 	// GetUserOpCount returns the total count of UserOperations indexed.
 	GetUserOpCount(ctx context.Context) (int, error)

@@ -64,35 +64,18 @@ func (s *Schema) resolveUserOperations(p graphql.ResolveParams) (interface{}, er
 		return s.userOpConnectionResult(ops, cursorPageInfo(pagination, next)), nil
 	}
 
-	// Otherwise return recent UserOps. This list issues no cursors, so a
-	// cursor given here is not one of its own.
-	if pagination.After != "" {
-		return nil, fmt.Errorf("invalid pagination cursor")
-	}
-	limit, offset := pagination.Limit, pagination.Offset
-	ops, err := userOpReader.GetRecentUserOps(ctx, limit)
+	// Otherwise return recent UserOps
+	ops, next, err := userOpReader.GetRecentUserOps(ctx, pagination.page())
 	if err != nil {
+		if errors.Is(err, port.ErrInvalidCursor) {
+			return nil, fmt.Errorf("invalid pagination cursor")
+		}
 		s.logger.Error("failed to get recent UserOperations",
 			zap.Error(err))
 		return nil, err
 	}
 
-	// Apply offset manually for recent ops
-	if offset > 0 && offset < len(ops) {
-		ops = ops[offset:]
-	} else if offset >= len(ops) {
-		ops = nil
-	}
-	if len(ops) > limit {
-		ops = ops[:limit]
-	}
-
-	return s.userOpConnectionResult(ops, map[string]interface{}{
-		"hasNextPage":     len(ops) == limit,
-		"hasPreviousPage": offset > 0,
-		"startCursor":     nil,
-		"endCursor":       nil,
-	}), nil
+	return s.userOpConnectionResult(ops, cursorPageInfo(pagination, next)), nil
 }
 
 // resolveUserOperationsByAddress resolves UserOperations by sender address

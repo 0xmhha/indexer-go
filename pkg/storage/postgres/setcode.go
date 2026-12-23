@@ -11,6 +11,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -85,7 +86,16 @@ func (s *AARepo) GetSetCodeTransactionCount(ctx context.Context) (int, error) {
 // GetRecentSetCodeAuthorizations implements port.SetCodeIndexReader.
 func (s *AARepo) GetRecentSetCodeAuthorizations(ctx context.Context, limit int) ([]*port.SetCodeAuthorizationRecord, error) {
 	return queryJSON[port.SetCodeAuthorizationRecord](ctx, s.q(ctx),
-		"SELECT data FROM setcode_authorizations ORDER BY block_number DESC, tx_index DESC, auth_index DESC LIMIT $1", recentLimit(limit))
+		"SELECT data FROM setcode_authorizations ORDER BY block_number DESC, tx_index DESC, auth_index DESC LIMIT $1", recentSetCodeLimit(limit))
+}
+
+// recentSetCodeLimit bounds the recent authorizations to twice the largest
+// page: the APIs read two of them for each transaction they list.
+func recentSetCodeLimit(limit int) int {
+	if limit <= 0 {
+		return constants.DefaultPaginationLimit
+	}
+	return min(limit, 2*constants.DefaultMaxPaginationLimit)
 }
 
 // count runs a count query.

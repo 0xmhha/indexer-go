@@ -92,9 +92,16 @@ func (s *AARepo) GetAccountModules(ctx context.Context, account common.Address) 
 }
 
 // GetRecentModuleEvents implements port.ModuleIndexReader.
-func (s *AARepo) GetRecentModuleEvents(ctx context.Context, limit int) ([]*port.InstalledModule, error) {
-	return queryJSON[port.InstalledModule](ctx, s.q(ctx),
-		"SELECT data FROM installed_modules ORDER BY installed_at DESC, account DESC, module DESC LIMIT $1", recentLimit(limit))
+func (s *AARepo) GetRecentModuleEvents(ctx context.Context, page port.Page) ([]*port.InstalledModule, string, error) {
+	return listQuery[*port.InstalledModule]{
+		list: "modules-recent",
+		sql:  "SELECT data FROM installed_modules WHERE true",
+		keys: []keyCol{{"installed_at", kindInt, true}, {"account", kindBytes, true}, {"module", kindBytes, true}},
+		scan: scanJSON[port.InstalledModule],
+		keyOf: func(m *port.InstalledModule) []string {
+			return []string{u64s(m.InstalledAt), hexOf(m.Account.Bytes()), hexOf(m.Module.Bytes())}
+		},
+	}.run(ctx, s.q(ctx), cappedPage(page))
 }
 
 // GetModuleEventCount implements port.ModuleIndexReader.
