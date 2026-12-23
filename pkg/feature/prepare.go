@@ -6,6 +6,8 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/0xmhha/indexer-go/internal/recovered"
 )
 
 // BlockPreparer optionally acquires immutable, block-specific inputs outside
@@ -106,7 +108,8 @@ func (d Deps) PrepareReads(ctx context.Context, count int, read func(context.Con
 				}
 				defer func() { <-d.prepareSlots }()
 			}
-			return read(jobCtx, i)
+			// A panic here would not reach the caller's goroutine.
+			return recovered.Call(func() error { return read(jobCtx, i) })
 		})
 	}
 	if err := g.Wait(); err != nil {
