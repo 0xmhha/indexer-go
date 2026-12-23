@@ -30,6 +30,60 @@ func (l Limits) enabled() bool { return l.MaxDepth > 0 || l.MaxComplexity > 0 ||
 // maxListMultiplier caps the page size QueryCost reads from an argument.
 const maxListMultiplier = 1000
 
+// offsetRowsPerCost is how many items skipped by an offset cost as much as
+// one field: the store walks to the page, so a page costs more the further
+// in it starts. One page at the default api.max_offset (10,000) adds 200,
+// and pages up to offset 1,000 add at most 20.
+const offsetRowsPerCost = 50
+
+// cursorLists are the list fields that pass pagination.after to the store,
+// which then continues from the cursor and ignores the offset. Every other
+// list is charged for its offset even when a cursor is given, which also
+// holds for a chain extension's list, as this package does not name those.
+// TestPaginatedFieldsAreClassified holds the core schema to this.
+var cursorLists = map[string]bool{
+	// core schema
+	"balanceHistory":                   true,
+	"blocksByTimeRange":                true,
+	"bundlers":                         true,
+	"contracts":                        true,
+	"contractsByCreator":               true,
+	"erc20TransfersByAddress":          true,
+	"erc20TransfersByToken":            true,
+	"erc721TransfersByAddress":         true,
+	"erc721TransfersByToken":           true,
+	"factories":                        true,
+	"installedModules":                 true,
+	"internalTransactionsByAddress":    true,
+	"listModuleStats":                  true,
+	"nftsByOwner":                      true,
+	"paymasters":                       true,
+	"setCodeAuthorizationsByAuthority": true,
+	"setCodeAuthorizationsByTarget":    true,
+	"smartAccounts":                    true,
+	"tokenHolders":                     true,
+	"tokens":                           true,
+	"transactionsByAddress":            true,
+	"transactionsByAddressFiltered":    true,
+	"userOperations":                   true,
+	"userOperationsBySender":           true,
+	// extensions
+	"chainActivity":       true,
+	"dexCandles":          true,
+	"dexLiquidityChanges": true,
+	"dexMarkets":          true,
+	"dexOrders":           true,
+	"dexTrades":           true,
+	"dexTradesByTrader":   true,
+	"dexVolume":           true,
+	"records":             true,
+	"tokenTransferVolume": true,
+}
+
+// computedOffsetLists are the list fields whose offset the resolver turns into
+// a position, so no item is walked: blocks are addressed by number.
+var computedOffsetLists = map[string]bool{"blocks": true}
+
 // QueryCost returns the depth and the complexity of the costliest operation
 // of doc.
 //
@@ -37,10 +91,12 @@ const maxListMultiplier = 1000
 // field a request may resolve: a field costs 1 plus its selections, and the
 // selections of a field asking for a page (a pagination: {limit} argument,
 // or a limit or first argument) count once per row of the page. A request
-// for 100 blocks with 3 fields each costs 1 + 100 * 3 = 301. variables
-// gives the values of page sizes passed as variables.
+// for 100 blocks with 3 fields each costs 1 + 100 * 3 = 301. A field whose
+// list skips items by an offset costs 1 more per offsetRowsPerCost items
+// skipped, rounded up. variables gives the values of page sizes and offsets
+// passed as variables.
 func QueryCost(doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
-	return queryCost(nil, doc, variables)
+	return queryCost(nil, doc, newRequestVariables(variables), true)
 }
 
 // QueryCostForSchema is QueryCost for a document that runs against schema.
@@ -50,16 +106,16 @@ func QueryCost(doc *ast.Document, variables map[string]interface{}) (depth, comp
 // A field the schema cannot type (undefined, or below one) keeps a
 // multiplier of 1.
 func QueryCostForSchema(schema *graphql.Schema, doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
-	return queryCost(schema, doc, variables)
+	return queryCost(schema, doc, newRequestVariables(variables), true)
 }
 
-func queryCost(schema *graphql.Schema, doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
+func queryCost(schema *graphql.Schema, doc *ast.Document, variables *requestVariables, offsets bool) (depth, complexity int) {
 	c := costWalker{
 		schema:    schema,
+		offsets:   offsets,
 		fragments: map[string]*ast.FragmentDefinition{},
 		active:    map[string]bool{},
 		memo:      map[string]fragmentCost{},
-		variables: variables,
 	}
 	for _, def := range doc.Definitions {
 		if f, ok := def.(*ast.FragmentDefinition); ok && f.Name != nil {
@@ -68,10 +124,9 @@ func queryCost(schema *graphql.Schema, doc *ast.Document, variables map[string]i
 	}
 	for _, def := range doc.Definitions {
 		if op, ok := def.(*ast.OperationDefinition); ok {
-			// A variable the request omits (or sends as null) takes the default
-			// of its definition, as the executor applies it. The defaults differ
-			// per operation, so fragment costs are not shared between operations.
-			c.variables = withVariableDefaults(variables, op.VariableDefinitions)
+			// The defaults of variables differ per operation, so fragment costs
+			// are not shared between operations.
+			c.vars = variables.operation(op)
 			clear(c.memo)
 			d, n := c.selections(op.SelectionSet, c.rootType(op.Operation))
 			depth, complexity = max(depth, d), max(complexity, n)
@@ -80,34 +135,95 @@ func queryCost(schema *graphql.Schema, doc *ast.Document, variables map[string]i
 	return depth, complexity
 }
 
-// withVariableDefaults returns variables with the default value of each
-// definition whose variable the request leaves out or sends as null. Only
-// integers and objects are read, the shapes a page size takes. The request's
-// own map is not changed.
-func withVariableDefaults(variables map[string]interface{}, defs []*ast.VariableDefinition) map[string]interface{} {
-	out, copied := variables, false
-	for _, d := range defs {
+// requestVariables reads the variables of one request, each value once: the
+// work follows the size of the document and of the variables, not their
+// product. A value the request gives is read once for all operations.
+type requestVariables struct {
+	given      map[string]interface{}
+	shared     variableReadings
+	operations map[*ast.OperationDefinition]*operationVariables
+	reads      int // variable values read
+}
+
+// operationVariables are the variables as one operation sees them.
+type operationVariables struct {
+	request  *requestVariables
+	defaults map[string]interface{} // of the variables the request does not give
+	own      variableReadings       // of those
+}
+
+// variableReadings keeps what variables gave, by name.
+type variableReadings struct {
+	pages   map[string]pageReading
+	offsets map[string]offsetReading
+}
+
+// pageReading is what one variable gives as a page size: itself, or the
+// limit of the object it holds.
+type pageReading struct {
+	n, limit      int
+	ok, limitRead bool
+}
+
+func newRequestVariables(given map[string]interface{}) *requestVariables {
+	return &requestVariables{given: given, operations: map[*ast.OperationDefinition]*operationVariables{}}
+}
+
+// operation returns the variables of op. A variable the request omits (or
+// sends as null) takes the default of its definition, as the executor applies
+// it. Only integers, strings and objects are read, the shapes a page takes.
+func (r *requestVariables) operation(op *ast.OperationDefinition) *operationVariables {
+	if o, ok := r.operations[op]; ok {
+		return o
+	}
+	o := &operationVariables{request: r, defaults: map[string]interface{}{}}
+	for _, d := range op.VariableDefinitions {
 		if d.Variable == nil || d.Variable.Name == nil || d.DefaultValue == nil {
 			continue
 		}
 		name := d.Variable.Name.Value
-		if v, given := variables[name]; given && v != nil {
+		if r.given[name] != nil {
 			continue
 		}
-		v, ok := literalValue(d.DefaultValue)
-		if !ok {
-			continue
+		if v, ok := literalValue(d.DefaultValue); ok {
+			o.defaults[name] = v
 		}
-		if !copied {
-			out = make(map[string]interface{}, len(variables)+len(defs))
-			for k, v := range variables {
-				out[k] = v
-			}
-			copied = true
-		}
-		out[name] = v
 	}
-	return out
+	r.operations[op] = o
+	return o
+}
+
+// lookup returns the value of name and where its readings are kept.
+func (o *operationVariables) lookup(name string) (interface{}, *variableReadings) {
+	if v, ok := o.defaults[name]; ok {
+		return v, &o.own
+	}
+	return o.request.given[name], &o.request.shared
+}
+
+func (o *operationVariables) value(name string) interface{} {
+	v, _ := o.lookup(name)
+	return v
+}
+
+// page reads the page sizes of a variable the first time it is asked for.
+func (o *operationVariables) page(name string) pageReading {
+	v, cache := o.lookup(name)
+	if p, ok := cache.pages[name]; ok {
+		return p
+	}
+	o.request.reads++
+	var p pageReading
+	if m, isObject := v.(map[string]interface{}); isObject {
+		p.limit, p.limitRead = number(m["limit"])
+	} else {
+		p.n, p.ok = number(v)
+	}
+	if cache.pages == nil {
+		cache.pages = map[string]pageReading{}
+	}
+	cache.pages[name] = p
+	return p
 }
 
 // literalValue converts a literal AST value to the Go value the variable would
@@ -148,7 +264,61 @@ type costWalker struct {
 	active    map[string]bool         // fragments being expanded
 	memo      map[string]fragmentCost // finished fragments, so a shared fragment is walked once
 	cyclic    bool                    // a cycle was met; validation refuses the document
-	variables map[string]interface{}
+	vars      *operationVariables
+	offsets   bool // charge the items offsets skip
+}
+
+// skippedCost is what the offset of field adds to its cost.
+func (c *costWalker) skippedCost(field *ast.Field) int {
+	if !c.offsets || computedOffsetLists[field.Name.Value] ||
+		(cursorLists[field.Name.Value] && c.givesCursor(field)) {
+		return 0
+	}
+	var offset int64
+	w := offsetWalker{vars: c.vars, visit: func(n int64, overflow string) error {
+		if overflow != "" {
+			n = math.MaxInt64
+		}
+		offset = max(offset, n)
+		return nil
+	}}
+	for _, arg := range field.Arguments {
+		_ = w.argument(arg) // visit returns no error
+	}
+	cost := offset / offsetRowsPerCost
+	if offset%offsetRowsPerCost != 0 {
+		cost++
+	}
+	return int(min(cost, math.MaxInt32))
+}
+
+// givesCursor reports whether field continues from a cursor: a non-empty
+// pagination.after, given inline or in a variable.
+func (c *costWalker) givesCursor(field *ast.Field) bool {
+	text := func(v interface{}) bool { s, ok := v.(string); return ok && s != "" }
+	for _, arg := range field.Arguments {
+		if arg.Name.Value != "pagination" {
+			continue
+		}
+		switch p := arg.Value.(type) {
+		case *ast.Variable:
+			m, _ := c.vars.value(p.Name.Value).(map[string]interface{})
+			return text(m["after"])
+		case *ast.ObjectValue:
+			for _, f := range p.Fields {
+				if f.Name.Value != "after" {
+					continue
+				}
+				switch a := f.Value.(type) {
+				case *ast.StringValue:
+					return a.Value != ""
+				case *ast.Variable:
+					return text(c.vars.value(a.Name.Value))
+				}
+			}
+		}
+	}
+	return false
 }
 
 // rootType returns the schema's root object of an operation, or nil.
@@ -200,6 +370,7 @@ func (c *costWalker) selections(set *ast.SelectionSet, parent graphql.Type) (dep
 			d, n = c.selections(s.SelectionSet, child)
 			d++
 			n = saturatingAdd(1, saturatingMul(c.pageSize(s, def), n))
+			n = saturatingAdd(n, c.skippedCost(s))
 		case *ast.InlineFragment:
 			d, n = c.selections(s.SelectionSet, c.conditionType(s.TypeCondition, parent))
 		case *ast.FragmentSpread:
@@ -345,8 +516,9 @@ func (c *costWalker) objectField(v ast.Value, name string) (int, bool) {
 			}
 		}
 	case *ast.Variable:
-		if m, ok := c.variables[o.Name.Value].(map[string]interface{}); ok {
-			return number(m[name])
+		// "limit" is the only field read from an object variable.
+		if p := c.vars.page(o.Name.Value); name == "limit" {
+			return p.limit, p.limitRead
 		}
 	}
 	return 0, false
@@ -361,7 +533,8 @@ func (c *costWalker) intValue(v ast.Value) (int, bool) {
 		}
 		return maxListMultiplier, true // too large to read
 	case *ast.Variable:
-		return number(c.variables[x.Name.Value])
+		p := c.vars.page(x.Name.Value)
+		return p.n, p.ok
 	}
 	return 0, false
 }
@@ -407,25 +580,44 @@ type limitError struct {
 // checkDocumentLimits reuses the exact document and variables subsequently
 // passed to standard validation/execution. It never rereads or reparses input.
 func (h *Handler) checkDocumentLimits(doc *ast.Document, variables map[string]interface{}) *limitError {
-	depth, complexity := QueryCostForSchema(&h.schema.schema, doc, variables)
-	switch {
-	case h.limits.MaxDepth > 0 && depth > h.limits.MaxDepth:
+	return h.checkLimits(doc, newRequestVariables(variables))
+}
+
+// checkLimits answers, in this order: too deep, too complex without the
+// offsets, an offset over its cap, too complex with the offsets. No offset is
+// read for a request refused by one of the first two.
+func (h *Handler) checkLimits(doc *ast.Document, variables *requestVariables) *limitError {
+	depth, complexity := queryCost(&h.schema.schema, doc, variables, false)
+	if h.limits.MaxDepth > 0 && depth > h.limits.MaxDepth {
 		return &limitError{
 			Message:    fmt.Sprintf("query depth %d exceeds the limit %d", depth, h.limits.MaxDepth),
 			Extensions: map[string]interface{}{"code": "QUERY_TOO_DEEP", "depth": depth, "limit": h.limits.MaxDepth},
 		}
-	case h.limits.MaxComplexity > 0 && complexity > h.limits.MaxComplexity:
-		return &limitError{
-			Message:    fmt.Sprintf("query complexity %d exceeds the limit %d", complexity, h.limits.MaxComplexity),
-			Extensions: map[string]interface{}{"code": "QUERY_TOO_COMPLEX", "complexity": complexity, "limit": h.limits.MaxComplexity},
-		}
+	}
+	if refused := h.tooComplex(complexity); refused != nil {
+		return refused
 	}
 	var tooLarge *port.OffsetTooLargeError
-	if err := checkDocumentOffset(doc, variables, h.limits.MaxOffset); errors.As(err, &tooLarge) {
+	if errors.As(checkDocumentOffset(doc, variables, h.limits.MaxOffset), &tooLarge) {
 		return &limitError{
 			Message:    tooLarge.Error(),
 			Extensions: map[string]interface{}{"code": "OFFSET_TOO_LARGE", "offset": tooLarge.Given(), "limit": tooLarge.Max},
 		}
 	}
-	return nil
+	if h.limits.MaxComplexity <= 0 {
+		return nil
+	}
+	_, complexity = queryCost(&h.schema.schema, doc, variables, true)
+	return h.tooComplex(complexity)
+}
+
+// tooComplex returns the refusal of a complexity over the limit, else nil.
+func (h *Handler) tooComplex(complexity int) *limitError {
+	if h.limits.MaxComplexity <= 0 || complexity <= h.limits.MaxComplexity {
+		return nil
+	}
+	return &limitError{
+		Message:    fmt.Sprintf("query complexity %d exceeds the limit %d", complexity, h.limits.MaxComplexity),
+		Extensions: map[string]interface{}{"code": "QUERY_TOO_COMPLEX", "complexity": complexity, "limit": h.limits.MaxComplexity},
+	}
 }
