@@ -2,6 +2,7 @@ package rpcproxy
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -312,7 +313,10 @@ func TestCacheKeyBuilder(t *testing.T) {
 		key      string
 		expected string
 	}{
-		{"ContractCall", b.ContractCall("0xAddr", "transfer", "params"), "proxy:contract:0xAddr:transfer:params"},
+		{"ContractCall", b.ContractCall("0xAddr", "transfer", "params", "latest", ""), "proxy:contract:0xAddr:latest:stored:8:transfer:params"},
+		{"ContractCallWithABI", b.ContractCall("0xAddr", "transfer", "[]", "7", "[]"),
+			"proxy:contract:0xAddr:7:sha256-4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945:8:transfer:[]"},
+		{"EthCall", b.EthCall("0xAddr", []byte{0xab, 0x01}, "latest"), "proxy:ethcall:0xAddr:latest:ab01"},
 		{"TransactionStatus", b.TransactionStatus("0xHash"), "proxy:txstatus:0xHash"},
 		{"InternalTransactions", b.InternalTransactions("0xHash"), "proxy:internaltx:0xHash"},
 		{"TokenMetadata", b.TokenMetadata("0xAddr", "name"), "proxy:token:0xAddr:name"},
@@ -326,6 +330,31 @@ func TestCacheKeyBuilder(t *testing.T) {
 			assert.Equal(t, tt.expected, tt.key)
 		})
 	}
+}
+
+// TestCacheKeyPartsCannotCollide: requests that differ in any part get
+// different keys, however the text of neighbouring parts reads.
+func TestCacheKeyPartsCannotCollide(t *testing.T) {
+	b := NewCacheKeyBuilder("proxy")
+	longABI := strings.Repeat(" ", 1<<16) + "[]"
+
+	keys := map[string]string{
+		"method ends at a colon":  b.ContractCall("0xA", "a:b", "c", "1", ""),
+		"params start at a colon": b.ContractCall("0xA", "a", "b:c", "1", ""),
+		"params end with a digit": b.ContractCall("0xA", "a", "[]1", "2", ""),
+		"block takes the digit":   b.ContractCall("0xA", "a", "[]", "12", ""),
+		"ABI supplied":            b.ContractCall("0xA", "a", "[]", "12", "[]"),
+		"another ABI":             b.ContractCall("0xA", "a", "[]", "12", longABI),
+		"method named eth_call":   b.ContractCall("0xA", "eth_call", "ab@", "latest", ""),
+		"raw eth_call":            b.EthCall("0xA", []byte{0xab}, "latest"),
+	}
+
+	seen := make(map[string]string, len(keys))
+	for name, key := range keys {
+		assert.NotContains(t, seen, key, "%q and %q share a key", name, seen[key])
+		seen[key] = name
+	}
+	assert.Less(t, len(keys["another ABI"]), 200, "the key holds a digest, not the ABI")
 }
 
 // ========== CacheEntry ==========

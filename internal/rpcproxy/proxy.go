@@ -113,13 +113,13 @@ func (p *Proxy) Stop() error {
 
 // ContractCall executes a contract call and returns decoded result
 func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*ContractCallResponse, error) {
-	// Build cache key
-	paramsStr := string(req.Params)
+	// Build cache key. A call without an ABI does not name the stored one:
+	// after the stored ABI changes, an answer lives until its TTL ends.
 	blockStr := "latest"
 	if req.BlockNumber != nil {
 		blockStr = req.BlockNumber.String()
 	}
-	cacheKey := p.keyBuilder.ContractCall(req.ContractAddress.Hex(), req.MethodName, paramsStr+blockStr)
+	cacheKey := p.keyBuilder.ContractCall(req.ContractAddress.Hex(), req.MethodName, string(req.Params), blockStr, req.ABI)
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		// Get ABI
@@ -168,7 +168,7 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		}
 
 		// Pack the call data
-		callData, err := contractABI.Pack(req.MethodName, convertedParams...)
+		callData, err := packCall(contractABI, req.MethodName, convertedParams)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to pack call data: %w", err)
 		}
@@ -447,7 +447,7 @@ func (p *Proxy) Call(ctx context.Context, msg ethereum.CallMsg, block *big.Int) 
 		blockStr = block.String()
 		ttl = p.config.Cache.ImmutableTTL
 	}
-	cacheKey := p.keyBuilder.ContractCall(msg.To.Hex(), "eth_call", fmt.Sprintf("%x@%s", msg.Data, blockStr))
+	cacheKey := p.keyBuilder.EthCall(msg.To.Hex(), msg.Data, blockStr)
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
@@ -536,7 +536,7 @@ func (p *Proxy) load(ctx context.Context, key string, usable func(interface{}) b
 		}
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 		defer cancel()
-		v, ttl, err := fetch(fctx)
+		v, ttl, err := p.guard(fctx, fetch)
 		if err != nil {
 			return nil, err
 		}
@@ -551,6 +551,21 @@ func (p *Proxy) load(ctx context.Context, key string, usable func(interface{}) b
 	case r := <-ch:
 		return r.Val, r.Err
 	}
+}
+
+// errFetchFailed answers a fetch that panicked; the log has the cause.
+var errFetchFailed = errors.New("internal error")
+
+// guard runs fetch and turns a panic into an error. The flight runs fetch
+// outside the goroutines of the requests, whose recovery does not reach it.
+func (p *Proxy) guard(ctx context.Context, fetch func(context.Context) (interface{}, time.Duration, error)) (v interface{}, ttl time.Duration, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			p.logger.Error("reading from the node panicked", zap.Any("panic", cause), zap.Stack("stack"))
+			v, ttl, err = nil, 0, errFetchFailed
+		}
+	}()
+	return fetch(ctx)
 }
 
 // latestBlockTTL is how long responses reuse the node's latest block
@@ -694,6 +709,21 @@ func (p *Proxy) handleRequest(ctx context.Context, req *Request) *Response {
 		Data:    data,
 		Error:   err,
 	}
+}
+
+// errParamsDoNotFit answers parameters the ABI cannot encode.
+var errParamsDoNotFit = errors.New("the parameters do not fit the ABI")
+
+// packCall encodes a call. The abi package expects values of the ABI's Go
+// types and panics on some others; the parameters come from the request, so
+// that is an error of the request.
+func packCall(contractABI abi.ABI, method string, params []interface{}) (data []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			data, err = nil, errParamsDoNotFit
+		}
+	}()
+	return contractABI.Pack(method, params...)
 }
 
 // convertParams converts JSON params to ABI-compatible types
