@@ -15,7 +15,8 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/chains"
 )
 
-// BuildInfo identifies the running binary in the startup log.
+// BuildInfo identifies the running binary in the startup log and in
+// GET /version.
 type BuildInfo struct {
 	Name    string
 	Version string

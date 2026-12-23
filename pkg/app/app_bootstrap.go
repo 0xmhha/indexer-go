@@ -42,6 +42,7 @@ func newApp(cfg *config.Config, log *zap.Logger, opts StartOptions) (_ *App, err
 		enableGapMode:    opts.GapRecovery,
 		forceAdapterType: opts.Adapter,
 		checkChain:       opts.CheckChain,
+		build:            opts.Build,
 		bootstrapTrace:   opts.bootstrapTrace,
 		shutdown:         shutdownCoordinator{trace: opts.releaseTrace},
 	}

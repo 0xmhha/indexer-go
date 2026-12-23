@@ -12,6 +12,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
 	"github.com/0xmhha/indexer-go/internal/urlredact"
+	"github.com/0xmhha/indexer-go/pkg/api"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/window"
@@ -231,21 +232,41 @@ type chainIndexer struct {
 	app *App
 }
 
-// chainNotifications serves each running chain's notification service and
-// stream connections to the API (api.ChainNotifications), besides its
-// store (api.ChainStores).
-type chainNotifications struct{ *multichain.Manager }
+// chainStores serves each running chain's store to the API (api.ChainStores)
+// and describes it for /chains/{id}/version (api.ChainDescriptions).
+type chainStores struct{ *multichain.Manager }
 
-func (c chainNotifications) ChainNotifications(id string) (notifications.Service, *notifications.Streams, bool) {
+// app returns the App of a chain the manager runs.
+func (c chainStores) app(id string) (*App, bool) {
 	idx, ok := c.ChainIndexer(id)
 	if !ok {
-		return nil, nil, false
+		return nil, false
 	}
 	ci, ok := idx.(*chainIndexer)
 	if !ok {
+		return nil, false
+	}
+	return ci.app, true
+}
+
+func (c chainStores) ChainDescription(id string) (api.ChainDescription, bool) {
+	app, ok := c.app(id)
+	if !ok {
+		return api.ChainDescription{}, false
+	}
+	return app.chainDescription(), true
+}
+
+// chainNotifications serves, besides chainStores, each running chain's
+// notification service and stream connections (api.ChainNotifications).
+type chainNotifications struct{ chainStores }
+
+func (c chainNotifications) ChainNotifications(id string) (notifications.Service, *notifications.Streams, bool) {
+	app, ok := c.app(id)
+	if !ok {
 		return nil, nil, false
 	}
-	svc, ok := ci.app.notificationService.(*notifications.NotificationService)
+	svc, ok := app.notificationService.(*notifications.NotificationService)
 	if !ok {
 		return nil, nil, false
 	}

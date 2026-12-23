@@ -49,7 +49,7 @@ CONTEXTS = {
         "internal/notifications", "internal/verification",
     ],
     "delivery": [
-        "pkg/api", "pkg/stream", "pkg/mcp", "pkg/ai", "pkg/app",
+        "pkg/api", "internal/api/schematext", "pkg/stream", "pkg/mcp", "pkg/ai", "pkg/app",
         "internal/config", "internal/opsguard", "cmd", "x/*/cmd", "x/*/bundle",
     ],
 }

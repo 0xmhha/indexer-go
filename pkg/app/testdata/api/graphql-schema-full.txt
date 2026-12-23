@@ -249,7 +249,7 @@ CreateNotificationSettingInput.channels: [NotificationType!]
 CreateNotificationSettingInput.condition: String
 CreateNotificationSettingInput.delivery: String
 CreateNotificationSettingInput.destination: NotificationDestinationInput!
-CreateNotificationSettingInput.enabled: Boolean
+CreateNotificationSettingInput.enabled: Boolean = true
 CreateNotificationSettingInput.eventTypes: [NotificationEventType!]!
 CreateNotificationSettingInput.filter: NotificationFilterInput
 CreateNotificationSettingInput.name: String!
@@ -797,8 +797,8 @@ NotificationSetting.payload(): String
 NotificationSetting.type(): NotificationType!
 NotificationSetting.updatedAt(): String!
 NotificationSettingsFilterInput.enabled: Boolean
-NotificationSettingsFilterInput.limit: Int
-NotificationSettingsFilterInput.offset: Int
+NotificationSettingsFilterInput.limit: Int = 100
+NotificationSettingsFilterInput.offset: Int = 0
 NotificationSettingsFilterInput.types: [NotificationType]
 NotificationStats.avgDeliveryMs(): Float!
 NotificationStats.lastFailedAt(): String
@@ -817,8 +817,8 @@ NotificationType = SLACK
 NotificationType = STREAM
 NotificationType = WEBHOOK
 NotificationsFilterInput.eventTypes: [NotificationEventType]
-NotificationsFilterInput.limit: Int
-NotificationsFilterInput.offset: Int
+NotificationsFilterInput.limit: Int = 100
+NotificationsFilterInput.offset: Int = 0
 NotificationsFilterInput.settingId: ID
 NotificationsFilterInput.status: [NotificationStatus]
 OBJECT AccessListEntry
@@ -1064,7 +1064,7 @@ Query.blockCount(): String!
 Query.blockSigners(blockNumber: String!): BlockSigners
 Query.blocks(filter: BlockFilter, pagination: PaginationInput): BlockConnection!
 Query.blocksByTimeRange(fromTime: String!, pagination: PaginationInput, toTime: String!): BlockConnection!
-Query.blocksRange(endNumber: String!, includeReceipts: Boolean, includeTransactions: Boolean, startNumber: String!): BlockRangeResult!
+Query.blocksRange(endNumber: String!, includeReceipts: Boolean = false, includeTransactions: Boolean = true, startNumber: String!): BlockRangeResult!
 Query.bundler(address: String!): BundlerStats
 Query.bundlers(pagination: PaginationInput): BundlerStatsConnection!
 Query.burnEvents(filter: SystemContractEventFilter!, pagination: PaginationInput): BurnEventConnection!
@@ -1103,7 +1103,7 @@ Query.erc721Transfer(logIndex: Int!, transactionHash: String!): ERC721Transfer
 Query.erc721TransfersByAddress(address: String!, isFrom: Boolean!, pagination: PaginationInput): ERC721TransferConnection
 Query.erc721TransfersByToken(pagination: PaginationInput, token: String!): ERC721TransferConnection
 Query.executionAccount(address: String!): ExecutionAccount
-Query.executionCalls(address: String!, cursor: String, fromBlock: String!, limit: Int, orphanEpoch: String, partial: Boolean, selection: String, toBlock: String!): ExecutionCallRangePage
+Query.executionCalls(address: String!, cursor: String, fromBlock: String!, limit: Int = 50, orphanEpoch: String, partial: Boolean = false, selection: String = "canonical", toBlock: String!): ExecutionCallRangePage
 Query.executionCode(address: String!): ExecutionCode
 Query.executionStorage(address: String!, slot: String!): ExecutionStorage
 Query.factories(pagination: PaginationInput): FactoryStatsConnection!
@@ -1154,9 +1154,9 @@ Query.records(pagination: PaginationInput, table: String!, where: [RecordFieldIn
 Query.registeredContract(address: String!): RegisteredContract
 Query.registeredContracts(): [RegisteredContract!]!
 Query.reorg(id: String!): Reorg
-Query.reorgs(limit: Int, offset: Int): [Reorg!]!
+Query.reorgs(limit: Int = 20, offset: Int = 0): [Reorg!]!
 Query.rpcProxyMetrics(): RPCProxyMetrics
-Query.search(limit: Int, query: String!, types: [String]): [SearchResult!]!
+Query.search(limit: Int = 10, query: String!, types: [String]): [SearchResult!]!
 Query.searchTokens(limit: Int, query: String!): [TokenMetadata!]!
 Query.setCodeAuthorization(authIndex: Int!, txHash: String!): SetCodeAuthorizationWithTx
 Query.setCodeAuthorizationsByAuthority(authority: String!, pagination: PaginationInput): SetCodeAuthorizationConnection!
@@ -1178,7 +1178,7 @@ Query.tokenTransferVolume(from: String, pagination: PaginationInput, period: Str
 Query.tokens(pagination: PaginationInput, standard: TokenStandard): TokenMetadataConnection!
 Query.topAddressesByGasUsed(fromBlock: String!, limit: Int, toBlock: String!): [AddressGasStats!]!
 Query.topAddressesByTxCount(fromBlock: String!, limit: Int, toBlock: String!): [AddressActivityStats!]!
-Query.topFeePayers(fromBlock: String, fromTime: String, limit: Int, toBlock: String, toTime: String): TopFeePayersResult
+Query.topFeePayers(fromBlock: String, fromTime: String, limit: Int = 10, toBlock: String, toTime: String): TopFeePayersResult
 Query.topMiners(fromBlock: String, limit: Int, toBlock: String): [MinerStats!]!
 Query.totalSupply(): String!
 Query.transaction(hash: String!): Transaction

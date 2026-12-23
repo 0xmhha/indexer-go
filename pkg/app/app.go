@@ -94,6 +94,9 @@ type App struct {
 	haltMu         sync.Mutex
 	haltRun        context.CancelCauseFunc
 
+	// build identifies the running binary in /version.
+	build BuildInfo
+
 	// Runtime flags
 	enableGapMode    bool
 	forceAdapterType string

@@ -54,7 +54,7 @@ const (
 )
 
 // chainRoutes serves every chain's API under /chains/{id}/: graphql,
-// graphql/ws (subscriptions), playground, rpc and openrpc.json. The handlers of a chain
+// graphql/ws (subscriptions), playground, rpc, openrpc.json and version. The handlers of a chain
 // are built from its store when first requested and rebuilt when the chain
 // restarts with a new store. A chain is built by one request at a time,
 // without holding up the other chains.
@@ -67,6 +67,10 @@ type chainRoutes struct {
 	// paths and the RPC proxy do not apply to chains.
 	spec chainSpec
 	now  func() time.Time // times how long a failed build is kept
+	// version builds a chain's /version; hashSchema says the chain's GraphQL
+	// is served, so that the answer names its schema.
+	version    func(ChainDescription, string) http.HandlerFunc
+	hashSchema bool
 
 	// mu guards the fields below and the slots. Requests never hold it while
 	// handlers are built or stopped; close does stop the cached ones under
@@ -107,6 +111,7 @@ type chainHandlers struct {
 	id          string
 	store       port.QueryStore
 	queryReader port.QueryReaderLease
+	version     http.Handler
 }
 
 // stop ends the handlers' background work and releases their reader.
@@ -130,9 +135,12 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 		spec:           spec,
 		now:            time.Now,
 		slots:          map[string]*chainSlot{},
+		version:        s.versionHandler,
+		hashSchema:     s.config.EnableGraphQL,
 	}
 	s.chainRoutes = cr
 	s.router.Get("/chains", cr.list)
+	s.router.Get("/chains/{id}"+versionPath, cr.serve(func(h *chainHandlers) http.Handler { return h.version }))
 	if s.config.EnableGraphQL {
 		s.router.Handle("/chains/{id}"+chainGraphQLSuffix, cr.serve(func(h *chainHandlers) http.Handler { return h.graphql }))
 		s.router.Get("/chains/{id}/graphql/ws", cr.serve(func(h *chainHandlers) http.Handler { return h.sub.Handler() }))
@@ -352,7 +360,16 @@ func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventB
 		spec.logger.Error("failed to create GraphQL handler", zap.Error(err))
 		return nil, http.StatusInternalServerError
 	}
-	h := &chainHandlers{chainAPI: spec.build(gql), id: id, store: store, queryReader: lease}
+	var desc ChainDescription
+	if cd, ok := cr.chains.(ChainDescriptions); ok {
+		desc, _ = cd.ChainDescription(id)
+	}
+	var hash string
+	if cr.hashSchema {
+		hash = schemaHash(gql, spec.logger)
+	}
+	h := &chainHandlers{chainAPI: spec.build(gql), id: id, store: store, queryReader: lease,
+		version: cr.version(desc, hash)}
 	ready = true
 	return h, http.StatusOK
 }

@@ -68,6 +68,7 @@ func (s *Server) mountRootChain() {
 		}
 	}
 	s.api = spec.build(gql)
+	s.schemaHash = schemaHash(gql, s.logger)
 
 	s.mountRootGraphQL()
 	if s.api.streams != nil {

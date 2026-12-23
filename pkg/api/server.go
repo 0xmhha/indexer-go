@@ -43,6 +43,12 @@ type Server struct {
 	notificationService notifications.Service
 	notificationStreams *notifications.Streams
 	chains              ChainStores
+	// build, chain and schemaHash are what /version says: the running
+	// build, and the server's own chain and GraphQL schema, both zero
+	// without one.
+	build      BuildInfo
+	chain      ChainDescription
+	schemaHash string
 	// tickets is nil unless the server has a stream endpoint.
 	tickets        *apimiddleware.TicketStore
 	origins        apimiddleware.Origins
@@ -72,6 +78,11 @@ type ServerOptions struct {
 	// The server then has no store of its own (store is nil) and serves no
 	// GraphQL, JSON-RPC or Etherscan API at the root.
 	Chains ChainStores
+	// Build identifies the running build in /version.
+	Build BuildInfo
+	// Chain describes the server's own chain in /version; the chains of
+	// multichain mode are described by Chains (ChainDescriptions).
+	Chain ChainDescription
 
 	// ticketClock replaces time.Now for ticket expiry (tests).
 	ticketClock func() time.Time
@@ -148,6 +159,9 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 
 	if opts != nil && opts.Chains != nil {
 		s.chains = opts.Chains
+	}
+	if opts != nil {
+		s.build, s.chain = opts.Build, opts.Chain
 	}
 
 	if s.servesStream() {
@@ -268,9 +282,9 @@ func (s *Server) setupMiddleware() {
 			APIKeys:   s.config.APIKeys,
 			KeyScopes: scopes,
 			AllowedPaths: map[string]bool{
-				"/health":  true,
-				"/version": true,
-				"/metrics": true,
+				"/health":   true,
+				versionPath: true,
+				"/metrics":  true,
 			},
 		}
 		s.router.Use(apimiddleware.APIKeyAuth(authCfg, s.logger))
@@ -291,7 +305,10 @@ func (s *Server) setupRoutes() {
 	s.router.Get("/health", s.handleHealth)
 
 	// API version endpoint
-	s.router.Get("/version", s.handleVersion)
+	s.router.Get(versionPath, func(w http.ResponseWriter, r *http.Request) {
+		// Built per request: the schema hash is set when the chain is mounted.
+		s.versionHandler(s.chain, s.schemaHash)(w, r)
+	})
 
 	// Prometheus metrics endpoint
 	s.router.Handle("/metrics", promhttp.Handler())
@@ -356,13 +373,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(response)
-}
-
-// handleVersion handles the version endpoint
-func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = fmt.Fprintf(w, `{"version":"1.0.0","name":"indexer-go"}`)
 }
 
 // SubscribersResponse represents the subscribers list response

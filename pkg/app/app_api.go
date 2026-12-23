@@ -103,6 +103,12 @@ func (a *App) initAPIServer() error {
 	serverOpts := &api.ServerOptions{
 		RPCProxy:            a.rpcProxy,
 		NotificationService: a.notificationService,
+		Build:               apiBuildInfo(a.build),
+	}
+	// Multichain mode has no chain of its own: its chains are described
+	// under /chains/{id}/.
+	if a.multichain == nil {
+		serverOpts.Chain = a.chainDescription()
 	}
 	setVerification(serverOpts, a.contractVerifier, a.config.Verifier)
 	var store port.QueryStore // nil in multichain mode: chains are served under /chains/{id}/
@@ -110,9 +116,10 @@ func (a *App) initAPIServer() error {
 		store = a.storage
 	}
 	if a.multichain != nil {
-		serverOpts.Chains = a.multichain.manager
+		stores := chainStores{a.multichain.manager}
+		serverOpts.Chains = stores
 		if a.config.Notifications.Enabled {
-			serverOpts.Chains = chainNotifications{a.multichain.manager}
+			serverOpts.Chains = chainNotifications{stores}
 		}
 	}
 	// The stream is served by the process that evaluates blocks: not by an

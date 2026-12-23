@@ -15,9 +15,10 @@
 | `/v1/subscriptions/stream` | API key 소유자의 알림 stream |
 | `/v1/auth/ws-ticket` | 브라우저가 알림 stream을 열 때 쓰는 일회용 티켓 발급(POST) |
 | `/api` | Etherscan 호환 API |
+| `/version` | 빌드, 프로토콜, 스키마, 체인 정보 (GET, 아래 `GET /version`) |
 | `/health`, `/metrics` | 상태·Prometheus 지표 |
 
-멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/openrpc.json`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics만 제공한다.
+멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/openrpc.json`, `/chains/{id}/version`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics·version만 제공한다.
 
 멀티체인의 체인별 GraphQL에는 RPC proxy를 연결하지 않는다. 그래서 노드를 호출하는 필드는 비활성이다.
 
@@ -25,6 +26,35 @@
 - 주소 개요의 `currentBalance`와 `nonce`는 채워지지 않는다. `isContract`는 색인한 정보로만 판단한다.
 
 `/chains/{id}/playground`는 `/chains/{id}/graphql`로 요청하고, 단일 체인의 playground는 설정한 GraphQL 경로로 요청한다. 체인의 핸들러를 만들 수 없으면 500과 `{"error":"chain API is unavailable"}`로 답하고 원인은 서버 로그에 남긴다. 체인이 실행 중이 아니거나 DB 읽기 연결을 예약하지 못하면 503이다. 핸들러는 체인마다 따로 만들며, 만드는 동안 그 체인의 요청만 기다린다. 만들기에 실패하면 1초 동안 그 체인의 요청에 같은 응답을 하고 그 뒤 요청에서 다시 만든다. 체인이 새 저장소로 다시 뜨면 바로 다시 만든다.
+
+### `GET /version`
+
+클라이언트가 서버가 말하는 프로토콜과 스키마를 확인할 때 쓴다. `version`과 `name`은 빌드와 상관없이 같은 값이다.
+
+```json
+{"version":"1.0.0","name":"indexer-go","buildVersion":"v1.2.3","gitCommit":"abc1234",
+ "protocolVersions":["v1"],"defaultProtocolVersion":"v1","openrpcVersion":"1.3.2",
+ "graphqlSchemaHash":"<SHA-256 hex>","chainProfile":"evm","enabledFeatures":["address.index","token.transfers"]}
+```
+
+| 키 | 내용 | 없는 경우 |
+|---|---|---|
+| `buildVersion`, `gitCommit` | 빌드할 때 넣은 버전과 커밋. 넣지 않고 빌드하면 `buildVersion`은 `dev`다 | 빌드에 값이 없음 |
+| `protocolVersions`, `defaultProtocolVersion` | JSON-RPC 프로토콜 버전. 지금은 `v1`뿐이고 `/rpc`가 `v1`이다 | JSON-RPC를 제공하지 않음 |
+| `openrpcVersion` | OpenRPC 문서가 따르는 명세 버전 | JSON-RPC를 제공하지 않음 |
+| `graphqlSchemaHash` | 제공하는 GraphQL 스키마의 SHA-256 (아래 설명) | GraphQL을 제공하지 않음, 멀티체인 루트 |
+| `chainProfile` | 체인 profile id | 멀티체인 루트, profile을 알 수 없음 |
+| `enabledFeatures` | 켜진 기능 이름(정렬). 켜진 것이 없으면 `[]`다 | 멀티체인 루트, 알 수 없음 |
+
+값이 없는 키는 빈 값으로 두지 않고 뺀다. 응답은 `Cache-Control: no-store`다.
+
+`graphqlSchemaHash`는 타입(구현한 인터페이스, union 구성 포함), 필드, 인자, input 필드, enum 값, 인자와 input 필드의 기본값, deprecation이 같으면 같다. 설명 문구와 directive 정의는 포함하지 않는다. 값이 같아도 resolver의 동작이나 값의 형식까지 같다는 뜻은 아니다.
+
+- 멀티체인의 루트는 `chainProfile`, `enabledFeatures`, `graphqlSchemaHash`를 답하지 않는다. `GET /chains/{id}/version`이 그 체인의 값을 답한다. 모르는 체인은 404, 실행 중이 아닌 체인은 503이다.
+- `node.role: api`는 기능을 실행하지 않는다. 그래서 `enabledFeatures`는 색인 프로세스가 데이터베이스에 기록한 활성 기능에, 이 프로세스가 직접 제공하는 `dex.orderbook`(자기 설정에서 켠 경우)을 더한 것이다. 블록 처리기가 없는 기능은 기록이 남지 않으므로 색인 프로세스의 설정만으로는 알 수 없다. 기록은 5초에 한 번까지 읽고 그 사이의 요청은 같은 답을 받는다. 읽기 실패도 5초 동안 유지한다. 읽지 못하거나 기록이 없으면 키를 뺀다. 색인 프로세스가 멈춰 있어도 마지막 기록을 답한다.
+- `node.role: ingest`는 API를 제공하지 않으므로 빌드, `chainProfile`, `enabledFeatures`만 답한다.
+- `indexer.mode: declared`는 JSON-RPC가 없으므로 프로토콜 키가 없다.
+- 루트 `/version`은 API key 인증을 켜도 key 없이 답한다. `/chains/{id}/version`은 다른 체인 경로처럼 key가 필요하다.
 
 ## 2. GraphQL API
 

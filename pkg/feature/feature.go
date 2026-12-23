@@ -9,7 +9,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -435,6 +437,12 @@ func (p *Pipeline) Features() []string {
 		}
 	}
 	return out
+}
+
+// Enabled returns the names of every feature of the pipeline, sorted, also
+// those that register no handler (dex.orderbook).
+func (p *Pipeline) Enabled() []string {
+	return append([]string{}, slices.Sorted(maps.Keys(p.enabled))...)
 }
 
 // Unit is what a feature state is recorded for: a feature, or one part of
