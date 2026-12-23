@@ -614,7 +614,7 @@ func addressSpecs() []Spec {
 	token := required("token", ParamAddress)
 	txHash := required("txHash", ParamHash)
 	isFrom := optional("isFrom", ParamBoolean)
-	logIndex := optional("logIndex", ParamInteger)
+	logIndex := unsigned(optional("logIndex", ParamInteger))
 	spec := func(name, summary string, builtin func(*Handler, context.Context, json.RawMessage) (interface{}, *Error), params ...ParamDescriptor) Spec {
 		return Spec{Name: name, Summary: summary, Params: params, ParamStructure: ParamsByName, Access: AccessRead, builtin: builtin}
 	}

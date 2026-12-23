@@ -75,4 +75,5 @@ notification_list
 notification_retry
 notification_test
 notification_updateSetting
+rpc.discover
 setContractABI

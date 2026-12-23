@@ -113,7 +113,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 60)
+	require.Len(t, specs, 61)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -390,6 +390,7 @@ func TestBuiltinDispatchTable(t *testing.T) {
 		"notification_retry":                  {"retryNotification", notify, false},
 		"notification_test":                   {"testNotificationSetting", notify, false},
 		"notification_updateSetting":          {"updateNotificationSetting", notify, false},
+		"rpc.discover":                        {"discover", "", false},
 		"setContractABI":                      {"", admin, false},
 	}
 

@@ -422,7 +422,8 @@ func (h *Handler) newFilter(ctx context.Context, t FilterType, lf *port.LogFilte
 // filterSpecs describes the methods of this file. Filters are kept in
 // memory, so the methods that change them only read the store.
 func filterSpecs() []Spec {
-	filterID := []ParamDescriptor{required("filterId", ParamString)}
+	// An empty id is not malformed: it names no filter.
+	filterID := []ParamDescriptor{{Name: "filterId", Type: ParamString, Required: true, MayBeEmpty: true}}
 	return []Spec{
 		{Name: "eth_newFilter", Summary: "Creates a log filter.",
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: logFilterFields()}},

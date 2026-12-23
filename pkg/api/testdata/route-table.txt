@@ -7,6 +7,7 @@ GET,POST /ext/{name}
 GET /graphql/ws
 GET /health
 * /metrics
+GET /openrpc.json
 GET /playground
 POST /rpc
 GET /subscribers
@@ -22,6 +23,7 @@ GET,POST /ext/{name}
 GET /graphql/ws
 GET /health
 * /metrics
+GET /openrpc.json
 GET /playground
 POST /rpc
 GET /subscribers
@@ -59,6 +61,7 @@ GET /ext-order/{id}
 GET,POST /ext/{name}
 GET /health
 * /metrics
+GET /openrpc.json
 POST /rpc
 GET /subscribers
 GET /version
@@ -85,6 +88,7 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+GET /openrpc.json
 * /q
 GET /q-play
 GET /subscribers
@@ -100,6 +104,7 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+GET /openrpc.json
 * /q
 GET /q-play
 GET /subscribers
@@ -114,6 +119,7 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+GET /openrpc.json
 * /q
 GET /q-play
 GET /subscribers
@@ -129,6 +135,7 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+GET /openrpc.json
 * /q
 GET /q-play
 GET /subscribers
@@ -164,6 +171,7 @@ GET /chains
 GET,POST /chains/{id}/ext/{name}
 * /chains/{id}/graphql
 GET /chains/{id}/graphql/ws
+GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
 * /chains/{id}/v1/*
@@ -177,6 +185,7 @@ GET /chains
 GET,POST /chains/{id}/ext/{name}
 * /chains/{id}/graphql
 GET /chains/{id}/graphql/ws
+GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
 * /chains/{id}/v1/*
@@ -192,6 +201,7 @@ GET /chains
 GET,POST /chains/{id}/ext/{name}
 * /chains/{id}/graphql
 GET /chains/{id}/graphql/ws
+GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
 * /chains/{id}/v1/*
@@ -213,6 +223,7 @@ GET /ws
 == multi only jsonrpc
 GET /chains
 GET,POST /chains/{id}/ext/{name}
+GET /chains/{id}/openrpc.json
 POST /chains/{id}/rpc
 GET /health
 * /metrics
@@ -250,6 +261,7 @@ GET /chains
 GET,POST /chains/{id}/ext/{name}
 * /chains/{id}/graphql
 GET /chains/{id}/graphql/ws
+GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
 * /chains/{id}/v1/*
@@ -264,6 +276,7 @@ GET /chains
 GET,POST /chains/{id}/ext/{name}
 * /chains/{id}/graphql
 GET /chains/{id}/graphql/ws
+GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
 * /chains/{id}/v1/*
@@ -274,6 +287,7 @@ GET,POST /ext/{name}
 GET /graphql/ws
 GET /health
 * /metrics
+GET /openrpc.json
 GET /playground
 POST /rpc
 GET /subscribers

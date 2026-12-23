@@ -156,6 +156,7 @@ Settings that are read but not wired (`eventbus.type` other than local, the `eve
 | `/playground` | HTTP | GraphQL playground |
 | `/graphql/ws` | WebSocket | GraphQL subscriptions |
 | `/rpc` | JSON-RPC | Ethereum-compatible RPC |
+| `/openrpc.json` | HTTP GET | OpenRPC 1.3.2 document generated from the method registry (also the method `rpc.discover`; served where and when `/rpc` is, per chain under `/chains/{id}/`; results are not described yet) |
 | `/api` | HTTP | Etherscan-compatible API |
 | `/v1/...` | HTTP GET | REST API of the most polled paths (blocks, transactions, address balance/overview/tokens/transactions, stats); responses equal the GraphQL response of a fixed document, with ETag/Cache-Control; successful responses are kept for 1s and concurrent identical requests share one execution (`internal/api/rest`, R4-4, R4-5) |
 | `/v1/subscriptions/stream` | WebSocket | Notifications of an API key's stream settings and fast path `lagging` messages (key required) |

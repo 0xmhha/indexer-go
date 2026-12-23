@@ -32,6 +32,8 @@ type Handler struct {
 	notifications notifications.Service // nil when notifications are off
 	maxOffset     int                   // largest list offset a request may give; 0: no limit
 	registry      map[string]*Spec      // methods by name; not changed after NewHandler
+	document      json.RawMessage       // the OpenRPC document of registry
+	documentTag   string                // its entity tag
 }
 
 // NewHandler creates a new JSON-RPC handler
@@ -46,6 +48,13 @@ func NewHandler(store port.QueryStore, logger *zap.Logger) *Handler {
 		maxOffset:     constants.DefaultMaxOffset,
 		registry:      registry,
 	}
+
+	document, err := openRPC(registry)
+	if err != nil {
+		// The document holds strings, numbers and booleans only.
+		logger.Error("failed to describe the JSON-RPC methods", zap.Error(err))
+	}
+	h.document, h.documentTag = document, documentTag(document)
 
 	// Load all stored ABIs into the decoder
 	if err := h.loadStoredABIs(context.Background()); err != nil {
@@ -145,11 +154,13 @@ func (h *Handler) call(ctx context.Context, spec *Spec, params json.RawMessage) 
 // coreSpecs describes the methods of this file.
 func coreSpecs() []Spec {
 	return []Spec{
+		{Name: discoverMethod, Summary: "Returns the OpenRPC document that describes the methods.",
+			ParamStructure: ParamsNone, Access: AccessRead, NoSnapshot: true, builtin: (*Handler).discover},
 		{Name: "getLatestHeight", Summary: "Returns the latest indexed block height.",
 			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).getLatestHeight},
 		{Name: "getBlock", Summary: "Returns a block by number.",
 			Params: []ParamDescriptor{{Name: "number", Type: ParamNumeric, Required: true,
-				Description: "a number, or a string of decimal digits"}},
+				Description: "a number, or a string of decimal digits", Pattern: patternDigits}},
 			ParamStructure: ParamsByName, Access: AccessRead, builtin: (*Handler).getBlock},
 		{Name: "getBlockByHash", Summary: "Returns a block by hash.",
 			Params:         []ParamDescriptor{required("hash", ParamHash)},

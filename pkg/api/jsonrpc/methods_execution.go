@@ -41,13 +41,13 @@ func (h *Handler) getExecutionCode(ctx context.Context, params json.RawMessage) 
 
 // executionSpecs describes the methods of this file.
 func executionSpecs() []Spec {
-	address := required("address", ParamAddress)
+	address := patterned(required("address", ParamAddress), patternAddress)
 	return []Spec{
 		{Name: "getExecutionAccount", Summary: "Returns an account of the visible execution state.",
 			Params: []ParamDescriptor{address}, ParamStructure: ParamsByName, Access: AccessRead,
 			builtin: (*Handler).getExecutionAccount},
 		{Name: "getExecutionStorage", Summary: "Returns a storage slot of the visible execution state.",
-			Params: []ParamDescriptor{address, required("slot", ParamHash)}, ParamStructure: ParamsByName, Access: AccessRead,
+			Params: []ParamDescriptor{address, patterned(required("slot", ParamHash), patternWordAnyX)}, ParamStructure: ParamsByName, Access: AccessRead,
 			builtin: (*Handler).getExecutionStorage},
 		{Name: "getExecutionCode", Summary: "Returns the code of an account in the visible execution state.",
 			Params: []ParamDescriptor{address}, ParamStructure: ParamsByName, Access: AccessRead,
