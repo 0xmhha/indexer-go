@@ -233,6 +233,7 @@ ContractVerification.abi(): String
 ContractVerification.address(): String!
 ContractVerification.compilerVersion(): String
 ContractVerification.constructorArguments(): String
+ContractVerification.immutables(): [ImmutableValue!]
 ContractVerification.isVerified(): Boolean!
 ContractVerification.licenseType(): String
 ContractVerification.matchGrade(): String
@@ -526,6 +527,11 @@ INPUT_OBJECT ProposalFilter
 INPUT_OBJECT RecordFieldInput
 INPUT_OBJECT SystemContractEventFilter
 INPUT_OBJECT TransactionFilter
+ImmutablePosition.length(): Int!
+ImmutablePosition.start(): Int!
+ImmutableValue.id(): String!
+ImmutableValue.positions(): [ImmutablePosition!]!
+ImmutableValue.value(): String!
 InstalledModule.account(): String!
 InstalledModule.active(): Boolean!
 InstalledModule.installedAt(): String!
@@ -710,6 +716,8 @@ OBJECT FeePayerTransaction
 OBJECT FeePayerTransactionConnection
 OBJECT GasStats
 OBJECT GasTipUpdateEvent
+OBJECT ImmutablePosition
+OBJECT ImmutableValue
 OBJECT InstalledModule
 OBJECT InstalledModuleConnection
 OBJECT InternalTransaction

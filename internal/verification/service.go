@@ -202,6 +202,7 @@ func (s *Service) Compile(ctx context.Context, req verifier.VerificationRequest)
 		LicenseType:          req.LicenseType,
 		MatchGrade:           result.MatchGrade,
 		EVMVersion:           result.EVMVersion,
+		Immutables:           result.Immutables,
 	}
 	if err := s.store.SetContractVerification(ctx, record); err != nil {
 		return nil, &StoreError{Err: err}

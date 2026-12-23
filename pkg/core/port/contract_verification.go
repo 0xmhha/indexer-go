@@ -65,6 +65,30 @@ type ContractVerification struct {
 	// neither the compiler nor the request named one, and in records stored
 	// before it was kept.
 	EVMVersion string
+	// Immutables are the values of the contract's immutable variables as read
+	// from the deployed code at verification, ordered by first position. The
+	// match does not vouch for them. Empty when the compiler reported an empty
+	// set of immutables; nil when the values were not recorded: no set in the
+	// compiler output, or a record stored before they were kept.
+	Immutables []ImmutableValue `json:",omitzero"`
+}
+
+// ImmutableValue is one immutable variable of a verified contract.
+type ImmutableValue struct {
+	// ID is what the compiler calls the variable: its AST node id,
+	// "library_deploy_address" for the address a library holds of itself, or
+	// in Yul code a name the source chose.
+	ID string
+	// Value is the 0x-prefixed hex of the deployed bytes at each position.
+	Value string
+	// Positions are where the deployed code holds the value, in code order.
+	Positions []ImmutablePosition
+}
+
+// ImmutablePosition is a byte range of deployed code.
+type ImmutablePosition struct {
+	Start  int
+	Length int
 }
 
 // ContractVerificationReader provides read access to contract verification data

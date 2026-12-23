@@ -136,6 +136,28 @@ func TestCompileSingleSourceImmutableReferences(t *testing.T) {
 	assert.Equal(t, map[string][]ImmutableReference{"42": {{Start: 10, Length: 32}}}, result.ImmutableReferences)
 }
 
+// Output without immutableReferences and output with an empty set say
+// different things, and the result keeps them apart.
+func TestCompileKeepsMissingImmutableReferences(t *testing.T) {
+	for name, tt := range map[string]struct {
+		member string
+		want   map[string][]ImmutableReference
+	}{
+		"not in the output": {"", nil},
+		"empty":             {`,"immutableReferences":{}`, map[string][]ImmutableReference{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			solc := newStandInSolc(t, `{"contracts":{"contract.sol":{"A":{"evm":{"deployedBytecode":`+
+				`{"object":"6001"`+tt.member+`}}}}}}`, "", 0)
+
+			result, err := solc.compile(CompilationOptions{})
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, result.ImmutableReferences)
+		})
+	}
+}
+
 // outputOf builds solc output from "file:Name" keys and their runtime code.
 func outputOf(t *testing.T, code map[string]string) string {
 	t.Helper()

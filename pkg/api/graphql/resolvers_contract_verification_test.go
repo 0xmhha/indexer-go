@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -43,6 +44,8 @@ func (v *verifyStorage) SetContractVerification(_ context.Context, rec *port.Con
 type countingVerifier struct {
 	calls    atomic.Int32
 	onVerify func()
+	// immutables is what Verify reports of the deployed code.
+	immutables []port.ImmutableValue
 }
 
 func (c *countingVerifier) Verify(context.Context, *verifier.VerificationRequest) (*verifier.VerificationResult, error) {
@@ -50,7 +53,7 @@ func (c *countingVerifier) Verify(context.Context, *verifier.VerificationRequest
 	if c.onVerify != nil {
 		c.onVerify()
 	}
-	return &verifier.VerificationResult{Success: true, ABI: "[]", MatchGrade: port.MatchGradeExact, EVMVersion: "cancun"}, nil
+	return &verifier.VerificationResult{Success: true, ABI: "[]", MatchGrade: port.MatchGradeExact, EVMVersion: "cancun", Immutables: c.immutables}, nil
 }
 func (c *countingVerifier) GetDeployedBytecode(context.Context, common.Address) (string, error) {
 	return "", nil
@@ -192,4 +195,52 @@ func TestContractVerificationMatchGrade(t *testing.T) {
 
 		assert.Nil(t, queryMatchGrade(t, s, single, "contractVerification"))
 	})
+}
+
+func TestContractVerificationImmutables(t *testing.T) {
+	const (
+		fields = `{ immutables { id value positions { start length } } }`
+		verify = `mutation { verifyContract(address: "` + verifiedTestAddress + `", sourceCode: "contract Foo {}", ` +
+			`compilerVersion: "v0.8.0", optimizationEnabled: false) ` + fields + ` }`
+		single   = `{ contractVerification(address: "` + verifiedTestAddress + `") ` + fields + ` }`
+		overview = `{ addressOverview(address: "` + verifiedTestAddress + `") { verificationInfo { immutables { id } } } }`
+	)
+	query := func(t *testing.T, s *Schema, request string) string {
+		t.Helper()
+		res := graphql.Do(graphql.Params{Schema: s.Schema(), RequestString: request, Context: context.Background()})
+		require.Empty(t, res.Errors)
+		data, err := json.Marshal(res.Data)
+		require.NoError(t, err)
+		return string(data)
+	}
+	const stored = `{"immutables":[{"id":"3","value":"0x0064","positions":[{"start":1,"length":2},{"start":9,"length":2}]}]}`
+
+	t.Run("verified now", func(t *testing.T) {
+		store := newVerifyStorage()
+		s := newVerifySchema(t, store, &countingVerifier{immutables: []port.ImmutableValue{
+			{ID: "3", Value: "0x0064", Positions: []port.ImmutablePosition{{Start: 1, Length: 2}, {Start: 9, Length: 2}}},
+		}})
+
+		assert.JSONEq(t, `{"verifyContract":`+stored+`}`, query(t, s, verify))
+		assert.JSONEq(t, `{"contractVerification":`+stored+`}`, query(t, s, single))
+		// The address overview builds its own record and leaves the field out.
+		assert.JSONEq(t, `{"addressOverview":{"verificationInfo":{"immutables":null}}}`, query(t, s, overview))
+	})
+
+	for name, tt := range map[string]struct {
+		immutables []port.ImmutableValue
+		want       string
+	}{
+		"record without values": {nil, `null`},
+		"no immutables":         {[]port.ImmutableValue{}, `[]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newVerifyStorage()
+			address := common.HexToAddress(verifiedTestAddress)
+			store.verified[address] = &port.ContractVerification{Address: address, IsVerified: true, Immutables: tt.immutables}
+			s := newVerifySchema(t, store, &countingVerifier{})
+
+			assert.JSONEq(t, `{"contractVerification":{"immutables":`+tt.want+`}}`, query(t, s, single))
+		})
+	}
 }

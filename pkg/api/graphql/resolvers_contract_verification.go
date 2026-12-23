@@ -41,6 +41,8 @@ type ContractVerificationResponse struct {
 	LicenseType          string `json:"licenseType,omitempty"`
 	// MatchGrade is nil, and so null, for a contract that is not verified.
 	MatchGrade *string `json:"matchGrade,omitempty"`
+	// Immutables is null when not recorded and empty when there are none.
+	Immutables []port.ImmutableValue `json:"immutables"`
 }
 
 // resolveContractVerification handles the contractVerification query
@@ -272,6 +274,7 @@ func toVerificationResponse(verification *port.ContractVerification) *ContractVe
 		VerifiedAt:           verification.VerifiedAt.Format(time.RFC3339),
 		LicenseType:          verification.LicenseType,
 		MatchGrade:           matchGradeValue(verification),
+		Immutables:           verification.Immutables,
 	}
 }
 
