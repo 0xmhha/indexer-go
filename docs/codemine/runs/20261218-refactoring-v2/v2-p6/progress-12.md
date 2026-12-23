@@ -79,3 +79,12 @@ does not contain "failed to check contract verification"
 ```
 
 리뷰의 변경을 하나씩 넣어 시험이 실패하는 것을 확인했다. 필드별 시간 한도, `pkg/app`의 한도, response 분리, 끊긴 클라이언트 조건, 저장 직전 `ctx` 확인, `Slot.Start`의 사전 확인, 완료 전 슬롯 해제다.
+
+수정한 뒤 `main` 위로 옮겨 다시 확인했다.
+
+| 확인 | 결과 |
+| --- | --- |
+| build, vet, lint, check-ast, docs, diff check | 통과 |
+| `internal/verification`, `internal/verifier`, `internal/compiler`, `internal/api/...`, `pkg/api/...` `-race -count=1` | 통과 |
+| `pkg/app` 관련 시험 | 통과 |
+| `internal/verification`, `pkg/api`와 `pkg/api/graphql`의 검증 시험 `-race -count=200` (`GOMAXPROCS=1`, 기본) | 통과. §6의 한 번 실패는 다시 나오지 않았다 |
