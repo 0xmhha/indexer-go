@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -193,4 +194,100 @@ func TestAPIProcessManagesNotifications(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 	}
 	require.Positive(t, hooks.Load(), "the ingest process delivers for a setting the API process created")
+}
+
+// TestVersionOfAnAPIProcess: it runs no feature and names the ones the
+// indexing process recorded in the database.
+func TestVersionOfAnAPIProcess(t *testing.T) {
+	postgresDSN(t)
+	sc := testchain.BuildDefault()
+	srv := testchain.NewServer(sc.Chain)
+	defer srv.Close()
+	dir := filepath.Join(t.TempDir(), "db")
+
+	ingest, err := NewApp(roleConfig(t, srv.URL(), dir, config.RoleIngest, "ingest"), zap.NewNop(), false, "")
+	require.NoError(t, err)
+	defer ingest.Shutdown()
+
+	cfg := roleConfig(t, srv.URL(), dir, config.RoleAPI, "api")
+	cfg.API.Enabled, cfg.API.Host, cfg.API.Port = true, "127.0.0.1", freeAPIPort(t)
+	cfg.API.EnableGraphQL, cfg.API.EnableJSONRPC = true, true
+	node, err := NewApp(cfg, zap.NewNop(), false, "")
+	require.NoError(t, err)
+	defer node.Shutdown()
+
+	got, body := versionOf(t, node, "/version")
+	assert.NotContains(t, body, cfg.Database.Postgres.Schema)
+	assert.Equal(t, "evm", got.ChainProfile)
+	assert.Equal(t, activeFeatures(ingest), got.EnabledFeatures)
+	assert.Equal(t, []string{"v1"}, got.ProtocolVersions)
+	assert.Len(t, got.GraphQLSchemaHash, 64)
+}
+
+// TestVersionRequestsHoldOneConnection: while the read of the feature states
+// is blocked in the database, any number of /version requests of an API
+// process use one connection of its pool.
+func TestVersionRequestsHoldOneConnection(t *testing.T) {
+	dsn := postgresDSN(t)
+	sc := testchain.BuildDefault()
+	srv := testchain.NewServer(sc.Chain)
+	defer srv.Close()
+	dir := filepath.Join(t.TempDir(), "db")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	ingest, err := NewApp(roleConfig(t, srv.URL(), dir, config.RoleIngest, "ingest"), zap.NewNop(), false, "")
+	require.NoError(t, err)
+	defer ingest.Shutdown()
+	cfg := roleConfig(t, srv.URL(), dir, config.RoleAPI, "api")
+	cfg.API.Enabled, cfg.API.Host, cfg.API.Port = true, "127.0.0.1", freeAPIPort(t)
+	node, err := NewApp(cfg, zap.NewNop(), false, "")
+	require.NoError(t, err)
+	defer node.Shutdown()
+
+	conn, err := pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(context.Background()) }()
+	lock, err := conn.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = lock.Rollback(context.Background()) }()
+	table := pgx.Identifier{cfg.Database.Postgres.Schema, "feature_states"}.Sanitize()
+	_, err = lock.Exec(ctx, "LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+
+	const requests = 8
+	answers := make(chan int, requests)
+	for range requests {
+		go func() {
+			rec := httptest.NewRecorder()
+			node.apiServer.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/version", nil))
+			answers <- rec.Code
+		}()
+	}
+	// waiting counts the backends blocked on this schema's table.
+	waiting := func() (n int) {
+		err := lock.QueryRow(ctx, "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = $1::regclass", table).Scan(&n)
+		require.NoError(t, err)
+		return n
+	}
+	require.Eventually(t, func() bool { return waiting() > 0 }, 5*time.Second, 5*time.Millisecond)
+	// Long enough for the other requests to have reached the database, and
+	// shorter than the read's time limit.
+	for range 20 {
+		require.Equal(t, 1, waiting())
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Other reads of the API go on: nothing is indexed yet, which the
+	// database answers.
+	_, err = node.storage.GetLatestHeight(ctx)
+	require.ErrorIs(t, err, port.ErrNotFound)
+	// The read ends at its time limit, with the lock still held.
+	for range requests {
+		select {
+		case code := <-answers:
+			assert.Equal(t, http.StatusOK, code)
+		case <-time.After(featureReadTimeout + 5*time.Second):
+			t.Fatal("/version waits for the database")
+		}
+	}
 }

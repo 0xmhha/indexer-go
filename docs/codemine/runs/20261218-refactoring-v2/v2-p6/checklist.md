@@ -80,12 +80,12 @@
 
 ## P6-6 `GET /version`
 
-- [ ] RED: 응답에 `protocolVersions` 키가 없다.
-- [ ] `api.ServerOptions`로 빌드 버전과 커밋을 주입한다(`cmd/cli`의 `version`, `commit`을 `pkg/app`이 넘긴다). `pkg/api`가 `cmd`를 import하지 않는다.
-- [ ] 키 `version`, `name`은 유지한다. `buildVersion`, `gitCommit`, `protocolVersions`, `defaultProtocolVersion`, `openrpcVersion`, `graphqlSchemaHash`, `chainProfile`, `enabledFeatures`를 더한다.
-- [ ] `graphqlSchemaHash`는 핸들러 생성 시점에 한 번 계산한다. 스냅샷과 같은 정규화. 같은 스키마는 같은 해시.
-- [ ] 멀티체인은 `/chains/{id}/version`.
-- [ ] 비밀, 경로, 호스트 이름이 응답에 없다.
+- [x] RED: 응답에 `protocolVersions` 키가 없다.
+- [x] `api.ServerOptions`로 빌드 버전과 커밋을 주입한다(`cmd/cli`의 `version`, `commit`을 `pkg/app`이 넘긴다). `pkg/api`가 `cmd`를 import하지 않는다. (`progress-6.md`)
+- [x] 키 `version`, `name`은 유지한다. `buildVersion`, `gitCommit`, `protocolVersions`, `defaultProtocolVersion`, `openrpcVersion`, `graphqlSchemaHash`, `chainProfile`, `enabledFeatures`를 더한다.
+- [x] `graphqlSchemaHash`는 핸들러 생성 시점에 한 번 계산한다. 스냅샷과 같은 정규화. 같은 스키마는 같은 해시.
+- [x] 멀티체인은 `/chains/{id}/version`.
+- [x] 비밀, 경로, 호스트 이름이 응답에 없다.
 
 ## P6-7 v2 메서드와 표준 `eth_*`
 

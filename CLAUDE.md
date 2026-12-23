@@ -44,7 +44,7 @@ internal/                       Engine-only packages an extension module cannot 
   multichain/                   Multi-chain orchestration (one database and pipeline per chain under <db>/chains/<id>)
   rpcproxy/, rpcbatch/, client/ Node RPC proxy with cache and circuit breaker; batching; go-ethereum client
   notifications/, opsguard/, opsinspect/, verifier/, compiler/   Services the engine runs
-  api/{etherscan,indexing,middleware,rest}/   API parts behind pkg/api
+  api/{etherscan,indexing,middleware,rest,schematext}/   API parts behind pkg/api
   source/{era,replay,nodefeed}/ Era1, recorded JSON-RPC and IPC sources behind pkg/source
   features/{aa,address,agg,balance,dex,token}/   Built-in features (pkg/features/records stays public)
   feedtelemetry/, indexingstatus/, progress/, projection/, storage/history/, userop/, module/, abi/, token/
@@ -165,6 +165,7 @@ Settings that are read but not wired (`eventbus.type` other than local, the `eve
 | `/v1/...` | HTTP GET | REST API of the most polled paths (blocks, transactions, address balance/overview/tokens/transactions, stats); responses equal the GraphQL response of a fixed document, with ETag/Cache-Control; successful responses are kept for 1s and concurrent identical requests share one execution (`internal/api/rest`, R4-4, R4-5) |
 | `/v1/subscriptions/stream` | WebSocket | Notifications of an API key's stream settings and fast path `lagging` messages (key required) |
 | `/v1/auth/ws-ticket` | HTTP POST | Single-use ticket for a browser's stream connection (key required) |
+| `/version` | HTTP GET | Build, JSON-RPC protocol versions, GraphQL schema hash (the text of `internal/api/schematext`, also the schema snapshot's), chain profile and enabled features; multichain per chain at `/chains/{id}/version` (`pkg/api/version.go`) |
 | `/health` | HTTP | Health check |
 | `/metrics` | Prometheus | Metrics |
 
