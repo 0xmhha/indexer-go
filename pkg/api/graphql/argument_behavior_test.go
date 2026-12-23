@@ -420,7 +420,11 @@ func TestArgumentBehaviour(t *testing.T) {
 		} else if result == nil {
 			message = " answers nothing"
 		}
-		fmt.Fprintf(&b, "%s %s=%s -> %s%s\n", c.name, path, shown, strings.Join(calls, " "), message)
+		line := fmt.Sprintf("%s %s=%s -> %s%s", c.name, path, shown, strings.Join(calls, " "), message)
+		if strings.HasSuffix(line, " ") {
+			line += "$" // shows the end of a line that ends with a space
+		}
+		b.WriteString(line + "\n")
 	})
 	recorded := sampleDigits.Replace(b.String())
 	if *updateArgumentBehaviour {
