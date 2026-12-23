@@ -58,7 +58,7 @@ func (h *Handler) getNotificationSettings(ctx context.Context, params json.RawMe
 
 	settings, err := h.notificationsFor(ctx).ListSettings(ctx, filter)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to list settings", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to list settings", err)
 	}
 
 	return settings, nil
@@ -84,7 +84,7 @@ func (h *Handler) getNotificationSetting(ctx context.Context, params json.RawMes
 
 	setting, err := h.notificationsFor(ctx).GetSetting(ctx, input.ID)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to get setting", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to get setting", err)
 	}
 
 	return setting, nil
@@ -156,7 +156,7 @@ func (h *Handler) createNotificationSetting(ctx context.Context, params json.Raw
 
 	created, err := h.notificationsFor(ctx).CreateSetting(ctx, setting)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to create setting", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to create setting", err)
 	}
 
 	return created, nil
@@ -191,7 +191,7 @@ func (h *Handler) updateNotificationSetting(ctx context.Context, params json.Raw
 
 	existing, err := h.notificationsFor(ctx).GetSetting(ctx, input.ID)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to get setting", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to get setting", err)
 	}
 	if existing == nil {
 		return nil, NewError(InvalidParams, "setting not found", nil)
@@ -241,7 +241,7 @@ func (h *Handler) updateNotificationSetting(ctx context.Context, params json.Raw
 
 	updated, err := h.notificationsFor(ctx).UpdateSetting(ctx, existing)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to update setting", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to update setting", err)
 	}
 
 	return updated, nil
@@ -266,7 +266,7 @@ func (h *Handler) deleteNotificationSetting(ctx context.Context, params json.Raw
 	}
 
 	if err := h.notificationsFor(ctx).DeleteSetting(ctx, input.ID); err != nil {
-		return nil, NewError(InternalError, "failed to delete setting", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to delete setting", err)
 	}
 
 	return map[string]bool{"success": true}, nil
@@ -312,7 +312,7 @@ func (h *Handler) getNotifications(ctx context.Context, params json.RawMessage) 
 
 	notifs, err := h.notificationsFor(ctx).ListNotifications(ctx, filter)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to list notifications", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to list notifications", err)
 	}
 
 	return notifs, nil
@@ -338,7 +338,7 @@ func (h *Handler) getNotification(ctx context.Context, params json.RawMessage) (
 
 	notif, err := h.notificationsFor(ctx).GetNotification(ctx, input.ID)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to get notification", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to get notification", err)
 	}
 
 	return notif, nil
@@ -364,7 +364,7 @@ func (h *Handler) getNotificationStats(ctx context.Context, params json.RawMessa
 
 	stats, err := h.notificationsFor(ctx).GetStats(ctx, input.SettingID)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to get stats", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to get stats", err)
 	}
 
 	return stats, nil
@@ -390,7 +390,7 @@ func (h *Handler) getDeliveryHistory(ctx context.Context, params json.RawMessage
 
 	history, err := h.notificationsFor(ctx).GetDeliveryHistory(ctx, input.NotificationID)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to get delivery history", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to get delivery history", err)
 	}
 
 	return history, nil
@@ -416,7 +416,7 @@ func (h *Handler) testNotificationSetting(ctx context.Context, params json.RawMe
 
 	result, err := h.notificationsFor(ctx).TestSetting(ctx, input.ID)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to test setting", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to test setting", err)
 	}
 
 	return result, nil
@@ -441,7 +441,7 @@ func (h *Handler) retryNotification(ctx context.Context, params json.RawMessage)
 	}
 
 	if err := h.notificationsFor(ctx).RetryNotification(ctx, input.ID); err != nil {
-		return nil, NewError(InternalError, "failed to retry notification", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to retry notification", err)
 	}
 
 	return map[string]bool{"success": true}, nil
@@ -466,7 +466,7 @@ func (h *Handler) cancelNotification(ctx context.Context, params json.RawMessage
 	}
 
 	if err := h.notificationsFor(ctx).CancelNotification(ctx, input.ID); err != nil {
-		return nil, NewError(InternalError, "failed to cancel notification", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to cancel notification", err)
 	}
 
 	return map[string]bool{"success": true}, nil
@@ -519,7 +519,7 @@ func GetNotificationMethods() []string {
 // checkNotificationExpressions is a dry run of a setting's condition and
 // payload over an optional sample log or transaction
 // (notifications.ExpressionCheck); nothing is stored or sent.
-func (h *Handler) checkNotificationExpressions(_ context.Context, params json.RawMessage) (interface{}, *Error) {
+func (h *Handler) checkNotificationExpressions(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
 	checker, ok := h.notifications.(interface {
 		CheckExpressions(notifications.ExpressionCheck) (*notifications.ExpressionCheckResult, error)
 	})
@@ -535,7 +535,7 @@ func (h *Handler) checkNotificationExpressions(_ context.Context, params json.Ra
 		if notifications.IsSampleError(err) {
 			return nil, NewError(InvalidParams, err.Error(), nil)
 		}
-		return nil, NewError(InternalError, "failed to check expressions", err.Error())
+		return nil, notificationFailure(ctx, h.logger, "failed to check expressions", err)
 	}
 	return out, nil
 }

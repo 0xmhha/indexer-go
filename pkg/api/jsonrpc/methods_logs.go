@@ -108,8 +108,7 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 			if err == port.ErrNotFound {
 				return nil, NewError(InternalError, "block not found", nil)
 			}
-			h.logger.Error("failed to get block by hash", zap.String("hash", *filterParam.BlockHash), zap.Error(err))
-			return nil, NewError(InternalError, "failed to get block", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get block", err, zap.String("hash", *filterParam.BlockHash))
 		}
 		blockNum := block.Number
 		if blockNum == 0 {
@@ -124,7 +123,7 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 		if filterParam.FromBlock != nil {
 			fromBlock, err := h.parseBlockNumber(filterParam.FromBlock)
 			if err != nil {
-				return nil, NewError(InvalidParams, "invalid fromBlock", err.Error())
+				return nil, failure(ctx, h.logger, InvalidParams, "invalid fromBlock", err)
 			}
 			filter.FromBlock = fromBlock
 		} else {
@@ -135,15 +134,14 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 		if filterParam.ToBlock != nil {
 			toBlock, err := h.parseBlockNumber(filterParam.ToBlock)
 			if err != nil {
-				return nil, NewError(InvalidParams, "invalid toBlock", err.Error())
+				return nil, failure(ctx, h.logger, InvalidParams, "invalid toBlock", err)
 			}
 			filter.ToBlock = toBlock
 		} else {
 			// Default to latest
 			latestHeight, err := h.storage.GetLatestHeight(ctx)
 			if err != nil && err != port.ErrNotFound {
-				h.logger.Error("failed to get latest height", zap.Error(err))
-				return nil, NewError(InternalError, "failed to get latest height", err.Error())
+				return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 			}
 			filter.ToBlock = latestHeight
 		}
@@ -200,8 +198,7 @@ func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([
 	if to == 0 {
 		latest, err := h.storage.GetLatestHeight(ctx)
 		if err != nil && !errors.Is(err, port.ErrNotFound) {
-			h.logger.Error("failed to get latest height", zap.Error(err))
-			return nil, NewError(InternalError, "failed to get latest height", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 		}
 		to = latest
 	}
@@ -219,7 +216,7 @@ func (h *Handler) getLogsBounded(ctx context.Context, filter *port.LogFilter) ([
 	var logs []*model.Log
 	for start := from; ; {
 		if err := ctx.Err(); err != nil {
-			return nil, NewError(InternalError, "request canceled", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "request canceled", err)
 		}
 		end := to
 		if to-start >= logsChunkBlocks {
@@ -264,8 +261,7 @@ func rowLimitError() *Error {
 func (h *Handler) readLogs(ctx context.Context, filter *port.LogFilter) ([]*model.Log, *Error) {
 	logs, err := h.storage.GetLogs(ctx, filter)
 	if err != nil {
-		h.logger.Error("failed to get logs", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get logs", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get logs", err)
 	}
 	return logs, nil
 }
@@ -296,21 +292,21 @@ func (h *Handler) parseBlockNumber(blockParam interface{}) (uint64, error) {
 			if len(v) > 2 && v[:2] == "0x" {
 				var blockNum uint64
 				if _, err := fmt.Sscanf(v, "0x%x", &blockNum); err != nil {
-					return 0, fmt.Errorf("invalid block number format: %s", v)
+					return 0, inputError{fmt.Errorf("invalid block number format: %s", v)}
 				}
 				return blockNum, nil
 			}
 			// Try parsing as decimal
 			var blockNum uint64
 			if _, err := fmt.Sscanf(v, "%d", &blockNum); err != nil {
-				return 0, fmt.Errorf("invalid block number format: %s", v)
+				return 0, inputError{fmt.Errorf("invalid block number format: %s", v)}
 			}
 			return blockNum, nil
 		}
 	case float64:
 		return uint64(v), nil
 	default:
-		return 0, fmt.Errorf("invalid block number type: %T", blockParam)
+		return 0, inputError{fmt.Errorf("invalid block number type: %T", blockParam)}
 	}
 }
 

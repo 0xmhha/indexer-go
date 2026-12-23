@@ -55,10 +55,7 @@ func (h *rpcHandler) getWBFTBlockExtra(ctx context.Context, params json.RawMessa
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get WBFT block extra",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get WBFT block extra", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get WBFT block extra", err, zap.Uint64("blockNumber", blockNumber))
 	}
 
 	return wbftBlockExtraToMap(extra), nil
@@ -91,10 +88,7 @@ func (h *rpcHandler) getWBFTBlockExtraByHash(ctx context.Context, params json.Ra
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get WBFT block extra by hash",
-			zap.String("blockHash", p.BlockHash),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get WBFT block extra", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get WBFT block extra", err, zap.String("blockHash", p.BlockHash))
 	}
 
 	return wbftBlockExtraToMap(extra), nil
@@ -140,10 +134,7 @@ func (h *rpcHandler) getEpochInfo(ctx context.Context, params json.RawMessage) (
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get epoch info",
-			zap.Uint64("epochNumber", epochNumber),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get epoch info", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get epoch info", err, zap.Uint64("epochNumber", epochNumber))
 	}
 
 	return epochInfoToMap(epochInfo), nil
@@ -164,8 +155,7 @@ func (h *rpcHandler) getLatestEpochInfo(ctx context.Context, params json.RawMess
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get latest epoch info", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get latest epoch info", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get latest epoch info", err)
 	}
 
 	return epochInfoToMap(epochInfo), nil
@@ -236,12 +226,7 @@ func (h *rpcHandler) getValidatorSigningStats(ctx context.Context, params json.R
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get validator signing stats",
-			zap.String("validatorAddress", p.ValidatorAddress),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get validator signing stats", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get validator signing stats", err, zap.String("validatorAddress", p.ValidatorAddress), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	return validatorSigningStatsToMap(stats), nil
@@ -320,11 +305,7 @@ func (h *rpcHandler) getAllValidatorsSigningStats(ctx context.Context, params js
 
 	statsList, err := wbftReader.GetAllValidatorsSigningStats(ctx, fromBlock, toBlock, limit, offset)
 	if err != nil {
-		h.logger.Error("failed to get all validators signing stats",
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get all validators signing stats", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get all validators signing stats", err, zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to maps
@@ -424,12 +405,7 @@ func (h *rpcHandler) getValidatorSigningActivity(ctx context.Context, params jso
 
 	activities, err := wbftReader.GetValidatorSigningActivity(ctx, validatorAddr, fromBlock, toBlock, limit, offset)
 	if err != nil {
-		h.logger.Error("failed to get validator signing activity",
-			zap.String("validatorAddress", p.ValidatorAddress),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get validator signing activity", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get validator signing activity", err, zap.String("validatorAddress", p.ValidatorAddress), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to maps
@@ -490,10 +466,7 @@ func (h *rpcHandler) getBlockSigners(ctx context.Context, params json.RawMessage
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get block signers",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get block signers", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get block signers", err, zap.Uint64("blockNumber", blockNumber))
 	}
 
 	// Convert addresses to hex strings

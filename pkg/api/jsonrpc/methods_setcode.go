@@ -32,11 +32,7 @@ func (h *Handler) getSetCodeAuthorization(ctx context.Context, params json.RawMe
 
 	records, err := setCodeReader.GetSetCodeAuthorizationsByTx(ctx, txHash)
 	if err != nil {
-		h.logger.Error("failed to get SetCode authorization",
-			zap.String("txHash", p.TxHash),
-			zap.Int("authIndex", p.AuthIndex),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get SetCode authorization", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode authorization", err, zap.String("txHash", p.TxHash), zap.Int("authIndex", p.AuthIndex))
 	}
 
 	for _, record := range records {
@@ -68,10 +64,7 @@ func (h *Handler) getSetCodeAuthorizationsByTx(ctx context.Context, params json.
 
 	records, err := setCodeReader.GetSetCodeAuthorizationsByTx(ctx, txHash)
 	if err != nil {
-		h.logger.Error("failed to get SetCode authorizations by tx",
-			zap.String("txHash", p.TxHash),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get SetCode authorizations", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode authorizations", err, zap.String("txHash", p.TxHash))
 	}
 
 	result := make([]interface{}, len(records))
@@ -118,10 +111,7 @@ func (h *Handler) getSetCodeAuthorizationsByTarget(ctx context.Context, params j
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get SetCode authorizations by target",
-			zap.String("target", p.Target),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get SetCode authorizations", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode authorizations", err, zap.String("target", p.Target))
 	}
 
 	result := make([]interface{}, len(records))
@@ -174,10 +164,7 @@ func (h *Handler) getSetCodeAuthorizationsByAuthority(ctx context.Context, param
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get SetCode authorizations by authority",
-			zap.String("authority", p.Authority),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get SetCode authorizations", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode authorizations", err, zap.String("authority", p.Authority))
 	}
 
 	result := make([]interface{}, len(records))
@@ -291,10 +278,7 @@ func (h *Handler) getSetCodeTransactionsInBlock(ctx context.Context, params json
 
 	records, err := setCodeReader.GetSetCodeAuthorizationsByBlock(ctx, blockNumber)
 	if err != nil {
-		h.logger.Error("failed to get SetCode authorizations by block",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get SetCode transactions", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode transactions", err, zap.Uint64("blockNumber", blockNumber))
 	}
 
 	// Collect unique transaction hashes
@@ -340,9 +324,7 @@ func (h *Handler) getRecentSetCodeTransactions(ctx context.Context, params json.
 
 	records, err := setCodeReader.GetRecentSetCodeAuthorizations(ctx, limit*2)
 	if err != nil {
-		h.logger.Error("failed to get recent SetCode authorizations",
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get recent SetCode transactions", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get recent SetCode transactions", err)
 	}
 
 	// Collect unique transaction hashes (up to limit)
@@ -382,9 +364,7 @@ func (h *Handler) getSetCodeTransactionCount(ctx context.Context, params json.Ra
 
 	count, err := setCodeReader.GetSetCodeTransactionCount(ctx)
 	if err != nil {
-		h.logger.Error("failed to get SetCode transaction count",
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get SetCode transaction count", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode transaction count", err)
 	}
 
 	return map[string]interface{}{

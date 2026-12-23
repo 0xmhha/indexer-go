@@ -14,6 +14,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -131,6 +132,8 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 			return nil, rpcErr
 		}
 	}
+	// The name goes with a failure into the log.
+	ctx = context.WithValue(ctx, methodKey{}, method)
 	if !spec.usesSnapshot() {
 		return h.call(ctx, spec, params)
 	}
@@ -138,7 +141,8 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 	var rpcErr *Error
 	err := port.WithQuerySnapshot(ctx, h.storage, func(view context.Context) error { result, rpcErr = h.call(view, spec, params); return nil })
 	if err != nil {
-		return nil, NewError(-32050, "query snapshot unavailable", map[string]interface{}{"retryable": errors.Is(err, port.ErrExecutionRewinding), "reason": err.Error()})
+		logFailure(ctx, h.logger, "query snapshot unavailable", err)
+		return nil, NewError(-32050, "query snapshot unavailable", map[string]interface{}{"retryable": errors.Is(err, port.ErrExecutionRewinding), "reason": publicerror.Text(err)})
 	}
 	return result, rpcErr
 }
@@ -183,8 +187,7 @@ func (h *Handler) getLatestHeight(ctx context.Context, params json.RawMessage) (
 				"height": uint64(0),
 			}, nil
 		}
-		h.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get latest height", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
 	return map[string]interface{}{
@@ -226,8 +229,7 @@ func (h *Handler) getBlock(ctx context.Context, params json.RawMessage) (interfa
 		if err == port.ErrNotFound {
 			return nil, NewError(InternalError, "block not found", nil)
 		}
-		h.logger.Error("failed to get block", zap.Uint64("number", blockNumber), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get block", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get block", err, zap.Uint64("number", blockNumber))
 	}
 
 	return h.blockToJSON(block), nil
@@ -253,8 +255,7 @@ func (h *Handler) getBlockByHash(ctx context.Context, params json.RawMessage) (i
 		if err == port.ErrNotFound {
 			return nil, NewError(InternalError, "block not found", nil)
 		}
-		h.logger.Error("failed to get block by hash", zap.String("hash", p.Hash), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get block", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get block", err, zap.String("hash", p.Hash))
 	}
 
 	return h.blockToJSON(block), nil
@@ -280,8 +281,7 @@ func (h *Handler) getTxResult(ctx context.Context, params json.RawMessage) (inte
 		if err == port.ErrNotFound {
 			return nil, NewError(InternalError, "transaction not found", nil)
 		}
-		h.logger.Error("failed to get transaction", zap.String("hash", p.Hash), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get transaction", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get transaction", err, zap.String("hash", p.Hash))
 	}
 
 	return h.transactionToJSON(tx, location), nil
@@ -307,8 +307,7 @@ func (h *Handler) getTxReceipt(ctx context.Context, params json.RawMessage) (int
 		if err == port.ErrNotFound {
 			return nil, NewError(InternalError, "receipt not found", nil)
 		}
-		h.logger.Error("failed to get receipt", zap.String("hash", p.Hash), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get receipt", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get receipt", err, zap.String("hash", p.Hash))
 	}
 
 	return h.receiptToJSON(gethconv.ReceiptToGeth(receipt)), nil

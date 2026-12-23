@@ -177,6 +177,10 @@ JSON-RPC 인증 오류 코드는 다음과 같다.
 
 GraphQL(`POST`, `GET`, 구독)과 REST는 저장소 실패를 `internal error`라는 고정 문구로 답한다. 연결 끊김, 질의 실패, 저장된 행을 풀지 못한 경우가 여기에 든다. 메일 서버의 응답처럼 서버 쪽에서 난 다른 라이브러리의 오류와 해석기의 panic도 같다. 오류의 `path`, `locations`, `extensions`는 전과 같고 원인은 서버 로그에 남는다. 인덱서가 직접 쓴 문구와 요청의 입력(JSON, hex, ABI, CEL, URL)에 관한 해석 오류는 전과 같다.
 
+JSON-RPC도 같다. `code`와 `message`는 전과 같고 `data`가 `internal error`다. `-32050`(`query snapshot unavailable`)은 `data.reason`이 `internal error`이고, `execution rewinding`처럼 인덱서가 직접 쓴 이유는 그대로다. 블록 번호 `latest`, `pending`을 정하려고 저장소를 읽다 실패한 `-32602`도 `data`가 `internal error`다. 요청 본문을 읽다 난 네트워크 오류의 `-32700`도 같다. 원인은 서버 로그에 남는다. 메서드에서 난 원인은 메서드 이름과 함께 남는다.
+
+Etherscan API는 오류를 조회별 고정 문구로 답한다. 검증 실패의 이유는 요청에 관한 것만 적는다.
+
 알림의 webhook과 Slack 전송이 답을 받지 못하면 문구는 설정에 적은 URL의 scheme과 host, 그리고 `connection failed`, `timed out`, `the host could not be resolved`, `the certificate was not accepted`, `no answer`, 거절한 내부 목적지 중 하나를 담는다. URL의 경로와 query, 해석한 주소는 적지 않는다.
 
 ### 컨트랙트 소스 검증

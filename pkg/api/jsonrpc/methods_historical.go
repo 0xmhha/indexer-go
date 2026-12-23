@@ -87,11 +87,7 @@ func (h *Handler) getBlocksByTimeRange(ctx context.Context, params json.RawMessa
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get blocks by time range",
-			zap.Uint64("fromTime", fromTime),
-			zap.Uint64("toTime", toTime),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get blocks", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get blocks", err, zap.Uint64("fromTime", fromTime), zap.Uint64("toTime", toTime))
 	}
 
 	// Convert blocks to JSON
@@ -144,10 +140,7 @@ func (h *Handler) getBlockByTimestamp(ctx context.Context, params json.RawMessag
 		if err == port.ErrNotFound {
 			return nil, NewError(InternalError, "block not found", nil)
 		}
-		h.logger.Error("failed to get block by timestamp",
-			zap.Uint64("timestamp", timestamp),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get block", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get block", err, zap.Uint64("timestamp", timestamp))
 	}
 
 	return h.blockToJSON(block), nil
@@ -203,10 +196,7 @@ func (h *Handler) getTransactionsByAddressFiltered(ctx context.Context, params j
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get filtered transactions",
-			zap.String("address", p.Address),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get transactions", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get transactions", err, zap.String("address", p.Address))
 	}
 
 	// Convert to JSON
@@ -265,11 +255,7 @@ func (h *Handler) getAddressBalance(ctx context.Context, params json.RawMessage)
 
 	balance, err := histStorage.GetAddressBalance(ctx, address, blockNumber)
 	if err != nil {
-		h.logger.Error("failed to get address balance",
-			zap.String("address", p.Address),
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get balance", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get balance", err, zap.String("address", p.Address), zap.Uint64("blockNumber", blockNumber))
 	}
 
 	return map[string]interface{}{
@@ -355,12 +341,7 @@ func (h *Handler) getBalanceHistory(ctx context.Context, params json.RawMessage)
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get balance history",
-			zap.String("address", p.Address),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get balance history", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get balance history", err, zap.String("address", p.Address), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert snapshots to JSON
@@ -402,8 +383,7 @@ func (h *Handler) getBlockCount(ctx context.Context, params json.RawMessage) (in
 
 	count, err := histStorage.GetBlockCount(ctx)
 	if err != nil {
-		h.logger.Error("failed to get block count", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get block count", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get block count", err)
 	}
 
 	return map[string]interface{}{
@@ -417,8 +397,7 @@ func (h *Handler) getTransactionCount(ctx context.Context, params json.RawMessag
 
 	count, err := histStorage.GetTransactionCount(ctx)
 	if err != nil {
-		h.logger.Error("failed to get transaction count", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get transaction count", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get transaction count", err)
 	}
 
 	return map[string]interface{}{

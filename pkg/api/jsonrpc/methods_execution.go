@@ -22,7 +22,7 @@ func (h *Handler) getExecutionState(ctx context.Context, kind string, params jso
 		return nil, NewError(InvalidParams, "address must be 20-byte hex; storage slot must be 32-byte hex", nil)
 	}
 	if err != nil {
-		return nil, NewError(InternalError, "execution state unavailable", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "execution state unavailable", err)
 	}
 	return value, nil
 }
