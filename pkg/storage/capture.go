@@ -52,7 +52,7 @@ func (s *PebbleStorage) CaptureUpdate(ctx context.Context, chain model.FeedChain
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return b.Commit(pebble.Sync)
+	return failed(b.Commit(pebble.Sync))
 }
 
 func (s *PebbleStorage) CaptureView(ctx context.Context, chain model.FeedChain, fn func(port.CaptureReader) error) error {
@@ -107,7 +107,7 @@ func (t *captureKV) Get(k []byte) ([]byte, error) {
 	if err := t.check(k); err != nil {
 		return nil, err
 	}
-	v, c, err := t.reader.Get(append(append([]byte(nil), t.prefix...), k...))
+	v, c, err := get(t.reader, append(append([]byte(nil), t.prefix...), k...))
 	if errors.Is(err, pebble.ErrNotFound) {
 		return nil, port.ErrNotFound
 	}
@@ -136,7 +136,7 @@ func (t *captureKV) Put(k, v []byte) error {
 		return t.err
 	}
 	t.used += len(k) + len(v)
-	t.err = t.batch.Set(append(append([]byte(nil), t.prefix...), k...), v, nil)
+	t.err = failed(t.batch.Set(append(append([]byte(nil), t.prefix...), k...), v, nil))
 	return t.err
 }
 

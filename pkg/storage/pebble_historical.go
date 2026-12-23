@@ -72,7 +72,7 @@ func blockTimeRange(fromTime, toTime uint64) *pebble.IterOptions {
 func decodeBlockTimestampEntry(key, value []byte) (uint64, uint64, error) {
 	prefix := len(BlockTimestampKeyPrefix())
 	if len(key) < prefix+20 {
-		return 0, 0, fmt.Errorf("invalid timestamp index key %q", key)
+		return 0, 0, &model.DecodeError{Err: fmt.Errorf("invalid timestamp index key %q", key)}
 	}
 	ts, err := strconv.ParseUint(string(key[prefix:prefix+20]), 10, 64)
 	if err != nil {

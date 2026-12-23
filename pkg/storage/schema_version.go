@@ -26,7 +26,7 @@ func SchemaVersionKey() []byte { return []byte(keySchemaVersion) }
 // checkSchema stamps an empty database with SchemaVersion and refuses a
 // database written with another version.
 func (s *PebbleStorage) checkSchema() error {
-	value, closer, err := s.db.Get(SchemaVersionKey())
+	value, closer, err := s.kvDB().Get(SchemaVersionKey())
 	if err == nil {
 		defer func() { _ = closer.Close() }()
 		got, derr := DecodeUint64(value)
@@ -52,14 +52,14 @@ func (s *PebbleStorage) checkSchema() error {
 	if s.config.ReadOnly {
 		return nil
 	}
-	if err := s.db.Set(SchemaVersionKey(), EncodeUint64(SchemaVersion), pebble.Sync); err != nil {
+	if err := s.kvDB().Set(SchemaVersionKey(), EncodeUint64(SchemaVersion), pebble.Sync); err != nil {
 		return fmt.Errorf("write schema version: %w", err)
 	}
 	return nil
 }
 
 func (s *PebbleStorage) isEmpty() (bool, error) {
-	it, err := s.db.NewIter(nil)
+	it, err := s.kvDB().NewIter(nil)
 	if err != nil {
 		return false, fmt.Errorf("open iterator: %w", err)
 	}

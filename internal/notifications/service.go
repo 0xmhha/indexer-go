@@ -17,6 +17,8 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/stream"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // Service defines the notification service interface.
@@ -935,11 +937,13 @@ func (s *NotificationService) handleDeliverySuccess(notification *Notification, 
 func (s *NotificationService) handleDeliveryFailure(notification *Notification, result *DeliveryResult, err error) {
 	notification.RetryCount++
 
-	errMsg := ""
+	errMsg, cause := "", ""
 	if err != nil {
-		errMsg = err.Error()
+		errMsg, cause = publicerror.Text(err), publicerror.Log(err).Error()
+		s.logger.Debug("notification delivery error",
+			zap.String("notification_id", notification.ID), zap.String("error", cause))
 	} else if result != nil {
-		errMsg = result.Error
+		errMsg, cause = result.Error, result.Error
 	}
 	notification.Error = errMsg
 
@@ -960,7 +964,7 @@ func (s *NotificationService) handleDeliveryFailure(notification *Notification, 
 		s.logger.Warn("notification delivery failed permanently",
 			zap.String("notification_id", notification.ID),
 			zap.Int("attempts", notification.RetryCount),
-			zap.String("error", errMsg))
+			zap.String("error", cause))
 	} else {
 		// Schedule retry
 		metricDeliveries.WithLabelValues(string(notification.Type), "retry").Inc()
@@ -1224,6 +1228,11 @@ func (s *NotificationService) TestSetting(ctx context.Context, id string) (*Deli
 		}
 		r, err := handler.Deliver(ctx, s.testNotification(setting, channel), setting)
 		if err != nil || r == nil || !r.Success {
+			// A refused error is logged where it is answered; this one is
+			// served, so its cause is logged here.
+			if publicerror.Allowed(err) {
+				s.logger.Debug("notification test failed", zap.String("setting_id", id), zap.Error(publicerror.Log(err)))
+			}
 			return r, err
 		}
 		result = r

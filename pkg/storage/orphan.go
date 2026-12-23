@@ -147,7 +147,7 @@ func (s *PebbleStorage) archiveOrphan(txCtx context.Context, tx *BlockTx, h uint
 	if err != nil {
 		return nil, err
 	}
-	set := func(key, value []byte) error { return tx.batch.Set(key, value, nil) }
+	set := func(key, value []byte) error { return failed(tx.batch.Set(key, value, nil)) }
 	if err := set(OrphanBlockKey(b.Hash), value); err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (s *PebbleStorage) pruneOrphans(txCtx context.Context, tx *BlockTx, cutoff 
 		del = append(del, OrphanReorgKey(rec.Seq))
 	}
 	for _, k := range del {
-		if err := tx.batch.Delete(k, nil); err != nil {
+		if err := failed(tx.batch.Delete(k, nil)); err != nil {
 			return err
 		}
 	}

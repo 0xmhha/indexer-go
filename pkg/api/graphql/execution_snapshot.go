@@ -3,6 +3,9 @@ package graphql
 import (
 	"context"
 
+	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/gqlerrors"
@@ -51,10 +54,40 @@ func (h *Handler) executeParsed(ctx context.Context, schema graphql.Schema, doc 
 	}
 	if selectedReadOperation(doc, name) {
 		if err := port.WithQuerySnapshot(ctx, h.schema.storage, execute); err != nil {
-			return &graphql.Result{Errors: gqlerrors.FormatErrors(err)}
+			return h.publicErrors(&graphql.Result{Errors: gqlerrors.FormatErrors(err)})
 		}
 	} else {
 		_ = execute(ctx)
+	}
+	return h.publicErrors(result)
+}
+
+// maxLoggedErrors is how many refused errors of one request are logged.
+const maxLoggedErrors = 10
+
+// publicErrors is where the errors of an execution become what the client
+// reads: a refused one answers publicerror.Internal and its cause is logged.
+// Path, locations and extensions stay. One request logs at most
+// maxLoggedErrors causes: the fields of a request usually fail for one reason.
+func (h *Handler) publicErrors(result *graphql.Result) *graphql.Result {
+	refused := 0
+	for i, e := range result.Errors {
+		original := e.OriginalError()
+		if original == nil || publicerror.Allowed(original) {
+			continue
+		}
+		result.Errors[i].Message = publicerror.Internal
+		if refused++; refused > maxLoggedErrors {
+			continue
+		}
+		// graphql-go's own wrappers hide the cause from errors.As.
+		for wrapped, ok := original.(*gqlerrors.Error); ok && wrapped.OriginalError != nil; wrapped, ok = original.(*gqlerrors.Error) {
+			original = wrapped.OriginalError
+		}
+		h.logger.Error("GraphQL request failed", zap.Any("path", e.Path), zap.Error(publicerror.Log(original)))
+	}
+	if refused > maxLoggedErrors {
+		h.logger.Error("GraphQL request failed in more fields", zap.Int("fields", refused-maxLoggedErrors))
 	}
 	return result
 }

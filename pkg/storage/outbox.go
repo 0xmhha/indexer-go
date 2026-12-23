@@ -59,7 +59,7 @@ func (s *PebbleStorage) AppendOutbox(ctx context.Context, entries []port.OutboxE
 	if b == nil {
 		return errors.New("storage: outbox entries must be appended in a block transaction")
 	}
-	last, err := s.readUint(b, []byte(keyOutboxSeq))
+	last, err := s.readUint(kvBatch{b}, []byte(keyOutboxSeq))
 	if err != nil {
 		return fmt.Errorf("read outbox sequence: %w", err)
 	}
@@ -69,7 +69,7 @@ func (s *PebbleStorage) AppendOutbox(ctx context.Context, entries []port.OutboxE
 		if err != nil {
 			return err
 		}
-		if err := b.Set(OutboxKey(last), v, nil); err != nil {
+		if err := failed(b.Set(OutboxKey(last), v, nil)); err != nil {
 			return err
 		}
 	}

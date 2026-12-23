@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // EmailHandler handles email notification delivery.
@@ -222,7 +224,7 @@ func (h *EmailHandler) Deliver(ctx context.Context, notification *Notification, 
 
 	if err != nil {
 		result.Success = false
-		result.Error = fmt.Sprintf("failed to send email: %v", err)
+		result.Error = fmt.Sprintf("failed to send email: %s", publicerror.Text(err))
 		h.logger.Warn("email delivery failed",
 			zap.String("notification_id", notification.ID),
 			zap.Error(err))

@@ -25,7 +25,7 @@ func (s *ExecutionRepo) InspectExecutionIngress(ctx context.Context) (out ingres
 		return out, err
 	}
 	defer release()
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := markTx(conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}))
 	if err != nil {
 		return out, err
 	}

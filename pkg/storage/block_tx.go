@@ -87,7 +87,7 @@ func (tx *BlockTx) Commit() error {
 		return fmt.Errorf("record undo: %w", err)
 	}
 	if err := tx.batch.Commit(pebble.Sync); err != nil {
-		return err
+		return failed(err)
 	}
 	if len(tx.seqNext) > 0 {
 		tx.s.addrSeqMu.Lock()

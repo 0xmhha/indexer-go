@@ -42,7 +42,7 @@ func TestMeasureReservedReaderWake(t *testing.T) {
 		return false
 	}
 	var err error
-	s.pool, err = pgxpool.NewWithConfig(ctx, cfg)
+	s.pool.Pool, err = pgxpool.NewWithConfig(ctx, cfg)
 	require.NoError(t, err)
 	lease, err := s.ReserveQueryReader(ctx)
 	require.NoError(t, err)

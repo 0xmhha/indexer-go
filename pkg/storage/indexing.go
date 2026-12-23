@@ -21,7 +21,7 @@ func (s *PebbleStorage) ReadIndexingPage(ctx context.Context, after string, limi
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
-		b, c, e := snap.Get(k)
+		b, c, e := get(snap, k)
 		if errors.Is(e, pebble.ErrNotFound) {
 			return nil, port.ErrNotFound
 		}
@@ -40,7 +40,7 @@ func (s *PebbleStorage) ReadIndexingPage(ctx context.Context, after string, limi
 		if after != "" {
 			lower = append([]byte(progress.StatePrefix+after), 0)
 		}
-		it, e := snap.NewIter(&pebble.IterOptions{LowerBound: lower, UpperBound: prefixUpperBound(prefix)})
+		it, e := newIter(snap, &pebble.IterOptions{LowerBound: lower, UpperBound: prefixUpperBound(prefix)})
 		if e != nil {
 			return nil, e
 		}

@@ -111,7 +111,7 @@ func (s *PebbleStorage) scanPage(ctx context.Context, lower, upper []byte, rever
 }
 
 // step moves the iterator one entry in the page's direction.
-func step(iter *pebble.Iterator, reverse bool) bool {
+func step(iter kvIter, reverse bool) bool {
 	if reverse {
 		return iter.Prev()
 	}

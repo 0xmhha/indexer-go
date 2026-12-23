@@ -144,7 +144,7 @@ func NewPebbleStorage(cfg *Config) (*PebbleStorage, error) {
 
 // loadTransactionCount loads the current transaction count into cache
 func (s *PebbleStorage) loadTransactionCount() error {
-	value, closer, err := s.db.Get(TransactionCountKey())
+	value, closer, err := s.kvDB().Get(TransactionCountKey())
 	if err != nil {
 		if err == pebble.ErrNotFound {
 			s.txCount.Store(0)
@@ -226,7 +226,7 @@ func (s *PebbleStorage) DeleteByPrefix(prefix []byte) (int64, error) {
 		return 0, err
 	}
 
-	iter, err := s.db.NewIter(&pebble.IterOptions{
+	iter, err := s.kvDB().NewIter(&pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: incrementPrefix(prefix),
 	})
@@ -241,14 +241,14 @@ func (s *PebbleStorage) DeleteByPrefix(prefix []byte) (int64, error) {
 	var count int64
 	for iter.First(); iter.Valid(); iter.Next() {
 		key := iter.Key()
-		if err := batch.Delete(key, nil); err != nil {
+		if err := failed(batch.Delete(key, nil)); err != nil {
 			return count, fmt.Errorf("failed to delete key: %w", err)
 		}
 		count++
 
 		// Commit batch periodically to avoid memory issues
 		if count%10000 == 0 {
-			if err := batch.Commit(pebble.NoSync); err != nil {
+			if err := failed(batch.Commit(pebble.NoSync)); err != nil {
 				return count, fmt.Errorf("failed to commit batch: %w", err)
 			}
 			batch.Reset()
@@ -257,7 +257,7 @@ func (s *PebbleStorage) DeleteByPrefix(prefix []byte) (int64, error) {
 
 	// Commit remaining deletes
 	if batch.Count() > 0 {
-		if err := batch.Commit(pebble.NoSync); err != nil {
+		if err := failed(batch.Commit(pebble.NoSync)); err != nil {
 			return count, fmt.Errorf("failed to commit final batch: %w", err)
 		}
 	}
@@ -271,7 +271,7 @@ func (s *PebbleStorage) CountByPrefix(prefix []byte) (int64, error) {
 		return 0, err
 	}
 
-	iter, err := s.db.NewIter(&pebble.IterOptions{
+	iter, err := s.kvDB().NewIter(&pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: incrementPrefix(prefix),
 	})
@@ -488,5 +488,5 @@ func (s *PebbleStorage) Compact(ctx context.Context, start, end []byte) error {
 		return err
 	}
 
-	return s.db.Compact(start, end, true)
+	return failed(s.db.Compact(start, end, true))
 }

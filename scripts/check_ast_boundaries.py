@@ -34,7 +34,10 @@ UNMAPPED = "unmapped"  # target "context" of a kernel import of an unmapped pack
 # Packages that match nothing are not checked (reported by --unmapped).
 # Paths that do not exist yet are fine: they only become active when created.
 CONTEXTS = {
-    "kernel": ["pkg/core/model", "pkg/core/value", "pkg/core/port"],
+    "kernel": [
+        "pkg/core/model", "pkg/core/value", "pkg/core/port",
+        "internal/publicerror", "internal/urlredact",
+    ],
     "capabilities": ["pkg/chains", "x/*"],
     "ingestion": [
         "pkg/syncnet", "pkg/source", "pkg/window", "pkg/capture", "pkg/fetch",

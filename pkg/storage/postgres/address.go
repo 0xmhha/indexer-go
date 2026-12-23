@@ -29,7 +29,7 @@ func u64s(v uint64) string { return strconv.FormatUint(v, 10) }
 func bigOf(s string) (*big.Int, error) {
 	v, ok := new(big.Int).SetString(s, 10)
 	if !ok {
-		return nil, fmt.Errorf("invalid number %q", s)
+		return nil, &model.DecodeError{Err: fmt.Errorf("invalid number %q", s)}
 	}
 	return v, nil
 }

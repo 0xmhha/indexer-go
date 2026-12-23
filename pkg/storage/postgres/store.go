@@ -77,7 +77,7 @@ type Store struct {
 // lookup memo. The pool is reached only through its methods, except where
 // TestRepositoriesDoNotTouchPool lists a direct use.
 type Pool4Coordinator struct {
-	pool          *pgxpool.Pool
+	pool          markedPool
 	executionMode atomic.Bool
 	schema        string
 	readOnly      bool
@@ -117,7 +117,7 @@ var (
 // migrates nor reads the database, so tests can attach a store to a pool
 // they configured themselves.
 func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
-	c := &Pool4Coordinator{pool: pool, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
+	c := &Pool4Coordinator{pool: markedPool{pool}, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
 	tokens := &TokenRepo{Pool4Coordinator: c}
 	blocks := &BlockRepo{Pool4Coordinator: c}
 	receipts := &TxReceiptLogRepo{Pool4Coordinator: c, blocks: blocks}

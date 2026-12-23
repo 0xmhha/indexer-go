@@ -19,6 +19,8 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/lru"
 	"github.com/0xmhha/indexer-go/pkg/events"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // A setting's Condition and Payload are CEL expressions
@@ -191,19 +193,20 @@ func compileExpression(env *cel.Env, what, src string, want *cel.Type) (cel.Prog
 	}
 	ast, iss := env.Compile(src)
 	if iss.Err() != nil {
-		return nil, fmt.Errorf("%s: %w", what, iss.Err())
+		return nil, fmt.Errorf("%s: %w", what, publicerror.Input(iss.Err()))
 	}
 	if want != nil && !ast.OutputType().IsExactType(want) {
 		return nil, fmt.Errorf("%s must be a %s, not a %s", what, want, ast.OutputType())
 	}
 	cost, err := env.EstimateCost(ast, sizeBound{})
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
+		return nil, fmt.Errorf("%s: %w", what, publicerror.Input(err))
 	}
 	if cost.Max > expressionCostLimit {
 		return nil, fmt.Errorf("%s may cost up to %d, over the limit %d", what, cost.Max, expressionCostLimit)
 	}
-	return env.Program(ast, cel.CostLimit(expressionCostLimit))
+	program, err := env.Program(ast, cel.CostLimit(expressionCostLimit))
+	return program, publicerror.Input(err)
 }
 
 // compileExpressions returns the compiled expressions of a setting, nil

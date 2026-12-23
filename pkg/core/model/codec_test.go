@@ -3,6 +3,7 @@ package model_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -159,5 +160,19 @@ func TestUnclesAndWithdrawals(t *testing.T) {
 			require.Equal(t, b.Uncles, got.Uncles)
 			require.Equal(t, ws, got.Withdrawals)
 		})
+	}
+}
+
+// TestDecodeErrorMarksUndecodableRecords: readers tell damaged stored data
+// from other failures.
+func TestDecodeErrorMarksUndecodableRecords(t *testing.T) {
+	_, block := model.DecodeBlock([]byte{0xff})
+	_, tx := model.DecodeTransaction([]byte{0xff})
+	_, receipt := model.DecodeReceipt([]byte{0xff})
+	for name, err := range map[string]error{"block": block, "transaction": tx, "receipt": receipt} {
+		var damaged *model.DecodeError
+		if !errors.As(err, &damaged) {
+			t.Errorf("%s: %v is no DecodeError", name, err)
+		}
 	}
 }

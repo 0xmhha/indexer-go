@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
 // Webhook and Slack destinations are chosen by whoever registers a
@@ -116,7 +118,7 @@ func newDeliveryClient(timeout time.Duration, allowPrivate bool) *http.Client {
 func checkDestination(raw string, allowPrivate bool) error {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("invalid URL: %w", err)
+		return fmt.Errorf("invalid URL: %w", publicerror.Input(err))
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return fmt.Errorf("URL must use http or https scheme")

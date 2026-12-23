@@ -173,6 +173,12 @@ JSON-RPC 인증 오류 코드는 다음과 같다.
 
 `contractCall`, `transactionStatus`, `internalTransactionsRPC`, `liveBalance`처럼 노드를 읽는 조회가 노드의 답을 받지 못하면 메시지는 `the node could not be read, retry later`로 고정이다. 앞에는 전처럼 `contract call failed: `, `failed to get transaction: ` 같은 조회별 머리말이 붙는다. `dexOrderBook`의 `reconciliation.error`도 같다. 노드가 JSON-RPC 오류로 답한 것(예: `execution reverted`), 인자·ABI 오류, `RATE_LIMITED`, `CIRCUIT_OPEN`, 요청 자체의 취소는 전과 같은 메시지다. 원인은 서버 로그에 남고(`dexOrderBook`은 debug 수준) 노드 URL은 scheme과 host만 적는다.
 
+### 저장소를 읽지 못할 때
+
+GraphQL(`POST`, `GET`, 구독)과 REST는 저장소 실패를 `internal error`라는 고정 문구로 답한다. 연결 끊김, 질의 실패, 저장된 행을 풀지 못한 경우가 여기에 든다. 메일 서버의 응답처럼 서버 쪽에서 난 다른 라이브러리의 오류와 해석기의 panic도 같다. 오류의 `path`, `locations`, `extensions`는 전과 같고 원인은 서버 로그에 남는다. 인덱서가 직접 쓴 문구와 요청의 입력(JSON, hex, ABI, CEL, URL)에 관한 해석 오류는 전과 같다.
+
+알림의 webhook과 Slack 전송이 답을 받지 못하면 문구는 설정에 적은 URL의 scheme과 host, 그리고 `connection failed`, `timed out`, `the host could not be resolved`, `the certificate was not accepted`, `no answer`, 거절한 내부 목적지 중 하나를 담는다. URL의 경로와 query, 해석한 주소는 적지 않는다.
+
 ### 컨트랙트 소스 검증
 
 GraphQL `verifyContract`와 Etherscan `verifysourcecode`는 같은 검증 서비스를 쓴다. 기본 설정에서는 둘 다 키 없이 부른다. `api.enable_key_auth`를 켜면 다른 경로와 같이 키가 필요하다. 대기 중인 검증 256개, 동시 컴파일 2개, 주소당 1건이라는 상한을 함께 센다. 이미 검증된 컨트랙트는 덮어쓰지 않는다. 단일 체인에서 `verifier.enabled`일 때만 동작한다. 멀티체인의 `/chains/{id}/graphql`은 `contract verifier is not configured`를 돌려준다.

@@ -236,7 +236,7 @@ func (r *reservedQueryReader) Exec(ctx context.Context, sql string, args ...any)
 		return pgconn.CommandTag{}, err
 	}
 	tag, err := conn.Exec(queryCtx, sql, args...)
-	return tag, io.err(err)
+	return tag, failed(io.err(err))
 }
 func (r *reservedQueryReader) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	conn, release, err := r.acquire(ctx)
@@ -253,9 +253,9 @@ func (r *reservedQueryReader) Query(ctx context.Context, sql string, args ...any
 	if err != nil {
 		io.finish()
 		release()
-		return nil, io.err(err)
+		return nil, failed(io.err(err))
 	}
-	return &queryReaderRows{Rows: rows, release: release, io: io}, nil
+	return &queryReaderRows{Rows: markedRows{rows}, release: release, io: io}, nil
 }
 func (r *reservedQueryReader) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	conn, release, err := r.acquire(ctx)
@@ -268,7 +268,7 @@ func (r *reservedQueryReader) QueryRow(ctx context.Context, sql string, args ...
 		release()
 		return queryReaderError{err}
 	}
-	return &queryReaderRow{Row: conn.QueryRow(queryCtx, sql, args...), release: release, io: io}
+	return &queryReaderRow{Row: markedRow{conn.QueryRow(queryCtx, sql, args...)}, release: release, io: io}
 }
 
 type queryReaderError struct{ err error }

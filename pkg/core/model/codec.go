@@ -22,6 +22,16 @@ var ErrEncodingVersion = errors.New("model: unsupported encoding version")
 // be stored, or stored data names an extension this build does not know.
 var ErrUnknownExtension = errors.New("model: extension has no registered codec")
 
+// DecodeError is stored data that could not be decoded. It is a fault of the
+// server's data, not of a request.
+type DecodeError struct{ Err error }
+
+// Error returns the cause's text.
+func (e *DecodeError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the cause.
+func (e *DecodeError) Unwrap() error { return e.Err }
+
 // The records below are the RLP layout of the encoding. Optional values are
 // encoded as lists of zero or one element so that nil and zero stay distinct.
 // Fields may only be appended, never reordered or removed.
@@ -143,9 +153,13 @@ func EncodeBlock(b *Block) ([]byte, error) {
 func DecodeBlock(data []byte) (*Block, error) {
 	var r blockRecord
 	if err := decode(data, &r); err != nil {
-		return nil, err
+		return nil, &DecodeError{Err: err}
 	}
-	return blockFromRecord(&r)
+	v, err := blockFromRecord(&r)
+	if err != nil {
+		return nil, &DecodeError{Err: err}
+	}
+	return v, nil
 }
 
 // EncodeTransaction encodes tx.
@@ -161,9 +175,13 @@ func EncodeTransaction(tx *Transaction) ([]byte, error) {
 func DecodeTransaction(data []byte) (*Transaction, error) {
 	var r txRecord
 	if err := decode(data, &r); err != nil {
-		return nil, err
+		return nil, &DecodeError{Err: err}
 	}
-	return txFromRecord(&r)
+	v, err := txFromRecord(&r)
+	if err != nil {
+		return nil, &DecodeError{Err: err}
+	}
+	return v, nil
 }
 
 // EncodeReceipt encodes r with its logs.
@@ -179,9 +197,13 @@ func EncodeReceipt(r *Receipt) ([]byte, error) {
 func DecodeReceipt(data []byte) (*Receipt, error) {
 	var r receiptRecord
 	if err := decode(data, &r); err != nil {
-		return nil, err
+		return nil, &DecodeError{Err: err}
 	}
-	return receiptFromRecord(&r)
+	v, err := receiptFromRecord(&r)
+	if err != nil {
+		return nil, &DecodeError{Err: err}
+	}
+	return v, nil
 }
 
 func encode(v any) ([]byte, error) {
