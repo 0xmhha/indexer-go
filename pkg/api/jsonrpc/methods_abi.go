@@ -47,11 +47,7 @@ func (h *Handler) setContractABI(ctx context.Context, params json.RawMessage) (i
 
 	// Store ABI
 	if err := h.storage.SetABI(ctx, param.Address, []byte(param.ABI)); err != nil {
-		h.logger.Error("failed to set ABI",
-			zap.String("address", param.Address.Hex()),
-			zap.Error(err),
-		)
-		return nil, NewError(InternalError, "failed to store ABI", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to store ABI", err, zap.String("address", param.Address.Hex()))
 	}
 
 	// Load ABI into decoder
@@ -96,21 +92,13 @@ func (h *Handler) getContractABI(ctx context.Context, params json.RawMessage) (i
 		if err == port.ErrNotFound {
 			return nil, NewError(InternalError, fmt.Sprintf("ABI not found for contract %s", address.Hex()), nil)
 		}
-		h.logger.Error("failed to get ABI",
-			zap.String("address", address.Hex()),
-			zap.Error(err),
-		)
-		return nil, NewError(InternalError, "failed to get ABI", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ABI", err, zap.String("address", address.Hex()))
 	}
 
 	// Parse ABI JSON to get contract name and events/methods info
 	var abiArray []interface{}
 	if err := json.Unmarshal(abiJSON, &abiArray); err != nil {
-		h.logger.Error("failed to parse ABI JSON",
-			zap.String("address", address.Hex()),
-			zap.Error(err),
-		)
-		return nil, NewError(InternalError, "failed to parse ABI", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to parse ABI", err, zap.String("address", address.Hex()))
 	}
 
 	// Extract events and methods
@@ -168,11 +156,7 @@ func (h *Handler) deleteContractABI(ctx context.Context, params json.RawMessage)
 
 	// Delete ABI from storage
 	if err := h.storage.DeleteABI(ctx, address); err != nil {
-		h.logger.Error("failed to delete ABI",
-			zap.String("address", address.Hex()),
-			zap.Error(err),
-		)
-		return nil, NewError(InternalError, "failed to delete ABI", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to delete ABI", err, zap.String("address", address.Hex()))
 	}
 
 	// Unload ABI from decoder
@@ -193,8 +177,7 @@ func (h *Handler) listContractABIs(ctx context.Context, params json.RawMessage) 
 	// Get all contracts with ABIs
 	addresses, err := h.storage.ListABIs(ctx)
 	if err != nil {
-		h.logger.Error("failed to list ABIs", zap.Error(err))
-		return nil, NewError(InternalError, "failed to list ABIs", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to list ABIs", err)
 	}
 
 	// Convert addresses to hex strings
@@ -256,7 +239,8 @@ func (h *Handler) decodeLog(ctx context.Context, params json.RawMessage) (interf
 	// Decode log
 	decoded, err := h.abiDecoder.DecodeLog(log)
 	if err != nil {
-		return nil, NewError(InternalError, "failed to decode log", err.Error())
+		// Only the given log and the stored ABI make this error.
+		return nil, InternalFailure(ctx, h.logger, "failed to decode log", inputError{err})
 	}
 
 	return decoded, nil

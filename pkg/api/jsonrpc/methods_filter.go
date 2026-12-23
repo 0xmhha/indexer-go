@@ -40,15 +40,14 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 	if filterParam.FromBlock != nil {
 		fromBlock, err := h.parseBlockNumber(filterParam.FromBlock)
 		if err != nil {
-			return nil, NewError(InvalidParams, "invalid fromBlock", err.Error())
+			return nil, failure(ctx, h.logger, InvalidParams, "invalid fromBlock", err)
 		}
 		filter.FromBlock = fromBlock
 	} else {
 		// Default to latest
 		latestHeight, err := h.storage.GetLatestHeight(ctx)
 		if err != nil && err != port.ErrNotFound {
-			h.logger.Error("failed to get latest height", zap.Error(err))
-			return nil, NewError(InternalError, "failed to get latest height", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 		}
 		filter.FromBlock = latestHeight
 	}
@@ -57,15 +56,14 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 	if filterParam.ToBlock != nil {
 		toBlock, err := h.parseBlockNumber(filterParam.ToBlock)
 		if err != nil {
-			return nil, NewError(InvalidParams, "invalid toBlock", err.Error())
+			return nil, failure(ctx, h.logger, InvalidParams, "invalid toBlock", err)
 		}
 		filter.ToBlock = toBlock
 	} else {
 		// Default to latest
 		latestHeight, err := h.storage.GetLatestHeight(ctx)
 		if err != nil && err != port.ErrNotFound {
-			h.logger.Error("failed to get latest height", zap.Error(err))
-			return nil, NewError(InternalError, "failed to get latest height", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 		}
 		filter.ToBlock = latestHeight
 	}
@@ -134,8 +132,7 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 	// Get current block height for the filter's starting point
 	latestHeight, err := h.storage.GetLatestHeight(ctx)
 	if err != nil && err != port.ErrNotFound {
-		h.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get latest height", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
 	// Check if decoding is requested
@@ -169,8 +166,7 @@ func (h *Handler) ethNewBlockFilter(ctx context.Context, params json.RawMessage)
 	// Get current block height
 	latestHeight, err := h.storage.GetLatestHeight(ctx)
 	if err != nil && err != port.ErrNotFound {
-		h.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get latest height", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
 	// Create block filter (decode=false since block filters don't return logs)
@@ -194,8 +190,7 @@ func (h *Handler) ethNewPendingTransactionFilter(ctx context.Context, params jso
 	// Get current block height
 	latestHeight, err := h.storage.GetLatestHeight(ctx)
 	if err != nil && err != port.ErrNotFound {
-		h.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, NewError(InternalError, "failed to get latest height", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
 	// Create pending transaction filter (decode=false since tx filters don't return logs)
@@ -259,11 +254,7 @@ func (h *Handler) ethGetFilterChanges(ctx context.Context, params json.RawMessag
 		// Get new logs since last poll
 		logs, currentHeight, currentHash, err := h.filterManager.GetLogsSinceLastPoll(ctx, h.storage, filterID)
 		if err != nil {
-			h.logger.Error("failed to get filter changes",
-				zap.String("filterID", filterID),
-				zap.Error(err),
-			)
-			return nil, NewError(InternalError, "failed to get logs", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get logs", err, zap.String("filterID", filterID))
 		}
 
 		// Record the block the poll read up to
@@ -288,11 +279,7 @@ func (h *Handler) ethGetFilterChanges(ctx context.Context, params json.RawMessag
 		// Get new block hashes since last poll
 		hashes, currentHeight, currentHash, err := h.filterManager.GetBlockHashesSinceLastPoll(ctx, h.storage, filterID)
 		if err != nil {
-			h.logger.Error("failed to get filter changes",
-				zap.String("filterID", filterID),
-				zap.Error(err),
-			)
-			return nil, NewError(InternalError, "failed to get block hashes", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get block hashes", err, zap.String("filterID", filterID))
 		}
 
 		// Record the block the poll read up to
@@ -316,11 +303,7 @@ func (h *Handler) ethGetFilterChanges(ctx context.Context, params json.RawMessag
 		// Get new pending transactions since last poll
 		txHashes, err := h.filterManager.GetPendingTransactionsSinceLastPoll(ctx, h.storage, filterID)
 		if err != nil {
-			h.logger.Error("failed to get filter changes",
-				zap.String("filterID", filterID),
-				zap.Error(err),
-			)
-			return nil, NewError(InternalError, "failed to get pending transactions", err.Error())
+			return nil, InternalFailure(ctx, h.logger, "failed to get pending transactions", err, zap.String("filterID", filterID))
 		}
 
 		// Convert to hex strings

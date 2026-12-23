@@ -27,6 +27,9 @@ func (h *Handler) getExecutionCalls(ctx context.Context, params json.RawMessage)
 		case "execution_call_cursor_stale":
 			code = -32052
 		}
+		if cause := e.Cause(); cause != nil {
+			logFailure(ctx, h.logger, e.Code, cause)
+		}
 		return nil, NewError(code, e.Code, e.Extensions())
 	}
 	return result, nil

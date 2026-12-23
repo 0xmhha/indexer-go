@@ -21,8 +21,7 @@ func (h *rpcHandler) getTotalSupply(ctx context.Context, params json.RawMessage)
 
 	supply, err := reader.GetTotalSupply(ctx)
 	if err != nil {
-		h.logger.Error("failed to get total supply", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get total supply", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get total supply", err)
 	}
 
 	return map[string]interface{}{
@@ -39,8 +38,7 @@ func (h *rpcHandler) getActiveMinters(ctx context.Context, params json.RawMessag
 
 	minters, err := reader.GetActiveMinters(ctx)
 	if err != nil {
-		h.logger.Error("failed to get active minters", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get active minters", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get active minters", err)
 	}
 
 	result := make([]map[string]interface{}, 0, len(minters))
@@ -85,8 +83,7 @@ func (h *rpcHandler) getMinterAllowance(ctx context.Context, params json.RawMess
 	minter := common.HexToAddress(p.Minter)
 	allowance, err := reader.GetMinterAllowance(ctx, minter)
 	if err != nil {
-		h.logger.Error("failed to get minter allowance", zap.String("minter", p.Minter), zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get minter allowance", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get minter allowance", err, zap.String("minter", p.Minter))
 	}
 
 	return map[string]interface{}{
@@ -104,8 +101,7 @@ func (h *rpcHandler) getActiveValidators(ctx context.Context, params json.RawMes
 
 	validators, err := reader.GetActiveValidators(ctx)
 	if err != nil {
-		h.logger.Error("failed to get active validators", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get active validators", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get active validators", err)
 	}
 
 	result := make([]map[string]interface{}, 0, len(validators))
@@ -130,8 +126,7 @@ func (h *rpcHandler) getBlacklistedAddresses(ctx context.Context, params json.Ra
 
 	addresses, err := reader.GetBlacklistedAddresses(ctx)
 	if err != nil {
-		h.logger.Error("failed to get blacklisted addresses", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get blacklisted addresses", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get blacklisted addresses", err)
 	}
 
 	result := make([]string, 0, len(addresses))
@@ -175,11 +170,7 @@ func (h *rpcHandler) getProposal(ctx context.Context, params json.RawMessage) (i
 
 	proposal, err := reader.GetProposalById(ctx, contract, proposalID)
 	if err != nil {
-		h.logger.Error("failed to get proposal",
-			zap.String("contract", p.Contract),
-			zap.String("proposalId", p.ProposalID),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get proposal", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get proposal", err, zap.String("contract", p.Contract), zap.String("proposalId", p.ProposalID))
 	}
 
 	if proposal == nil {
@@ -230,11 +221,7 @@ func (h *rpcHandler) getProposals(ctx context.Context, params json.RawMessage) (
 
 	proposals, err := reader.GetProposals(ctx, filter, p.Limit, p.Offset)
 	if err != nil {
-		h.logger.Error("failed to get proposals",
-			zap.String("contract", p.Contract),
-			zap.String("status", statusName),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get proposals", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get proposals", err, zap.String("contract", p.Contract), zap.String("status", statusName))
 	}
 
 	result := make([]map[string]interface{}, 0, len(proposals))
@@ -279,11 +266,7 @@ func (h *rpcHandler) getProposalVotes(ctx context.Context, params json.RawMessag
 
 	votes, err := reader.GetProposalVotes(ctx, contract, proposalID)
 	if err != nil {
-		h.logger.Error("failed to get proposal votes",
-			zap.String("contract", p.Contract),
-			zap.String("proposalId", p.ProposalID),
-			zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get proposal votes", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get proposal votes", err, zap.String("contract", p.Contract), zap.String("proposalId", p.ProposalID))
 	}
 
 	result := make([]map[string]interface{}, 0, len(votes))
@@ -338,8 +321,7 @@ func (h *rpcHandler) getMintEvents(ctx context.Context, params json.RawMessage) 
 
 	events, err := reader.GetMintEvents(ctx, p.FromBlock, upperBlockBound(p.ToBlock), minter, p.Limit, p.Offset)
 	if err != nil {
-		h.logger.Error("failed to get mint events", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get mint events", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get mint events", err)
 	}
 
 	result := make([]map[string]interface{}, 0, len(events))
@@ -394,8 +376,7 @@ func (h *rpcHandler) getBurnEvents(ctx context.Context, params json.RawMessage) 
 
 	events, err := reader.GetBurnEvents(ctx, p.FromBlock, upperBlockBound(p.ToBlock), burner, p.Limit, p.Offset)
 	if err != nil {
-		h.logger.Error("failed to get burn events", zap.Error(err))
-		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get burn events", err.Error())
+		return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get burn events", err)
 	}
 
 	result := make([]map[string]interface{}, 0, len(events))

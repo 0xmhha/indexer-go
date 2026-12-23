@@ -63,9 +63,14 @@ func (p Params) Query() (q port.ExecutionCallRangeQuery, err error) {
 type ContractError struct {
 	Code    string
 	Missing []port.ExecutionCallMissingRange
+	cause   error
 }
 
 func (e *ContractError) Error() string { return e.Code }
+
+// Cause is the failure behind the code, for the log; nil when there is none.
+// It is not part of the chain of e: the code is all a client reads.
+func (e *ContractError) Cause() error { return e.cause }
 func (e *ContractError) Extensions() map[string]interface{} {
 	out := map[string]interface{}{"code": e.Code}
 	if e.Missing != nil {
@@ -81,13 +86,15 @@ func Error(err error) *ContractError {
 	case errors.Is(err, port.ErrExecutionStale):
 		e.Code = "execution_call_cursor_stale"
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		e.Code = "execution_call_cancelled"
+		e.Code, e.cause = "execution_call_cancelled", err
 	case errors.Is(err, port.ErrExecutionCoverage):
 		e.Code = "execution_calls_not_collected"
 		var c *port.ExecutionCallCoverageError
 		if errors.As(err, &c) {
 			e.Missing = c.Missing
 		}
+	default:
+		e.cause = err
 	}
 	return e
 }

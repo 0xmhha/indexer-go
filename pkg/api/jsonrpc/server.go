@@ -3,6 +3,7 @@ package jsonrpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/notifications"
+	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"go.uber.org/zap"
 )
@@ -67,7 +69,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		s.logger.Error("failed to read request body", zap.Error(err))
-		s.writeErrorResponse(w, nil, NewError(ParseError, "request body too large or unreadable", err.Error()))
+		// The size limit is the caller's to know; another read failure may
+		// name addresses of the server's network.
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			err = publicerror.Input(err)
+		}
+		s.writeErrorResponse(w, nil, NewError(ParseError, "request body too large or unreadable", publicerror.Text(err)))
 		return
 	}
 	defer func() { _ = r.Body.Close() }()

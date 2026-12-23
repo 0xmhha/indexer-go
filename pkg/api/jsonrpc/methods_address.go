@@ -42,8 +42,7 @@ func (h *Handler) getContractCreation(ctx context.Context, params json.RawMessag
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get contract creation", zap.String("address", p.Address), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get contract creation", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get contract creation", err, zap.String("address", p.Address))
 	}
 
 	return contractCreationToMap(creation), nil
@@ -79,8 +78,7 @@ func (h *Handler) getContractsByCreator(ctx context.Context, params json.RawMess
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get contracts by creator", zap.String("creator", p.Creator), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get contracts by creator", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get contracts by creator", err, zap.String("creator", p.Creator))
 	}
 
 	// Get full contract creation info for each contract
@@ -134,8 +132,7 @@ func (h *Handler) getInternalTransactions(ctx context.Context, params json.RawMe
 				"internals": []interface{}{},
 			}, nil
 		}
-		h.logger.Error("failed to get internal transactions", zap.String("txHash", p.TxHash), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get internal transactions", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get internal transactions", err, zap.String("txHash", p.TxHash))
 	}
 
 	results := make([]interface{}, len(internals))
@@ -179,11 +176,7 @@ func (h *Handler) getInternalTransactionsByAddress(ctx context.Context, params j
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get internal transactions by address",
-			zap.String("address", p.Address),
-			zap.Bool("isFrom", p.IsFrom),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get internal transactions by address", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get internal transactions by address", err, zap.String("address", p.Address), zap.Bool("isFrom", p.IsFrom))
 	}
 
 	results := make([]interface{}, len(internals))
@@ -228,11 +221,7 @@ func (h *Handler) getERC20Transfer(ctx context.Context, params json.RawMessage) 
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get ERC20 transfer",
-			zap.String("txHash", p.TxHash),
-			zap.Uint("logIndex", p.LogIndex),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC20 transfer", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC20 transfer", err, zap.String("txHash", p.TxHash), zap.Uint("logIndex", p.LogIndex))
 	}
 
 	return erc20TransferToMap(transfer), nil
@@ -268,8 +257,7 @@ func (h *Handler) getERC20TransfersByToken(ctx context.Context, params json.RawM
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get ERC20 transfers by token", zap.String("token", p.Token), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC20 transfers by token", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC20 transfers by token", err, zap.String("token", p.Token))
 	}
 
 	results := make([]interface{}, len(transfers))
@@ -315,11 +303,7 @@ func (h *Handler) getERC20TransfersByAddress(ctx context.Context, params json.Ra
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get ERC20 transfers by address",
-			zap.String("address", p.Address),
-			zap.Bool("isFrom", p.IsFrom),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC20 transfers by address", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC20 transfers by address", err, zap.String("address", p.Address), zap.Bool("isFrom", p.IsFrom))
 	}
 
 	results := make([]interface{}, len(transfers))
@@ -364,11 +348,7 @@ func (h *Handler) getERC721Transfer(ctx context.Context, params json.RawMessage)
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get ERC721 transfer",
-			zap.String("txHash", p.TxHash),
-			zap.Uint("logIndex", p.LogIndex),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC721 transfer", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC721 transfer", err, zap.String("txHash", p.TxHash), zap.Uint("logIndex", p.LogIndex))
 	}
 
 	return erc721TransferToMap(transfer), nil
@@ -404,8 +384,7 @@ func (h *Handler) getERC721TransfersByToken(ctx context.Context, params json.Raw
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get ERC721 transfers by token", zap.String("token", p.Token), zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC721 transfers by token", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC721 transfers by token", err, zap.String("token", p.Token))
 	}
 
 	results := make([]interface{}, len(transfers))
@@ -451,11 +430,7 @@ func (h *Handler) getERC721TransfersByAddress(ctx context.Context, params json.R
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, NewError(InvalidParams, "invalid pagination cursor", nil)
 		}
-		h.logger.Error("failed to get ERC721 transfers by address",
-			zap.String("address", p.Address),
-			zap.Bool("isFrom", p.IsFrom),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC721 transfers by address", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC721 transfers by address", err, zap.String("address", p.Address), zap.Bool("isFrom", p.IsFrom))
 	}
 
 	results := make([]interface{}, len(transfers))
@@ -505,11 +480,7 @@ func (h *Handler) getERC721Owner(ctx context.Context, params json.RawMessage) (i
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		h.logger.Error("failed to get ERC721 owner",
-			zap.String("token", p.Token),
-			zap.String("tokenId", p.TokenID),
-			zap.Error(err))
-		return nil, NewError(InternalError, "failed to get ERC721 owner", err.Error())
+		return nil, InternalFailure(ctx, h.logger, "failed to get ERC721 owner", err, zap.String("token", p.Token), zap.String("tokenId", p.TokenID))
 	}
 
 	return map[string]interface{}{
