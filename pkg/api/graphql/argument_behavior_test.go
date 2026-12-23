@@ -210,7 +210,7 @@ func argumentCases() []argumentCase {
 
 	// resolvers_address.go
 	address("contractCreation", "address", func(s *Schema) graphql.FieldResolveFn { return s.resolveContractCreation })
-	address("addressOverview", "address", func(s *Schema) graphql.FieldResolveFn { return s.resolveAddressOverview })
+	address("addressOverview", "address", func(s *Schema) graphql.FieldResolveFn { return everyOverviewField(s.resolveAddressOverview) })
 	address("contractsByCreator", "creator", func(s *Schema) graphql.FieldResolveFn { return s.resolveContractsByCreator })
 	hash("internalTransactions", "transactionHash", func(s *Schema) graphql.FieldResolveFn { return s.resolveInternalTransactions })
 	byDirection("internalTransactionsByAddress", func(s *Schema) graphql.FieldResolveFn { return s.resolveInternalTransactionsByAddress })
@@ -445,5 +445,28 @@ func TestArgumentBehaviour(t *testing.T) {
 		if got[i] != expected[i] {
 			t.Errorf("line %d:\n got %s\nwant %s", i+1, got[i], expected[i])
 		}
+	}
+}
+
+// everyOverviewField runs resolve and then reads every value of the overview,
+// as a query selecting all of its fields does. The order is the one the
+// recorded store calls have.
+func everyOverviewField(resolve graphql.FieldResolveFn) graphql.FieldResolveFn {
+	return func(p graphql.ResolveParams) (interface{}, error) {
+		result, err := resolve(p)
+		overview, ok := result.(map[string]interface{})
+		if err != nil || !ok {
+			return result, err
+		}
+		for _, name := range []string{
+			"balance", "isContract", "contractInfo", "internalTxCount", "erc20TokenCount", "erc721TokenCount",
+			"transactionCount", "firstSeen", "lastSeen", "verificationInfo", "currentBalance", "nonce",
+			"tokenMetadata", "hasDelegation", "asAuthorityCount",
+		} {
+			if value, ok := overview[name].(func() interface{}); ok {
+				value()
+			}
+		}
+		return result, nil
 	}
 }

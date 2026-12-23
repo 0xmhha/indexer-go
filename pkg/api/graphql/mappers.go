@@ -1,7 +1,6 @@
 package graphql
 
 import (
-	"context"
 	"fmt"
 	"math/big"
 	"sync"
@@ -127,7 +126,6 @@ func (s *Schema) transactionToMap(tx *model.Transaction, location *port.TxLocati
 		"transactionIndex":     txIndex,
 		"from":                 tx.From.Hex(),
 		"to":                   nil,
-		"contractAddress":      nil,
 		"value":                valueStr,
 		"gas":                  fmt.Sprintf("%d", tx.Gas),
 		"gasPrice":             nil,
@@ -141,7 +139,6 @@ func (s *Schema) transactionToMap(tx *model.Transaction, location *port.TxLocati
 		"s":                    sStr,
 		"chainId":              nil,
 		"accessList":           nil,
-		"receipt":              nil,
 		"blockTimestamp":       nil,
 		// Fee Delegation fields (type 0x16 = 22)
 		"feePayer":           nil,
@@ -150,16 +147,11 @@ func (s *Schema) transactionToMap(tx *model.Transaction, location *port.TxLocati
 		"authorizationList": nil,
 	}
 
+	// A contract creation's address is in its receipt, which the field's
+	// resolver reads (resolveTransactionContractAddress).
 	if tx.To != nil {
 		result["to"] = tx.To.Hex()
-	} else {
-		// Contract creation transaction - look up the receipt to get the contract address
-		if s.storage != nil {
-			receipt, err := s.storage.GetReceipt(context.Background(), tx.Hash)
-			if err == nil && receipt != nil && receipt.ContractAddress != nil {
-				result["contractAddress"] = receipt.ContractAddress.Hex()
-			}
-		}
+		result[txKeyContractAddress] = nil
 	}
 
 	if tx.GasPrice != nil {

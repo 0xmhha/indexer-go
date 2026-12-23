@@ -99,7 +99,16 @@ func (m *mockStorage) gethGetBlocks(ctx context.Context, startHeight, endHeight 
 }
 
 func (m *mockStorage) gethGetReceipts(ctx context.Context, hashes []common.Hash) ([]*types.Receipt, error) {
-	return []*types.Receipt{}, nil
+	var first error
+	out := make([]*types.Receipt, len(hashes))
+	for i, hash := range hashes {
+		r, err := m.gethGetReceipt(ctx, hash)
+		if err != nil && first == nil {
+			first = err
+		}
+		out[i] = r
+	}
+	return out, first
 }
 
 func (m *mockStorage) gethGetReceiptsByBlockHash(ctx context.Context, blockHash common.Hash) ([]*types.Receipt, error) {

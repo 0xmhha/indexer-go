@@ -120,18 +120,18 @@
 
 ## P6-10 DataLoader와 `Transaction.receipt`
 
-- [ ] 첫 항목: thunk를 돌려주는 형제 필드가 한 배치로 모이는지 작은 실험 테스트로 확인한다(graphql-go v0.8.1이 thunk를 지원하는 것은 소스로 확인했다). 결과와 선택한 방식(thunk 또는 선행 로딩)을 `progress.md`에 쓴다.
-- [ ] RED: 블록 20개와 트랜잭션, 영수증 조회의 SQL 수가 4회를 넘는다(`pgx.QueryTracer`). 배치 SQL은 있다(#284). 해석기는 아직 트랜잭션마다 영수증을 읽는다.
-- [ ] RED: `Transaction.receipt`가 일부 경로에서 `null`이다(GraphQL 목록, REST 주소 트랜잭션 경로 포함).
-- [ ] resolver를 먼저 넣는 커밋을 따로 둔다(`v2-p0-6`은 넣지 않고 이 Phase로 넘겼다).
-- [ ] 요청 범위 로더를 컨텍스트에 둔다. 요청 사이 공유 없음.
-- [ ] `ReceiptByTxHash`, `ReceiptsByBlock`, `TxByHash`, `TokenMetadataByAddr` 로더.
-- [ ] 없는 영수증은 `null`. 일부만 없는 배치에서 항목별 없음이 구분된다.
-- [ ] 변환 함수의 `"receipt": nil` 기본값을 없앤다. 모든 경로의 응답이 같다.
-- [ ] `addressOverview`를 필드 해석기로 분해한다. `address { balance }`만 요청하면 `transactions`, `tokenBalances`, `rpcProxy` I/O가 0회(호출 횟수 목 카운터).
-- [ ] 응답 모양은 그대로다. 스냅샷 변경 0.
-- [ ] 체인 전용 로더(`FeeDelegationByTx`, `WBFTByBlock`)는 `x/<chain>`이 `AddTypeField`와 로더로 등록한다. 체인 중립 패키지가 `x/`를 import하지 않는다(`TestOnlyProductsImportChains`, `coupling_test.go`).
-- [ ] `go test -race ./pkg/api/graphql/...`, `make test-postgres`.
+- [x] 첫 항목: thunk를 돌려주는 형제 필드가 한 배치로 모이는지 작은 실험 테스트로 확인한다(graphql-go v0.8.1이 thunk를 지원하는 것은 소스로 확인했다). 결과와 선택한 방식(thunk 또는 선행 로딩)을 `progress.md`에 쓴다. 결과는 `progress-10.md`: thunk.
+- [x] RED: 블록 20개와 트랜잭션, 영수증 조회의 SQL 수가 4회를 넘는다(`pgx.QueryTracer`). 배치 SQL은 있다(#284). 해석기는 아직 트랜잭션마다 영수증을 읽는다.
+- [x] RED: `Transaction.receipt`가 일부 경로에서 `null`이다(GraphQL 목록, REST 주소 트랜잭션 경로 포함).
+- [ ] resolver를 먼저 넣는 커밋을 따로 둔다(`v2-p0-6`은 넣지 않고 이 Phase로 넘겼다). (커밋하지 않고 작업 트리에 남겼다.)
+- [x] 요청 범위 로더를 컨텍스트에 둔다. 요청 사이 공유 없음.
+- [ ] `ReceiptByTxHash`, `ReceiptsByBlock`, `TxByHash`, `TokenMetadataByAddr` 로더. (`ReceiptByTxHash`만 만들었다. 나머지를 부모마다 읽는 중첩 필드가 지금 없다.)
+- [x] 없는 영수증은 `null`. 일부만 없는 배치에서 항목별 없음이 구분된다.
+- [x] 변환 함수의 `"receipt": nil` 기본값을 없앤다. 모든 경로의 응답이 같다.
+- [x] `addressOverview`를 필드 해석기로 분해한다. `address { balance }`만 요청하면 `transactions`, `tokenBalances`, `rpcProxy` I/O가 0회(호출 횟수 목 카운터).
+- [x] 응답 모양은 그대로다. 스냅샷 변경 0.
+- [ ] 체인 전용 로더(`FeeDelegationByTx`, `WBFTByBlock`)는 `x/<chain>`이 `AddTypeField`와 로더로 등록한다. 체인 중립 패키지가 `x/`를 import하지 않는다(`TestOnlyProductsImportChains`, `coupling_test.go`). (만들지 않았다. 그런 중첩 필드가 `x/`에 지금 없다.)
+- [ ] `go test -race ./pkg/api/graphql/...`, `make test-postgres`. (graphql race 통과. PostgreSQL은 `scripts/test-postgres.sh ./pkg/storage/postgres/`와 race만 실행했다. `make test-postgres` 전체는 실행하지 않았다.)
 
 ## P6-11 스냅샷과 외부 RPC 분리
 

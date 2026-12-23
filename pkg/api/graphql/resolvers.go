@@ -278,16 +278,12 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 		}, nil
 	}
 
-	// Parse optional flags
+	// Parse optional flags. includeReceipts changes nothing: Transaction.receipt
+	// is read when it is selected.
 	includeTransactions := true // default to include
 	if it, ok := p.Args["includeTransactions"].(bool); ok {
 		includeTransactions = it
 	}
-	includeReceipts := false // default to not include for performance
-	if ir, ok := p.Args["includeReceipts"].(bool); ok {
-		includeReceipts = ir
-	}
-
 	// Fetch blocks in range
 	blocks := make([]interface{}, 0, endNumber-startNumber+1)
 	for blockNum := startNumber; blockNum <= endNumber; blockNum++ {
@@ -304,25 +300,6 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 		// Optionally exclude transactions for lighter response
 		if !includeTransactions {
 			blockMap["transactions"] = []interface{}{}
-		} else if includeReceipts {
-			// If receipts are requested, enhance transactions with receipt data
-			blockTs := fmt.Sprintf("%d", block.Time)
-			enhancedTxs := make([]interface{}, 0, len(block.Transactions))
-			for i, tx := range block.Transactions {
-				txMap := s.transactionToMap(tx, &port.TxLocation{
-					BlockHeight: blockNum,
-					BlockHash:   block.Hash,
-					TxIndex:     uint64(i),
-				})
-				txMap["blockTimestamp"] = blockTs
-				// Get receipt for this transaction
-				receipt, err := s.storage.GetReceipt(ctx, tx.Hash)
-				if err == nil && receipt != nil {
-					txMap["receipt"] = s.receiptToMap(gethconv.ReceiptToGeth(receipt))
-				}
-				enhancedTxs = append(enhancedTxs, txMap)
-			}
-			blockMap["transactions"] = enhancedTxs
 		}
 
 		blocks = append(blocks, blockMap)
@@ -363,12 +340,6 @@ func (s *Schema) resolveTransaction(p graphql.ResolveParams) (interface{}, error
 		if block, err := s.storage.GetBlock(ctx, location.BlockHeight); err == nil && block != nil {
 			result["blockTimestamp"] = fmt.Sprintf("%d", block.Time)
 		}
-	}
-
-	// Include the stored receipt for status determination
-	receipt, err := s.storage.GetReceipt(ctx, hash)
-	if err == nil && receipt != nil {
-		result["receipt"] = s.receiptToMap(gethconv.ReceiptToGeth(receipt))
 	}
 
 	return result, nil

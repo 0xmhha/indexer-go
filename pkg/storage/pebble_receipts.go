@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/cockroachdb/pebble"
@@ -15,7 +16,9 @@ import (
 // Receipt Methods
 // ============================================================================
 
-// GetReceipts returns multiple receipts by transaction hashes (batch operation)
+// GetReceipts returns multiple receipts by transaction hashes (batch
+// operation). The error is the first that is not ErrNotFound, else
+// ErrNotFound (port.Reader).
 func (s *PebbleStorage) GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error) {
 	if err := s.ensureNotClosed(); err != nil {
 		return nil, err
@@ -27,7 +30,7 @@ func (s *PebbleStorage) GetReceipts(ctx context.Context, hashes []common.Hash) (
 	for i, hash := range hashes {
 		receipt, err := s.GetReceipt(ctx, hash)
 		if err != nil {
-			if firstError == nil {
+			if firstError == nil || (errors.Is(firstError, port.ErrNotFound) && !errors.Is(err, port.ErrNotFound)) {
 				firstError = err
 			}
 			receipts[i] = nil
@@ -36,11 +39,7 @@ func (s *PebbleStorage) GetReceipts(ctx context.Context, hashes []common.Hash) (
 		receipts[i] = receipt
 	}
 
-	if firstError != nil {
-		return receipts, firstError
-	}
-
-	return receipts, nil
+	return receipts, firstError
 }
 
 // GetReceiptsByBlockHash returns all receipts for a block by block hash
