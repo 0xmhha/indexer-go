@@ -191,6 +191,12 @@ JSON-RPC 인증 오류 코드는 다음과 같다.
 
 `contractCall`, `transactionStatus`, `internalTransactionsRPC`, `liveBalance`처럼 노드를 읽는 조회가 노드의 답을 받지 못하면 메시지는 `the node could not be read, retry later`로 고정이다. 앞에는 전처럼 `contract call failed: `, `failed to get transaction: ` 같은 조회별 머리말이 붙는다. `dexOrderBook`의 `reconciliation.error`도 같다. 노드가 JSON-RPC 오류로 답한 것(예: `execution reverted`), 인자·ABI 오류, `RATE_LIMITED`, `CIRCUIT_OPEN`, 요청 자체의 취소는 전과 같은 메시지다. 원인은 서버 로그에 남고(`dexOrderBook`은 debug 수준) 노드 URL은 scheme과 host만 적는다.
 
+### 컨트랙트 호출의 ABI
+
+`contractCall(abi)`는 호출하는 메서드의 타입만 읽는다. ABI는 1 MiB, 타입 문자열과 이름은 256바이트, 배열과 튜플의 중첩은 16단계, 이름이 같은 메서드는 128개까지 받는다. 넘으면 `failed to parse provided ABI: ...`로 답한다. 길이가 0인 배열 타입(`T[0]`), 필드가 없는 튜플, 이름이 같은 필드가 둘인 튜플도 같은 오류다. 셋 다 Solidity 컴파일러가 만들지 않는 타입이다. 배열과 튜플 인자는 받지 않는다.
+
+컨트랙트의 답이 타입과 맞지 않거나 1 MiB를 넘으면 `result` 없이 `decoded: false`와 `rawResult`만 답한다. 여러 오프셋이 같은 값을 가리켜 답의 크기보다 값이 훨씬 많아지는 데이터도 같다.
+
 ### 저장소를 읽지 못할 때
 
 GraphQL(`POST`, `GET`, 구독)과 REST는 저장소 실패를 `internal error`라는 고정 문구로 답한다. 연결 끊김, 질의 실패, 저장된 행을 풀지 못한 경우가 여기에 든다. 메일 서버의 응답처럼 서버 쪽에서 난 다른 라이브러리의 오류와 해석기의 panic도 같다. 오류의 `path`, `locations`, `extensions`는 전과 같고 원인은 서버 로그에 남는다. 인덱서가 직접 쓴 문구와 요청의 입력(JSON, hex, ABI, CEL, URL)에 관한 해석 오류는 전과 같다.

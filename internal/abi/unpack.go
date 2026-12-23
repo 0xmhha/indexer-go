@@ -10,13 +10,17 @@ import (
 const (
 	wordSize = 32
 
-	// An encoding holds each value once: the values of a type are at most a
-	// few per word of data (a tuple or an array counts besides its fields).
-	// Offsets can point to one place many times, and a type can name an array
-	// longer than any data, so what decoding may produce is bounded by the
-	// size of the data.
-	valuesPerWord = 8
-	minValues     = 1024
+	// An encoding holds each value once: a word of data belongs to one leaf
+	// (a single value, or 32 bytes of a string) and the arrays and tuples
+	// around it, at most maxNesting. Offsets can point to one place many
+	// times, and a type can name an array longer than any data, so what
+	// decoding may produce is bounded by the size of the data. A leaf costs
+	// maxNesting and an array or a tuple 1, so that a word pays for its leaf
+	// and all the nesting there can be, and no data pays for more than two
+	// leaves a word.
+	leafCost   = maxNesting
+	wordBudget = 2 * maxNesting
+	minBudget  = 1024
 )
 
 var (
@@ -58,7 +62,7 @@ func checkData(args abi.Arguments, data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
-	w := &walker{left: len(data)/wordSize*valuesPerWord + minValues}
+	w := &walker{left: budgetOf(data)}
 	at := 0
 	for _, arg := range args {
 		if arg.Indexed {
@@ -73,7 +77,18 @@ func checkData(args abi.Arguments, data []byte) error {
 	return nil
 }
 
-// walker counts the values it passes.
+func budgetOf(data []byte) int { return len(data)/wordSize*wordBudget + minBudget }
+
+// valueCost is what a value costs without the bytes of a string.
+func valueCost(t abi.Type) int {
+	switch t.T {
+	case abi.SliceTy, abi.ArrayTy, abi.TupleTy:
+		return 1
+	}
+	return leafCost
+}
+
+// walker pays for the values it passes.
 type walker struct{ left int }
 
 func (w *walker) spend(n int) error {
@@ -88,7 +103,7 @@ func (w *walker) spend(n int) error {
 // the head: one word for a value stored elsewhere, else the value's size.
 // Sizes are added up value by value, so none can overflow.
 func (w *walker) value(t abi.Type, data []byte, at int) (int, error) {
-	if err := w.spend(1); err != nil {
+	if err := w.spend(valueCost(t)); err != nil {
 		return 0, err
 	}
 	if at+wordSize > len(data) {
@@ -96,31 +111,21 @@ func (w *walker) value(t abi.Type, data []byte, at int) (int, error) {
 	}
 	switch t.T {
 	case abi.StringTy, abi.BytesTy, abi.SliceTy:
-		start, err := wordAt(data, at, len(data)-wordSize)
-		if err != nil {
-			return 0, err
-		}
-		body := data[start+wordSize:]
-		length, err := wordAt(data, start, len(body))
+		body, length, err := lengthPrefixed(data, at)
 		if err != nil {
 			return 0, err
 		}
 		if t.T == abi.SliceTy {
 			_, err = w.elements(t.Elem, length, body, 0)
 		} else {
-			err = w.spend(length / wordSize)
+			err = w.spend(length / wordSize * leafCost)
 		}
 		return wordSize, err
 	case abi.ArrayTy, abi.TupleTy:
 		if !isDynamic(t) {
 			return w.composite(t, data, at)
 		}
-		// The abi package reads the last 8 bytes of an array's offset only.
-		read := wordAt
-		if t.T == abi.ArrayTy {
-			read = lowWordAt
-		}
-		start, err := read(data, at, len(data))
+		start, err := compositeStart(t.T, data, at)
 		if err != nil {
 			return 0, err
 		}
@@ -136,7 +141,10 @@ func (w *walker) composite(t abi.Type, data []byte, at int) (int, error) {
 		return w.elements(t.Elem, t.Size, data, at)
 	}
 	size := 0
-	for _, elem := range t.TupleElems {
+	for i, elem := range t.TupleElems {
+		if err := w.spend(len(t.TupleRawNames[i]) / wordSize); err != nil { // the output repeats it
+			return 0, err
+		}
 		n, err := w.value(*elem, data, at+size)
 		if err != nil {
 			return 0, err
@@ -156,6 +164,27 @@ func (w *walker) elements(elem *abi.Type, count int, data []byte, at int) (int, 
 		size += n
 	}
 	return size, nil
+}
+
+// lengthPrefixed returns the data after the length that the offset at
+// data[at:] points to, and the length.
+func lengthPrefixed(data []byte, at int) (body []byte, length int, err error) {
+	start, err := wordAt(data, at, len(data)-wordSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	body = data[start+wordSize:]
+	length, err = wordAt(data, start, len(body))
+	return body, length, err
+}
+
+// compositeStart reads the offset of a dynamic array or tuple. The abi
+// package reads the last 8 bytes of an array's only.
+func compositeStart(kind byte, data []byte, at int) (int, error) {
+	if kind == abi.ArrayTy {
+		return lowWordAt(data, at, len(data))
+	}
+	return wordAt(data, at, len(data))
 }
 
 // wordAt reads the word at data[at:] as a number of at most limit.

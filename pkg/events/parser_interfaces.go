@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/big"
-	"strings"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -93,7 +92,7 @@ type ContractABI struct {
 
 // NewContractABI creates a new ContractABI from raw ABI JSON
 func NewContractABI(address common.Address, name string, abiJSON string) (*ContractABI, error) {
-	parsedABI, err := abi.JSON(strings.NewReader(abiJSON))
+	parsedABI, err := abidata.Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
