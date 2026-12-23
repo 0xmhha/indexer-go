@@ -28,7 +28,6 @@
 package declared
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -43,6 +42,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 
+	abidata "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
@@ -390,7 +390,7 @@ func sourceEvents(s Source) ([]abi.Event, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read ABI: %w", err)
 	}
-	parsed, err := abi.JSON(bytes.NewReader(data))
+	parsed, err := abidata.Parse(string(data))
 	if err != nil {
 		return nil, fmt.Errorf("parse ABI %s: %w", s.ABI, err)
 	}
@@ -420,7 +420,11 @@ func ParseEvent(sig string) (abi.Event, error) {
 	}
 	var args abi.Arguments
 	if body := strings.TrimSpace(m[2]); body != "" {
-		for _, part := range strings.Split(body, ",") {
+		parts := strings.Split(body, ",")
+		if len(parts) > maxEventArguments {
+			return abi.Event{}, fmt.Errorf("event %s has more than %d arguments", m[1], maxEventArguments)
+		}
+		for _, part := range parts {
 			words := strings.Fields(part)
 			arg := abi.Argument{}
 			switch {
@@ -430,7 +434,7 @@ func ParseEvent(sig string) (abi.Event, error) {
 			default:
 				return abi.Event{}, fmt.Errorf("event %q: argument %q is not <type> [indexed] <name>", sig, strings.TrimSpace(part))
 			}
-			typ, err := abi.NewType(words[0], "", nil)
+			typ, err := abidata.NewType(words[0])
 			if err != nil {
 				return abi.Event{}, fmt.Errorf("event %q: type %q: %w", sig, words[0], err)
 			}
@@ -444,6 +448,9 @@ func ParseEvent(sig string) (abi.Event, error) {
 	}
 	return abi.NewEvent(m[1], m[1], m[3] != "", args), nil
 }
+
+// maxEventArguments is far above what a contract can emit in one event.
+const maxEventArguments = 64
 
 // Addresses are the contracts whose logs are wanted.
 func (p *Plan) Addresses() []common.Address { return p.addresses }
@@ -486,7 +493,7 @@ func (t *TablePlan) Decode(l *model.Log) (map[string]string, error) {
 		return nil, fmt.Errorf("log has %d topics, %s needs %d", len(l.Topics), t.Event.Sig, len(indexed)+1)
 	}
 	values := map[string]interface{}{}
-	if err := t.Event.Inputs.NonIndexed().UnpackIntoMap(values, l.Data); err != nil {
+	if err := abidata.UnpackIntoMap(t.Event.Inputs, values, l.Data); err != nil {
 		return nil, fmt.Errorf("decode %s data: %w", t.Event.Sig, err)
 	}
 	for i, a := range indexed {

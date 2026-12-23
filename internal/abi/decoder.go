@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"strings"
 	"sync"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -67,7 +66,7 @@ func NewDecoder() *Decoder {
 // LoadABI loads and parses an ABI for a contract
 func (d *Decoder) LoadABI(address common.Address, name string, abiJSON string) error {
 	// Parse ABI
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -163,7 +162,7 @@ func (d *Decoder) DecodeLog(log *types.Log) (*DecodedLog, error) {
 	}
 
 	if len(nonIndexed) > 0 {
-		err = nonIndexed.UnpackIntoMap(args, log.Data)
+		err = UnpackIntoMap(nonIndexed, args, log.Data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse non-indexed parameters: %w", err)
 		}
@@ -215,7 +214,7 @@ func (d *Decoder) DecodeTxInput(to *common.Address, input []byte) (*DecodedTxInp
 
 	// Decode parameters
 	args := make(map[string]interface{})
-	err = method.Inputs.UnpackIntoMap(args, input[4:])
+	err = UnpackIntoMap(method.Inputs, args, input[4:])
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode parameters: %w", err)
 	}
@@ -270,7 +269,7 @@ func serializeValue(value interface{}) interface{} {
 
 // ValidateABI validates an ABI JSON string
 func ValidateABI(abiJSON string) error {
-	_, err := abi.JSON(strings.NewReader(abiJSON))
+	_, err := Parse(abiJSON)
 	if err != nil {
 		return fmt.Errorf("invalid ABI: %w", err)
 	}
@@ -279,7 +278,7 @@ func ValidateABI(abiJSON string) error {
 
 // GetEventSignature returns the event signature hash for an event
 func GetEventSignature(abiJSON string, eventName string) (common.Hash, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return common.Hash{}, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -294,7 +293,7 @@ func GetEventSignature(abiJSON string, eventName string) (common.Hash, error) {
 
 // GetMethodSelector returns the method selector (first 4 bytes) for a function
 func GetMethodSelector(abiJSON string, methodName string) ([]byte, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -309,7 +308,7 @@ func GetMethodSelector(abiJSON string, methodName string) ([]byte, error) {
 
 // ExtractEventsFromABI extracts event names and signatures from an ABI
 func ExtractEventsFromABI(abiJSON string) (map[string]common.Hash, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -324,7 +323,7 @@ func ExtractEventsFromABI(abiJSON string) (map[string]common.Hash, error) {
 
 // ExtractMethodsFromABI extracts method names and selectors from an ABI
 func ExtractMethodsFromABI(abiJSON string) (map[string][]byte, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -350,7 +349,7 @@ func UnmarshalContractABI(data []byte) (*ContractABI, error) {
 	}
 
 	// Parse the ABI
-	parsed, err := abi.JSON(strings.NewReader(c.ABI))
+	parsed, err := Parse(c.ABI)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
