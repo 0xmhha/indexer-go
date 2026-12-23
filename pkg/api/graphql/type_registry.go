@@ -51,6 +51,8 @@ type TypeRegistry struct {
 
 	// Contract verification.
 	contractVerificationType *graphql.Object
+	immutablePositionType    *graphql.Object
+	immutableValueType       *graphql.Object
 
 	// Token metadata and holders.
 	tokenMetadataType           *graphql.Object

@@ -1,6 +1,7 @@
 package etherscan
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -31,6 +32,11 @@ const (
 	evmTestSolc = `#!/bin/sh
 cat > "$(dirname "$0")/stdin"
 echo '{"contracts":{"contract.sol":{"Foo":{"abi":[],"evm":{"deployedBytecode":{"object":"6001"}}}}}}'
+`
+	// evmTestSolcImmutable reports the second byte of the code as an immutable.
+	evmTestSolcImmutable = `#!/bin/sh
+cat > "$(dirname "$0")/stdin"
+echo '{"contracts":{"contract.sol":{"Foo":{"abi":[],"evm":{"deployedBytecode":{"object":"6000","immutableReferences":{"1":[{"start":1,"length":1}]}}}}}}}'
 `
 )
 
@@ -155,4 +161,21 @@ func TestVerifySourceCodeStandardJsonIgnoresFormEVMVersion(t *testing.T) {
 	stored := stor.verifications[common.HexToAddress(jobsTestAddress)]
 	require.NotNil(t, stored)
 	assert.Equal(t, "london", stored.EVMVersion, "the version of the input's settings was used")
+}
+
+// verifysourcecode stores the immutable values of the deployed code.
+func TestVerifySourceCodeRecordsImmutables(t *testing.T) {
+	stor := newMockStorage()
+	h, stdin := newCompilingHandler(t, stor)
+	solc := filepath.Join(filepath.Dir(stdin), "solc-"+evmTestSolcVersion)
+	require.NoError(t, os.WriteFile(solc, []byte(evmTestSolcImmutable), 0o755))
+
+	resp := verifyAndWait(t, h, "contract Foo {}", "")
+
+	require.Equal(t, "Pass - Verified", resp.Message, resp.Result)
+	record, err := stor.GetContractVerification(context.Background(), common.HexToAddress(jobsTestAddress))
+	require.NoError(t, err)
+	assert.Equal(t, []port.ImmutableValue{
+		{ID: "1", Value: "0x01", Positions: []port.ImmutablePosition{{Start: 1, Length: 1}}},
+	}, record.Immutables)
 }

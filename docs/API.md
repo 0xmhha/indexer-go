@@ -167,6 +167,31 @@ JSON-RPC 인증 오류 코드는 다음과 같다.
 
 GraphQL `verifyContract`와 Etherscan `verifysourcecode`는 같은 검증 서비스를 쓴다. 기본 설정에서는 둘 다 키 없이 부른다. `api.enable_key_auth`를 켜면 다른 경로와 같이 키가 필요하다. 대기 중인 검증 256개, 동시 컴파일 2개, 주소당 1건이라는 상한을 함께 센다. 이미 검증된 컨트랙트는 덮어쓰지 않는다. 단일 체인에서 `verifier.enabled`일 때만 동작한다. 멀티체인의 `/chains/{id}/graphql`은 `contract verifier is not configured`를 돌려준다.
 
+#### 불변 변수 값
+
+`ContractVerification.immutables`는 검증할 때 배포 코드에서 읽은 불변 변수 값이다. `verifyContract`와 `verifysourcecode`가 모두 기록한다. Etherscan 조회 응답은 바뀌지 않는다.
+
+```graphql
+{ contractVerification(address: "0x...") { immutables { id value positions { start length } } } }
+```
+
+| 필드 | 뜻 |
+| --- | --- |
+| `id` | solc가 붙인 AST 노드 id다. IR 코드 생성의 라이브러리 자기 주소는 `library_deploy_address`다. Yul 코드는 AST id가 아니라 소스가 고른 이름이다. |
+| `value` | 그 위치의 배포 바이트를 `0x` hex로 옮긴 것이다. 왼쪽이나 오른쪽 padding과 음수의 상위 바이트는 타입과 컴파일러에 따라 다르므로 타입 없이 해석하지 않는다. |
+| `positions` | 배포 코드의 바이트 위치(`start`, `length`)다. |
+
+항목은 첫 위치 순서다. 런타임 코드가 읽지 않는 불변 변수는 소스에 선언했어도 목록에 없다. 변수 이름과 타입은 없다. 지금 요청하는 컴파일 출력에 들어 있지 않다.
+
+값의 의미는 제한적이다. 검증 성공은 코드가 제출한 소스와 맞고 한 변수의 모든 위치에 같은 값이 있다는 뜻이다. 값 자체는 배포할 때 정해지며 검증기가 보증하지 않는다. 값이 생성자 인자나 소스의 의도와 맞는지는 확인하지 않는다.
+
+`[]`와 `null`은 다르다.
+
+- `[]`: 컴파일러가 빈 `immutableReferences`를 냈다. 기록할 불변 변수가 없다.
+- `null`: 값을 기록하지 않았다. 이 필드 이전의 기록, system contract 등록 기록, 상한(변수 256개, 위치 합계 1024개, 값 32바이트, id 64자)을 넘는 컴파일 결과가 해당한다. 컴파일러 출력에 `immutableReferences`가 없을 때도 `null`이다. standard JSON의 `outputSelection`이 요청하지 않았거나, 불변 변수를 지원하기 전의 컴파일러(solc 0.6.5 미만)이거나, 오래된 컴파일러의 Yul 출력인 경우다. 일부만 잘라 기록하지 않는다.
+
+`addressOverview.verificationInfo`의 `immutables`는 항상 `null`이다. `contractVerification`으로 조회한다.
+
 `verifyContract`는 검증이 끝날 때까지 응답하지 않는다. `verifysourcecode`는 GUID를 바로 돌려주고 `checkverifystatus`로 확인한다. 컴파일러 버전의 앞 `v`는 떼고, `file.sol:Name` 꼴의 컨트랙트 이름은 `Name`만 저장한다.
 
 | GraphQL `extensions.code` | 뜻 |

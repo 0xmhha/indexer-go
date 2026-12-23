@@ -21,3 +21,15 @@ func TestContractVerificationWithoutGrade(t *testing.T) {
 		assert.Equal(t, string(grade), grade.APIValue())
 	}
 }
+
+// A record without values is written without the field, so its bytes are those
+// of a record from before the values were kept. An empty list is written.
+func TestContractVerificationImmutablesBytes(t *testing.T) {
+	without, err := json.Marshal(ContractVerification{})
+	require.NoError(t, err)
+	assert.NotContains(t, string(without), "Immutables")
+
+	none, err := json.Marshal(ContractVerification{Immutables: []ImmutableValue{}})
+	require.NoError(t, err)
+	assert.Contains(t, string(none), `"Immutables":[]`)
+}

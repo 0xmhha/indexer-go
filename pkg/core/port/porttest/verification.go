@@ -71,6 +71,26 @@ func testContractVerification(t *testing.T, newStore NewStore) {
 		assert.Equal(t, 0, n)
 	})
 
+	// nil (not recorded), an empty list (no immutables) and values are three
+	// different answers.
+	t.Run("Immutables", func(t *testing.T) {
+		s := open[verificationStore](t, newStore)
+		for name, immutables := range map[string][]port.ImmutableValue{
+			"not recorded": nil,
+			"none":         {},
+			"values": {{ID: "3", Value: "0x0064", Positions: []port.ImmutablePosition{
+				{Start: 1, Length: 2}, {Start: 9, Length: 2},
+			}}},
+		} {
+			want := verificationFixture(addrC, 0)
+			want.Immutables = immutables
+			require.NoError(t, s.SetContractVerification(ctx, want), name)
+			got, err := s.GetContractVerification(ctx, addrC)
+			require.NoError(t, err, name)
+			assert.Equal(t, immutables, got.Immutables, name)
+		}
+	})
+
 	t.Run("RoundTrip", func(t *testing.T) {
 		s := open[verificationStore](t, newStore)
 		want := verificationFixture(addrC, 0)

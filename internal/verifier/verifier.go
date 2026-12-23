@@ -80,6 +80,9 @@ type VerificationResult struct {
 	MatchGrade port.MatchGrade
 	// EVMVersion is the EVM version the source was compiled for
 	EVMVersion string
+	// Immutables are the values of the immutable variables in the deployed
+	// code of a successful verification; see port.ContractVerification.
+	Immutables []port.ImmutableValue
 	// Error is the verification error if any
 	Error error
 }
@@ -216,6 +219,7 @@ func (v *ContractVerifier) Verify(ctx context.Context, req *VerificationRequest)
 	}
 
 	result.MatchGrade = comparison.Grade
+	result.Immutables = immutableValues(strings.TrimPrefix(deployedBytecode, "0x"), compileResult.ImmutableReferences)
 	result.Success = true
 	return result, nil
 }
