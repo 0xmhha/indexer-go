@@ -1,0 +1,31 @@
+{
+  "blockHash": "0x000000000000000000000000000000000000000000000000000000000000b10c",
+  "blockNumber": "0x7",
+  "from": "0x1084ffba3d1bd77691ca5cdcaf50beb17c7b8958",
+  "gas": "0x7530",
+  "gasPrice": "0xa",
+  "hash": "0xebc0a0ea7f9e17ff7866f33586d10f80f62b9396ae280271d839eb2d92a82c5e",
+  "input": "0x",
+  "nonce": "0x2",
+  "to": "0x00000000000000000000000000000000000abcde",
+  "transactionIndex": "0x2",
+  "value": "0x0",
+  "type": "0x1",
+  "accessList": [
+    {
+      "address": "0x00000000000000000000000000000000000abcde",
+      "storageKeys": [
+        "0x0000000000000000000000000000000000000000000000000000000000000001"
+      ]
+    },
+    {
+      "address": "0x0000000000000000000000000000000000000002",
+      "storageKeys": []
+    }
+  ],
+  "chainId": "0x539",
+  "v": "0x0",
+  "r": "0x391b4006f12c71bd5e85dcf59ce3c8dd21f712a5290db115c78ee1dbfd15c633",
+  "s": "0x63ddc4c7f5ec7a62bda6ee3ee0bb645b9144a21637a1d80587d478e01c21e63",
+  "yParity": "0x0"
+}

@@ -38,7 +38,33 @@ func init() {
 			}
 			return &fields, nil
 		},
+		JSON: &model.ExtJSON{Names: []string{blockAccessListHashName, slotNumberName}, Encode: headerFieldsJSON},
 	})
+}
+
+// The JSON names of the header fields, as the execution API specification has
+// them.
+const (
+	blockAccessListHashName = "blockAccessListHash"
+	slotNumberName          = "slotNumber"
+)
+
+func headerFieldsJSON(v any) (model.ExtJSONValue, error) {
+	var out model.ExtJSONValue
+	fields, ok := v.(*HeaderFields)
+	if !ok {
+		return out, fmt.Errorf("evm: header extension has type %T", v)
+	}
+	if fields == nil {
+		return out, nil
+	}
+	if fields.BlockAccessListHash != nil {
+		out.Top = append(out.Top, model.ExtJSONField{Name: blockAccessListHashName, Value: fields.BlockAccessListHash})
+	}
+	if fields.SlotNumber != nil {
+		out.Top = append(out.Top, model.ExtJSONField{Name: slotNumberName, Value: hexutil.Uint64(*fields.SlotNumber)})
+	}
+	return out, nil
 }
 
 // HeaderFieldsOf returns the additional EVM header fields of a block.

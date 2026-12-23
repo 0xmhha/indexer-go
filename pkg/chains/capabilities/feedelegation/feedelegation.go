@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/rlp"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -67,7 +68,43 @@ func init() {
 			}
 			return &FeeDelegation{FeePayer: r.FeePayer, V: r.V, R: r.R, S: r.S, SenderHash: r.SenderHash, Invalid: r.Invalid}, nil
 		},
+		JSON: &model.ExtJSON{Names: []string{"feePayer", "fv", "fr", "fs"}, Encode: feeDelegationJSONForm},
 	})
+}
+
+// feeDelegationNested is what the node does not answer, written under
+// extensions.
+type feeDelegationNested struct {
+	// SenderTransactionHash is the hash of the sender's inner EIP-1559
+	// transaction, signature included. It is not the hash the sender signed.
+	SenderTransactionHash common.Hash `json:"senderTransactionHash"`
+	FeePayerInvalid       bool        `json:"feePayerInvalid"`
+}
+
+// feeDelegationJSONForm writes feePayer, fv, fr and fs under the node's
+// names. feePayer is the account that paid: the declared fee payer, or the
+// sender when none was declared. fv, fr and fs are left out when the
+// transaction carries no fee payer signature.
+func feeDelegationJSONForm(v any) (model.ExtJSONValue, error) {
+	var out model.ExtJSONValue
+	fd, ok := v.(*FeeDelegation)
+	if !ok {
+		return out, fmt.Errorf("feedelegation: extension holds %T", v)
+	}
+	if fd == nil {
+		return out, nil
+	}
+	out.Top = append(out.Top, model.ExtJSONField{Name: "feePayer", Value: fd.FeePayer})
+	zero := func(v *big.Int) bool { return v == nil || v.Sign() == 0 }
+	if !zero(fd.V) || !zero(fd.R) || !zero(fd.S) {
+		// A nil value of a signature is null, which is left out.
+		out.Top = append(out.Top,
+			model.ExtJSONField{Name: "fv", Value: (*hexutil.Big)(fd.V)},
+			model.ExtJSONField{Name: "fr", Value: (*hexutil.Big)(fd.R)},
+			model.ExtJSONField{Name: "fs", Value: (*hexutil.Big)(fd.S)})
+	}
+	out.Nested = feeDelegationNested{SenderTransactionHash: fd.SenderHash, FeePayerInvalid: fd.Invalid}
+	return out, nil
 }
 
 // Of returns the fee delegation data of tx, if it has any.
