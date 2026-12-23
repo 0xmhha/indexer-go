@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
@@ -97,35 +98,50 @@ func (s *Schema) resolveVerifyContract(params graphql.ResolveParams) (interface{
 	}
 
 	// Check verifier availability
-	if s.verifier == nil {
-		return nil, fmt.Errorf("contract verifier is not configured")
+	if s.verification == nil || !s.verification.Configured() {
+		return nil, verification.ErrNotConfigured
 	}
 
-	// A verified contract is never verified again.
-	if err := s.refuseVerified(ctx, address); err != nil {
-		return nil, err
-	}
-
-	// Build and execute verification request
-	req := buildVerificationRequest(vParams, address)
-
-	result, err := s.executeVerification(ctx, address, req)
-	if err != nil {
-		return nil, err
-	}
-
-	// Store verification result
-	verification, err := s.storeVerificationResult(ctx, s.storage, vParams, address, result)
+	record, err := s.verifyNow(ctx, verification.Normalize(buildVerificationRequest(vParams, address)))
 	if err != nil {
 		return nil, err
 	}
 
 	s.logger.Info("contract verified successfully",
 		zap.String("address", address.Hex()),
-		zap.String("compiler", vParams.compilerVersion))
+		zap.String("compiler", record.CompilerVersion))
 
 	// Return verification result
-	return toVerificationResponse(verification), nil
+	return toVerificationResponse(record), nil
+}
+
+// verifyNow runs one verification while the client waits, within the request's
+// time budget.
+func (s *Schema) verifyNow(ctx context.Context, req verifier.VerificationRequest) (*port.ContractVerification, error) {
+	slot, err := s.verification.Reserve(ctx, req.Address)
+	if err != nil {
+		return nil, s.verificationFailure(req.Address, err)
+	}
+	defer slot.Release()
+
+	budget := verifyBudgetFrom(ctx, s.verificationTimeout)
+	bounded, cancel := budget.bound(ctx)
+	defer cancel()
+
+	var record *port.ContractVerification
+	work, err := slot.Start(bounded)
+	if err == nil {
+		record, err = s.verification.Compile(work, req)
+	}
+	if err != nil {
+		// A store that failed may or may not have stored the record.
+		var storeErr *verification.StoreError
+		if errors.Is(bounded.Err(), context.DeadlineExceeded) && ctx.Err() == nil && !errors.As(err, &storeErr) {
+			err = verificationTimeoutError{limit: budget.limit}
+		}
+		return nil, s.verificationFailure(req.Address, err)
+	}
+	return record, nil
 }
 
 // extractVerificationParams extracts and validates parameters from GraphQL params
@@ -153,7 +169,9 @@ func extractVerificationParams(params graphql.ResolveParams) (*verificationParam
 
 	// Extract optional parameters
 	optimizationRuns := DefaultOptimizationRuns
-	if runs, ok := params.Args["optimizationRuns"].(int); ok && runs > 0 {
+	// An omitted argument takes the default; a given one, 0 included, is
+	// taken as the Etherscan API takes runs.
+	if runs, ok := params.Args["optimizationRuns"].(int); ok {
 		optimizationRuns = runs
 	}
 
@@ -193,8 +211,8 @@ func validateVerificationInputs(addressStr string) (common.Address, error) {
 }
 
 // buildVerificationRequest creates a verification request from parameters
-func buildVerificationRequest(vParams *verificationParams, address common.Address) *verifier.VerificationRequest {
-	return &verifier.VerificationRequest{
+func buildVerificationRequest(vParams *verificationParams, address common.Address) verifier.VerificationRequest {
+	return verifier.VerificationRequest{
 		Address:              address,
 		SourceCode:           vParams.sourceCode,
 		CompilerVersion:      vParams.compilerVersion,
@@ -206,79 +224,37 @@ func buildVerificationRequest(vParams *verificationParams, address common.Addres
 	}
 }
 
-// executeVerification executes the verification and handles errors
-func (s *Schema) executeVerification(ctx context.Context, address common.Address, req *verifier.VerificationRequest) (*verifier.VerificationResult, error) {
-	result, err := s.verifier.Verify(ctx, req)
-	if err != nil {
-		s.logger.Error("contract verification failed",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		return nil, fmt.Errorf("verification failed: %w", err)
+// verificationFailure logs a failed verification and returns it as the client
+// reads it. A refusal with a code is returned unwrapped: graphql-go serves
+// extensions only of the error the resolver returns.
+func (s *Schema) verificationFailure(address common.Address, err error) error {
+	var (
+		verifyErr *verification.VerifyError
+		mismatch  *verification.MismatchError
+		storeErr  *verification.StoreError
+		checkErr  *verification.CheckError
+		timeout   verificationTimeoutError
+	)
+	fields := []zap.Field{zap.String("address", address.Hex()), zap.Error(verification.LogError(err))}
+	switch {
+	case errors.Is(err, verification.ErrAlreadyVerified):
+		return verificationRefusal{err, codeAlreadyVerified}
+	case errors.Is(err, verification.ErrAlreadyPending):
+		return verificationRefusal{err, codeAlreadyPending}
+	case errors.Is(err, verification.ErrTooManyPending):
+		return verificationRefusal{err, codeTooManyPending}
+	case errors.As(err, &timeout):
+		s.logger.Warn("contract verification took too long", fields...)
+	case errors.As(err, &mismatch):
+		s.logger.Warn("contract verification unsuccessful", fields...)
+	case errors.As(err, &verifyErr):
+		s.logger.Error("contract verification failed", fields...)
+	case errors.As(err, &storeErr):
+		s.logger.Error("failed to store contract verification", fields...)
+	case errors.As(err, &checkErr):
+		s.logger.Error("failed to check contract verification", fields...)
 	}
-
-	if !result.Success {
-		s.logger.Warn("contract verification unsuccessful",
-			zap.String("address", address.Hex()),
-			zap.Error(result.Error))
-		return nil, fmt.Errorf("verification failed: %w", result.Error)
-	}
-
-	return result, nil
-}
-
-// errAlreadyVerified is returned when a verified contract is verified again.
-var errAlreadyVerified = errors.New("contract source code already verified")
-
-// refuseVerified returns errAlreadyVerified when the contract has a verified
-// record, so a stored record is never replaced through this path.
-func (s *Schema) refuseVerified(ctx context.Context, address common.Address) error {
-	verified, err := s.storage.IsContractVerified(ctx, address)
-	if err != nil {
-		return fmt.Errorf("check contract verification: %w", err)
-	}
-	if verified {
-		return errAlreadyVerified
-	}
-	return nil
-}
-
-// storeVerificationResult stores the verification result in the database
-func (s *Schema) storeVerificationResult(
-	ctx context.Context,
-	writer port.ContractVerificationWriter,
-	vParams *verificationParams,
-	address common.Address,
-	result *verifier.VerificationResult,
-) (*port.ContractVerification, error) {
-	verification := &port.ContractVerification{
-		Address:              address,
-		IsVerified:           true,
-		Name:                 vParams.contractName,
-		CompilerVersion:      vParams.compilerVersion,
-		OptimizationEnabled:  vParams.optimizationEnabled,
-		OptimizationRuns:     vParams.optimizationRuns,
-		SourceCode:           vParams.sourceCode,
-		ABI:                  result.ABI,
-		ConstructorArguments: vParams.constructorArguments,
-		VerifiedAt:           time.Now(),
-		LicenseType:          vParams.licenseType,
-		MatchGrade:           result.MatchGrade,
-		EVMVersion:           result.EVMVersion,
-	}
-
-	// Another request may have verified the address while this one compiled.
-	if err := s.refuseVerified(ctx, address); err != nil {
-		return nil, err
-	}
-
-	if err := writer.SetContractVerification(ctx, verification); err != nil {
-		s.logger.Error("failed to store contract verification",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		return nil, fmt.Errorf("failed to store verification: %w", err)
-	}
-
-	return verification, nil
+	return err
 }
 
 // toVerificationResponse converts port.ContractVerification to GraphQL response

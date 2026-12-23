@@ -148,12 +148,12 @@
 ## P6-12 `ContractVerifier` 연결
 
 - [x] 선행: `v2-p0-2`(검증기 보안, #272)와 `v2-p0-3`(인증, #289)이 머지됐다.
-- [ ] RED: 검증기가 연결된 핸들러에서 `verifyContract`가 "not configured"를 낸다.
-- [ ] 키 없는 `verifyContract` 호출이 etherscan 경로와 같은 결과를 내고 같은 상한과 덮어쓰기 규칙을 지키는 테스트(plan.md §6.9).
-- [ ] 작업 보드 후속 목록의 "V2-P6 연결 조건"을 지키는 테스트.
-- [ ] `HandlerOptions`에 검증기 필드, `NewHandlerWithOptions`에서 `SetVerifier` 호출.
-- [ ] 단일 체인과 멀티체인 조립이 모두 넘긴다(멀티체인에 검증기가 없으면 비활성으로 문서화).
-- [ ] 스키마 스냅샷 변경 0(필드는 이미 있다).
+- [x] RED: 검증기가 연결된 핸들러에서 `verifyContract`가 "not configured"를 낸다.
+- [x] 키 없는 `verifyContract` 호출이 etherscan 경로와 같은 결과를 내고 같은 상한과 덮어쓰기 규칙을 지키는 테스트(plan.md §6.9).
+- [x] 작업 보드 후속 목록의 "V2-P6 연결 조건"을 지키는 테스트.
+- [x] 바꿔서 함: `HandlerOptions`에 검증기 대신 `internal/verification.Service`를 넣고 `SetVerifier`는 지웠다(`progress-12.md` §2).
+- [x] 단일 체인과 멀티체인 조립이 모두 넘긴다(멀티체인에 검증기가 없으면 비활성으로 문서화).
+- [x] 스키마 스냅샷 변경 0(필드는 이미 있다).
 
 ## P6-13 `ChainRouterBuilder`
 

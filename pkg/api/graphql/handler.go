@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"time"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/stream"
@@ -34,6 +36,12 @@ type HandlerOptions struct {
 	// Stream is the outbox of the change stream, for the streamSequence
 	// query; nil when events are not kept.
 	Stream stream.Outbox
+	// Verification serves the verifyContract mutation; nil answers that no
+	// verifier is configured.
+	Verification *verification.Service
+	// VerificationTimeout bounds the verifyContract fields of one request
+	// together; zero means verification.SyncTimeout(0).
+	VerificationTimeout time.Duration
 	// Limits bound the depth and complexity of requests.
 	Limits Limits
 	// ExtensionsOnly builds the schema from the extensions alone, without
@@ -52,6 +60,8 @@ func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts *Hand
 	builder := NewSchemaBuilder(store, logger)
 	if opts != nil {
 		builder.schema.stream = opts.Stream
+		builder.schema.verification = opts.Verification
+		builder.schema.verificationTimeout = opts.VerificationTimeout
 	}
 	if opts == nil || !opts.ExtensionsOnly {
 		builder = builder.WithModules(opts)

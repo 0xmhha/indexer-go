@@ -163,6 +163,27 @@ JSON-RPC 인증 오류 코드는 다음과 같다.
 
 `contractCall`, `transactionStatus`, `internalTransactionsRPC`, `liveBalance`처럼 노드를 읽는 조회가 노드의 답을 받지 못하면 메시지는 `the node could not be read, retry later`로 고정이다. 앞에는 전처럼 `contract call failed: `, `failed to get transaction: ` 같은 조회별 머리말이 붙는다. `dexOrderBook`의 `reconciliation.error`도 같다. 노드가 JSON-RPC 오류로 답한 것(예: `execution reverted`), 인자·ABI 오류, `RATE_LIMITED`, `CIRCUIT_OPEN`, 요청 자체의 취소는 전과 같은 메시지다. 원인은 서버 로그에 남고(`dexOrderBook`은 debug 수준) 노드 URL은 scheme과 host만 적는다.
 
+### 컨트랙트 소스 검증
+
+GraphQL `verifyContract`와 Etherscan `verifysourcecode`는 같은 검증 서비스를 쓴다. 기본 설정에서는 둘 다 키 없이 부른다. `api.enable_key_auth`를 켜면 다른 경로와 같이 키가 필요하다. 대기 중인 검증 256개, 동시 컴파일 2개, 주소당 1건이라는 상한을 함께 센다. 이미 검증된 컨트랙트는 덮어쓰지 않는다. 단일 체인에서 `verifier.enabled`일 때만 동작한다. 멀티체인의 `/chains/{id}/graphql`은 `contract verifier is not configured`를 돌려준다.
+
+`verifyContract`는 검증이 끝날 때까지 응답하지 않는다. `verifysourcecode`는 GUID를 바로 돌려주고 `checkverifystatus`로 확인한다. 컴파일러 버전의 앞 `v`는 떼고, `file.sol:Name` 꼴의 컨트랙트 이름은 `Name`만 저장한다.
+
+| GraphQL `extensions.code` | 뜻 |
+| --- | --- |
+| `ALREADY_VERIFIED` | 이미 검증된 컨트랙트다. |
+| `ALREADY_PENDING` | 같은 주소의 검증이 진행 중이다. |
+| `TOO_MANY_PENDING` | 대기 중인 검증이 상한에 닿았다. |
+| `VERIFICATION_TIMEOUT` | 시간 안에 끝나지 않았다. 이 검증은 저장하지 않았다. 같은 요청의 앞 필드가 저장한 것은 남는다. |
+
+실패 문구는 두 경로가 같은 규칙을 쓴다. 바이트코드 불일치, 제출한 소스의 컴파일 오류, 컴파일러 버전, 상한처럼 요청에 관한 실패는 내용을 돌려준다. 노드와 저장소의 실패는 고정 문구를 답한다(`the node could not be read, retry later`, `failed to check contract verification`, `failed to store verification`). 그 밖의 실패는 `internal error`다. 원인은 서버 로그에 남고, 로그의 노드 URL은 scheme과 host만 적는다.
+
+`optimizationRuns`를 생략하면 200이다. 준 값은 0을 포함해 `verifysourcecode`의 `runs`처럼 그대로 쓴다.
+
+`verifyContract`의 시간 한도는 `30초(worker 대기) + verifier.max_compilation_time`이다. 한 요청에 `verifyContract`가 여러 개면 한도를 함께 쓴다. 이 요청만 `http.Server`의 write timeout(15초)보다 늦게 응답할 수 있다. 앞단 프록시의 응답 timeout도 이 한도보다 길어야 한다.
+
+solc 내려받기도 이 한도 안에 든다. 내려받기가 한도를 넘으면 `VERIFICATION_TIMEOUT`으로 끝나고 설치된 것은 남지 않는다. 다시 불러도 처음부터 받는다. 느린 환경에서는 solc를 `solc_bin_dir`에 미리 넣거나 `verifysourcecode`를 쓴다. 이 경로에는 전체 한도가 없다.
+
 ## 5. WebSocket·구독·알림
 
 색인 이벤트 구독은 `/graphql/ws`를 사용한다. `graphql-transport-ws` 프로토콜을 사용할 수 있으며 연결은 `connection_init` 뒤 `subscribe`로 구독한다. 예를 들면 다음 GraphQL 문서다.

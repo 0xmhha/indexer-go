@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,7 +75,13 @@ func (h *Handler) serveRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	finish = requestPhase(r.Context(), "execution")
-	result := h.executeParsed(r.Context(), schema, doc, opts.OperationName, opts.Variables)
+	ctx := r.Context()
+	if h.schema.verification != nil {
+		budget := newVerifyBudget(h.schema.verificationTimeout, http.NewResponseController(w))
+		defer budget.close()
+		ctx = context.WithValue(ctx, verifyBudgetKey{}, budget)
+	}
+	result := h.executeParsed(ctx, schema, doc, opts.OperationName, opts.Variables)
 	finishRequestPhase(finish)
 	h.writeResult(w, r, result)
 }

@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/compiler"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
@@ -22,12 +22,6 @@ import (
 const (
 	// jobTTL is how long a finished verification stays queryable.
 	jobTTL = time.Hour
-	// defaultMaxJobs caps the verifications that are pending (queued or running).
-	defaultMaxJobs = 256
-	// defaultMaxWorkers caps the verifications compiling at the same time.
-	// Each one starts a solc process, so the cap stays small.
-	defaultMaxWorkers = 2
-
 	// msgTooManyPending is the error returned when the job cap is reached.
 	msgTooManyPending = "too many pending verifications, retry later"
 	// msgAlreadyVerified is the Etherscan answer for a verified address.
@@ -50,9 +44,10 @@ const (
 
 // Handler handles Etherscan-compatible API requests
 type Handler struct {
-	storage  port.QueryStore
-	verifier verifier.Verifier
-	logger   *zap.Logger
+	storage port.QueryStore
+	// service verifies, and holds the limits it shares with other callers.
+	service *verification.Service
+	logger  *zap.Logger
 
 	// Verification job tracking
 	jobs   map[string]*VerificationJob
@@ -61,15 +56,10 @@ type Handler struct {
 	// now is the clock used for job expiry; tests replace it.
 	now func() time.Time
 
-	// maxJobs is the cap on pending jobs; sem holds one slot per worker.
-	maxJobs int
 	// maxRetained caps pending and finished jobs together.
 	maxRetained int
-	sem         chan struct{}
 
-	// ctx is cancelled by Close and bounds every verification; wg tracks them.
-	ctx    context.Context
-	cancel context.CancelFunc
+	// wg tracks the goroutines of the jobs.
 	wg     sync.WaitGroup
 	closed bool // guarded by jobsMu
 }
@@ -83,6 +73,10 @@ type VerificationJob struct {
 	CreatedAt time.Time
 	// FinishedAt is zero while the job is pending.
 	FinishedAt time.Time
+
+	// slot is the job's place in the verification service, released before
+	// the job is shown as finished.
+	slot *verification.Slot
 }
 
 // Response represents the Etherscan API response format
@@ -92,27 +86,29 @@ type Response struct {
 	Result  interface{} `json:"result"`
 }
 
-// NewHandler creates a new Etherscan API handler. Call Close to stop the
-// verifications it started.
+// NewHandler creates a new Etherscan API handler with a verification service
+// of its own. Call Close to stop the verifications it started.
 func NewHandler(store port.QueryStore, v verifier.Verifier, logger *zap.Logger) *Handler {
-	return newHandlerWithLimits(store, v, logger, defaultMaxJobs, defaultMaxWorkers)
+	return NewHandlerWithService(store, verification.New(store, v, verification.Options{}), logger)
+}
+
+// NewHandlerWithService creates a handler that verifies through service, a
+// service of store. Close closes the service too.
+func NewHandlerWithService(store port.QueryStore, service *verification.Service, logger *zap.Logger) *Handler {
+	return &Handler{
+		storage:     store,
+		service:     service,
+		logger:      logger,
+		jobs:        make(map[string]*VerificationJob),
+		now:         time.Now,
+		maxRetained: defaultMaxRetainedJobs,
+	}
 }
 
 // newHandlerWithLimits is NewHandler with explicit job and worker limits.
 func newHandlerWithLimits(store port.QueryStore, v verifier.Verifier, logger *zap.Logger, maxJobs, maxWorkers int) *Handler {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &Handler{
-		storage:     store,
-		verifier:    v,
-		logger:      logger,
-		jobs:        make(map[string]*VerificationJob),
-		now:         time.Now,
-		maxJobs:     maxJobs,
-		maxRetained: defaultMaxRetainedJobs,
-		sem:         make(chan struct{}, maxWorkers),
-		ctx:         ctx,
-		cancel:      cancel,
-	}
+	service := verification.New(store, v, verification.Options{MaxPending: maxJobs, Workers: maxWorkers})
+	return NewHandlerWithService(store, service, logger)
 }
 
 // Close rejects new verifications, cancels running ones and waits for them.
@@ -121,7 +117,7 @@ func (h *Handler) Close() {
 	h.jobsMu.Lock()
 	h.closed = true
 	h.jobsMu.Unlock()
-	h.cancel()
+	h.service.Close()
 	h.wg.Wait()
 }
 
@@ -244,50 +240,31 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 
 	address := common.HexToAddress(addressStr)
 
-	// A verified contract is never verified again: the source of record
-	// cannot be replaced through this public endpoint.
-	if verified, err := h.storage.IsContractVerified(r.Context(), address); err != nil {
-		h.logger.Error("failed to check contract verification",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		h.sendError(w, "Failed to check contract verification")
-		return
-	} else if verified {
-		h.sendError(w, msgAlreadyVerified)
+	// The service refuses a verified contract: the source of record cannot
+	// be replaced through this public endpoint.
+	slot, err := h.service.Reserve(r.Context(), address)
+	if err != nil {
+		h.refuse(w, address, err)
 		return
 	}
 
 	// Generate GUID for tracking
 	guid := uuid.New().String()
 
-	job, admitErr := h.admitJob(guid, address)
-	switch {
-	case errors.Is(admitErr, errAlreadyPending):
-		w.WriteHeader(http.StatusConflict)
-		h.sendError(w, msgAlreadyPending)
-		return
-	case errors.Is(admitErr, errTooManyPending):
-		w.WriteHeader(http.StatusTooManyRequests)
-		h.sendError(w, msgTooManyPending)
-		return
-	case errors.Is(admitErr, errHandlerClosed):
-		w.WriteHeader(http.StatusServiceUnavailable)
-		h.sendError(w, msgShuttingDown)
+	job, err := h.admitJob(guid, address)
+	if err != nil {
+		slot.Release()
+		h.refuse(w, address, err)
 		return
 	}
+	job.slot = slot
 
-	// Start verification in background; a worker slot bounds how many compile at once.
+	// Start verification in background; a worker bounds how many compile at once.
 	// admitJob already registered it with h.wg.
 	go func() {
 		defer h.wg.Done()
-		if h.ctx.Err() != nil {
-			h.updateJobStatus(job, jobStatusFail, msgCancelled)
-			return
-		}
-		select {
-		case h.sem <- struct{}{}:
-			defer func() { <-h.sem }()
-		case <-h.ctx.Done():
+		defer slot.Release()
+		if _, err := slot.Start(context.Background()); err != nil {
 			h.updateJobStatus(job, jobStatusFail, msgCancelled)
 			return
 		}
@@ -298,60 +275,61 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 	h.sendSuccess(w, guid)
 }
 
+// refuse answers a verification that was not admitted.
+func (h *Handler) refuse(w http.ResponseWriter, address common.Address, err error) {
+	switch {
+	case errors.Is(err, verification.ErrAlreadyVerified):
+		h.sendError(w, msgAlreadyVerified)
+	case errors.Is(err, verification.ErrAlreadyPending):
+		w.WriteHeader(http.StatusConflict)
+		h.sendError(w, msgAlreadyPending)
+	case errors.Is(err, verification.ErrTooManyPending):
+		w.WriteHeader(http.StatusTooManyRequests)
+		h.sendError(w, msgTooManyPending)
+	case errors.Is(err, verification.ErrClosed):
+		w.WriteHeader(http.StatusServiceUnavailable)
+		h.sendError(w, msgShuttingDown)
+	default:
+		h.logger.Error("failed to check contract verification",
+			zap.String("address", address.Hex()),
+			zap.Error(verification.LogError(err)))
+		h.sendError(w, "Failed to check contract verification")
+	}
+}
+
 // jobExpired reports whether a finished job is older than jobTTL. A job
 // without a finish time never expires.
 func jobExpired(j *VerificationJob, now time.Time) bool {
 	return !j.FinishedAt.IsZero() && now.Sub(j.FinishedAt) > jobTTL
 }
 
-var (
-	errTooManyPending = errors.New("too many pending verifications")
-	errAlreadyPending = errors.New("verification already pending for address")
-	errHandlerClosed  = errors.New("handler closed")
-)
-
-// admitJob registers a pending job unless the handler is closed, the address
-// already has a pending job, or the job caps are reached. It also counts the
-// job in h.wg while holding jobsMu, so Close never waits before the Add of a
-// job it let in. Expired finished jobs are dropped on the way; when the
-// retained cap is reached the oldest finished jobs go first.
+// admitJob registers a pending job unless the handler is closed or only
+// pending jobs fill the retained cap. It also counts the job in h.wg while
+// holding jobsMu, so Close never waits before the Add of a job it let in.
+// Expired finished jobs are dropped on the way; when the retained cap is
+// reached the oldest finished jobs go first.
 func (h *Handler) admitJob(guid string, address common.Address) (*VerificationJob, error) {
 	now := h.now()
-	addr := address.Hex()
 
 	h.jobsMu.Lock()
 	defer h.jobsMu.Unlock()
 
 	if h.closed {
-		return nil, errHandlerClosed
+		return nil, verification.ErrClosed
 	}
 
-	pending := 0
-	samePending := false
 	for id, j := range h.jobs {
-		switch {
-		case j.Status == jobStatusPending:
-			pending++
-			if j.Address == addr {
-				samePending = true
-			}
-		case jobExpired(j, now):
+		if j.Status != jobStatusPending && jobExpired(j, now) {
 			delete(h.jobs, id)
 		}
 	}
-	if samePending {
-		return nil, errAlreadyPending
-	}
-	if pending >= h.maxJobs {
-		return nil, errTooManyPending
-	}
 	if len(h.jobs) >= h.maxRetained && !h.evictFinishedLocked(len(h.jobs)-h.maxRetained+1) {
-		return nil, errTooManyPending
+		return nil, verification.ErrTooManyPending
 	}
 
 	job := &VerificationJob{
 		GUID:      guid,
-		Address:   addr,
+		Address:   address.Hex(),
 		Status:    jobStatusPending,
 		Message:   "Verification in progress",
 		CreatedAt: now,
@@ -410,16 +388,7 @@ func (h *Handler) processVerification(
 	optimizationRuns int,
 	constructorArgs, licenseType string,
 ) {
-	ctx := h.ctx
-
-	// Check if verifier is available
-	if h.verifier == nil {
-		h.updateJobStatus(job, jobStatusFail, "Verifier not configured")
-		return
-	}
-
-	// Build verification request
-	req := &verifier.VerificationRequest{
+	record, err := h.service.Compile(job.slot.Context(), verifier.VerificationRequest{
 		Address:              address,
 		SourceCode:           sourceCode,
 		CompilerVersion:      compilerVersion,
@@ -429,78 +398,50 @@ func (h *Handler) processVerification(
 		EVMVersion:           evmVersion,
 		ConstructorArguments: constructorArgs,
 		LicenseType:          licenseType,
-	}
-
-	// Execute verification
-	result, err := h.verifier.Verify(ctx, req)
+	})
 	if err != nil {
-		h.logger.Error("verification failed",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		h.updateJobStatus(job, jobStatusFail, fmt.Sprintf("Verification failed: %v", err))
-		return
-	}
-
-	if !result.Success {
-		errMsg := "Bytecode mismatch"
-		if result.Error != nil {
-			errMsg = result.Error.Error()
-		}
-		h.updateJobStatus(job, jobStatusFail, errMsg)
-		return
-	}
-
-	// Another request or process may have verified the address while this
-	// job compiled; the earlier record stays.
-	if verified, err := h.storage.IsContractVerified(ctx, address); err != nil {
-		h.logger.Error("failed to re-check contract verification",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		h.updateJobStatus(job, jobStatusFail, "Failed to store verification result")
-		return
-	} else if verified {
-		h.updateJobStatus(job, jobStatusFail, msgAlreadyVerified)
-		return
-	}
-
-	// Store verification result
-	verificationWriter := h.storage
-
-	// Extract contract name from "path/to/file.sol:ContractName" format
-	storedName := contractName
-	if idx := strings.LastIndex(contractName, ":"); idx != -1 {
-		storedName = contractName[idx+1:]
-	}
-
-	verification := &port.ContractVerification{
-		Address:              address,
-		IsVerified:           true,
-		Name:                 storedName,
-		CompilerVersion:      compilerVersion,
-		OptimizationEnabled:  optimizationUsed,
-		OptimizationRuns:     optimizationRuns,
-		SourceCode:           sourceCode,
-		ABI:                  result.ABI,
-		ConstructorArguments: constructorArgs,
-		VerifiedAt:           time.Now(),
-		LicenseType:          licenseType,
-		MatchGrade:           result.MatchGrade,
-		EVMVersion:           result.EVMVersion,
-	}
-
-	if err := verificationWriter.SetContractVerification(ctx, verification); err != nil {
-		h.logger.Error("failed to store verification",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		h.updateJobStatus(job, jobStatusFail, "Failed to store verification result")
+		h.updateJobStatus(job, jobStatusFail, h.failureMessage(address, err))
 		return
 	}
 
 	h.logger.Info("contract verified successfully via Etherscan API",
 		zap.String("address", address.Hex()),
-		zap.String("compiler", compilerVersion))
+		zap.String("compiler", record.CompilerVersion))
 
 	h.updateJobStatus(job, jobStatusPass, "Contract source code verified")
+}
+
+// failureMessage is the job message of a verification that failed, which it
+// logs when the cause is not the request's.
+func (h *Handler) failureMessage(address common.Address, err error) string {
+	var (
+		verifyErr *verification.VerifyError
+		mismatch  *verification.MismatchError
+	)
+	switch {
+	case errors.Is(err, verification.ErrNotConfigured):
+		return "Verifier not configured"
+	case errors.Is(err, verification.ErrAlreadyVerified):
+		return msgAlreadyVerified
+	case errors.As(err, &mismatch):
+		if mismatch.Err != nil {
+			h.logger.Warn("verification unsuccessful",
+				zap.String("address", address.Hex()),
+				zap.Error(verification.LogError(err)))
+			return verification.PublicCause(mismatch.Err)
+		}
+		return "Bytecode mismatch"
+	case errors.As(err, &verifyErr):
+		h.logger.Error("verification failed",
+			zap.String("address", address.Hex()),
+			zap.Error(verification.LogError(err)))
+		return "Verification failed: " + verification.PublicCause(verifyErr.Err)
+	default:
+		h.logger.Error("failed to store verification",
+			zap.String("address", address.Hex()),
+			zap.Error(verification.LogError(err)))
+		return "Failed to store verification result"
+	}
 }
 
 // handleCheckVerifyStatus handles verification status check requests
@@ -636,6 +577,10 @@ func (h *Handler) handleGetSourceCode(w http.ResponseWriter, r *http.Request) {
 
 // updateJobStatus updates the status of a verification job
 func (h *Handler) updateJobStatus(job *VerificationJob, status, message string) {
+	// A client that sees the job finished may submit the address again.
+	if status != jobStatusPending {
+		job.slot.Release()
+	}
 	h.jobsMu.Lock()
 	defer h.jobsMu.Unlock()
 	job.Status = status

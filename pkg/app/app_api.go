@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/0xmhha/indexer-go/internal/compiler"
 	"github.com/0xmhha/indexer-go/internal/config"
@@ -9,6 +10,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/urlredact"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/api"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -99,8 +101,8 @@ func (a *App) initAPIServer() error {
 	serverOpts := &api.ServerOptions{
 		RPCProxy:            a.rpcProxy,
 		NotificationService: a.notificationService,
-		Verifier:            a.contractVerifier,
 	}
+	setVerification(serverOpts, a.contractVerifier, a.config.Verifier)
 	var store port.QueryStore // nil in multichain mode: chains are served under /chains/{id}/
 	if a.storage != nil {
 		store = a.storage
@@ -186,6 +188,13 @@ func newCompilerConfig(v config.VerifierConfig) *compiler.Config {
 		AutoDownload:       v.AutoDownload,
 		AllowedVersions:    v.AllowedVersions,
 	}
+}
+
+// setVerification gives the server the verifier and the time the
+// verifyContract mutation waits for it.
+func setVerification(opts *api.ServerOptions, v verifier.Verifier, cfg config.VerifierConfig) {
+	opts.Verifier = v
+	opts.VerificationTimeout = verification.SyncTimeout(time.Duration(cfg.MaxCompilationTime) * time.Second)
 }
 
 // initContractVerifier initializes the contract verification service

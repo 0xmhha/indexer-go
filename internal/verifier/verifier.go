@@ -33,6 +33,15 @@ var (
 	ErrInvalidImmutableReference = errors.New("invalid immutable reference")
 )
 
+// NodeError says the deployed code could not be read from the node. Its cause
+// can name the node's URL.
+type NodeError struct{ Err error }
+
+func (e *NodeError) Error() string { return "failed to get code: " + e.Err.Error() }
+
+// Unwrap returns the client's error.
+func (e *NodeError) Unwrap() error { return e.Err }
+
 // VerificationRequest represents a contract verification request
 type VerificationRequest struct {
 	// Address is the contract address to verify
@@ -215,7 +224,7 @@ func (v *ContractVerifier) Verify(ctx context.Context, req *VerificationRequest)
 func (v *ContractVerifier) GetDeployedBytecode(ctx context.Context, address common.Address) (string, error) {
 	code, err := v.config.EthClient.CodeAt(ctx, address, nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to get code: %w", err)
+		return "", &NodeError{Err: err}
 	}
 
 	return hex.EncodeToString(code), nil
