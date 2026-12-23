@@ -114,7 +114,7 @@ func (s *SolcCompiler) findInstalled(version string, permits func(full string) e
 	case refusal != nil:
 		return "", fmt.Errorf("%w: %w", ErrCompilerNotFound, refusal)
 	}
-	return "", fmt.Errorf("%w: %s", ErrCompilerNotFound, version)
+	return "", fmt.Errorf("%w: %s", ErrNotInstalled, version)
 }
 
 // listDecides reports whether a failed findInstalled can be settled by the

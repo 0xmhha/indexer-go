@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
@@ -61,7 +62,7 @@ func newVerifySchema(t *testing.T, store *verifyStorage, v verifier.Verifier) *S
 	t.Helper()
 	s, err := NewSchema(store, zap.NewNop())
 	require.NoError(t, err)
-	s.SetVerifier(v)
+	s.verification = verification.New(store, v, verification.Options{})
 	return s
 }
 

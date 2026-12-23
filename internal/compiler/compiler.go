@@ -50,7 +50,27 @@ var (
 
 	// ErrTimeout is returned when compilation times out
 	ErrTimeout = errors.New("compilation timeout")
+
+	// ErrEmptySource is returned when a request has no source code
+	ErrEmptySource = errors.New("source code cannot be empty")
+
+	// ErrEmptyVersion is returned when a request names no compiler version
+	ErrEmptyVersion = errors.New("compiler version cannot be empty")
+
+	// ErrNotInstalled matches the ErrCompilerNotFound that only says the
+	// requested version is not installed
+	ErrNotInstalled = fmt.Errorf("%w", ErrCompilerNotFound)
 )
+
+// SourceError is what solc reports about the submitted source. It is an
+// ErrCompilationFailed; a solc that could not be run is one too, but not a
+// SourceError.
+type SourceError struct{ Message string }
+
+func (e *SourceError) Error() string { return ErrCompilationFailed.Error() + ": " + e.Message }
+
+// Unwrap returns ErrCompilationFailed.
+func (e *SourceError) Unwrap() error { return ErrCompilationFailed }
 
 // ImmutableReference represents a single immutable variable reference position
 type ImmutableReference struct {

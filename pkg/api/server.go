@@ -15,6 +15,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/api/websocket"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -36,9 +37,12 @@ type Server struct {
 	wsServer *websocket.Server
 	// subLimit counts the subscription connections of every GraphQL
 	// subscription server: the root's and each chain's.
-	subLimit            *graphql.ConnectionLimit
-	rpcProxy            *rpcproxy.Proxy
-	verifier            verifier.Verifier
+	subLimit *graphql.ConnectionLimit
+	rpcProxy *rpcproxy.Proxy
+	verifier verifier.Verifier
+	// verification is the root chain's, nil without one.
+	verification        *verification.Service
+	verificationTimeout time.Duration
 	notificationService notifications.Service
 	notificationStreams *notifications.Streams
 	chains              ChainStores
@@ -61,8 +65,11 @@ type Server struct {
 
 // ServerOptions contains optional configuration for the API server
 type ServerOptions struct {
-	RPCProxy            *rpcproxy.Proxy
-	Verifier            verifier.Verifier
+	RPCProxy *rpcproxy.Proxy
+	Verifier verifier.Verifier
+	// VerificationTimeout bounds the verifyContract mutation; zero means
+	// verification.SyncTimeout(0).
+	VerificationTimeout time.Duration
 	NotificationService notifications.Service
 	// NotificationStreams, when set, are served at SubscriptionStreamPath:
 	// give them only where the notification service evaluates blocks.
@@ -123,6 +130,9 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 	if opts != nil && opts.Verifier != nil {
 		s.verifier = opts.Verifier
 		logger.Info("Verifier configured for Etherscan API")
+	}
+	if opts != nil {
+		s.verificationTimeout = opts.VerificationTimeout
 	}
 
 	// Set optional Notification Service
@@ -436,6 +446,12 @@ func (s *Server) Stop(ctx context.Context) error {
 	// Create shutdown context with timeout
 	shutdownCtx, cancel := context.WithTimeout(ctx, s.config.ShutdownTimeout)
 	defer cancel()
+
+	// A running compile must not hold the shutdown: cancel before waiting
+	// for the requests.
+	if s.verification != nil {
+		s.verification.Cancel()
+	}
 
 	// Shutdown server
 	defer s.stopBackground()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/api/etherscan"
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 )
 
@@ -51,7 +52,10 @@ func (s *Server) rootSpec() chainSpec {
 // GraphQL handler that cannot be built leaves its routes out; the server
 // still starts.
 func (s *Server) mountRootChain() {
+	// One service for GraphQL and the Etherscan API, so they share the limits.
+	s.verification = verification.New(s.storage, s.verifier, verification.Options{})
 	spec := s.rootSpec()
+	spec.verification, spec.verificationTimeout = s.verification, s.verificationTimeout
 	var gql *graphql.Handler
 	if spec.graphQL {
 		s.logger.Info("GraphQL API enabled", zap.String("path", s.config.GraphQLPath))
@@ -115,7 +119,7 @@ func (s *Server) mountRootQueryAPIs() {
 // mountEtherscan mounts the Etherscan-compatible API (for Forge
 // verification), which only the single-chain server has.
 func (s *Server) mountEtherscan() {
-	s.etherscan = etherscan.NewHandler(s.storage, s.verifier, s.logger)
+	s.etherscan = etherscan.NewHandlerWithService(s.storage, s.verification, s.logger)
 	s.router.Get("/api", s.etherscan.ServeHTTP)
 	s.router.Post("/api", s.etherscan.ServeHTTP)
 	s.logger.Info("Etherscan-compatible API enabled", zap.String("path", "/api"))

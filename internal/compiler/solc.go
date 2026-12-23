@@ -300,7 +300,7 @@ func (s *SolcCompiler) parseStandardJsonOutput(output []byte, contractName strin
 	// Check for compilation errors
 	for _, e := range jsonOutput.Errors {
 		if e.Severity == "error" {
-			return nil, fmt.Errorf("%w: %s", ErrCompilationFailed, e.Message)
+			return nil, &SourceError{Message: e.Message}
 		}
 	}
 
@@ -379,11 +379,11 @@ func (s *SolcCompiler) validateCompilationOptions(opts *CompilationOptions) erro
 	}
 
 	if opts.SourceCode == "" {
-		return fmt.Errorf("source code cannot be empty")
+		return ErrEmptySource
 	}
 
 	if opts.CompilerVersion == "" {
-		return fmt.Errorf("compiler version cannot be empty")
+		return ErrEmptyVersion
 	}
 
 	if err := validateVersion(opts.CompilerVersion); err != nil {

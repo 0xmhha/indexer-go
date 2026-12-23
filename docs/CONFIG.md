@@ -493,7 +493,8 @@ verifier:
 - 이전 버전의 인덱서로 되돌릴 때는 설정에서 `allowed_versions`를 지운다. 이전 버전은 모르는 키가 있으면 시작하지 않는다. 이전 버전은 긴 이름의 파일도 모르므로 `0.8.20` 요청은 그 파일을 찾지 못한다. `auto_download`가 켜져 있으면 다시 받고, 꺼져 있으면 실패한다.
 - solc는 실행할 때마다 새로 만든 임시 디렉터리에서 돌고, 그 디렉터리는 끝나면 지운다. 그래서 임시 디렉터리(`TMPDIR`)에 쓸 수 있어야 한다. 다른 파일을 `import`하는 소스는 Standard JSON의 `sources`에 그 파일을 함께 넣는다.
 - `max_compilation_time`은 호출자가 마감을 주지 않아도 항상 적용된다. `evmVersion`은 알려진 이름만 받는다.
-- Etherscan 호환 `verifysourcecode`는 대기 중인 작업을 256개, 동시 컴파일을 2개로 제한한다. 넘으면 HTTP 429를 돌려준다. 끝난 작업은 1시간 뒤 사라진다.
+- Etherscan 호환 `verifysourcecode`와 GraphQL `verifyContract`는 대기 중인 검증 256개, 동시 컴파일 2개라는 상한을 함께 쓴다. 넘으면 `verifysourcecode`는 HTTP 429, `verifyContract`는 `TOO_MANY_PENDING`을 돌려준다. 끝난 Etherscan 작업은 1시간 뒤 사라진다.
+- `verifyContract`는 끝날 때까지 응답하지 않는다. 시간 한도는 30초(worker 대기)에 `max_compilation_time`을 더한 값이며 solc 내려받기도 이 안에 든다. 자세한 동작은 [API의 컨트랙트 소스 검증](API.md#컨트랙트-소스-검증)에 있다.
 - 이미 검증된 주소의 `verifysourcecode` 요청은 `already verified`로 거절한다. 같은 주소의 작업이 진행 중이면 HTTP 409를 돌려준다.
 - 끝난 작업을 보관하는 개수에는 상한(대기 중인 작업을 합쳐 4,096개)이 있다. 넘으면 1시간이 지나지 않았어도 먼저 끝난 것부터 지운다.
 - 단일 소스는 Standard JSON으로 감싸 컴파일한다. `optimizationUsed`, `runs`(최적화를 켠 경우만), `evmversion`(Etherscan 호환 API만)을 적용한다. 소스가 Standard JSON이면 그 `settings`를 쓰고 이 값들은 쓰지 않는다.

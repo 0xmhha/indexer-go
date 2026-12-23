@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/api/rest"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -26,6 +28,9 @@ type chainSpec struct {
 	notifier notifications.Service
 	// streams are the chain's notification streams; nil serves none.
 	streams *notifications.Streams
+	// verification serves verifyContract; only the root chain has one.
+	verification        *verification.Service
+	verificationTimeout time.Duration
 	// rpcProxy reaches the chain's node from GraphQL; REST never uses it.
 	rpcProxy *rpcproxy.Proxy
 
@@ -78,6 +83,8 @@ func (spec chainSpec) newGraphQL() (*graphql.Handler, error) {
 		NotificationService: spec.notifier,
 		Limits:              spec.limits,
 		ExtensionsOnly:      spec.declaredOnly,
+		Verification:        spec.verification,
+		VerificationTimeout: spec.verificationTimeout,
 	}
 	if ob := spec.outbox(); ob != nil {
 		opts.Stream = ob

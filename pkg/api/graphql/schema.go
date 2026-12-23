@@ -3,11 +3,12 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"time"
 
 	abiDecoder "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
-	"github.com/0xmhha/indexer-go/internal/verifier"
+	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/stream"
@@ -21,8 +22,10 @@ type Schema struct {
 	storage    port.QueryStore
 	logger     *zap.Logger
 	abiDecoder *abiDecoder.Decoder
-	verifier   verifier.Verifier
-	rpcProxy   *rpcproxy.Proxy
+	// verification serves verifyContract; nil without a verifier.
+	verification        *verification.Service
+	verificationTimeout time.Duration
+	rpcProxy            *rpcproxy.Proxy
 
 	// Notification service
 	notificationService notifications.Service
@@ -141,9 +144,4 @@ func (s *Schema) loadStoredABIs(ctx context.Context) error {
 	)
 
 	return nil
-}
-
-// SetVerifier sets the contract verifier for the schema
-func (s *Schema) SetVerifier(v verifier.Verifier) {
-	s.verifier = v
 }

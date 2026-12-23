@@ -43,7 +43,7 @@ CONTEXTS = {
     "persistence": ["pkg/storage", "pkg/query"],
     "derived": [
         "pkg/feature", "pkg/declared", "pkg/projection", "pkg/anomaly",
-        "internal/notifications",
+        "internal/notifications", "internal/verification",
     ],
     "delivery": [
         "pkg/api", "pkg/stream", "pkg/mcp", "pkg/ai", "pkg/app",
