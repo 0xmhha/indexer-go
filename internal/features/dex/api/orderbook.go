@@ -13,7 +13,7 @@ import (
 
 // The order book (refactoring plan R5-2).
 var (
-	levelType = gql.NewObject(gql.ObjectConfig{
+	levelType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "DexBookLevel",
 		Description: "A price level: the base the market gives (asks) or takes (bids) between the previous level and this price, and the quote for it",
 		Fields: gql.Fields{
@@ -22,7 +22,7 @@ var (
 			"quoteAmount": {Type: gql.NewNonNull(graphql.BigIntType), Description: "Raw units"},
 		},
 	})
-	reconciliationType = gql.NewObject(gql.ObjectConfig{
+	reconciliationType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "DexBookReconciliation",
 		Description: "The latest comparison of the book with the contract's state on chain",
 		Fields: gql.Fields{
@@ -33,7 +33,7 @@ var (
 			"error":       {Type: gql.String, Description: "Why the comparison could not be made"},
 		},
 	})
-	bookType = gql.NewObject(gql.ObjectConfig{
+	bookType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "DexOrderBook",
 		Description: "A market's price levels: resting orders of a perpetual market by price; for pools and pairs, the liquidity " +
 			"between prices stepBps apart (amounts the pool gives or takes, before fees)",

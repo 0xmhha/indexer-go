@@ -33,7 +33,7 @@ var (
 // initTypes initializes the GraphQL types of system contract data.
 func initTypes() {
 	// ProposalStatus enum
-	proposalStatusEnumType = gql.NewEnum(gql.EnumConfig{
+	proposalStatusEnumType = graphql.SharedEnum(gql.EnumConfig{
 		Name: "ProposalStatus",
 		Values: gql.EnumValueConfigMap{
 			"NONE": &gql.EnumValueConfig{
@@ -64,7 +64,7 @@ func initTypes() {
 	})
 
 	// MintEvent type
-	mintEventType = gql.NewObject(gql.ObjectConfig{
+	mintEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "MintEvent",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -100,7 +100,7 @@ func initTypes() {
 	})
 
 	// BurnEvent type
-	burnEventType = gql.NewObject(gql.ObjectConfig{
+	burnEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "BurnEvent",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -147,7 +147,7 @@ func initTypes() {
 	})
 
 	// MinterConfigEvent type
-	minterConfigEventType = gql.NewObject(gql.ObjectConfig{
+	minterConfigEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "MinterConfigEvent",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -199,7 +199,7 @@ func initTypes() {
 	})
 
 	// Proposal type
-	proposalType = gql.NewObject(gql.ObjectConfig{
+	proposalType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "Proposal",
 		Fields: gql.Fields{
 			"contract": &gql.Field{
@@ -248,7 +248,7 @@ func initTypes() {
 	})
 
 	// ProposalVote type
-	proposalVoteType = gql.NewObject(gql.ObjectConfig{
+	proposalVoteType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ProposalVote",
 		Fields: gql.Fields{
 			"contract": &gql.Field{
@@ -276,7 +276,7 @@ func initTypes() {
 	})
 
 	// GasTipUpdateEvent type
-	gasTipUpdateEventType = gql.NewObject(gql.ObjectConfig{
+	gasTipUpdateEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "GasTipUpdateEvent",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -301,7 +301,7 @@ func initTypes() {
 	})
 
 	// BlacklistEvent type
-	blacklistEventType = gql.NewObject(gql.ObjectConfig{
+	blacklistEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "BlacklistEvent",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -326,7 +326,7 @@ func initTypes() {
 	})
 
 	// ValidatorChangeEvent type
-	validatorChangeEventType = gql.NewObject(gql.ObjectConfig{
+	validatorChangeEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorChangeEvent",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -351,7 +351,7 @@ func initTypes() {
 	})
 
 	// MemberChangeEvent type
-	memberChangeEventType = gql.NewObject(gql.ObjectConfig{
+	memberChangeEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "MemberChangeEvent",
 		Fields: gql.Fields{
 			"contract": &gql.Field{
@@ -385,7 +385,7 @@ func initTypes() {
 	})
 
 	// EmergencyPauseEvent type
-	emergencyPauseEventType = gql.NewObject(gql.ObjectConfig{
+	emergencyPauseEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "EmergencyPauseEvent",
 		Fields: gql.Fields{
 			"contract": &gql.Field{
@@ -410,7 +410,7 @@ func initTypes() {
 	})
 
 	// DepositMintProposal type
-	depositMintProposalType = gql.NewObject(gql.ObjectConfig{
+	depositMintProposalType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "DepositMintProposal",
 		Fields: gql.Fields{
 			"proposalId": &gql.Field{
@@ -441,7 +441,7 @@ func initTypes() {
 	})
 
 	// MaxProposalsUpdateEvent type
-	maxProposalsUpdateEventType = gql.NewObject(gql.ObjectConfig{
+	maxProposalsUpdateEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "MaxProposalsUpdateEvent",
 		Fields: gql.Fields{
 			"contract": &gql.Field{
@@ -472,7 +472,7 @@ func initTypes() {
 	})
 
 	// ProposalExecutionSkippedEvent type
-	proposalExecutionSkippedEventType = gql.NewObject(gql.ObjectConfig{
+	proposalExecutionSkippedEventType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ProposalExecutionSkippedEvent",
 		Fields: gql.Fields{
 			"contract": &gql.Field{
@@ -507,7 +507,7 @@ func initTypes() {
 	})
 
 	// MinterInfo type
-	minterInfoType = gql.NewObject(gql.ObjectConfig{
+	minterInfoType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "MinterInfo",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -523,7 +523,7 @@ func initTypes() {
 	})
 
 	// ValidatorInfo type
-	validatorInfoType = gql.NewObject(gql.ObjectConfig{
+	validatorInfoType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorInfo",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -536,7 +536,7 @@ func initTypes() {
 	})
 
 	// SystemContractEventFilter input type
-	systemContractEventFilterType = gql.NewInputObject(gql.InputObjectConfig{
+	systemContractEventFilterType = graphql.SharedInput(gql.InputObjectConfig{
 		Name: "SystemContractEventFilter",
 		Fields: gql.InputObjectConfigFieldMap{
 			"fromBlock": &gql.InputObjectFieldConfig{
@@ -562,7 +562,7 @@ func initTypes() {
 	})
 
 	// ProposalFilter input type
-	proposalFilterType = gql.NewInputObject(gql.InputObjectConfig{
+	proposalFilterType = graphql.SharedInput(gql.InputObjectConfig{
 		Name:        "ProposalFilter",
 		Description: "Filter criteria for querying proposals. All fields are optional.",
 		Fields: gql.InputObjectConfigFieldMap{
@@ -582,7 +582,7 @@ func initTypes() {
 	})
 
 	// MintEventConnection type
-	mintEventConnectionType = gql.NewObject(gql.ObjectConfig{
+	mintEventConnectionType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "MintEventConnection",
 		Fields: gql.Fields{
 			"nodes": &gql.Field{
@@ -598,7 +598,7 @@ func initTypes() {
 	})
 
 	// BurnEventConnection type
-	burnEventConnectionType = gql.NewObject(gql.ObjectConfig{
+	burnEventConnectionType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "BurnEventConnection",
 		Fields: gql.Fields{
 			"nodes": &gql.Field{
@@ -614,7 +614,7 @@ func initTypes() {
 	})
 
 	// ProposalConnection type
-	proposalConnectionType = gql.NewObject(gql.ObjectConfig{
+	proposalConnectionType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ProposalConnection",
 		Fields: gql.Fields{
 			"nodes": &gql.Field{

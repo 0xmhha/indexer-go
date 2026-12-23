@@ -67,7 +67,7 @@ ALLOWED = {
 # Test support packages: linked into tests only, never into a binary.
 EXEMPT = [
     "e2e", "examples", "internal/testutil", "pkg/testchain", "pkg/app/apptest",
-    "pkg/feature/featuretest", "pkg/stream/streamtest", "pkg/core/port/porttest",
+    "pkg/feature/featuretest", "pkg/stream/streamtest", "pkg/core/port/porttest", "internal/api/graphqltest",
     "internal/nativeobserve/observetest",
 ]
 

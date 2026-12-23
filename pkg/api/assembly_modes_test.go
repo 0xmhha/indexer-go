@@ -184,14 +184,19 @@ func TestAssemblyHandlerCannotBeBuilt(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, asmDo(single, http.MethodGet, "/graphql/ws", "").Code)
 
 	multi := asmServer(t, cfg, nil, &ServerOptions{Chains: newAsmChains(map[string]port.QueryStore{"a": chainStore})})
+	now := time.Now()
+	multi.chainRoutes.now = func() time.Time { return now }
 	for _, path := range []string{"/chains/a/graphql", "/chains/a/playground", "/chains/a/graphql/ws"} {
 		w := asmDo(multi, http.MethodGet, path, "")
 		assert.Equal(t, http.StatusInternalServerError, w.Code, path)
 		assert.Equal(t, "application/json", w.Header().Get("Content-Type"), path)
 		assert.JSONEq(t, `{"error":"chain API is unavailable"}`, w.Body.String(), path)
 	}
-	assert.EqualValues(t, 3, chainStore.reserved.Load(), "a failed build is tried again")
-	assert.EqualValues(t, 3, chainStore.closed.Load(), "a failed build releases its reader")
+	assert.EqualValues(t, 1, chainStore.reserved.Load(), "the failure is kept")
+	assert.EqualValues(t, 1, chainStore.closed.Load(), "a failed build releases its reader")
+	now = now.Add(chainBuildRetryAfter)
+	assert.Equal(t, http.StatusInternalServerError, asmDo(multi, http.MethodGet, "/chains/a/playground", "").Code)
+	assert.EqualValues(t, 2, chainStore.reserved.Load(), "and then the build is tried again")
 }
 
 // asmVerifier reports the verification it was asked for.

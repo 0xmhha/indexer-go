@@ -33,7 +33,7 @@ type reader = port.DexReader
 // Types. Integers beyond 32 bits are strings (BigInt), addresses and hashes
 // hex.
 var (
-	marketType = gql.NewObject(gql.ObjectConfig{
+	marketType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "DexMarket",
 		Description: "A pool, pair or perpetual market registered by its venue's factory or engine, with its latest state",
 		Fields: gql.Fields{
@@ -56,7 +56,7 @@ var (
 			"createdLogIndex": {Type: gql.NewNonNull(gql.Int)},
 		},
 	})
-	tradeType = gql.NewObject(gql.ObjectConfig{
+	tradeType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "DexTrade",
 		Description: "A swap of a pool or pair, or a fill of a perpetual market",
 		Fields: gql.Fields{
@@ -81,7 +81,7 @@ var (
 			"removed":         {Type: gql.NewNonNull(gql.Boolean), Description: "True when a reorganization removed the trade (subscriptions only)"},
 		},
 	})
-	liquidityType = gql.NewObject(gql.ObjectConfig{
+	liquidityType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "DexLiquidityChange",
 		Fields: gql.Fields{
 			"market":          {Type: gql.NewNonNull(graphql.AddressType)},
@@ -99,7 +99,7 @@ var (
 			"liquidity":       {Type: graphql.BigIntType},
 		},
 	})
-	orderType = gql.NewObject(gql.ObjectConfig{
+	orderType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "DexOrder",
 		Fields: gql.Fields{
 			"manager":      {Type: gql.NewNonNull(graphql.AddressType)},
@@ -122,7 +122,7 @@ var (
 // connection is a page of nodes with its pageInfo (no total: the stores
 // keep no counts of these lists).
 func connection(name string, node *gql.Object) *gql.Object {
-	return gql.NewObject(gql.ObjectConfig{
+	return graphql.SharedObject(gql.ObjectConfig{
 		Name: name,
 		Fields: gql.Fields{
 			"nodes":    {Type: gql.NewNonNull(gql.NewList(gql.NewNonNull(node)))},
