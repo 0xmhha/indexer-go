@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -343,5 +344,25 @@ func TestStreamTicketAndKeysAreNotLogged(t *testing.T) {
 		for _, hidden := range []string{ticket, aliceKey, readerKey, "unknown-key-value"} {
 			assert.NotContains(t, line, hidden)
 		}
+	}
+}
+
+// TestStreamTicketPathIsTheRoutersPath: a path the router reads differently
+// from its escaped form is not a stream endpoint.
+func TestStreamTicketPathIsTheRoutersPath(t *testing.T) {
+	s := &Server{config: ticketConfig(true), chains: asmNotifyingChains{}}
+	for path, want := range map[string]bool{
+		"/chains/a" + SubscriptionStreamPath:             true,
+		`/chains/"` + "/v1/subscriptions%2Fstream":       false,
+		"/chains/a/v1/subscriptions/%73tream":            false,
+		"/chains/a%2Fb" + SubscriptionStreamPath + "%2F": false,
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		target, err := url.ParseRequestURI(path)
+		require.NoError(t, err, path)
+		r.URL = target
+		r.Header.Set("Connection", "Upgrade")
+		r.Header.Set("Upgrade", "websocket")
+		assert.Equal(t, want, s.isStreamUpgrade(r), path)
 	}
 }

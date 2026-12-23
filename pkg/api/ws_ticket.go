@@ -38,13 +38,16 @@ func (s *Server) servesStream() bool {
 }
 
 // isStreamUpgrade reports whether r is a WebSocket upgrade of exactly a
-// stream endpoint of this server. It compares the escaped path, which is
-// what the router matches.
+// stream endpoint of this server. It compares the string the router matches:
+// RawPath when it is set, else Path.
 func (s *Server) isStreamUpgrade(r *http.Request) bool {
 	if r.Method != http.MethodGet || !gws.IsWebSocketUpgrade(r) {
 		return false
 	}
-	path := r.URL.EscapedPath()
+	path := r.URL.RawPath
+	if path == "" {
+		path = r.URL.Path
+	}
 	if path == SubscriptionStreamPath {
 		return s.storage != nil && s.notificationStreams != nil
 	}
