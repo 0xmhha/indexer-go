@@ -80,6 +80,8 @@ query AddressTransactions($address: String!, $after: String) {
 
 넓은 범위 또는 색인이 없는 조건은 scan 상한과 `scannedThrough`로 조회한 범위를 알릴 수 있다. DEX·집계·records·AA·StableNet 전용 조회는 기능 설정과 저장된 자료가 필요하다. 프로젝트 조회는 [확장 방법](EXTENDING.md)으로 추가한다.
 
+StableNet 시스템 컨트랙트 조회에서 `fromBlock`을 생략하면 첫 블록부터, `toBlock`을 생략하면 최신 블록까지 읽는다. `toBlock: "0"`은 블록 0까지다. `proposals`와 `depositMintProposals`는 `status`를 생략하면 모든 상태를, `proposals`는 `contract`를 생략할 때만 모든 컨트랙트를 돌려준다. `""`나 zero 주소를 주면 그 주소의 것만 찾는다. `proposer` 필터는 page를 자르기 전에 적용하고, `hasNextPage`는 다음 일치 항목이 있을 때만 참이다. JSON-RPC `getMintEvents`, `getBurnEvents`의 `toBlock`과 `getProposals`의 `status`도 같다(`getProposals`의 `contract`는 필수다).
+
 ## 3. REST
 
 대표 경로는 다음과 같다.

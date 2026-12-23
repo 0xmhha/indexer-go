@@ -60,7 +60,7 @@ func (m *mockSystemContractStorage) GetBlacklistedAddresses(ctx context.Context)
 	return m.blacklisted, nil
 }
 
-func (m *mockSystemContractStorage) GetProposals(ctx context.Context, contract common.Address, status sc.ProposalStatus, limit, offset int) ([]*sc.Proposal, error) {
+func (m *mockSystemContractStorage) GetProposals(ctx context.Context, filter sc.ProposalFilter, limit, offset int) ([]*sc.Proposal, error) {
 	if m.proposals != nil {
 		return m.proposals, nil
 	}

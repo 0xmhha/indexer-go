@@ -192,10 +192,10 @@ func (h *rpcHandler) getProposal(ctx context.Context, params json.RawMessage) (i
 // getProposals returns governance proposals with filtering
 func (h *rpcHandler) getProposals(ctx context.Context, params json.RawMessage) (interface{}, *jsonrpc.Error) {
 	var p struct {
-		Contract string `json:"contract"`
-		Status   string `json:"status,omitempty"`
-		Limit    int    `json:"limit,omitempty"`
-		Offset   int    `json:"offset,omitempty"`
+		Contract string  `json:"contract"`
+		Status   *string `json:"status,omitempty"` // nil selects every status
+		Limit    int     `json:"limit,omitempty"`
+		Offset   int     `json:"offset,omitempty"`
 	}
 
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -220,13 +220,19 @@ func (h *rpcHandler) getProposals(ctx context.Context, params json.RawMessage) (
 	}
 
 	contract := common.HexToAddress(p.Contract)
-	status := parseProposalStatus(p.Status)
+	// The contract is required, so this method never selects every contract.
+	filter := sc.ProposalFilter{Contract: &contract, Status: sc.ProposalStatusAll}
+	statusName := ""
+	if p.Status != nil {
+		statusName = *p.Status
+		filter.Status = parseProposalStatus(statusName)
+	}
 
-	proposals, err := reader.GetProposals(ctx, contract, status, p.Limit, p.Offset)
+	proposals, err := reader.GetProposals(ctx, filter, p.Limit, p.Offset)
 	if err != nil {
 		h.logger.Error("failed to get proposals",
 			zap.String("contract", p.Contract),
-			zap.String("status", p.Status),
+			zap.String("status", statusName),
 			zap.Error(err))
 		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get proposals", err.Error())
 	}
@@ -301,11 +307,11 @@ func (h *rpcHandler) getProposalVotes(ctx context.Context, params json.RawMessag
 // getMintEvents returns mint events with filtering
 func (h *rpcHandler) getMintEvents(ctx context.Context, params json.RawMessage) (interface{}, *jsonrpc.Error) {
 	var p struct {
-		FromBlock uint64 `json:"fromBlock,omitempty"`
-		ToBlock   uint64 `json:"toBlock,omitempty"`
-		Minter    string `json:"minter,omitempty"`
-		Limit     int    `json:"limit,omitempty"`
-		Offset    int    `json:"offset,omitempty"`
+		FromBlock uint64  `json:"fromBlock,omitempty"`
+		ToBlock   *uint64 `json:"toBlock,omitempty"` // nil reads up to the latest block
+		Minter    string  `json:"minter,omitempty"`
+		Limit     int     `json:"limit,omitempty"`
+		Offset    int     `json:"offset,omitempty"`
 	}
 
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -330,7 +336,7 @@ func (h *rpcHandler) getMintEvents(ctx context.Context, params json.RawMessage) 
 		minter = common.HexToAddress(p.Minter)
 	}
 
-	events, err := reader.GetMintEvents(ctx, p.FromBlock, p.ToBlock, minter, p.Limit, p.Offset)
+	events, err := reader.GetMintEvents(ctx, p.FromBlock, upperBlockBound(p.ToBlock), minter, p.Limit, p.Offset)
 	if err != nil {
 		h.logger.Error("failed to get mint events", zap.Error(err))
 		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get mint events", err.Error())
@@ -357,11 +363,11 @@ func (h *rpcHandler) getMintEvents(ctx context.Context, params json.RawMessage) 
 // getBurnEvents returns burn events with filtering
 func (h *rpcHandler) getBurnEvents(ctx context.Context, params json.RawMessage) (interface{}, *jsonrpc.Error) {
 	var p struct {
-		FromBlock uint64 `json:"fromBlock,omitempty"`
-		ToBlock   uint64 `json:"toBlock,omitempty"`
-		Burner    string `json:"burner,omitempty"`
-		Limit     int    `json:"limit,omitempty"`
-		Offset    int    `json:"offset,omitempty"`
+		FromBlock uint64  `json:"fromBlock,omitempty"`
+		ToBlock   *uint64 `json:"toBlock,omitempty"` // nil reads up to the latest block
+		Burner    string  `json:"burner,omitempty"`
+		Limit     int     `json:"limit,omitempty"`
+		Offset    int     `json:"offset,omitempty"`
 	}
 
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -386,7 +392,7 @@ func (h *rpcHandler) getBurnEvents(ctx context.Context, params json.RawMessage) 
 		burner = common.HexToAddress(p.Burner)
 	}
 
-	events, err := reader.GetBurnEvents(ctx, p.FromBlock, p.ToBlock, burner, p.Limit, p.Offset)
+	events, err := reader.GetBurnEvents(ctx, p.FromBlock, upperBlockBound(p.ToBlock), burner, p.Limit, p.Offset)
 	if err != nil {
 		h.logger.Error("failed to get burn events", zap.Error(err))
 		return nil, jsonrpc.NewError(jsonrpc.InternalError, "failed to get burn events", err.Error())

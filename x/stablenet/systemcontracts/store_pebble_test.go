@@ -645,7 +645,7 @@ func TestStore_GetProposals(t *testing.T) {
 	contract := common.HexToAddress("0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
 
 	t.Run("empty proposals", func(t *testing.T) {
-		proposals, err := pebbleStorage.GetProposals(ctx, contract, ProposalStatusAll, 100, 0)
+		proposals, err := pebbleStorage.GetProposals(ctx, ProposalFilter{Contract: &contract, Status: ProposalStatusAll}, 100, 0)
 		if err != nil {
 			t.Errorf("GetProposals() error = %v", err)
 		}
@@ -672,7 +672,7 @@ func TestStore_GetProposals_ClosedStorage(t *testing.T) {
 
 	ctx := context.Background()
 	contract := common.HexToAddress("0x1111111111111111111111111111111111111111")
-	_, err = pebbleStorage.GetProposals(ctx, contract, ProposalStatusAll, 100, 0)
+	_, err = pebbleStorage.GetProposals(ctx, ProposalFilter{Contract: &contract, Status: ProposalStatusAll}, 100, 0)
 	if err == nil {
 		t.Error("GetProposals() on closed storage should return error")
 	}

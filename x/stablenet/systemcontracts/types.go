@@ -223,6 +223,20 @@ type AuthorizedAccountEvent struct {
 	Timestamp   uint64
 }
 
+// ProposalFilter selects governance proposals.
+type ProposalFilter struct {
+	Contract *common.Address // nil selects every contract
+	Status   ProposalStatus  // ProposalStatusAll selects every status
+	Proposer *common.Address // nil selects every proposer
+}
+
+// matches reports whether proposal has the filter's status and proposer; the
+// contract is selected by the keys that are read.
+func (f ProposalFilter) matches(proposal *Proposal) bool {
+	return (f.Status == ProposalStatusAll || proposal.Status == f.Status) &&
+		(f.Proposer == nil || proposal.Proposer == *f.Proposer)
+}
+
 // SystemContractReader provides read-only access to system contract events
 type SystemContractReader interface {
 	// NativeCoinAdapter queries
@@ -252,7 +266,7 @@ type SystemContractReader interface {
 	GetAuthorizedAccounts(ctx context.Context) ([]common.Address, error)
 
 	// Generic governance queries
-	GetProposals(ctx context.Context, contract common.Address, status ProposalStatus, limit, offset int) ([]*Proposal, error)
+	GetProposals(ctx context.Context, filter ProposalFilter, limit, offset int) ([]*Proposal, error)
 	GetProposalById(ctx context.Context, contract common.Address, proposalId *big.Int) (*Proposal, error)
 	GetProposalVotes(ctx context.Context, contract common.Address, proposalId *big.Int) ([]*ProposalVote, error)
 	GetMemberHistory(ctx context.Context, contract common.Address) ([]*MemberChangeEvent, error)

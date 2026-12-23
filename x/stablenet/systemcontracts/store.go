@@ -866,8 +866,16 @@ func (s *Store) GetAuthorizedAccounts(ctx context.Context) ([]common.Address, er
 	return accounts, nil
 }
 
-// GetProposals returns proposals with optional status filter
-func (s *Store) GetProposals(ctx context.Context, contract common.Address, status ProposalStatus, limit, offset int) ([]*Proposal, error) {
+// GetProposals returns a page of the proposals filter selects; limit and
+// offset count matching proposals only.
+func (s *Store) GetProposals(ctx context.Context, filter ProposalFilter, limit, offset int) ([]*Proposal, error) {
+	// The status index is kept per contract and status, so a wider selection
+	// reads the proposals themselves.
+	if filter.Contract == nil || filter.Status == ProposalStatusAll {
+		return s.scanProposals(ctx, filter, limit, offset)
+	}
+	contract, status := *filter.Contract, filter.Status
+
 	keyPrefix := ProposalStatusIndexKeyPrefix(contract, uint8(status))
 	iter, err := s.db.NewCursor(ctx, keyPrefix, append(keyPrefix, 0xff))
 	if err != nil {
@@ -880,8 +888,9 @@ func (s *Store) GetProposals(ctx context.Context, contract common.Address, statu
 	skipped := 0
 
 	for iter.First(); iter.Valid(); iter.Next() {
-		// Skip offset items
-		if skipped < offset {
+		// Without a proposer filter every index entry is a match, so the
+		// offset is skipped without reading the proposals.
+		if filter.Proposer == nil && skipped < offset {
 			skipped++
 			continue
 		}
@@ -906,8 +915,58 @@ func (s *Store) GetProposals(ctx context.Context, contract common.Address, statu
 			continue // Skip if decode fails
 		}
 
+		if filter.Proposer != nil {
+			if !filter.matches(proposal) {
+				continue
+			}
+			if skipped < offset {
+				skipped++
+				continue
+			}
+		}
+
 		proposals = append(proposals, proposal)
 		count++
+	}
+
+	if err := iter.Error(); err != nil {
+		return nil, fmt.Errorf("iterator error: %w", err)
+	}
+
+	return proposals, nil
+}
+
+// scanProposals returns a page of the matching stored proposals, ordered by
+// contract and ID key.
+func (s *Store) scanProposals(ctx context.Context, filter ProposalFilter, limit, offset int) ([]*Proposal, error) {
+	keyPrefix := []byte(prefixSysProposal)
+	if filter.Contract != nil {
+		keyPrefix = ProposalKeyPrefix(*filter.Contract)
+	}
+	iter, err := s.db.NewCursor(ctx, keyPrefix, append(keyPrefix, 0xff))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create iterator: %w", err)
+	}
+	defer func() { _ = iter.Close() }()
+
+	var proposals []*Proposal
+	skipped := 0
+	for iter.First(); iter.Valid(); iter.Next() {
+		if limit > 0 && len(proposals) >= limit {
+			break
+		}
+		proposal, err := DecodeProposal(iter.Value())
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode proposal: %w", err)
+		}
+		if !filter.matches(proposal) {
+			continue
+		}
+		if skipped < offset {
+			skipped++
+			continue
+		}
+		proposals = append(proposals, proposal)
 	}
 
 	if err := iter.Error(); err != nil {

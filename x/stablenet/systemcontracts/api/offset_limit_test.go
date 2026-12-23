@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -25,9 +24,9 @@ type proposalReads struct {
 	reads atomic.Int32
 }
 
-func (m *proposalReads) GetProposals(ctx context.Context, c common.Address, s sc.ProposalStatus, limit, offset int) ([]*sc.Proposal, error) {
+func (m *proposalReads) GetProposals(ctx context.Context, f sc.ProposalFilter, limit, offset int) ([]*sc.Proposal, error) {
 	m.reads.Add(1)
-	return m.richMock.GetProposals(ctx, c, s, limit, offset)
+	return m.richMock.GetProposals(ctx, f, limit, offset)
 }
 
 // TestStablenetExtensionOffsetOverCap: the chain's own list queries and
