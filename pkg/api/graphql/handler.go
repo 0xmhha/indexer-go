@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	abiDecoder "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
@@ -48,6 +49,10 @@ type HandlerOptions struct {
 	// the explorer's modules: the indexer keeps only declared data
 	// (indexer.mode: declared, refactoring plan R6-1).
 	ExtensionsOnly bool
+	// ABIDecoder is shared with the other handlers of the same store, so that
+	// an ABI set or removed through them takes effect here. Whoever made it
+	// has loaded the stored ABIs. Nil gives the handler a decoder of its own.
+	ABIDecoder *abiDecoder.Decoder
 }
 
 // NewHandler creates a new GraphQL handler
@@ -59,6 +64,7 @@ func NewHandler(store port.QueryStore, logger *zap.Logger) (*Handler, error) {
 func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts *HandlerOptions) (*Handler, error) {
 	builder := NewSchemaBuilder(store, logger)
 	if opts != nil {
+		builder.schema.abiDecoder = opts.ABIDecoder
 		builder.schema.stream = opts.Stream
 		builder.schema.verification = opts.Verification
 		builder.schema.verificationTimeout = opts.VerificationTimeout
@@ -86,6 +92,12 @@ func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts *Hand
 		handler.limits = opts.Limits
 	}
 	return handler, nil
+}
+
+// ABIDecoder returns the decoder the handler decodes logs with, to be shared
+// with the other handlers of its store.
+func (h *Handler) ABIDecoder() *abiDecoder.Decoder {
+	return h.schema.abiDecoder
 }
 
 // ServeHTTP implements http.Handler.

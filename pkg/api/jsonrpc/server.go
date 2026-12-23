@@ -35,8 +35,13 @@ type Server struct {
 
 // NewServer creates a new JSON-RPC server
 func NewServer(store port.QueryStore, logger *zap.Logger) *Server {
+	return NewServerWithOptions(store, logger, Options{})
+}
+
+// NewServerWithOptions creates a new JSON-RPC server with options.
+func NewServerWithOptions(store port.QueryStore, logger *zap.Logger, opts Options) *Server {
 	return &Server{
-		handler: NewHandler(store, logger),
+		handler: NewHandlerWithOptions(store, logger, opts),
 		logger:  logger,
 	}
 }

@@ -2,7 +2,6 @@ package graphql
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	abiDecoder "github.com/0xmhha/indexer-go/internal/abi"
@@ -52,9 +51,8 @@ type SchemaBuilder struct {
 func NewSchemaBuilder(store port.QueryStore, logger *zap.Logger) *SchemaBuilder {
 	b := &SchemaBuilder{
 		schema: &Schema{
-			storage:    store,
-			logger:     logger,
-			abiDecoder: abiDecoder.NewDecoder(),
+			storage: store,
+			logger:  logger,
 		},
 		types:         newTypeRegistry(),
 		queries:       make(graphql.Fields),
@@ -83,10 +81,9 @@ func (b *SchemaBuilder) Build() (*Schema, error) {
 	b.applyExtensions()
 	b.types.built = true
 
-	// Load stored ABIs
-	if err := b.schema.loadStoredABIs(context.Background()); err != nil {
-		b.schema.logger.Warn("failed to load stored ABIs", zap.Error(err))
-		// Don't fail initialization, ABIs can be loaded later
+	// A shared decoder (HandlerOptions.ABIDecoder) arrives loaded.
+	if b.schema.abiDecoder == nil {
+		b.schema.abiDecoder = abiDecoder.NewStoredDecoder(context.Background(), b.schema.storage, b.schema.logger)
 	}
 
 	// Create query type
@@ -121,42 +118,4 @@ func NewSchema(store port.QueryStore, logger *zap.Logger) (*Schema, error) {
 // Schema returns the GraphQL schema
 func (s *Schema) Schema() graphql.Schema {
 	return s.schema
-}
-
-// loadStoredABIs loads all ABIs from storage into the decoder
-func (s *Schema) loadStoredABIs(ctx context.Context) error {
-	addresses, err := s.storage.ListABIs(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to list ABIs: %w", err)
-	}
-
-	loaded := 0
-	for _, addr := range addresses {
-		abiJSON, err := s.storage.GetABI(ctx, addr)
-		if err != nil {
-			s.logger.Warn("failed to get ABI",
-				zap.String("address", addr.Hex()),
-				zap.Error(err),
-			)
-			continue
-		}
-
-		// Load into decoder
-		if err := s.abiDecoder.LoadABI(addr, "", string(abiJSON)); err != nil {
-			s.logger.Warn("failed to load ABI into decoder",
-				zap.String("address", addr.Hex()),
-				zap.Error(err),
-			)
-			continue
-		}
-
-		loaded++
-	}
-
-	s.logger.Info("loaded ABIs from storage into GraphQL schema",
-		zap.Int("total", len(addresses)),
-		zap.Int("loaded", loaded),
-	)
-
-	return nil
 }

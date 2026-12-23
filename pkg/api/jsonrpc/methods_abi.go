@@ -45,7 +45,9 @@ func (h *Handler) setContractABI(ctx context.Context, params json.RawMessage) (i
 		return nil, NewError(InvalidParams, "invalid ABI", err.Error())
 	}
 
-	// Store ABI
+	defer h.abiDecoder.LockChanges()()
+
+	// Store ABI. A failed write leaves the decoder as it was.
 	if err := h.storage.SetABI(ctx, param.Address, []byte(param.ABI)); err != nil {
 		return nil, InternalFailure(ctx, h.logger, "failed to store ABI", err, zap.String("address", param.Address.Hex()))
 	}
@@ -154,7 +156,9 @@ func (h *Handler) deleteContractABI(ctx context.Context, params json.RawMessage)
 
 	address := p[0].Address
 
-	// Delete ABI from storage
+	defer h.abiDecoder.LockChanges()()
+
+	// Delete ABI from storage. A failed delete leaves the decoder as it was.
 	if err := h.storage.DeleteABI(ctx, address); err != nil {
 		return nil, InternalFailure(ctx, h.logger, "failed to delete ABI", err, zap.String("address", address.Hex()))
 	}
