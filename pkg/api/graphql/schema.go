@@ -26,6 +26,9 @@ type Schema struct {
 	verification        *verification.Service
 	verificationTimeout time.Duration
 	rpcProxy            *rpcproxy.Proxy
+	// The fields that ask the node (node_split.go).
+	nodeQueries   map[string]bool
+	nodeSubfields map[string]map[string]bool
 
 	// Notification service
 	notificationService notifications.Service

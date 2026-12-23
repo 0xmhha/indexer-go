@@ -58,15 +58,12 @@ func selectedReadOperation(doc *ast.Document, name string) bool {
 	return selected != nil && selected.Operation == "query"
 }
 func (h *Handler) executeParsed(ctx context.Context, schema graphql.Schema, doc *ast.Document, name string, args map[string]interface{}) *graphql.Result {
-	var result *graphql.Result
-	execute := func(ctx context.Context) error {
+	execute := func(ctx context.Context, doc *ast.Document) *graphql.Result {
 		ctx = h.schema.withLoaders(ctx) // inside the snapshot the loaders read
-		result = graphql.Execute(graphql.ExecuteParams{Schema: schema, Root: (map[string]interface{})(nil), AST: doc, OperationName: name, Args: args, Context: ctx})
-		return nil
+		return graphql.Execute(graphql.ExecuteParams{Schema: schema, Root: (map[string]interface{})(nil), AST: doc, OperationName: name, Args: args, Context: ctx})
 	}
 	if !selectedReadOperation(doc, name) {
-		_ = execute(ctx)
-		return h.publicErrors(result)
+		return h.publicErrors(execute(ctx, doc))
 	}
 	limit := h.limits.MaxExecutionTime
 	if limit > 0 {
@@ -74,7 +71,20 @@ func (h *Handler) executeParsed(ctx context.Context, schema graphql.Schema, doc 
 		ctx, cancel = context.WithTimeoutCause(ctx, limit, errExecutionTimeLimit)
 		defer cancel()
 	}
-	err := port.WithQuerySnapshot(ctx, h.schema.storage, execute)
+	var split *nodeSplit
+	if h.FreshSnapshotRequired() {
+		split = h.schema.splitNodeFields(doc, name)
+	}
+	var result *graphql.Result
+	var err error
+	if split != nil {
+		result, err = h.executeSplit(ctx, split, execute)
+	} else {
+		err = port.WithQuerySnapshot(ctx, h.schema.storage, func(ctx context.Context) error {
+			result = execute(ctx, doc)
+			return nil
+		})
+	}
 	// Whatever the execution answered once the limit ended it is discarded:
 	// a resolver may leave out what it could not read without an error.
 	if errors.Is(context.Cause(ctx), errExecutionTimeLimit) {

@@ -8,6 +8,7 @@ import (
 func (b *SchemaBuilder) WithAddressIndexingQueries() *SchemaBuilder {
 	s := b.schema
 
+	s.markNodeSubfields("addressOverview", "isContract", "currentBalance", "nonce") // resolveDeferrable
 	b.queries["addressOverview"] = &graphql.Field{
 		Type: graphql.NewNonNull(b.types.addressOverviewType),
 		Args: graphql.FieldConfigArgument{

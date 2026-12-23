@@ -142,15 +142,16 @@
 
 ## P6-11 스냅샷과 외부 RPC 분리
 
-- [ ] 선행: P6-10이 `addressOverview`를 필드로 분해했다.
-- [ ] RED: 실행 모드에서 `rpcProxy`를 500ms 지연시키는 동안 활성 `WithQuerySnapshot` 수가 0이 아니다.
-- [ ] 해석기에 "외부 RPC 필요" 표시를 단다. 표시가 없으면 순수 DB.
-- [ ] `executeParsed`가 최상위 필드를 분류해 DB 부분은 짧은 스냅샷에서, RPC 부분은 밖에서 실행한다.
-- [ ] 결과를 한 응답으로 합친다. 필드 순서와 오류 위치(`path`)가 현행과 같다.
-- [ ] DB 부분의 높이를 `extensions.snapshot.height`에 쓴다.
-- [ ] RPC 부분도 `rpcproxy`의 캐시, 서킷브레이커, RPC5 예산을 거친다.
-- [ ] 비실행 모드의 동작이 같다(스냅샷이 없는 경로).
-- [ ] 변이는 스냅샷을 쓰지 않는다는 기존 규칙(`selectedReadOperation`)이 그대로다.
+- [x] 선행: P6-10이 `addressOverview`를 필드로 분해했다.
+- [x] RED: 실행 모드에서 `rpcProxy`를 500ms 지연시키는 동안 활성 `WithQuerySnapshot` 수가 0이 아니다.
+- [x] 바꿔서 함: 500ms 지연 대신, 요청을 받은 가짜 노드가 열린 snapshot 수를 세고 PostgreSQL 시험은 노드 응답을 붙잡아 둔다(`progress-11.md`).
+- [x] 해석기에 "외부 RPC 필요" 표시를 단다. 표시가 없으면 순수 DB.
+- [x] `executeParsed`가 최상위 필드를 분류해 DB 부분은 짧은 스냅샷에서, RPC 부분은 밖에서 실행한다.
+- [x] 결과를 한 응답으로 합친다. 필드 순서와 오류 위치(`path`)가 현행과 같다.
+- [x] DB 부분의 높이를 `extensions.snapshot.height`에 쓴다.
+- [x] RPC 부분도 `rpcproxy`의 캐시, 서킷브레이커, RPC5 예산을 거친다.
+- [x] 비실행 모드의 동작이 같다(스냅샷이 없는 경로).
+- [x] 변이는 스냅샷을 쓰지 않는다는 기존 규칙(`selectedReadOperation`)이 그대로다.
 
 ## P6-12 `ContractVerifier` 연결
 
