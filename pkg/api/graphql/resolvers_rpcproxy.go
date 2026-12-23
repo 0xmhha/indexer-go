@@ -66,7 +66,7 @@ func (s *Schema) resolveContractCall(p graphql.ResolveParams) (interface{}, erro
 		s.logger.Error("contract call failed",
 			zap.Any("address", p.Args["address"]),
 			zap.String("method", methodName),
-			zap.Error(err))
+			zap.Error(rpcproxy.LogError(err)))
 		return nil, err
 	}
 
@@ -108,7 +108,7 @@ func (s *Schema) resolveTransactionStatus(p graphql.ResolveParams) (interface{},
 	if err != nil {
 		s.logger.Error("get transaction status failed",
 			zap.String("txHash", txHashStr),
-			zap.Error(err))
+			zap.Error(rpcproxy.LogError(err)))
 		return nil, err
 	}
 
@@ -156,7 +156,7 @@ func (s *Schema) resolveInternalTransactionsRPC(p graphql.ResolveParams) (interf
 	if err != nil {
 		s.logger.Error("get internal transactions failed",
 			zap.String("txHash", txHashStr),
-			zap.Error(err))
+			zap.Error(rpcproxy.LogError(err)))
 		return nil, err
 	}
 
@@ -242,7 +242,7 @@ func (s *Schema) resolveLiveBalance(p graphql.ResolveParams) (interface{}, error
 	if err != nil {
 		s.logger.Error("get live balance failed",
 			zap.String("address", addressStr),
-			zap.Error(err))
+			zap.Error(rpcproxy.LogError(err)))
 		return nil, fmt.Errorf("failed to get live balance: %w", err)
 	}
 

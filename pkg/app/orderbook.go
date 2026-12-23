@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/features/dex/orderbook"
+	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/token"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 )
@@ -30,7 +33,7 @@ func (a *App) initOrderBook(ctx context.Context) error {
 	}
 	var caller feature.ContractReader
 	if a.client != nil {
-		caller = token.NewEthClientAdapter(a.client.EthClient())
+		caller = publicCaller{reader: token.NewEthClientAdapter(a.client.EthClient()), logger: a.logger}
 	}
 	svc, err := orderbook.NewService(store, caller, st, a.logger)
 	if err != nil {
@@ -50,6 +53,29 @@ func (a *App) initOrderBook(ctx context.Context) error {
 	a.orderBook = svc
 	a.logger.Info("DEX order books started", zap.Int("markets", len(svc.Books())))
 	return nil
+}
+
+// publicCaller reads the node for the order books, whose reconciliation
+// errors are served by the API.
+type publicCaller struct {
+	reader feature.ContractReader
+	logger *zap.Logger
+}
+
+// CallContract returns the node's answer, or its error as a client may see it.
+func (c publicCaller) CallContract(ctx context.Context, call ethereum.CallMsg, blockNumber interface{}) ([]byte, error) {
+	out, err := c.reader.CallContract(ctx, call, blockNumber)
+	public := rpcproxy.PublicError(err)
+	if public != err {
+		c.logger.Debug("Order book node call failed", zap.Error(rpcproxy.LogError(public)))
+	}
+	return out, public
+}
+
+// CodeAt returns the node's answer, or its error as a client may see it.
+func (c publicCaller) CodeAt(ctx context.Context, contract common.Address, blockNumber interface{}) ([]byte, error) {
+	out, err := c.reader.CodeAt(ctx, contract, blockNumber)
+	return out, rpcproxy.PublicError(err)
 }
 
 // closeOrderBook stops the order books.

@@ -188,7 +188,7 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
-			return nil, 0, fmt.Errorf("contract call failed: %w", err)
+			return nil, 0, fmt.Errorf("contract call failed: %w", PublicError(err))
 		}
 
 		p.circuitBreaker.RecordSuccess()
@@ -256,7 +256,7 @@ func (p *Proxy) GetTransactionStatus(ctx context.Context, txHash common.Hash) (*
 		}
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
-			return nil, 0, fmt.Errorf("failed to get transaction: %w", err)
+			return nil, 0, fmt.Errorf("failed to get transaction: %w", PublicError(err))
 		}
 
 		p.circuitBreaker.RecordSuccess()
@@ -339,7 +339,7 @@ func (p *Proxy) GetBalance(ctx context.Context, req *BalanceRequest) (*BalanceRe
 		value, err := p.ethClient.BalanceAt(ctx, req.Address, req.BlockNumber)
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
-			return nil, 0, fmt.Errorf("failed to get balance: %w", err)
+			return nil, 0, fmt.Errorf("failed to get balance: %w", PublicError(err))
 		}
 
 		p.circuitBreaker.RecordSuccess()
@@ -372,7 +372,7 @@ func (p *Proxy) GetNonce(ctx context.Context, req *NonceRequest) (*NonceResponse
 		value, err := p.ethClient.NonceAt(ctx, req.Address, req.BlockNumber)
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
-			return nil, 0, fmt.Errorf("failed to get nonce: %w", err)
+			return nil, 0, fmt.Errorf("failed to get nonce: %w", PublicError(err))
 		}
 
 		p.circuitBreaker.RecordSuccess()
@@ -405,7 +405,7 @@ func (p *Proxy) GetCode(ctx context.Context, req *CodeRequest) (*CodeResponse, e
 		value, err := p.ethClient.CodeAt(ctx, req.Address, req.BlockNumber)
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
-			return nil, 0, fmt.Errorf("failed to get code: %w", err)
+			return nil, 0, fmt.Errorf("failed to get code: %w", PublicError(err))
 		}
 
 		p.circuitBreaker.RecordSuccess()
@@ -457,7 +457,7 @@ func (p *Proxy) Call(ctx context.Context, msg ethereum.CallMsg, block *big.Int) 
 			var answered rpc.Error
 			if !errors.As(err, &answered) {
 				p.circuitBreaker.RecordFailure()
-				return nil, 0, fmt.Errorf("contract call failed: %w", err)
+				return nil, 0, fmt.Errorf("contract call failed: %w", PublicError(err))
 			}
 			p.circuitBreaker.RecordSuccess()
 			return &callAnswer{err: err}, ttl, nil
@@ -489,7 +489,7 @@ func (p *Proxy) GetInternalTransactions(ctx context.Context, txHash common.Hash)
 
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
-			return nil, 0, fmt.Errorf("failed to trace transaction: %w", err)
+			return nil, 0, fmt.Errorf("failed to trace transaction: %w", PublicError(err))
 		}
 
 		p.circuitBreaker.RecordSuccess()
