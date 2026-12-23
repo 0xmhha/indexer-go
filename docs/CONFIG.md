@@ -209,6 +209,7 @@ api:
   #   쿼리(깊이 13)와, indexer-frontend 쿼리 중 가장 비싼 것을 100행 페이지로 물었을 때의
   #   복잡도(약 2,200)를 받아들인다. 페이지 안에 다시 페이지를 묻는 쿼리
   #   (blocks 100개마다 트랜잭션 100개 등)는 거절된다.
+  # - /graphql 본문 1 MiB: 넘으면 HTTP 413, extensions.code: REQUEST_TOO_LARGE.
 
   # 구독 엔진(refactoring plan R3-3): 이벤트 버스에는 엔진 하나만 구독하고, 엔진이
   # 구독 종류(newBlock, logs 등)마다 이벤트를 한 번 직렬화해 조건이 맞는 연결에 같은

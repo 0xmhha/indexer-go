@@ -33,7 +33,12 @@ const maxListMultiplier = 1000
 // for 100 blocks with 3 fields each costs 1 + 100 * 3 = 301. variables
 // gives the values of page sizes passed as variables.
 func QueryCost(doc *ast.Document, variables map[string]interface{}) (depth, complexity int) {
-	c := costWalker{fragments: map[string]*ast.FragmentDefinition{}, active: map[string]bool{}, variables: variables}
+	c := costWalker{
+		fragments: map[string]*ast.FragmentDefinition{},
+		active:    map[string]bool{},
+		memo:      map[string]fragmentCost{},
+		variables: variables,
+	}
 	for _, def := range doc.Definitions {
 		if f, ok := def.(*ast.FragmentDefinition); ok && f.Name != nil {
 			c.fragments[f.Name.Value] = f
@@ -48,9 +53,16 @@ func QueryCost(doc *ast.Document, variables map[string]interface{}) (depth, comp
 	return depth, complexity
 }
 
+// fragmentCost is the cost of one fragment's selections. It does not depend
+// on where the fragment is spread: the page multiplier of the enclosing field
+// is applied by the caller.
+type fragmentCost struct{ depth, complexity int }
+
 type costWalker struct {
 	fragments map[string]*ast.FragmentDefinition
-	active    map[string]bool // fragments being expanded (cycles are left to validation)
+	active    map[string]bool         // fragments being expanded
+	memo      map[string]fragmentCost // finished fragments, so a shared fragment is walked once
+	cyclic    bool                    // a cycle was met; validation refuses the document
 	variables map[string]interface{}
 }
 
@@ -70,12 +82,26 @@ func (c *costWalker) selections(set *ast.SelectionSet) (depth, complexity int) {
 		case *ast.FragmentSpread:
 			name := s.Name.Value
 			f, ok := c.fragments[name]
-			if !ok || c.active[name] {
+			if !ok || c.cyclic {
 				continue
+			}
+			if c.active[name] {
+				// Cycles are left to validation. Stop expanding, so that a
+				// cyclic document is walked once too.
+				c.cyclic = true
+				continue
+			}
+			if m, done := c.memo[name]; done {
+				d, n = m.depth, m.complexity
+				break
 			}
 			c.active[name] = true
 			d, n = c.selections(f.SelectionSet)
 			delete(c.active, name)
+			if !c.cyclic {
+				// A result cut short by a cycle is not the fragment's cost.
+				c.memo[name] = fragmentCost{d, n}
+			}
 		}
 		depth = max(depth, d)
 		complexity = saturatingAdd(complexity, n)
