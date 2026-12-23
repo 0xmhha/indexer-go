@@ -36,7 +36,7 @@ func initTypes() {
 	// ========== WBFT Consensus Types ==========
 
 	// WBFTAggregatedSeal type
-	wbftAggregatedSealType = gql.NewObject(gql.ObjectConfig{
+	wbftAggregatedSealType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "WBFTAggregatedSeal",
 		Fields: gql.Fields{
 			"sealers": &gql.Field{
@@ -49,7 +49,7 @@ func initTypes() {
 	})
 
 	// Candidate type
-	candidateType = gql.NewObject(gql.ObjectConfig{
+	candidateType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "Candidate",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -62,7 +62,7 @@ func initTypes() {
 	})
 
 	// EpochInfo type
-	epochInfoType = gql.NewObject(gql.ObjectConfig{
+	epochInfoType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "EpochInfo",
 		Fields: gql.Fields{
 			"epochNumber": &gql.Field{
@@ -100,7 +100,7 @@ func initTypes() {
 	})
 
 	// WBFTBlockExtra type
-	wbftBlockExtraType = gql.NewObject(gql.ObjectConfig{
+	wbftBlockExtraType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "WBFTBlockExtra",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -143,7 +143,7 @@ func initTypes() {
 	})
 
 	// ValidatorSigningStats type
-	validatorSigningStatsType = gql.NewObject(gql.ObjectConfig{
+	validatorSigningStatsType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorSigningStats",
 		Fields: gql.Fields{
 			"validatorAddress": &gql.Field{
@@ -189,7 +189,7 @@ func initTypes() {
 	})
 
 	// ValidatorSigningActivity type
-	validatorSigningActivityType = gql.NewObject(gql.ObjectConfig{
+	validatorSigningActivityType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorSigningActivity",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -220,7 +220,7 @@ func initTypes() {
 	})
 
 	// BlockSigners type
-	blockSignersType = gql.NewObject(gql.ObjectConfig{
+	blockSignersType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "BlockSigners",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -236,7 +236,7 @@ func initTypes() {
 	})
 
 	// ValidatorSigningStatsConnection type
-	validatorSigningStatsConnectionType = gql.NewObject(gql.ObjectConfig{
+	validatorSigningStatsConnectionType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorSigningStatsConnection",
 		Fields: gql.Fields{
 			"nodes": &gql.Field{
@@ -252,7 +252,7 @@ func initTypes() {
 	})
 
 	// ValidatorSigningActivityConnection type
-	validatorSigningActivityConnectionType = gql.NewObject(gql.ObjectConfig{
+	validatorSigningActivityConnectionType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorSigningActivityConnection",
 		Fields: gql.Fields{
 			"nodes": &gql.Field{
@@ -268,7 +268,7 @@ func initTypes() {
 	})
 
 	// EpochSummary type (lightweight epoch data for list queries)
-	epochSummaryType = gql.NewObject(gql.ObjectConfig{
+	epochSummaryType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "EpochSummary",
 		Fields: gql.Fields{
 			"epochNumber": &gql.Field{
@@ -290,7 +290,7 @@ func initTypes() {
 	})
 
 	// EpochSummaryConnection type
-	epochSummaryConnectionType = gql.NewObject(gql.ObjectConfig{
+	epochSummaryConnectionType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "EpochSummaryConnection",
 		Fields: gql.Fields{
 			"nodes": &gql.Field{
@@ -308,7 +308,7 @@ func initTypes() {
 	// ========== Enhanced Consensus Types ==========
 
 	// ValidatorInfoEnhanced type (for EpochData)
-	validatorInfoEnhancedType = gql.NewObject(gql.ObjectConfig{
+	validatorInfoEnhancedType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorInfoDetailed",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -324,7 +324,7 @@ func initTypes() {
 	})
 
 	// CandidateInfo type
-	candidateInfoType = gql.NewObject(gql.ObjectConfig{
+	candidateInfoType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "CandidateInfo",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -337,7 +337,7 @@ func initTypes() {
 	})
 
 	// EpochData type (enhanced)
-	epochDataType = gql.NewObject(gql.ObjectConfig{
+	epochDataType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "EpochData",
 		Fields: gql.Fields{
 			"epochNumber": &gql.Field{
@@ -359,7 +359,7 @@ func initTypes() {
 	})
 
 	// ConsensusData type
-	consensusDataType = gql.NewObject(gql.ObjectConfig{
+	consensusDataType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ConsensusData",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -429,7 +429,7 @@ func initTypes() {
 	})
 
 	// BlockParticipation type
-	blockParticipationType = gql.NewObject(gql.ObjectConfig{
+	blockParticipationType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "BlockParticipation",
 		Fields: gql.Fields{
 			"blockNumber": &gql.Field{
@@ -451,7 +451,7 @@ func initTypes() {
 	})
 
 	// ValidatorParticipation type
-	validatorParticipationType = gql.NewObject(gql.ObjectConfig{
+	validatorParticipationType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorParticipation",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -485,7 +485,7 @@ func initTypes() {
 	})
 
 	// ValidatorStats type (enhanced)
-	validatorStatsType = gql.NewObject(gql.ObjectConfig{
+	validatorStatsType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ValidatorStats",
 		Fields: gql.Fields{
 			"address": &gql.Field{
@@ -527,7 +527,7 @@ func initTypes() {
 	// ========== Consensus Subscription Types ==========
 
 	// ConsensusBlockSub type - for consensusBlock subscription
-	consensusBlockSubType = gql.NewObject(gql.ObjectConfig{
+	consensusBlockSubType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "ConsensusBlockSub",
 		Description: "Real-time consensus block data from subscription",
 		Fields: gql.Fields{
@@ -595,7 +595,7 @@ func initTypes() {
 	})
 
 	// ConsensusForkSub type - for consensusFork subscription
-	consensusForkSubType = gql.NewObject(gql.ObjectConfig{
+	consensusForkSubType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "ConsensusForkSub",
 		Description: "Chain fork detection event from subscription",
 		Fields: gql.Fields{
@@ -651,7 +651,7 @@ func initTypes() {
 	})
 
 	// ConsensusValidatorChangeSub type - for consensusValidatorChange subscription
-	consensusValidatorChangeSubType = gql.NewObject(gql.ObjectConfig{
+	consensusValidatorChangeSubType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "ConsensusValidatorChangeSub",
 		Description: "Validator set change event from subscription",
 		Fields: gql.Fields{
@@ -707,7 +707,7 @@ func initTypes() {
 	})
 
 	// ConsensusErrorSub type - for consensusError subscription
-	consensusErrorSubType = gql.NewObject(gql.ObjectConfig{
+	consensusErrorSubType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "ConsensusErrorSub",
 		Description: "Consensus error or anomaly event from subscription",
 		Fields: gql.Fields{

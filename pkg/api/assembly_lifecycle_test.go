@@ -104,7 +104,7 @@ func TestAssemblyChainRestart(t *testing.T) {
 }
 
 // TestAssemblyChainReservationFails: a chain whose reader cannot be reserved
-// answers 503 and is tried again on the next request.
+// answers 503 and is tried again once the failure is no longer kept.
 func TestAssemblyChainReservationFails(t *testing.T) {
 	store := &asmReserving{}
 	store.fail.Store(true)
@@ -113,6 +113,8 @@ func TestAssemblyChainReservationFails(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.JSONEq(t, `{"error":"chain is not running"}`, w.Body.String())
 	store.fail.Store(false)
+	later := time.Now().Add(chainBuildRetryAfter)
+	s.chainRoutes.now = func() time.Time { return later }
 	assert.Equal(t, http.StatusOK, asmDo(s, http.MethodGet, "/chains/a/playground", "").Code)
 	assert.EqualValues(t, 1, store.reserved.Load())
 }

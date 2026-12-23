@@ -19,14 +19,14 @@ import (
 func init() { graphql.RegisterExtension("records", register) }
 
 var (
-	fieldType = gql.NewObject(gql.ObjectConfig{
+	fieldType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "RecordField",
 		Fields: gql.Fields{
 			"name":  {Type: gql.NewNonNull(gql.String)},
 			"value": {Type: gql.NewNonNull(gql.String), Description: "Addresses and bytes as lower-case 0x hex, integers in decimal"},
 		},
 	})
-	recordType = gql.NewObject(gql.ObjectConfig{
+	recordType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "Record",
 		Description: "A log of a declared table (features.records)",
 		Fields: gql.Fields{
@@ -52,14 +52,14 @@ var (
 			},
 		},
 	})
-	recordConnection = gql.NewObject(gql.ObjectConfig{
+	recordConnection = graphql.SharedObject(gql.ObjectConfig{
 		Name: "RecordConnection",
 		Fields: gql.Fields{
 			"nodes":    {Type: gql.NewNonNull(gql.NewList(gql.NewNonNull(recordType)))},
 			"pageInfo": {Type: gql.NewNonNull(graphql.PageInfoType())},
 		},
 	})
-	whereType = gql.NewInputObject(gql.InputObjectConfig{
+	whereType = graphql.SharedInput(gql.InputObjectConfig{
 		Name:        "RecordFieldInput",
 		Description: "A field's value; the fields given must be one of the table's declared keys",
 		Fields: gql.InputObjectConfigFieldMap{

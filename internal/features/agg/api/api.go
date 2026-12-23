@@ -24,7 +24,7 @@ import (
 func init() { graphql.RegisterExtension("agg", register) }
 
 var (
-	candleType = gql.NewObject(gql.ObjectConfig{
+	candleType = graphql.SharedObject(gql.ObjectConfig{
 		Name:        "DexCandle",
 		Description: "OHLCV of a market's trades whose block time is in [start, start + interval); prices are quote per base times 1e18",
 		Fields: gql.Fields{
@@ -39,7 +39,7 @@ var (
 			"trades":      {Type: gql.NewNonNull(graphql.BigIntType)},
 		},
 	})
-	chainActivityType = gql.NewObject(gql.ObjectConfig{
+	chainActivityType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "ChainActivity",
 		Fields: gql.Fields{
 			"start":        {Type: gql.NewNonNull(graphql.BigIntType), Description: "Unix seconds (UTC day, ISO week from Monday, or month)"},
@@ -52,7 +52,7 @@ var (
 			"lastBlock":    {Type: gql.NewNonNull(graphql.BigIntType)},
 		},
 	})
-	dexVolumeType = gql.NewObject(gql.ObjectConfig{
+	dexVolumeType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "DexVolume",
 		Fields: gql.Fields{
 			"start":       {Type: gql.NewNonNull(graphql.BigIntType)},
@@ -62,7 +62,7 @@ var (
 			"quoteVolume": {Type: gql.NewNonNull(graphql.BigIntType), Description: "Raw units"},
 		},
 	})
-	tokenVolumeType = gql.NewObject(gql.ObjectConfig{
+	tokenVolumeType = graphql.SharedObject(gql.ObjectConfig{
 		Name: "TokenTransferVolume",
 		Fields: gql.Fields{
 			"start":     {Type: gql.NewNonNull(graphql.BigIntType)},
@@ -74,7 +74,7 @@ var (
 )
 
 func connection(name string, node *gql.Object) *gql.Object {
-	return gql.NewObject(gql.ObjectConfig{
+	return graphql.SharedObject(gql.ObjectConfig{
 		Name: name,
 		Fields: gql.Fields{
 			"nodes":    {Type: gql.NewNonNull(gql.NewList(gql.NewNonNull(node)))},
