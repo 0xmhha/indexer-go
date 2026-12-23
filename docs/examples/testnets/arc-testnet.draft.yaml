@@ -55,7 +55,6 @@ api:
   enable_graphql: true
   enable_jsonrpc: true
   enable_rest: true
-  enable_websocket: true
   enable_websocket_keepalive: true
   subscription_engine: true
   enable_cors: false

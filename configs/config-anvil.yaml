@@ -36,7 +36,6 @@ api:
   port: 8080
   enable_graphql: true
   enable_jsonrpc: true
-  enable_websocket: true
   enable_cors: true
   allowed_origins:
     - "*"

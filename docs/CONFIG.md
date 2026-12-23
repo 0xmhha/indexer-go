@@ -150,8 +150,7 @@ api:
   port: 8080
   enable_graphql: true
   enable_jsonrpc: true
-  enable_websocket: true
-  enable_websocket_keepalive: false     # WebSocket keepalive 활성화
+  enable_websocket_keepalive: false     # GraphQL 구독 WebSocket의 keepalive
   enable_rest: true                     # 자주 폴링하는 경로의 REST API (/v1, multi-chain은 /chains/<id>/v1)
   enable_cors: true
   allowed_origins:
@@ -229,7 +228,7 @@ api:
   #     거절하는 방식과 같다. 브라우저의 WebSocket은 상태 코드를 알려 주지 않아 비정상
   #     종료(1006)로 보인다. 연결이 끝나면 자리가 돌아온다.
   #     keepalive를 끈 상태에서 소리 없이 사라진 연결은 TCP keepalive가
-  #     알아챌 때까지 자리를 차지한다. /v1/subscriptions/stream과 /ws는 세지 않는다.
+  #     알아챌 때까지 자리를 차지한다. /v1/subscriptions/stream은 세지 않는다.
   #     클라이언트를 구분하지 않는 전체 상한이다. 공개 서버에서는 앞단 프록시로 주소마다의
   #     연결 수도 함께 제한한다.
   #   - max_subscriptions_per_connection: 연결 하나에서 동시에 도는 구독 수다. 넘는
@@ -330,6 +329,8 @@ api:
   # RESUME_UNSUPPORTED 오류가 오고 streamSequence는 null이다.
 
 ```
+
+`api.enable_websocket`(`--websocket`, `INDEXER_API_WEBSOCKET`)은 제거한 `/ws` hub의 설정이다. 한 릴리스 동안만 읽고 아무 일도 하지 않으며 기본값은 `false`다. `true`면 시작할 때 경고한다. 켜진 API가 이 설정뿐이면 설정 오류로 시작하지 않는다. 구독은 GraphQL의 `/graphql/ws`를 쓴다.
 
 PostgreSQL의 `max_conns`는 Store 전체 pool 상한이며 멀티체인은 체인별,
 추가 프로세스는 별도 예산이다. 운영 초안/native execution의 pool4·part2·API1을
@@ -763,7 +764,6 @@ INDEXER_API_HOST=localhost
 INDEXER_API_PORT=8080
 INDEXER_API_GRAPHQL=true
 INDEXER_API_JSONRPC=true
-INDEXER_API_WEBSOCKET=true
 INDEXER_API_REST=true
 INDEXER_API_CORS_ALLOWED_ORIGINS=https://explorer.example.com
 INDEXER_API_TRUSTED_PROXIES=10.0.0.0/8,127.0.0.1
@@ -808,7 +808,6 @@ api:
   port: 8080
   enable_graphql: true
   enable_jsonrpc: true
-  enable_websocket: true
   enable_cors: true
   allowed_origins: ["*"]
 ```
@@ -833,7 +832,6 @@ api:
   port: 8080
   enable_graphql: true
   enable_jsonrpc: true
-  enable_websocket: true
   enable_cors: true
   allowed_origins:
     - "https://explorer.example.com"

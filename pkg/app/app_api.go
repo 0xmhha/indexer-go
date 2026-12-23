@@ -72,12 +72,10 @@ func (a *App) initAPIServer() error {
 		MaxHeaderBytes:             constants.DefaultMaxHeaderBytes,
 		EnableGraphQL:              a.config.API.EnableGraphQL,
 		EnableJSONRPC:              a.config.API.EnableJSONRPC,
-		EnableWebSocket:            a.config.API.EnableWebSocket,
 		EnableREST:                 a.config.API.EnableREST,
 		GraphQLPath:                constants.DefaultGraphQLPath,
 		GraphQLPlaygroundPath:      constants.DefaultGraphQLPlaygroundPath,
 		JSONRPCPath:                constants.DefaultJSONRPCPath,
-		WebSocketPath:              constants.DefaultWebSocketPath,
 		ShutdownTimeout:            constants.DefaultShutdownTimeout,
 	}
 	apiConfig.EnableWebSocketKeepAlive = a.config.API.EnableWebSocketKeepAlive
@@ -85,7 +83,7 @@ func (a *App) initAPIServer() error {
 		// API processes serve the API (R4-1); this one serves health and
 		// metrics.
 		apiConfig.HealthOnly = true
-		apiConfig.EnableGraphQL, apiConfig.EnableJSONRPC, apiConfig.EnableWebSocket = false, false, false
+		apiConfig.EnableGraphQL, apiConfig.EnableJSONRPC = false, false
 		apiConfig.EnableREST = false
 	}
 	apiConfig.EnableAPIKeyAuth = a.config.API.EnableKeyAuth
@@ -141,7 +139,6 @@ func (a *App) initAPIServer() error {
 		zap.String("address", apiConfig.Address()),
 		zap.Bool("graphql", apiConfig.EnableGraphQL),
 		zap.Bool("jsonrpc", apiConfig.EnableJSONRPC),
-		zap.Bool("websocket", apiConfig.EnableWebSocket),
 		zap.Bool("rpc_proxy", a.rpcProxy != nil),
 		zap.Bool("notifications", a.notificationService != nil),
 		zap.Bool("verifier", a.contractVerifier != nil),

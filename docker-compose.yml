@@ -82,7 +82,7 @@ services:
       INDEXER_API_PORT: ${INDEXER_API_PORT:-8080}
       INDEXER_API_GRAPHQL: ${INDEXER_API_GRAPHQL:-true}
       INDEXER_API_JSONRPC: ${INDEXER_API_JSONRPC:-true}
-      INDEXER_API_WEBSOCKET: ${INDEXER_API_WEBSOCKET:-true}
+      INDEXER_API_WEBSOCKET: ${INDEXER_API_WEBSOCKET:-false}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]

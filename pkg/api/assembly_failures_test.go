@@ -142,9 +142,9 @@ func TestStoppedServerBuildsNoChainHandlers(t *testing.T) {
 }
 
 // TestServerStopTwice: Stop can be called again, also while another Stop
-// runs, with the event hub on.
+// runs.
 func TestServerStopTwice(t *testing.T) {
-	cfg := asmConfig(func(c *Config) { c.EnableWebSocket, c.EnableRateLimit = true, true })
+	cfg := asmConfig(func(c *Config) { c.EnableRateLimit = true })
 	const callers = 4
 	for name, multi := range map[string]bool{"single": false, "multi": true} {
 		baseline := goleak.IgnoreCurrent()

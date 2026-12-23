@@ -7,12 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
-	"sync"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/api/etherscan"
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
-	"github.com/0xmhha/indexer-go/internal/api/websocket"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/verification"
@@ -34,7 +32,6 @@ type Server struct {
 	eventBus *events.EventBus
 	router   *chi.Mux
 	server   *http.Server
-	wsServer *websocket.Server
 	// subLimit counts the subscription connections of every GraphQL
 	// subscription server: the root's and each chain's.
 	subLimit *graphql.ConnectionLimit
@@ -58,9 +55,6 @@ type Server struct {
 	chainRoutes *chainRoutes
 	queryReader port.QueryReaderLease
 	etherscan   *etherscan.Handler
-
-	// stopHub makes the event hub, which cannot be stopped twice, stop once.
-	stopHub sync.Once
 }
 
 // ServerOptions contains optional configuration for the API server
@@ -293,16 +287,6 @@ func (s *Server) setupMiddleware() {
 
 // setupRoutes configures the API routes
 func (s *Server) setupRoutes() {
-	// WebSocket endpoints - registered directly without timeout/compress
-	if s.config.EnableWebSocket {
-		s.logger.Info("WebSocket API enabled", zap.String("path", s.config.WebSocketPath))
-
-		// Create WebSocket server
-		s.wsServer = websocket.NewServer(s.logger)
-		s.wsServer.SetCheckOrigin(s.origins.CheckWebSocketOrigin)
-		s.router.Get(s.config.WebSocketPath, s.wsServer.ServeHTTP)
-	}
-
 	// Health check endpoint
 	s.router.Get("/health", s.handleHealth)
 
@@ -429,7 +413,6 @@ func (s *Server) Start() error {
 		zap.String("address", s.config.Address()),
 		zap.Bool("graphql", s.config.EnableGraphQL),
 		zap.Bool("jsonrpc", s.config.EnableJSONRPC),
-		zap.Bool("websocket", s.config.EnableWebSocket),
 	)
 
 	if err := s.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -445,11 +428,6 @@ func (s *Server) Start() error {
 // stopping, whatever its own ctx.
 func (s *Server) Stop(ctx context.Context) error {
 	s.logger.Info("stopping API server")
-
-	// Stop WebSocket server first
-	if s.wsServer != nil {
-		s.stopHub.Do(s.wsServer.Stop)
-	}
 
 	// Create shutdown context with timeout
 	shutdownCtx, cancel := context.WithTimeout(ctx, s.config.ShutdownTimeout)

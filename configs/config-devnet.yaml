@@ -21,11 +21,6 @@ database:
   path: "./data-devnet"
   readonly: false
 
-# Storage options for address indexing
-# Address indexing enables contract tracking, token balances, and transfer history
-storage:
-  address_indexing: true
-
 log:
   level: "debug"
   format: "console"
@@ -41,7 +36,6 @@ api:
   port: 8080
   enable_graphql: true
   enable_jsonrpc: true
-  enable_websocket: true
   enable_websocket_keepalive: false
   enable_cors: true
   allowed_origins:

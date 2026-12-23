@@ -331,7 +331,7 @@
     "allowed": []
   },
   "unmapped": {
-    "count": 68,
+    "count": 67,
     "packages": [
       "internal/abi",
       "internal/api/etherscan",
@@ -340,7 +340,6 @@
       "internal/api/indexing",
       "internal/api/middleware",
       "internal/api/rest",
-      "internal/api/websocket",
       "internal/client",
       "internal/compiler",
       "internal/constants",

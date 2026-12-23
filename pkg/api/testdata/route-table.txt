@@ -13,7 +13,6 @@ POST /rpc
 GET /subscribers
 * /v1/*
 GET /version
-GET /ws
 == single notification streams
 GET,POST /api
 GET /ext-number/{id:[0-9]+}
@@ -31,17 +30,6 @@ GET /subscribers
 POST /v1/auth/ws-ticket
 GET /v1/subscriptions/stream
 GET /version
-GET /ws
-== single only websocket
-GET,POST /api
-GET /ext-number/{id:[0-9]+}
-GET /ext-order/{id}
-GET,POST /ext/{name}
-GET /health
-* /metrics
-GET /subscribers
-GET /version
-GET /ws
 == single only graphql
 GET,POST /api
 GET /ext-number/{id:[0-9]+}
@@ -80,7 +68,6 @@ GET /version
 == single custom paths
 GET,POST /api
 * /api-rest/*
-GET /events
 GET /ext-number/{id:[0-9]+}
 GET /ext-order/{id}
 GET,POST /ext/{name}
@@ -96,7 +83,6 @@ GET /version
 == single custom paths, REST with trailing slash
 GET,POST /api
 * /api-rest/*
-GET /events
 GET /ext-number/{id:[0-9]+}
 GET /ext-order/{id}
 GET,POST /ext/{name}
@@ -111,7 +97,6 @@ GET /subscribers
 GET /version
 == single REST path slash
 GET,POST /api
-GET /events
 GET /ext-number/{id:[0-9]+}
 GET /ext-order/{id}
 GET,POST /ext/{name}
@@ -127,7 +112,6 @@ GET /subscribers
 GET /version
 == single REST path empty
 GET,POST /api
-GET /events
 GET /ext-number/{id:[0-9]+}
 GET /ext-order/{id}
 GET,POST /ext/{name}
@@ -146,8 +130,7 @@ GET /health
 * /metrics
 GET /subscribers
 GET /version
-GET /ws
-== single health only without websocket
+== single health only without APIs
 GET /health
 * /metrics
 GET /subscribers
@@ -165,7 +148,6 @@ GET /subscribers
 POST /v1/auth/ws-ticket
 GET /v1/subscriptions/stream
 GET /version
-GET /ws
 == multi default
 GET /chains
 GET,POST /chains/{id}/ext/{name}
@@ -179,7 +161,6 @@ GET /health
 * /metrics
 GET /subscribers
 GET /version
-GET /ws
 == multi with chain notifications
 GET /chains
 GET,POST /chains/{id}/ext/{name}
@@ -195,7 +176,6 @@ GET /health
 GET /subscribers
 POST /v1/auth/ws-ticket
 GET /version
-GET /ws
 == multi custom paths
 GET /chains
 GET,POST /chains/{id}/ext/{name}
@@ -205,21 +185,10 @@ GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
 * /chains/{id}/v1/*
-GET /events
 GET /health
 * /metrics
 GET /subscribers
 GET /version
-== multi all off except websocket
-GET /chains
-GET,POST /chains/{id}/ext/{name}
-GET /chains/{id}/v1/subscriptions/stream
-GET /health
-* /metrics
-GET /subscribers
-POST /v1/auth/ws-ticket
-GET /version
-GET /ws
 == multi only jsonrpc
 GET /chains
 GET,POST /chains/{id}/ext/{name}
@@ -249,13 +218,11 @@ GET /health
 GET /subscribers
 POST /v1/auth/ws-ticket
 GET /version
-GET /ws
 == multi health only
 GET /health
 * /metrics
 GET /subscribers
 GET /version
-GET /ws
 == multi with root streams
 GET /chains
 GET,POST /chains/{id}/ext/{name}
@@ -269,7 +236,6 @@ GET /health
 * /metrics
 GET /subscribers
 GET /version
-GET /ws
 == store and chains
 GET,POST /api
 GET /chains
@@ -293,4 +259,3 @@ POST /rpc
 GET /subscribers
 * /v1/*
 GET /version
-GET /ws
