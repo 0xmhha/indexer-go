@@ -167,7 +167,7 @@ api:
     burst: 200
   graphql:
     max_depth: 15                       # 필드 중첩 깊이 상한 (0 = 제한 없음)
-    max_complexity: 5000                # 복잡도 상한 (0 = 제한 없음)
+    max_complexity: 5000                # 복잡도 상한 (0 = 제한 없음). offset으로 건너뛰는 항목도 센다
     max_subscription_connections: 0     # 서버 전체의 GraphQL 구독 WebSocket 연결 상한 (0 = 제한 없음)
     max_subscriptions_per_connection: 0 # 연결 하나의 구독 수 상한 (0 = 제한 없음)
   jsonrpc:
@@ -250,6 +250,14 @@ api:
   #   기본값(10,000), 음수이면 상한 없음이다. 설정 파일의 값은 1 이상이어야 한다.
 
   # 요청 크기와 호출 상한(고정값, 설정으로 바꾸지 않는다):
+  # - 복잡도의 offset: offset을 준 목록 필드는 건너뛰는 50개마다 1(올림)을 더한다. 필드가 나올
+  #   때마다 더하고, 바깥 목록이 있으면 그 행 수를 곱한다. offset 10,000은 200, 1,000 이하는 20
+  #   이하다. 값은 리터럴, 변수, 변수 기본값, pagination 객체 변수, reorgs(offset:), 알림
+  #   filter.offset에서 읽는다. pagination.after를 준 페이지는 저장소가 커서부터 읽으므로 더하지
+  #   않는다. blocks는 offset으로 블록 번호를 계산하므로 더하지 않는다. transactions, logs,
+  #   dynamicContractEvents와 체인 확장의 목록은 after와 함께 주어도 더한다. max_offset을 넘는
+  #   offset은 OFFSET_TOO_LARGE다. 다만 offset을 빼고도 max_complexity를 넘는 요청은
+  #   QUERY_TOO_COMPLEX가 먼저다. REST와 JSON-RPC는 복잡도를 세지 않는다.
   # - 복잡도: limit를 생략하거나 0 이하로 준 페이지 필드는 그 리졸버가 돌려주는 기본
   #   행 수로 계산한다(대부분 10, tokens·tokenHolders·reorgs 20, dynamicContractEvents 100;
   #   executionCalls는 기본 50행이지만 커버리지 항목 때문에 최소 128행으로 계산한다).

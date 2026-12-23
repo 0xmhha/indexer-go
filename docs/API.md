@@ -67,7 +67,7 @@ query TransactionByHash($hash: String!) {
 
 ### Pagination
 
-`PaginationInput`은 `limit`, `offset`, `after`를 제공한다. Cursor가 지원되는 목록에서는 반환된 `pageInfo.endCursor`를 다음 `after`로 보낸다. `offset`은 `api.max_offset`(기본 10,000)까지만 받는다. 넘으면 저장소를 읽기 전에 거절하므로 깊은 페이지는 `after`로 읽는다. Cursor는 불투명한 값이며 클라이언트가 새로 만들지 않는다. 각 목록의 필터·순서·범위 제한은 해당 resolver와 [설정](CONFIG.md)을 확인한다.
+`PaginationInput`은 `limit`, `offset`, `after`를 제공한다. Cursor가 지원되는 목록에서는 반환된 `pageInfo.endCursor`를 다음 `after`로 보낸다. `offset`은 `api.max_offset`(기본 10,000)까지만 받는다. 넘으면 저장소를 읽기 전에 거절하므로 깊은 페이지는 `after`로 읽는다. GraphQL에서는 건너뛰는 항목도 `max_complexity`에 센다. offset을 준 목록 필드는 50개마다 1(올림)을 더한다. `after`로 이어 읽는 페이지와 번호로 위치를 계산하는 `blocks`는 더하지 않는다. Cursor는 불투명한 값이며 클라이언트가 새로 만들지 않는다. 각 목록의 필터·순서·범위 제한은 해당 resolver와 [설정](CONFIG.md)을 확인한다.
 
 ```graphql
 query AddressTransactions($address: String!, $after: String) {
