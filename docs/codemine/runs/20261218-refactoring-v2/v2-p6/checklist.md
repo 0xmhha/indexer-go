@@ -5,7 +5,7 @@
 
 ## 착수 전 (모든 하위 작업 공통)
 
-- [ ] 사용자가 [plan.md](plan.md) 열린 질문 1~11에 답했다.
+- [x] [plan.md](plan.md)의 열린 질문을 모두 정했다(D27, D29).
 - [ ] 설계서 정정 12건(plan.md §4)이 설계서와 검증서에 반영됐다(`switch` 60개, 프런트엔드 26건 포함).
 - [x] plan.md §3의 겹침 표를 main `9b0b1223`의 상태로 갱신했다.
 - [ ] plan.md §3.1의 "맡은 하위 작업이 아직 없다" 항목을 어디서 할지 정했다.
@@ -57,15 +57,18 @@
 
 ## P6-4 프로토콜 버전 경로와 협상
 
-- [ ] RED: `/v2/rpc`(또는 질문 3에서 정한 경로)가 404.
-- [ ] 경로와 헤더 `X-Indexer-Protocol-Version`을 읽는다. 둘이 다르면 `400`.
-- [ ] 기본 경로 `/rpc`는 v1이다. 설정으로 v2로 올릴 수 있다.
+- [ ] RED: `/rpc/v2`가 404.
+- [ ] `/rpc/v1`은 `/rpc`와 같은 바이트로 답한다. 버전 헤더는 두지 않는다(D29).
+- [ ] 기본 경로 `/rpc`는 v1이다. 바꾸는 설정은 두지 않는다(D29).
+- [ ] 메서드별 v1 호출 메트릭. 레이블은 등록된 이름으로 한정하고 모르는 이름은 `unknown`이다.
 - [ ] 단일 체인과 멀티체인(`/chains/{id}/...`) 모두 같은 코드로 만든다.
 - [ ] 오류 코드 표(`ErrorDescriptor`). 기존 코드(`-32000`, `-32001`, `-32002`, `-32005`, `-32050`, `-32060`)를 옮긴다.
 - [ ] v2 응답에 `schemaVersion`, `protocolVersion`.
 - [ ] REST `/v1/*` 라우트와 충돌이 없다는 테스트(`RESTPath`를 바꿔도).
 
 ## P6-5 v1 번역기
+
+3B 뒤로 미뤘다(D29). `Sunset`은 날짜를 정하기 전에는 내지 않는다.
 
 - [ ] RED: v1 호출에 `Deprecation` 헤더가 없다.
 - [ ] v1 이름(`getBlock` 등)을 v2 `Spec`에 이어 준다. 응답 바이트가 번역기 도입 전과 같다(Phase 0 이후 기준).
@@ -86,9 +89,13 @@
 
 ## P6-7 v2 메서드와 표준 `eth_*`
 
-- [ ] 선행: 질문 2, 4가 정해졌다.
+- [x] 선행: 질문 2, 4가 정해졌다(D27, D29).
 - [ ] RED: `eth_chainId` 등이 `-32601`.
-- [ ] 이름 표 초안을 `progress.md`에 쓰고 사용자 검토를 받는다.
+- [x] 이름표를 정했다([method-names-v2.md](method-names-v2.md)).
+- [ ] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다.
+- [ ] 핵심 메서드: `idx_getLatestHeight`, `idx_getBlock`, `idx_getTransaction`, `idx_getReceipt`, `idx_listTransactions`(`after`, `nextCursor`).
+- [ ] `rpc_modules`.
+- [ ] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다.
 - [ ] 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).
 - [ ] `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`.
 - [ ] 블록 태그 처리. 못 받는 태그는 `-32602`와 이유.
@@ -217,12 +224,14 @@
 
 - [ ] RED: 주석에 `"reorg"`가 있는 `newBlock` 구독이 `reorg`로 오판된다.
 - [ ] RED: 별칭, 프래그먼트, 변수 인자가 있는 구독이 오판되거나 실패한다.
-- [ ] 문서를 `graphql-go`의 파서로 한 번 파싱한다. 연산 종류와 루트 필드를 AST에서 읽는다. 루트 필드가 둘 이상이면 오류.
+- [ ] 문서를 `graphql-go`의 파서로 한 번 파싱한다. 연산 종류와 루트 필드를 AST에서 읽는다. `operationName`과 루트 프래그먼트를 처리한다.
+- [ ] `payloadFormat`이 없는 연결은 지금 동작하는 문서를 계속 받는다(D29). `subscription`이 없는 문서와 루트 필드가 여럿인 문서는 연결마다 한 번 경고한다. 파서가 읽지 못하는 문서만 그 id에 오류로 답한다.
+- [ ] `payloadFormat: "graphql"`인 연결은 스키마로 검증하고 루트 필드 하나를 요구한다. `connection_ack`가 받은 값을 돌려준다. 모르는 값은 4400으로 닫는다.
 - [ ] `contains`, `containsHelper`, `registeredSubscriptionIn`의 문자열 검색을 없앤다. `subscription_test.go`의 `contains` 테스트를 파서 테스트로 바꾼다.
-- [ ] 선택 집합으로 페이로드를 투영한다.
-- [ ] 큰 정수와 숫자 필드는 쿼리와 같은 문자열로 낸다(`subscription.go:838-843`).
+- [ ] `payloadFormat: "graphql"`인 연결만 선택 집합과 별칭으로 페이로드를 투영한다.
+- [ ] 같은 연결만 숫자 필드를 쿼리와 같은 문자열로 낸다. 다른 연결의 바이트는 그대로다.
 - [ ] 스키마에 `chainConfig`, `validatorSet`을 선언한다. `fromSequence`, `filter`를 인자로 선언한다. 스냅샷 변경 사유를 기록한다.
-- [ ] `graphql-ws` 서브프로토콜 광고를 질문 7의 결정대로 처리한다.
+- [ ] `graphql-ws` 서브프로토콜 광고를 뺀다(D29). `graphql-transport-ws`는 그대로다.
 - [ ] `fromSequence` 재개, `streamSequence`, `SLOW_SUBSCRIBER` 동작이 그대로다(`subscription_engine_test.go`, `resume_test.go`).
 - [ ] 퍼즈: 임의 문서가 패닉이나 무한 대기를 만들지 않는다. 문서 길이 상한은 기존 요청 상한을 따른다.
 
@@ -236,16 +245,17 @@
 - [x] 한 번 사용하면 폐기. 재사용, 만료, 모르는 티켓은 401.
 - [x] 맵 상한: 키당 발급 수, 전체 크기, 만료 청소.
 - [ ] `/v1/subscriptions/stream`과 `connection_init.payload`에서 티켓을 받는다. (`/v1/subscriptions/stream?ticket=`만 구현했다. 알림 stream에는 `connection_init`이 없고, `/graphql/ws`는 key가 필요한 구독이 없어 티켓을 받지 않는다.)
-- [ ] 이 경로에서 `?api_key=`를 거부한다. (사용자 결정 대기.)
+- [ ] 이 경로의 `?api_key=`를 다음 릴리스에서는 키 라벨마다 한 번 경고하며 받는다(D29). 값은 로그에 쓰지 않는다.
+- [ ] 그다음 릴리스에서 이 경로에 한해 거절한다(D29).
 - [x] 티켓이 로그에 남지 않는다.
 - [x] 프로세스 로컬임을 문서에 쓴다.
 - [x] 새 동시성 케이스(동시 사용 경쟁: 한 티켓을 동시에 두 번 쓰면 하나만 성공)만 CPU1/race/count200.
 
 ## P6-20 `/ws` 허브 제거
 
-- [ ] 선행: 질문 8이 정해졌다.
+- [x] 선행: 질문 8이 정해졌다(D29).
 - [ ] `internal/api/websocket/`와 `/ws` 등록을 지운다.
-- [ ] 설정 키 `api.enable_websocket`, `--websocket`, `INDEXER_API_WEBSOCKET` 처리: 경고 후 무시 또는 제거(질문 8). `Config.Validate`의 "하나는 켜져 있어야 한다" 검사를 고친다.
+- [ ] 설정 키 `api.enable_websocket`, `--websocket`, `INDEXER_API_WEBSOCKET` 처리: 한 릴리스 동안 받고 시작할 때 경고한다. 기본값은 `false`다. 이 키만 켠 설정은 `/graphql/ws`를 안내하며 거절한다. `Config.Validate`의 "하나는 켜져 있어야 한다" 검사를 고친다.
 - [ ] `CLAUDE.md`, `docs`의 `/ws` 언급을 고친다.
 - [ ] `goleak` 대상에서 해당 패키지가 빠진다.
 - [ ] `/ws`가 없음을 확인하는 라우트 테스트를 더한다.
