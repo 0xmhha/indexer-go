@@ -122,8 +122,10 @@ func (v *ownedView) allSettings(ctx context.Context, filter *SettingsFilter) ([]
 	}
 }
 
-// window applies a filter's offset and limit to a full list.
+// window applies a filter's offset and limit to a full list. A negative
+// offset reads from the start.
 func window[T any](all []T, offset, limit int) []T {
+	offset = max(offset, 0)
 	if offset >= len(all) {
 		return nil
 	}
@@ -234,7 +236,7 @@ func (v *ownedView) ListNotifications(ctx context.Context, filter *Notifications
 			settings = append(settings, st.ID)
 		}
 	}
-	offset, limit := f.Offset, f.Limit
+	offset, limit := max(f.Offset, 0), f.Limit
 	if limit <= 0 {
 		limit = 100
 	}
