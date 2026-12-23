@@ -3,7 +3,6 @@ package graphql
 import (
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
@@ -51,9 +50,9 @@ func (s *Schema) resolveReorg(p graphql.ResolveParams) (interface{}, error) {
 		return nil, err
 	}
 	idStr, _ := p.Args["id"].(string)
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	id, err := argUint("id", idStr, "invalid reorg id")
 	if err != nil {
-		return nil, fmt.Errorf("invalid reorg id: %w", err)
+		return nil, err
 	}
 	rg, err := r.GetReorg(p.Context, id)
 	if errors.Is(err, port.ErrNotFound) {
@@ -71,9 +70,9 @@ func (s *Schema) resolveOrphanedBlocks(p graphql.ResolveParams) (interface{}, er
 		return nil, err
 	}
 	numStr, _ := p.Args["number"].(string)
-	n, err := strconv.ParseUint(numStr, 10, 64)
+	n, err := argUint("number", numStr, "invalid block number")
 	if err != nil {
-		return nil, fmt.Errorf("invalid block number: %w", err)
+		return nil, err
 	}
 	obs, err := r.GetOrphanedBlocksAt(p.Context, n)
 	if err != nil {
@@ -92,7 +91,7 @@ func (s *Schema) resolveOrphanedBlock(p graphql.ResolveParams) (interface{}, err
 		return nil, err
 	}
 	hashStr, _ := p.Args["hash"].(string)
-	ob, err := r.GetOrphanedBlock(p.Context, common.HexToHash(hashStr))
+	ob, err := r.GetOrphanedBlock(p.Context, argHashLenient(hashStr))
 	if errors.Is(err, port.ErrNotFound) {
 		return nil, nil
 	}
@@ -108,7 +107,7 @@ func (s *Schema) resolveOrphanedTransaction(p graphql.ResolveParams) (interface{
 		return nil, err
 	}
 	hashStr, _ := p.Args["hash"].(string)
-	txHash := common.HexToHash(hashStr)
+	txHash := argHashLenient(hashStr)
 	obs, err := r.GetOrphanedTransaction(p.Context, txHash)
 	if err != nil {
 		return nil, err

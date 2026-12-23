@@ -110,13 +110,13 @@
 
 ## P6-9 인자 검증 도우미
 
-- [ ] 현행 해석기들이 받던 입력 형식을 모은다(대소문자, `0x` 접두 등). `progress.md`에 표로 쓴다.
-- [ ] RED: 잘못된 주소, 해시, 정수, 바이트가 해석기마다 다른 오류를 낸다.
-- [ ] `argAddress`, `argHash`, `argBigInt`, `argBytes`. 오류는 `extensions.code = "INVALID_ARGUMENT"`와 인자 이름.
-- [ ] 현행이 받던 입력은 계속 받는다. 현행이 거부하던 입력만 거부한다.
-- [ ] 해석기를 도우미로 옮긴다(파일 단위 커밋).
-- [ ] 잘못된 입력 table-driven 테스트와 퍼즈(임의 문자열이 패닉을 만들지 않는다).
-- [ ] 스키마 타입은 `String` 그대로다. 스냅샷 변경 0.
+- [x] 현행 해석기들이 받던 입력 형식을 모은다(대소문자, `0x` 접두 등). `progress-9.md`에 표로 썼다.
+- [x] RED: 잘못된 주소, 해시, 정수 인자의 거절에 `extensions`가 없다. 해석기마다 다른 메시지는 호환성 때문에 그대로 두었다. 바이트 인자는 없다.
+- [x] (바뀜) `argAddress`, `argAddressLenient`, `argHashLenient`, `argUint`, `argBigInt`. 엄격한 `argHash`와 `argBytes`는 쓰는 곳이 없어 만들지 않았다(`progress-9.md`). 오류는 `extensions.code = "INVALID_ARGUMENT"`와 인자 이름.
+- [x] 현행이 받던 입력은 계속 받는다. 현행이 거부하던 입력만 거부한다.
+- [ ] 해석기를 도우미로 옮긴다(파일 단위 커밋). 옮기기는 끝났고 커밋은 하지 않았다. `resolvers_contract_verification.go`는 남았다.
+- [x] 잘못된 입력 table-driven 테스트와 퍼즈(임의 문자열이 패닉을 만들지 않는다).
+- [x] 스키마 타입은 `String` 그대로다. 스냅샷 변경 0.
 
 ## P6-10 DataLoader와 `Transaction.receipt`
 

@@ -16,17 +16,17 @@ import (
 func (s *Schema) resolveSetCodeAuthorization(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	txHashStr, ok := p.Args["txHash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid txHash")
+	txHashStr, err := argRequired[string](p.Args, "txHash", "invalid txHash")
+	if err != nil {
+		return nil, err
 	}
 
-	authIndex, ok := p.Args["authIndex"].(int)
-	if !ok {
-		return nil, fmt.Errorf("invalid authIndex")
+	authIndex, err := argRequired[int](p.Args, "authIndex", "invalid authIndex")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	setCodeReader := s.storage
 
@@ -53,12 +53,12 @@ func (s *Schema) resolveSetCodeAuthorization(p graphql.ResolveParams) (interface
 func (s *Schema) resolveSetCodeAuthorizationsByTx(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	txHashStr, ok := p.Args["txHash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid txHash")
+	txHashStr, err := argRequired[string](p.Args, "txHash", "invalid txHash")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	setCodeReader := s.storage
 
@@ -82,12 +82,12 @@ func (s *Schema) resolveSetCodeAuthorizationsByTx(p graphql.ResolveParams) (inte
 func (s *Schema) resolveSetCodeAuthorizationsByTarget(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	targetStr, ok := p.Args["target"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid target address")
+	targetStr, err := argRequired[string](p.Args, "target", "invalid target address")
+	if err != nil {
+		return nil, err
 	}
 
-	target := common.HexToAddress(targetStr)
+	target := argAddressLenient(targetStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -120,12 +120,12 @@ func (s *Schema) resolveSetCodeAuthorizationsByTarget(p graphql.ResolveParams) (
 func (s *Schema) resolveSetCodeAuthorizationsByAuthority(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	authorityStr, ok := p.Args["authority"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid authority address")
+	authorityStr, err := argRequired[string](p.Args, "authority", "invalid authority address")
+	if err != nil {
+		return nil, err
 	}
 
-	authority := common.HexToAddress(authorityStr)
+	authority := argAddressLenient(authorityStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -158,12 +158,12 @@ func (s *Schema) resolveSetCodeAuthorizationsByAuthority(p graphql.ResolveParams
 func (s *Schema) resolveAddressSetCodeInfo(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	setCodeReader := s.storage
 
@@ -217,14 +217,14 @@ func (s *Schema) resolveAddressSetCodeInfo(p graphql.ResolveParams) (interface{}
 func (s *Schema) resolveSetCodeTransactionsInBlock(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	blockNumberStr, ok := p.Args["blockNumber"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid blockNumber")
+	blockNumberStr, err := argRequired[string](p.Args, "blockNumber", "invalid blockNumber")
+	if err != nil {
+		return nil, err
 	}
 
-	blockNumber, err := strconv.ParseUint(blockNumberStr, 10, 64)
+	blockNumber, err := argUint("blockNumber", blockNumberStr, "invalid blockNumber format")
 	if err != nil {
-		return nil, fmt.Errorf("invalid blockNumber format: %w", err)
+		return nil, err
 	}
 
 	setCodeReader := s.storage

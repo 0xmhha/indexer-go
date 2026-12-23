@@ -12,4 +12,5 @@ pkg/app/known_tokens_test.go  # chains keep their own known token metadata
 pkg/chains/known_tokens.go  # profile-defined token metadata (KnownTokenProfile)
 pkg/storage/known_tokens_test.go
 pkg/api/graphql/schema_token.go  # GraphQL queries of ERC-20/721/1155 token metadata and holders
+pkg/api/graphql/resolvers_token.go  # GraphQL resolvers of ERC-20/721/1155 tokens, not credentials
 pkg/api/graphql/types_token.go  # GraphQL types of ERC-20/721/1155 tokens, not credentials

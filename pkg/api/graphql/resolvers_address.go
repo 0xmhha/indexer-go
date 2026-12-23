@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
@@ -19,12 +17,12 @@ import (
 // resolveAddressOverview returns comprehensive summary of an address
 func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	// Initialize overview with address
 	overview := map[string]interface{}{
@@ -243,12 +241,12 @@ func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, e
 // resolveContractCreation resolves contract creation information by contract address
 func (s *Schema) resolveContractCreation(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	// Check if storage implements AddressIndexReader
 	addressReader, ok := s.storage.(port.AddressIndexReader)
@@ -314,12 +312,12 @@ func (s *Schema) resolveContracts(p graphql.ResolveParams) (interface{}, error) 
 // resolveContractsByCreator resolves contracts created by a specific address
 func (s *Schema) resolveContractsByCreator(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	creatorStr, ok := p.Args["creator"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid creator address")
+	creatorStr, err := argRequired[string](p.Args, "creator", "invalid creator address")
+	if err != nil {
+		return nil, err
 	}
 
-	creator := common.HexToAddress(creatorStr)
+	creator := argAddressLenient(creatorStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -365,12 +363,12 @@ func (s *Schema) resolveContractsByCreator(p graphql.ResolveParams) (interface{}
 // resolveInternalTransactions resolves internal transactions for a transaction hash
 func (s *Schema) resolveInternalTransactions(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	txHashStr, ok := p.Args["transactionHash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid transaction hash")
+	txHashStr, err := argRequired[string](p.Args, "transactionHash", "invalid transaction hash")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	// Check if storage implements AddressIndexReader
 	addressReader, ok := s.storage.(port.AddressIndexReader)
@@ -400,17 +398,17 @@ func (s *Schema) resolveInternalTransactions(p graphql.ResolveParams) (interface
 // resolveInternalTransactionsByAddress resolves internal transactions involving a specific address
 func (s *Schema) resolveInternalTransactionsByAddress(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	isFrom, ok := p.Args["isFrom"].(bool)
-	if !ok {
-		return nil, fmt.Errorf("invalid isFrom parameter")
+	isFrom, err := argRequired[bool](p.Args, "isFrom", "invalid isFrom parameter")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -449,17 +447,17 @@ func (s *Schema) resolveInternalTransactionsByAddress(p graphql.ResolveParams) (
 // resolveERC20Transfer resolves ERC20 transfer by transaction hash and log index
 func (s *Schema) resolveERC20Transfer(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	txHashStr, ok := p.Args["transactionHash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid transaction hash")
+	txHashStr, err := argRequired[string](p.Args, "transactionHash", "invalid transaction hash")
+	if err != nil {
+		return nil, err
 	}
 
-	logIndex, ok := p.Args["logIndex"].(int)
-	if !ok {
-		return nil, fmt.Errorf("invalid log index")
+	logIndex, err := argRequired[int](p.Args, "logIndex", "invalid log index")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	// Check if storage implements AddressIndexReader
 	addressReader, ok := s.storage.(port.AddressIndexReader)
@@ -485,12 +483,12 @@ func (s *Schema) resolveERC20Transfer(p graphql.ResolveParams) (interface{}, err
 // resolveERC20TransfersByToken resolves ERC20 transfers for a specific token contract
 func (s *Schema) resolveERC20TransfersByToken(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	tokenStr, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid token address")
+	tokenStr, err := argRequired[string](p.Args, "token", "invalid token address")
+	if err != nil {
+		return nil, err
 	}
 
-	token := common.HexToAddress(tokenStr)
+	token := argAddressLenient(tokenStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -526,17 +524,17 @@ func (s *Schema) resolveERC20TransfersByToken(p graphql.ResolveParams) (interfac
 // resolveERC20TransfersByAddress resolves ERC20 transfers involving a specific address
 func (s *Schema) resolveERC20TransfersByAddress(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	isFrom, ok := p.Args["isFrom"].(bool)
-	if !ok {
-		return nil, fmt.Errorf("invalid isFrom parameter")
+	isFrom, err := argRequired[bool](p.Args, "isFrom", "invalid isFrom parameter")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -575,17 +573,17 @@ func (s *Schema) resolveERC20TransfersByAddress(p graphql.ResolveParams) (interf
 // resolveERC721Transfer resolves ERC721 transfer by transaction hash and log index
 func (s *Schema) resolveERC721Transfer(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	txHashStr, ok := p.Args["transactionHash"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid transaction hash")
+	txHashStr, err := argRequired[string](p.Args, "transactionHash", "invalid transaction hash")
+	if err != nil {
+		return nil, err
 	}
 
-	logIndex, ok := p.Args["logIndex"].(int)
-	if !ok {
-		return nil, fmt.Errorf("invalid log index")
+	logIndex, err := argRequired[int](p.Args, "logIndex", "invalid log index")
+	if err != nil {
+		return nil, err
 	}
 
-	txHash := common.HexToHash(txHashStr)
+	txHash := argHashLenient(txHashStr)
 
 	// Check if storage implements AddressIndexReader
 	addressReader, ok := s.storage.(port.AddressIndexReader)
@@ -611,12 +609,12 @@ func (s *Schema) resolveERC721Transfer(p graphql.ResolveParams) (interface{}, er
 // resolveERC721TransfersByToken resolves ERC721 transfers for a specific NFT contract
 func (s *Schema) resolveERC721TransfersByToken(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	tokenStr, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid token address")
+	tokenStr, err := argRequired[string](p.Args, "token", "invalid token address")
+	if err != nil {
+		return nil, err
 	}
 
-	token := common.HexToAddress(tokenStr)
+	token := argAddressLenient(tokenStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -652,17 +650,17 @@ func (s *Schema) resolveERC721TransfersByToken(p graphql.ResolveParams) (interfa
 // resolveERC721TransfersByAddress resolves ERC721 transfers involving a specific address
 func (s *Schema) resolveERC721TransfersByAddress(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	isFrom, ok := p.Args["isFrom"].(bool)
-	if !ok {
-		return nil, fmt.Errorf("invalid isFrom parameter")
+	isFrom, err := argRequired[bool](p.Args, "isFrom", "invalid isFrom parameter")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 
@@ -699,20 +697,20 @@ func (s *Schema) resolveERC721TransfersByAddress(p graphql.ResolveParams) (inter
 // resolveERC721Owner resolves current owner of an NFT token
 func (s *Schema) resolveERC721Owner(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	tokenStr, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid token address")
+	tokenStr, err := argRequired[string](p.Args, "token", "invalid token address")
+	if err != nil {
+		return nil, err
 	}
 
-	tokenIdStr, ok := p.Args["tokenId"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid token ID")
+	tokenIdStr, err := argRequired[string](p.Args, "tokenId", "invalid token ID")
+	if err != nil {
+		return nil, err
 	}
 
-	token := common.HexToAddress(tokenStr)
-	tokenId, ok := new(big.Int).SetString(tokenIdStr, 10)
-	if !ok {
-		return nil, fmt.Errorf("invalid token ID format")
+	token := argAddressLenient(tokenStr)
+	tokenId, err := argBigInt("tokenId", tokenIdStr, "invalid token ID format")
+	if err != nil {
+		return nil, err
 	}
 
 	// Check if storage implements AddressIndexReader
@@ -739,12 +737,12 @@ func (s *Schema) resolveERC721Owner(p graphql.ResolveParams) (interface{}, error
 // resolveNFTsByOwner resolves all NFTs owned by a specific address
 func (s *Schema) resolveNFTsByOwner(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
-	ownerStr, ok := p.Args["owner"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid owner address")
+	ownerStr, err := argRequired[string](p.Args, "owner", "invalid owner address")
+	if err != nil {
+		return nil, err
 	}
 
-	owner := common.HexToAddress(ownerStr)
+	owner := argAddressLenient(ownerStr)
 
 	pagination := parsePaginationParams(p, constants.DefaultMaxPaginationLimit)
 

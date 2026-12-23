@@ -7,7 +7,6 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
@@ -16,12 +15,12 @@ import (
 func (s *Schema) resolveAccountModules(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	addressStr, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid address")
+	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
+	if err != nil {
+		return nil, err
 	}
 
-	address := common.HexToAddress(addressStr)
+	address := argAddressLenient(addressStr)
 
 	// Cast storage to ModuleIndexReader
 	moduleReader, ok := s.storage.(port.ModuleIndexReader)
@@ -85,7 +84,7 @@ func (s *Schema) resolveInstalledModules(p graphql.ResolveParams) (interface{}, 
 
 	// Check for account filter
 	if accountStr, ok := p.Args["account"].(string); ok && accountStr != "" {
-		account := common.HexToAddress(accountStr)
+		account := argAddressLenient(accountStr)
 		records, next, err = moduleReader.GetModulesByAccount(ctx, account, pagination.page())
 	} else if moduleTypeStr, ok := p.Args["moduleType"].(string); ok && moduleTypeStr != "" {
 		// Filter by module type
@@ -135,12 +134,12 @@ func (s *Schema) resolveInstalledModules(p graphql.ResolveParams) (interface{}, 
 func (s *Schema) resolveModuleStats(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	moduleStr, ok := p.Args["module"].(string)
-	if !ok {
-		return nil, fmt.Errorf("invalid module address")
+	moduleStr, err := argRequired[string](p.Args, "module", "invalid module address")
+	if err != nil {
+		return nil, err
 	}
 
-	moduleAddr := common.HexToAddress(moduleStr)
+	moduleAddr := argAddressLenient(moduleStr)
 
 	// Cast storage to ModuleIndexReader
 	moduleReader, ok := s.storage.(port.ModuleIndexReader)

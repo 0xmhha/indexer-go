@@ -2,8 +2,6 @@ package graphql
 
 import (
 	"context"
-	"fmt"
-	"strconv"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -108,27 +106,27 @@ func parseBlockFilter(p graphql.ResolveParams) BlockFilter {
 
 	if f, ok := p.Args["filter"].(map[string]interface{}); ok {
 		if nf, ok := f["numberFrom"].(string); ok {
-			if n, err := strconv.ParseUint(nf, 10, 64); err == nil {
+			if n, ok := argUintLenient(nf); ok {
 				filter.NumberFrom = n
 			}
 		}
 		if nt, ok := f["numberTo"].(string); ok {
-			if n, err := strconv.ParseUint(nt, 10, 64); err == nil {
+			if n, ok := argUintLenient(nt); ok {
 				filter.NumberTo = n
 			}
 		}
 		if tf, ok := f["timestampFrom"].(string); ok {
-			if t, err := strconv.ParseUint(tf, 10, 64); err == nil {
+			if t, ok := argUintLenient(tf); ok {
 				filter.TimestampFrom = t
 			}
 		}
 		if tt, ok := f["timestampTo"].(string); ok {
-			if t, err := strconv.ParseUint(tt, 10, 64); err == nil {
+			if t, ok := argUintLenient(tt); ok {
 				filter.TimestampTo = t
 			}
 		}
 		if m, ok := f["miner"].(string); ok {
-			addr := common.HexToAddress(m)
+			addr := argAddressLenient(m)
 			filter.Miner = &addr
 		}
 	}
@@ -198,21 +196,21 @@ func parseTransactionFilter(p graphql.ResolveParams) TransactionFilter {
 
 	if f, ok := p.Args["filter"].(map[string]interface{}); ok {
 		if bnf, ok := f["blockNumberFrom"].(string); ok {
-			if bn, err := strconv.ParseUint(bnf, 10, 64); err == nil {
+			if bn, ok := argUintLenient(bnf); ok {
 				filter.BlockNumberFrom = bn
 			}
 		}
 		if bnt, ok := f["blockNumberTo"].(string); ok {
-			if bn, err := strconv.ParseUint(bnt, 10, 64); err == nil {
+			if bn, ok := argUintLenient(bnt); ok {
 				filter.BlockNumberTo = bn
 			}
 		}
 		if from, ok := f["from"].(string); ok {
-			addr := common.HexToAddress(from)
+			addr := argAddressLenient(from)
 			filter.From = &addr
 		}
 		if to, ok := f["to"].(string); ok {
-			addr := common.HexToAddress(to)
+			addr := argAddressLenient(to)
 			filter.To = &addr
 		}
 		if t, ok := f["type"].(int); ok {
@@ -246,11 +244,11 @@ func parseLogFilter(p graphql.ResolveParams) (LogFilter, error) {
 
 	f, ok := p.Args["filter"].(map[string]interface{})
 	if !ok {
-		return filter, fmt.Errorf("filter is required")
+		return filter, refuseArgument("filter", "filter is required")
 	}
 
 	if addr, ok := f["address"].(string); ok {
-		address := common.HexToAddress(addr)
+		address := argAddressLenient(addr)
 		filter.Address = &address
 	}
 
@@ -258,19 +256,19 @@ func parseLogFilter(p graphql.ResolveParams) (LogFilter, error) {
 		filter.Topics = make([]common.Hash, 0, len(topicsInterface))
 		for _, t := range topicsInterface {
 			if topicStr, ok := t.(string); ok {
-				filter.Topics = append(filter.Topics, common.HexToHash(topicStr))
+				filter.Topics = append(filter.Topics, argHashLenient(topicStr))
 			}
 		}
 	}
 
 	if bnf, ok := f["blockNumberFrom"].(string); ok {
-		if bn, err := strconv.ParseUint(bnf, 10, 64); err == nil {
+		if bn, ok := argUintLenient(bnf); ok {
 			filter.BlockNumberFrom = bn
 		}
 	}
 
 	if bnt, ok := f["blockNumberTo"].(string); ok {
-		if bn, err := strconv.ParseUint(bnt, 10, 64); err == nil {
+		if bn, ok := argUintLenient(bnt); ok {
 			filter.BlockNumberTo = bn
 		}
 	}

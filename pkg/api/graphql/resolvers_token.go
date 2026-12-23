@@ -6,18 +6,16 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 )
 
 // resolveTokenMetadata resolves a token metadata query by address
 func (s *Schema) resolveTokenMetadata(p graphql.ResolveParams) (interface{}, error) {
-	addressHex, ok := p.Args["address"].(string)
-	if !ok {
-		return nil, fmt.Errorf("address is required")
+	addressStr, err := argRequired[string](p.Args, "address", "address is required")
+	if err != nil {
+		return nil, err
 	}
-
-	address := common.HexToAddress(addressHex)
+	address := argAddressLenient(addressStr)
 	ctx := p.Context
 
 	metadata, err := s.storage.GetTokenMetadata(ctx, address)
@@ -148,11 +146,11 @@ func mapTokenMetadata(metadata *port.TokenMetadata) map[string]interface{} {
 func (s *Schema) resolveTokenHolders(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	tokenHex, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("token address is required")
+	tokenStr, err := argRequired[string](p.Args, "token", "token address is required")
+	if err != nil {
+		return nil, err
 	}
-	token := common.HexToAddress(tokenHex)
+	token := argAddressLenient(tokenStr)
 
 	pagination := parseTokenPagination(p)
 
@@ -194,11 +192,11 @@ func (s *Schema) resolveTokenHolders(p graphql.ResolveParams) (interface{}, erro
 func (s *Schema) resolveTokenHolderCount(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	tokenHex, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("token address is required")
+	tokenStr, err := argRequired[string](p.Args, "token", "token address is required")
+	if err != nil {
+		return nil, err
 	}
-	token := common.HexToAddress(tokenHex)
+	token := argAddressLenient(tokenStr)
 
 	// Check if storage implements TokenHolderIndexReader
 	holderReader, ok := s.storage.(port.TokenHolderIndexReader)
@@ -218,17 +216,17 @@ func (s *Schema) resolveTokenHolderCount(p graphql.ResolveParams) (interface{}, 
 func (s *Schema) resolveTokenBalance(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	tokenHex, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("token address is required")
+	tokenStr, err := argRequired[string](p.Args, "token", "token address is required")
+	if err != nil {
+		return nil, err
 	}
-	token := common.HexToAddress(tokenHex)
+	token := argAddressLenient(tokenStr)
 
-	holderHex, ok := p.Args["holder"].(string)
-	if !ok {
-		return nil, fmt.Errorf("holder address is required")
+	holderStr, err := argRequired[string](p.Args, "holder", "holder address is required")
+	if err != nil {
+		return nil, err
 	}
-	holder := common.HexToAddress(holderHex)
+	holder := argAddressLenient(holderStr)
 
 	// Check if storage implements TokenHolderIndexReader
 	holderReader, ok := s.storage.(port.TokenHolderIndexReader)
@@ -251,11 +249,11 @@ func (s *Schema) resolveTokenBalance(p graphql.ResolveParams) (interface{}, erro
 func (s *Schema) resolveTokenHolderStats(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
-	tokenHex, ok := p.Args["token"].(string)
-	if !ok {
-		return nil, fmt.Errorf("token address is required")
+	tokenStr, err := argRequired[string](p.Args, "token", "token address is required")
+	if err != nil {
+		return nil, err
 	}
-	token := common.HexToAddress(tokenHex)
+	token := argAddressLenient(tokenStr)
 
 	// Check if storage implements TokenHolderIndexReader
 	holderReader, ok := s.storage.(port.TokenHolderIndexReader)
