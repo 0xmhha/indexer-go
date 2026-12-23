@@ -69,6 +69,9 @@ func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilte
 		}
 		h := latestHeight
 		for ; len(collected) < need; h-- {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			block, err := s.storage.GetBlock(ctx, h)
 			switch {
 			case errors.Is(err, port.ErrNotFound):
@@ -210,7 +213,11 @@ func (s *Schema) earliestLogs(ctx context.Context, filter LogFilter, pagination 
 	} else {
 		last := min(latestHeight, maxUnboundedScan-1)
 		for h := uint64(0); h <= last && len(collected) < need; h++ {
-			collected = append(collected, s.collectLogsFromBlockRange(ctx, h, h, filter, decode)...)
+			logs, err := s.collectLogsFromBlockRange(ctx, h, h, filter, decode)
+			if err != nil {
+				return nil, err
+			}
+			collected = append(collected, logs...)
 		}
 		if len(collected) < need && last < latestHeight {
 			scannedThrough = &last

@@ -61,9 +61,13 @@ func checkRange(fromBlock, toBlock uint64) error {
 }
 
 // eachBlock calls fn with every stored block in [fromBlock, toBlock] and its
-// receipts; blocks or receipts that cannot be read are skipped.
-func eachBlock(ctx context.Context, s Source, fromBlock, toBlock uint64, fn func(height uint64, block *model.Block, receipts []*model.Receipt)) {
+// receipts; blocks or receipts that cannot be read are skipped. It returns the
+// context's error once ctx ended, as what fn saw is then incomplete.
+func eachBlock(ctx context.Context, s Source, fromBlock, toBlock uint64, fn func(height uint64, block *model.Block, receipts []*model.Receipt)) error {
 	for height := fromBlock; height <= toBlock; height++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		block, err := s.GetBlock(ctx, height)
 		if err == nil {
 			receipts, err := s.GetReceiptsByBlockNumber(ctx, height)
@@ -75,6 +79,7 @@ func eachBlock(ctx context.Context, s Source, fromBlock, toBlock uint64, fn func
 			break // toBlock may be the largest height
 		}
 	}
+	return ctx.Err()
 }
 
 // ========== Gas statistics ==========
@@ -90,6 +95,9 @@ func GasStatsByBlockRange(ctx context.Context, s Source, fromBlock, toBlock uint
 	gasPriceCount := uint64(0)
 
 	for height := fromBlock; height <= toBlock; height++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		block, err := s.GetBlock(ctx, height)
 		if err == nil {
 			stats.BlockCount++
@@ -111,6 +119,9 @@ func GasStatsByBlockRange(ctx context.Context, s Source, fromBlock, toBlock uint
 		if height == toBlock {
 			break
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // the last block may be missing
 	}
 
 	if stats.BlockCount > 0 {
@@ -140,13 +151,16 @@ func GasStatsByAddress(ctx context.Context, s Source, addr common.Address, fromB
 		return nil, err
 	}
 	stats := &port.AddressGasStats{Address: addr, TotalFeesPaid: big.NewInt(0)}
-	eachBlock(ctx, s, fromBlock, toBlock, func(_ uint64, block *model.Block, receipts []*model.Receipt) {
+	err := eachBlock(ctx, s, fromBlock, toBlock, func(_ uint64, block *model.Block, receipts []*model.Receipt) {
 		for i, tx := range block.Transactions {
 			if tx.From == addr && i < len(receipts) {
 				addGas(stats, tx, receipts[i])
 			}
 		}
 	})
+	if err != nil {
+		return nil, err
+	}
 	if stats.TransactionCount > 0 {
 		stats.AverageGasPerTx = stats.TotalGasUsed / stats.TransactionCount
 	}
@@ -164,7 +178,7 @@ func TopAddressesByGasUsed(ctx context.Context, s Source, limit int, fromBlock, 
 	}
 
 	bySender := make(map[common.Address]*port.AddressGasStats)
-	eachBlock(ctx, s, fromBlock, toBlock, func(_ uint64, block *model.Block, receipts []*model.Receipt) {
+	err := eachBlock(ctx, s, fromBlock, toBlock, func(_ uint64, block *model.Block, receipts []*model.Receipt) {
 		for i, tx := range block.Transactions {
 			if i >= len(receipts) {
 				continue
@@ -177,6 +191,9 @@ func TopAddressesByGasUsed(ctx context.Context, s Source, limit int, fromBlock, 
 			addGas(stats, tx, receipts[i])
 		}
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	result := make([]port.AddressGasStats, 0, len(bySender))
 	for _, stats := range bySender {
@@ -203,7 +220,7 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 	}
 
 	bySender := make(map[common.Address]*port.AddressActivityStats)
-	eachBlock(ctx, s, fromBlock, toBlock, func(height uint64, block *model.Block, receipts []*model.Receipt) {
+	err := eachBlock(ctx, s, fromBlock, toBlock, func(height uint64, block *model.Block, receipts []*model.Receipt) {
 		for i, tx := range block.Transactions {
 			if i >= len(receipts) {
 				continue
@@ -219,6 +236,9 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 			stats.FirstActivityBlock = min(stats.FirstActivityBlock, height)
 		}
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	result := make([]port.AddressActivityStats, 0, len(bySender))
 	for _, stats := range bySender {
@@ -256,6 +276,9 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 	byMiner := make(map[common.Address]*port.MinerStats)
 	totalBlocks := uint64(0)
 	for height := fromBlock; height <= end; height++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		block, err := s.GetBlock(ctx, height)
 		if err == nil {
 			totalBlocks++
@@ -274,6 +297,9 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 		if height == end {
 			break
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // the last block may be missing
 	}
 
 	if limit <= 0 {
@@ -376,6 +402,9 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 
 	balances := make(map[common.Address]*big.Int)
 	for height := uint64(0); height <= latest; height++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		receipts, err := s.GetReceiptsByBlockNumber(ctx, height)
 		if err == nil {
 			for _, receipt := range receipts {
@@ -385,6 +414,9 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		if height == latest {
 			break
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // the last block may be missing
 	}
 
 	result := make([]port.TokenBalance, 0, len(balances))

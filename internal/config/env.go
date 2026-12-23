@@ -399,6 +399,13 @@ func (c *Config) loadAPIEnv() error {
 		}
 		c.API.GraphQL.MaxComplexity = val
 	}
+	if v := os.Getenv("INDEXER_API_GRAPHQL_MAX_EXECUTION_TIME"); v != "" {
+		val, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_GRAPHQL_MAX_EXECUTION_TIME: %w", err)
+		}
+		c.API.GraphQL.MaxExecutionTime = val
+	}
 	if v := os.Getenv("INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS"); v != "" {
 		val, err := strconv.Atoi(v)
 		if err != nil {

@@ -279,7 +279,7 @@ func (s *PebbleStorage) GetTokensCount(ctx context.Context, standard port.TokenS
 		prefix = TokenMetadataKeyPrefix()
 	}
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: prefixUpperBound(prefix),
 	})
@@ -321,7 +321,7 @@ func (s *PebbleStorage) SearchTokens(ctx context.Context, query string, limit in
 			break
 		}
 
-		iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+		iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 			LowerBound: prefix,
 			UpperBound: prefixUpperBound(prefix),
 		})

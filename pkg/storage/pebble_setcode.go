@@ -248,7 +248,7 @@ func (s *PebbleStorage) GetSetCodeAuthorizationsCountByTarget(ctx context.Contex
 
 	prefix := SetCodeTargetIndexKeyPrefix(target)
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})
@@ -277,7 +277,7 @@ func (s *PebbleStorage) GetSetCodeAuthorizationsCountByAuthority(ctx context.Con
 
 	prefix := SetCodeAuthorityIndexKeyPrefix(authority)
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})
@@ -308,7 +308,7 @@ func (s *PebbleStorage) GetSetCodeTransactionCount(ctx context.Context) (int, er
 
 	prefix := SetCodeAuthKeyPrefix()
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})

@@ -2,15 +2,27 @@ package graphql
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/gqlerrors"
 	"github.com/graphql-go/graphql/language/ast"
+	"github.com/graphql-go/graphql/language/location"
 )
+
+// errExecutionTimeLimit is the cancel cause of a query that reached
+// Limits.MaxExecutionTime. It tells that end from the request's own.
+var errExecutionTimeLimit = errors.New("execution time limit reached")
+
+// msgQueryTimedOut is the log line of a query ended by the execution time limit.
+const msgQueryTimedOut = "GraphQL query exceeded the execution time limit"
 
 func validateExecutionDocument(schema *graphql.Schema, doc *ast.Document) graphql.ValidationResult {
 	for _, definition := range doc.Definitions {
@@ -52,14 +64,37 @@ func (h *Handler) executeParsed(ctx context.Context, schema graphql.Schema, doc 
 		result = graphql.Execute(graphql.ExecuteParams{Schema: schema, Root: (map[string]interface{})(nil), AST: doc, OperationName: name, Args: args, Context: ctx})
 		return nil
 	}
-	if selectedReadOperation(doc, name) {
-		if err := port.WithQuerySnapshot(ctx, h.schema.storage, execute); err != nil {
-			return h.publicErrors(&graphql.Result{Errors: gqlerrors.FormatErrors(err)})
-		}
-	} else {
+	if !selectedReadOperation(doc, name) {
 		_ = execute(ctx)
+		return h.publicErrors(result)
+	}
+	limit := h.limits.MaxExecutionTime
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeoutCause(ctx, limit, errExecutionTimeLimit)
+		defer cancel()
+	}
+	err := port.WithQuerySnapshot(ctx, h.schema.storage, execute)
+	// Whatever the execution answered once the limit ended it is discarded:
+	// a resolver may leave out what it could not read without an error.
+	if errors.Is(context.Cause(ctx), errExecutionTimeLimit) {
+		return h.timedOut(limit)
+	}
+	if err != nil {
+		return h.publicErrors(&graphql.Result{Errors: gqlerrors.FormatErrors(err)})
 	}
 	return h.publicErrors(result)
+}
+
+// timedOut is the answer of a query ended by the execution time limit: one
+// error and no data. It is logged once, without the query or its variables.
+func (h *Handler) timedOut(limit time.Duration) *graphql.Result {
+	h.logger.Warn(msgQueryTimedOut, zap.Duration("limit", limit))
+	return &graphql.Result{Errors: []gqlerrors.FormattedError{{
+		Message:    fmt.Sprintf("query exceeded the execution time limit of %s", limit),
+		Locations:  []location.SourceLocation{},
+		Extensions: map[string]interface{}{"code": constants.GraphQLCodeQueryTimeout, "limit": limit.String()},
+	}}}
 }
 
 // maxLoggedErrors is how many refused errors of one request are logged.

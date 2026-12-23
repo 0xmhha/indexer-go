@@ -84,8 +84,13 @@ api:
   # Default: false (disabled)
   enable_websocket_keepalive: false
 
-  # Limits of GraphQL subscriptions (0: no limit, the default)
+  # Limits of GraphQL requests
   graphql:
+    # Longest execution of a query, the wait for a database connection
+    # included; over it the query answers QUERY_TIMEOUT (0s: no limit).
+    # Mutations and subscriptions are not bound by it.
+    max_execution_time: 12s
+    # Limits of GraphQL subscriptions (0: no limit, the default)
     # WebSocket subscription connections of the server, all chains together;
     # one over it is answered with HTTP 429
     max_subscription_connections: 0

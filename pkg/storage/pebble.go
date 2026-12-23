@@ -457,7 +457,11 @@ func (s *PebbleStorage) NewCursor(ctx context.Context, lower, upper []byte) (por
 	if err := s.ensureNotClosed(); err != nil {
 		return nil, err
 	}
-	return s.kv(ctx).NewIter(&pebble.IterOptions{LowerBound: lower, UpperBound: upper})
+	it, err := s.newCtxIter(ctx, &pebble.IterOptions{LowerBound: lower, UpperBound: upper})
+	if err != nil {
+		return nil, err // not a nil *ctxIter in the interface
+	}
+	return it, nil
 }
 
 var _ port.KV = (*PebbleStorage)(nil)

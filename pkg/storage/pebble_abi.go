@@ -61,7 +61,7 @@ func (s *PebbleStorage) ListABIs(ctx context.Context) ([]common.Address, error) 
 	}
 
 	prefix := ABIKeyPrefix()
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})

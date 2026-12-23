@@ -317,13 +317,19 @@ func (h *Handler) respond(ctx context.Context, path string, ep endpoint, vars ma
 // it is neither cached nor kept.
 func execute(ctx context.Context, exec Executor, ep endpoint, vars map[string]interface{}) (response, error) {
 	res := exec.Execute(ctx, ep.document, vars)
+	if err := ctx.Err(); err != nil && len(res.Errors) == 0 {
+		return response{}, err // a field may have left out what it could not read
+	}
 	body, err := json.Marshal(res)
 	if err != nil {
 		return response{}, fmt.Errorf("failed to encode the response")
 	}
 	if len(res.Errors) > 0 {
 		status := http.StatusOK
-		if failed(res) {
+		switch {
+		case timedOut(res):
+			status = http.StatusServiceUnavailable // the same request may succeed later
+		case failed(res):
 			status = http.StatusInternalServerError
 		}
 		return response{body: body, status: status}, nil
@@ -368,6 +374,16 @@ func (h *Handler) keep(key string, resp response) {
 		}
 	}
 	h.cached[key] = resp
+}
+
+// timedOut reports whether the execution time limit ended the query.
+func timedOut(res *graphql.Result) bool {
+	for _, e := range res.Errors {
+		if e.Extensions["code"] == constants.GraphQLCodeQueryTimeout {
+			return true
+		}
+	}
+	return false
 }
 
 // failed reports whether a result with errors has no data: the requested

@@ -57,6 +57,15 @@ const (
 	// for pages of 100
 	DefaultGraphQLMaxComplexity = 5000
 
+	// DefaultGraphQLMaxExecutionTime is the default longest execution of a
+	// GraphQL query. It is below DefaultWriteTimeout, so that the client can
+	// still be answered.
+	DefaultGraphQLMaxExecutionTime = 12 * time.Second
+
+	// GraphQLCodeQueryTimeout is the extensions.code of a query ended by
+	// that limit; the REST API reads it to choose its status.
+	GraphQLCodeQueryTimeout = "QUERY_TIMEOUT"
+
 	// DefaultMaxOffset is the default largest list offset the APIs accept
 	// (api.max_offset).
 	DefaultMaxOffset = 10000
