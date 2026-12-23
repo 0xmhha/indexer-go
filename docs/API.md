@@ -137,7 +137,7 @@ curl -s http://127.0.0.1:8080/openrpc.json
 
 ### 요청 상한과 오류 코드
 
-GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), GraphQL 구독 연결 수와 연결당 구독 수(`api.graphql.max_subscription_connections`, `max_subscriptions_per_connection`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
+GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), GraphQL 구독 연결 수와 연결당 구독 수(`api.graphql.max_subscription_connections`, `max_subscriptions_per_connection`), 구독 재개 읽기 수와 클라이언트별 구독 연결 수, `connection_init` 대기 시간(`api.subscription_max_catch_up_reads`, `max_subscription_connections_per_client`, `subscription_init_timeout`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.
 
 | 상한 | 값 | 넘었을 때 |
 | --- | --- | --- |
@@ -145,6 +145,9 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 | GraphQL 깊이·복잡도 | `max_depth` 15, `max_complexity` 5000 | `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX` (HTTP 200) |
 | GraphQL 구독 연결 수 (서버 전체) | `max_subscription_connections`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |
 | 연결당 GraphQL 구독 수 | `max_subscriptions_per_connection`, 기본 0(제한 없음) | 그 id에 `error`, `TOO_MANY_SUBSCRIPTIONS` |
+| 클라이언트 주소마다 GraphQL 구독 연결 수 | `api.max_subscription_connections_per_client`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |
+| `connection_init` 대기 시간 | `api.subscription_init_timeout`, 기본 0(제한 없음) | close 4408 |
+| `fromSequence` 재개의 읽기 대기 (차례 포함) | 10초, 동시 읽기 `api.subscription_max_catch_up_reads` 2 | 그 id에 `error`, `RETRY_LATER`, `extensions.retryAfterMs` |
 | 목록 `offset` | `api.max_offset` 10,000 (GraphQL, JSON-RPC, REST) | GraphQL `OFFSET_TOO_LARGE` (HTTP 200), JSON-RPC `-32602`(`data.code: OFFSET_TOO_LARGE`), REST HTTP 400 |
 | `/api` POST 본문 | 2 MiB | HTTP 413, Etherscan 형식 `status: "0"` |
 | JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |
@@ -236,6 +239,14 @@ subscription {
 ```
 
 Outbox가 켜져 있으면 `extensions.sequence`와 재개 변수 `fromSequence`로 재동기화할 수 있다. `fromSequence`는 구독 처리기의 재개 변수이며 위 schema snapshot의 필드 인자로 나타나지 않는다. Queue overflow·`SLOW_SUBSCRIBER`·`SEQUENCE_TOO_OLD` 처리와 snapshot 절차는 [CONFIG](CONFIG.md)와 [구독 설계](analysis/subscriptions-design.md)에 있다.
+
+재개 요청은 차례를 기다릴 수 있다. 읽기를 10초 넘게 기다리면 그 id에 `error`(`extensions.code: RETRY_LATER`, `extensions.retryAfterMs`)를 보내고 그 구독만 끝낸다. 읽는 도중에 이벤트가 정리된 것을 알게 되면 같은 방식으로 `SEQUENCE_TOO_OLD`(`extensions.oldest`)를 보낸다. 두 경우 모두 그때까지의 `next` 메시지를 먼저 보내고, 연결과 다른 구독은 그대로다. 마지막으로 받은 sequence 다음부터 다시 구독한다.
+
+`SLOW_SUBSCRIBER`의 `extensions.resumeFrom`은 연결 하나에 하나다. 서버가 그 연결의 어느 구독에든 아직 보내지 못한 sequence 가운데 가장 작은 값이다. 여기서부터 다시 구독하면 놓치는 이벤트는 없다. 다만 어떤 구독은 이미 받은 이벤트를 다시 받을 수 있으므로 `extensions.sequence`로 거른다. 저장된 이벤트를 아직 읽는 구독이 있으면 값이 그 위치까지 내려간다. 오류를 받지 못한 클라이언트는 구독마다 마지막으로 받은 sequence 다음부터 다시 구독한다.
+
+저장된 이벤트를 따라잡는 동안에는 클라이언트가 늦게 읽어도 끊지 않고 그 속도에 맞춘다. `SLOW_SUBSCRIBER`는 실시간 전달로 바뀐 뒤 대기열이 넘칠 때 난다. 동시 읽기 자리는 모든 클라이언트가 함께 쓰며, 차례를 기다리는 재개는 `RETRY_LATER`를 받을 수 있다. 외부에 여는 서버는 `max_subscriptions_per_connection`과 `max_subscription_connections_per_client`를 함께 설정한다. 리버스 프록시 뒤에서는 `api.trusted_proxies`도 설정해야 클라이언트 주소가 구분된다.
+
+`complete`를 보낸 id를 다시 쓰면 서버는 이전 구독의 대기 중인 이벤트를 새 구독에 보내지 않는다. 이미 전송 중인 메시지는 `complete` 뒤에도 도착할 수 있다.
 
 API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 key의 소유이며 조건식·fast/durable·webhook challenge·채널 설정은 [Notifications 설정](CONFIG.md#notifications)을 따른다. Fast 경로는 commit 전 평가이고 durable 경로는 outbox 소비다. 일반 GraphQL 구독과 같은 전달 보장이라고 가정하지 않는다.
 

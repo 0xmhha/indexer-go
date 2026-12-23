@@ -69,6 +69,7 @@ func readUpTo(t *testing.T, c *Conn, seq uint64) ([]uint64, error) {
 			return got, err
 		}
 		for _, f := range frames {
+			require.NoError(t, f.Err, "after %d frames", len(got))
 			n, _ := strconv.ParseUint(string(f.Payload), 10, 64)
 			require.Equal(t, f.Seq, n, "the frame carries its event")
 			got = append(got, f.Seq)
@@ -101,7 +102,9 @@ func requireRange(t *testing.T, got []uint64, from, to uint64) {
 func TestResumeWhileEventsArrive(t *testing.T) {
 	for _, from := range []uint64{1, 700, 1500} {
 		t.Run(fmt.Sprint(from), func(t *testing.T) {
-			lc := newLiveChain(t, 64)
+			// The 1,000 live events fit beside what a catch-up leaves
+			// queued, so a late reader is not disconnected.
+			lc := newLiveChain(t, 2048)
 			lc.commit(1500)
 			lc.waitPublished()
 
@@ -147,10 +150,10 @@ func TestResumeAfterDisconnect(t *testing.T) {
 
 	second := lc.engine.Connect()
 	require.NoError(t, second.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, slow.ResumeFrom))
-	lc.commit(20)
-	more, err := readUpTo(t, second, 125)
+	lc.commit(5) // no more than a catch-up leaves room for, however late the reader
+	more, err := readUpTo(t, second, 110)
 	require.NoError(t, err)
-	requireRange(t, append(got, more...), 1, 125)
+	requireRange(t, append(got, more...), 1, 110)
 }
 
 // TestResumeFiltersAndTopics: a resumed subscription receives the stored
@@ -177,9 +180,10 @@ func TestResumeTooOld(t *testing.T) {
 	require.NoError(t, lc.store.PruneOutbox(context.Background(), 31))
 
 	c := lc.engine.Connect()
-	err := c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 10)
+	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 10))
+	_, failed := takeError(t, c)
 	var tooOld *TooOldError
-	require.ErrorAs(t, err, &tooOld)
+	require.ErrorAs(t, failed.Err, &tooOld)
 	require.Equal(t, uint64(31), tooOld.Oldest)
 	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 31), "the id is free again")
 	got, err := readUpTo(t, c, 50)
@@ -187,8 +191,10 @@ func TestResumeTooOld(t *testing.T) {
 	requireRange(t, got, 31, 50)
 
 	require.NoError(t, lc.store.PruneOutbox(context.Background(), 51))
-	err = lc.engine.Connect().SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 40)
-	require.ErrorAs(t, err, &tooOld, "nothing from 40 is kept although it was committed")
+	c = lc.engine.Connect()
+	require.NoError(t, c.SubscribeFrom(context.Background(), "1", "blocks", Selector{}, 40))
+	_, failed = takeError(t, c)
+	require.ErrorAs(t, failed.Err, &tooOld, "nothing from 40 is kept although it was committed")
 	require.Zero(t, tooOld.Oldest)
 }
 

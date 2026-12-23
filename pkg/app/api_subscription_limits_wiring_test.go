@@ -53,3 +53,27 @@ func TestAPISubscriptionLimitsAreWiredFromConfig(t *testing.T) {
 	require.Equal(t, "error", m.Type)
 	require.Equal(t, "b", m.ID)
 }
+
+// TestAPIClientConnectionLimitAndInitTimeoutAreWiredFromConfig: the per
+// client connection limit and the init timeout of the configuration reach the
+// API server of an App.
+func TestAPIClientConnectionLimitAndInitTimeoutAreWiredFromConfig(t *testing.T) {
+	base := newAuthTestApp(t, func(cfg *config.Config) {
+		cfg.API.MaxSubscriptionConnectionsPerClient = 1
+		cfg.API.SubscriptionInitTimeout = time.Second
+	})
+	url := "ws" + strings.TrimPrefix(base, "http") + "/graphql/ws"
+	d := websocket.Dialer{Subprotocols: []string{"graphql-transport-ws"}, HandshakeTimeout: 10 * time.Second}
+
+	silent, _, err := d.Dial(url, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = silent.Close() })
+	_, res, err := d.Dial(url, nil)
+	require.ErrorIs(t, err, websocket.ErrBadHandshake, "the client's second connection is refused")
+	require.NoError(t, res.Body.Close())
+	require.Equal(t, http.StatusTooManyRequests, res.StatusCode)
+
+	require.NoError(t, silent.SetReadDeadline(time.Now().Add(10*time.Second)))
+	_, _, err = silent.ReadMessage()
+	require.True(t, websocket.IsCloseError(err, 4408), "%v", err)
+}

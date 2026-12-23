@@ -92,6 +92,16 @@ api:
     # Subscriptions of one connection; one over it gets an error for its id
     max_subscriptions_per_connection: 0
 
+  # Reads of stored events that subscriptions resuming from a sequence run at
+  # a time, of each chain (0: the default, 2)
+  subscription_max_catch_up_reads: 2
+  # Subscription connections of one client address; over it, HTTP 429
+  # (0: no limit, the default)
+  max_subscription_connections_per_client: 0
+  # Close a subscription connection that sends no connection_init in time,
+  # with code 4408 (0: off, the default)
+  subscription_init_timeout: 0s
+
   # Enable CORS (Cross-Origin Resource Sharing)
   enable_cors: true
   # Allowed origins for CORS (use ["*"] to allow all)

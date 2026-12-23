@@ -300,6 +300,27 @@ func (c *Config) loadAPIEnv() error {
 		}
 		c.API.SubscriptionEngine = val
 	}
+	if v := os.Getenv("INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS: %w", err)
+		}
+		c.API.SubscriptionMaxCatchUpReads = val
+	}
+	if v := os.Getenv("INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT: %w", err)
+		}
+		c.API.MaxSubscriptionConnectionsPerClient = val
+	}
+	if v := os.Getenv("INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT"); v != "" {
+		val, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT: %w", err)
+		}
+		c.API.SubscriptionInitTimeout = val
+	}
 	if enableCORS := os.Getenv("INDEXER_API_CORS_ENABLED"); enableCORS != "" {
 		val, err := strconv.ParseBool(enableCORS)
 		if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
@@ -30,8 +31,6 @@ type Outbox interface {
 	LastOutboxSeq(ctx context.Context) (uint64, error)
 }
 
-type outboxSource struct{ Outbox }
-
 // SetOutbox sets the outbox subscriptions resume from. Without one,
 // SubscribeFrom returns ErrNoOutbox.
 func (e *Engine) SetOutbox(ob Outbox) {
@@ -39,7 +38,7 @@ func (e *Engine) SetOutbox(ob Outbox) {
 		e.outbox.Store(nil)
 		return
 	}
-	e.outbox.Store(&outboxSource{ob})
+	e.outbox.Store(&outboxSource{Outbox: ob, flights: make(map[uint64]*flight)})
 }
 
 // ErrNoOutbox is returned by SubscribeFrom when the engine has no outbox.
@@ -62,9 +61,15 @@ const resumeBatch = 256
 
 // SubscribeFrom subscribes like Subscribe, delivering the events from
 // sequence from: first those in the outbox, then live ones, each sequence
-// once and in order. A from beyond the last event starts there. It fails
-// with *TooOldError when the outbox no longer holds the events from from.
-// The outbox is read in the background; ctx ends that reading early.
+// once and in order. A from beyond the last event starts there.
+//
+// It returns once the subscription is registered and never waits for the
+// outbox, so a caller that reads the client's messages goes on serving them.
+// The outbox is read in the background; ctx, Unsubscribe and the end of the
+// connection end that reading. A failure of it ends the subscription alone,
+// with a Frame that carries the error: *TooOldError when the outbox no longer
+// holds the events from from, *RetryLaterError when its turn to read did not
+// come in time.
 func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, sel Selector, from uint64) error {
 	e := c.engine
 	src := e.outbox.Load()
@@ -83,122 +88,220 @@ func (c *Conn) SubscribeFrom(ctx context.Context, id, topicName string, sel Sele
 
 	// Register first, so no live event is missed while the outbox is
 	// checked and read; live events wait in pending.
-	s := &subscription{conn: c, id: id, topic: topicName, match: sel.Match, keys: indexKeys(sel.Keys), next: from, catching: true}
+	ctx, cancel := context.WithCancel(ctx)
+	s := &subscription{conn: c, id: id, topic: topicName, match: sel.Match, tag: sel.Tag, keys: indexKeys(sel.Keys), next: from, catching: true, cancel: cancel}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err
 		c.mu.Unlock()
+		cancel()
 		return err
 	}
 	if _, dup := c.subs[id]; dup {
 		c.mu.Unlock()
+		cancel()
 		return fmt.Errorf("%w: %q", ErrDuplicateSub, id)
 	}
 	c.subs[id] = s
 	c.mu.Unlock()
 	e.register(s, t)
 
-	if err := checkKept(ctx, src, from); err != nil {
-		c.Unsubscribe(id)
-		return err
-	}
-	go c.catchUp(ctx, src, s, t, from-1)
+	go c.catchUp(ctx, src, s, t, from)
 	return nil
 }
 
-// checkKept fails when the outbox no longer holds the events from from.
-func checkKept(ctx context.Context, src Outbox, from uint64) error {
-	first, err := src.ReadOutbox(ctx, from-1, 1)
+// checkKept fails when the outbox no longer holds the events from from, and
+// returns the entries it read from there.
+func (e *Engine) checkKept(ctx context.Context, src *outboxSource, from uint64) (storedBatch, error) {
+	b, err := e.readAfter(ctx, src, from-1)
 	if err != nil {
-		return fmt.Errorf("stream: read outbox: %w", err)
+		return b, fmt.Errorf("stream: read outbox: %w", err)
 	}
-	if len(first) > 0 {
-		if first[0].Seq > from {
-			return &TooOldError{From: from, Oldest: first[0].Seq}
-		}
-		return nil
-	}
-	last, err := src.LastOutboxSeq(ctx)
-	if err != nil {
-		return fmt.Errorf("stream: read outbox: %w", err)
-	}
-	if from <= last { // committed, but nothing from there is kept
-		return &TooOldError{From: from}
-	}
-	return nil
-}
-
-// catchUp delivers the outbox entries after pos to s, then the live events
-// that waited, and switches s to live delivery.
-func (c *Conn) catchUp(ctx context.Context, src Outbox, s *subscription, t topic, pos uint64) {
-	for {
-		batch, err := src.ReadOutbox(ctx, pos, resumeBatch)
+	if len(b.entries) == 0 {
+		last, err := e.lastSeqOf(ctx, src)
 		if err != nil {
-			if ctx.Err() == nil {
+			return b, fmt.Errorf("stream: read outbox: %w", err)
+		}
+		if from > last {
+			return b, nil
+		}
+		// from was committed, possibly after the read above: only a read that
+		// starts now tells whether it is kept.
+		if b, err = e.readAfter(ctx, src, from-1); err != nil {
+			return b, fmt.Errorf("stream: read outbox: %w", err)
+		}
+		if len(b.entries) == 0 {
+			return b, &TooOldError{From: from}
+		}
+	}
+	if oldest := b.entries[0].Seq; oldest > from {
+		return b, &TooOldError{From: from, Oldest: oldest}
+	}
+	return b, nil
+}
+
+// catchUp checks that the events from from are kept, delivers the outbox
+// entries from there, then the live events that waited, and switches s to
+// live delivery.
+func (c *Conn) catchUp(ctx context.Context, src *outboxSource, s *subscription, t topic, from uint64) {
+	defer s.cancel()
+	batch, err := c.engine.checkKept(ctx, src, from)
+	if err != nil {
+		if ctx.Err() == nil {
+			c.failSubscription(s, err)
+		}
+		return
+	}
+	pos := from - 1
+	// behind is set when live events showed that events after pos were
+	// committed. The next read starts after that, so it finds them unless
+	// they were pruned: the loop cannot spin.
+	behind := false
+	for {
+		switch {
+		case len(batch.entries) == 0:
+			if behind {
+				c.failSubscription(s, &TooOldError{From: pos + 1})
+				return
+			}
+		case batch.entries[0].Seq != pos+1:
+			// Pruned while being read: the client must start again.
+			c.failSubscription(s, &TooOldError{From: pos + 1, Oldest: batch.entries[0].Seq})
+			return
+		default:
+			behind = false
+			if pos = c.deliverStored(ctx, s, t, batch.entries); pos == 0 {
+				return
+			}
+		}
+		if !batch.more {
+			var done bool
+			if pos, done = c.switchToLive(ctx, s, pos); done {
+				return
+			}
+			behind = true
+		}
+
+		if batch, err = c.engine.readAfter(ctx, src, pos); err != nil {
+			var busy *RetryLaterError
+			switch {
+			case ctx.Err() != nil:
+			case errors.As(err, &busy):
+				c.failSubscription(s, busy)
+			default:
 				c.fail(fmt.Errorf("stream: read outbox after %d: %w", pos, err))
 			}
 			return
 		}
-		if len(batch) == 0 {
-			if c.goLive(s, pos) {
-				return
-			}
-			continue // live events are ahead of what was read: read again
+	}
+}
+
+// deliverStored queues the events of batch that s selects and returns the
+// last sequence of batch, or 0 when s ended meanwhile.
+func (c *Conn) deliverStored(ctx context.Context, s *subscription, t topic, batch []port.OutboxEntry) uint64 {
+	var pos uint64
+	for _, entry := range batch {
+		if ctx.Err() != nil {
+			return 0
 		}
-		if batch[0].Seq != pos+1 {
-			// Pruned while being read: the client must start again.
-			c.fail(&TooOldError{From: pos + 1, Oldest: batch[0].Seq})
-			return
+		pos = entry.Seq
+		if events.EventType(entry.Type) != t.eventType {
+			continue
 		}
-		for _, entry := range batch {
-			pos = entry.Seq
-			if events.EventType(entry.Type) != t.eventType {
-				continue
-			}
-			ev, err := events.UnmarshalEvent(t.eventType, entry.Data)
-			if err != nil {
-				continue // written by a build that knows more types; the relay logs it
-			}
-			if sq, ok := ev.(events.Sequenced); ok {
-				sq.SetSequence(entry.Seq)
-			}
-			if s.match != nil && !s.match(ev) {
-				continue
-			}
-			payload, ok := t.encode(ev)
-			if !ok {
-				continue
-			}
-			if !c.backfill(ctx, s, Frame{Sub: s.id, Seq: entry.Seq, Payload: payload}) {
-				return
-			}
+		ev, err := events.UnmarshalEvent(t.eventType, entry.Data)
+		if err != nil {
+			continue // written by a build that knows more types; the relay logs it
 		}
-		c.mu.Lock()
-		gone := c.err != nil || c.subs[s.id] != s
-		if s.next <= pos {
-			s.next = pos + 1
+		if sq, ok := ev.(events.Sequenced); ok {
+			sq.SetSequence(entry.Seq)
 		}
+		if s.match != nil && !s.match(ev) {
+			continue
+		}
+		payload, ok := t.encode(ev)
+		if !ok {
+			continue
+		}
+		if !c.backfill(ctx, s, Frame{Sub: s.id, Seq: entry.Seq, Payload: payload}) {
+			return 0
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil || c.subs[s.id] != s {
+		return 0
+	}
+	if s.next <= pos {
+		s.next = pos + 1
+	}
+	return pos
+}
+
+// failSubscription ends s alone with err: a Frame carrying err follows the
+// frames already queued for it, and the connection and its other
+// subscriptions go on. The id stays in use until Take returns that frame.
+// s.next stays: if the connection fails before that, the client resumes from
+// there and is told again (lowestUndelivered).
+func (c *Conn) failSubscription(s *subscription, err error) {
+	c.mu.Lock()
+	if c.err != nil || c.subs[s.id] != s {
 		c.mu.Unlock()
-		if gone {
-			return
+		return
+	}
+	s.failed, s.catching, s.pending = true, false, nil
+	c.queue = append(c.queue, Frame{Sub: s.id, Err: err, Tag: s.tag, sub: s})
+	c.mu.Unlock()
+	c.engine.unregister(s)
+	select {
+	case c.ready <- struct{}{}:
+	default:
+	}
+}
+
+// switchToLive makes s live once what it holds fits the queue, queueing at
+// the client's pace what does not, without holding a turn to read. done is
+// false when events are missing: the caller reads them from pos on.
+func (c *Conn) switchToLive(ctx context.Context, s *subscription, pos uint64) (uint64, bool) {
+	for {
+		held, live := c.goLive(s, pos)
+		if live {
+			return pos, true
+		}
+		if len(held) == 0 {
+			return pos, false
+		}
+		for _, f := range held {
+			if !c.backfill(ctx, s, f) {
+				return pos, true
+			}
+			pos = max(pos, f.Seq)
 		}
 	}
 }
 
-// goLive ends the catch-up of s once its pending live events continue the
-// entries read (up to pos): it queues them, dropping the ones the outbox
-// gave, and lets later events through, all under the connection's lock so
-// that no live event overtakes them. It returns false when the pending
-// events start beyond pos+1, that is, when events committed after the last
-// read are missing: the caller reads the outbox again.
-func (c *Conn) goLive(s *subscription, pos uint64) bool {
+// goLive ends the catch-up of s when its pending live events continue the
+// entries read (up to pos) and fit in the queue: it queues them, dropping the
+// ones the outbox gave, and lets later events through, all under the
+// connection's lock so that no live event overtakes them. They fit when they
+// leave the queue no fuller than a catch-up does (backfillRoom), so that going
+// live does not by itself leave a reading client without room.
+//
+// Otherwise the subscription goes on catching up. goLive then returns the
+// pending events, which the caller queues as room appears, or none when
+// events committed after pos are missing: pending events were dropped, or
+// start beyond pos+1.
+func (c *Conn) goLive(s *subscription, pos uint64) (held []Frame, live bool) {
 	c.mu.Lock()
 	if c.err != nil || c.subs[s.id] != s {
 		c.mu.Unlock()
-		return true // closed or unsubscribed
+		return nil, true // closed or unsubscribed
 	}
 	if s.next <= pos {
 		s.next = pos + 1
+	}
+	if s.dropped >= s.next {
+		c.mu.Unlock()
+		return nil, false
 	}
 	for _, f := range s.pending {
 		if f.Seq == 0 {
@@ -206,37 +309,35 @@ func (c *Conn) goLive(s *subscription, pos uint64) bool {
 		}
 		if f.Seq > s.next {
 			c.mu.Unlock()
-			return false
+			return nil, false
 		}
 		break
 	}
-	var slow *SlowError
-	for _, f := range s.pending {
-		if f.Seq != 0 && f.Seq < s.next {
-			continue // delivered from the outbox
-		}
-		if len(c.queue) >= c.engine.cfg.Buffer {
-			slow = &SlowError{ResumeFrom: s.next}
-			break
-		}
+	// Those below next were delivered from the outbox.
+	rest := slices.DeleteFunc(s.pending, func(f Frame) bool { return f.Seq != 0 && f.Seq < s.next })
+	s.pending = nil
+	if len(rest) > 0 && len(c.queue)+len(rest) > c.backfillRoom() {
+		c.mu.Unlock()
+		return rest, false
+	}
+	for _, f := range rest {
 		c.queue = append(c.queue, f)
 		if f.Seq != 0 {
 			s.next = f.Seq + 1
 		}
 	}
-	s.pending, s.catching = nil, false
+	s.catching = false
 	c.mu.Unlock()
-	if slow != nil {
-		c.engine.disconnects.Add(1)
-		c.fail(slow)
-		return true
-	}
 	select {
 	case c.ready <- struct{}{}:
 	default:
 	}
-	return true
+	return nil, true
 }
+
+// backfillRoom is how full a catch-up leaves the queue: the rest is for live
+// events.
+func (c *Conn) backfillRoom() int { return c.engine.cfg.Buffer/2 + 1 }
 
 // backfill queues a frame read from the outbox, waiting for the writer to
 // make room instead of failing the connection: reading the outbox is not
@@ -248,10 +349,13 @@ func (c *Conn) backfill(ctx context.Context, s *subscription, f Frame) bool {
 			c.mu.Unlock()
 			return false
 		}
-		if len(c.queue) < c.engine.cfg.Buffer/2+1 {
-			if f.Seq >= s.next {
+		if len(c.queue) < c.backfillRoom() {
+			if f.Seq == 0 || f.Seq >= s.next {
+				f.sub = s
 				c.queue = append(c.queue, f)
-				s.next = f.Seq + 1
+				if f.Seq != 0 {
+					s.next = f.Seq + 1
+				}
 			}
 			c.mu.Unlock()
 			select {
@@ -260,9 +364,13 @@ func (c *Conn) backfill(ctx context.Context, s *subscription, f Frame) bool {
 			}
 			return true
 		}
+		if c.space == nil {
+			c.space = make(chan struct{})
+		}
+		space := c.space
 		c.mu.Unlock()
 		select {
-		case <-c.space:
+		case <-space:
 		case <-c.done:
 			return false
 		case <-ctx.Done():
@@ -276,16 +384,20 @@ func (c *Conn) backfill(ctx context.Context, s *subscription, f Frame) bool {
 // from the outbox too), is dropped when the outbox gave it already, and
 // otherwise goes to the queue (push).
 func (c *Conn) deliver(s *subscription, f Frame) bool {
+	f.sub = s
 	c.mu.Lock()
-	if f.Seq != 0 && f.Seq < s.next {
+	if s.failed || (f.Seq != 0 && f.Seq < s.next) {
 		c.mu.Unlock()
-		return false // delivered from the outbox
+		return false // ended, or delivered from the outbox
 	}
 	if s.catching {
 		if len(s.pending) >= c.engine.cfg.Buffer {
 			// Live events are committed before they are published, so the
 			// catch-up reads the dropped ones from the outbox.
-			s.pending = nil
+			for _, held := range s.pending {
+				s.dropped = max(s.dropped, held.Seq)
+			}
+			s.pending, s.dropped = nil, max(s.dropped, f.Seq)
 			c.mu.Unlock()
 			return false
 		}

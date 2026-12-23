@@ -202,16 +202,16 @@
 
 ## P6-17 따라잡기 제한과 singleflight
 
-- [ ] RED: 500명이 동시에 `fromSequence`로 재연결하면 `ReadOutbox` 동시 실행 수가 구독 수만큼 오른다(카운터).
-- [ ] 동시 `catchUp` 세마포어(상한은 설정). 대기 시간 상한을 넘으면 `RETRY_LATER`와 재시도 힌트.
-- [ ] 같은 구간 읽기를 하나로 합친다(singleflight). 보관하는 캐시가 있으면 크기와 수명 상한.
-- [ ] 모든 클라이언트가 중복과 누락 없이 시퀀스를 한 번씩 받는다(500명 테스트).
-- [ ] `SEQUENCE_TOO_OLD`, `RESUME_UNSUPPORTED` 동작이 그대로다(`resume_test.go`).
-- [ ] 취소된 클라이언트가 합쳐진 읽기를 취소하지 않는다. 마지막 대기자가 떠나면 읽기가 끝난다.
-- [ ] 새 연결이나 풀이 없다. 읽기는 기존 경로다(INV-1).
-- [ ] `complete`한 구독의 따라잡기 고루틴이 바로 끝난다. 연결당 구독 상한이 진행 중인 따라잡기도 센다.
-- [ ] 클라이언트 주소마다의 구독 연결 몫과 `connection_init` 시한(설정, 기본값은 지금 동작).
-- [ ] 새 동시성 케이스만 CPU1/race/count200.
+- [x] RED: 500개 구독이 동시에 `fromSequence`로 재개하면 `ReadOutbox` 동시 실행이 444까지 올랐다(`progress-17.md` 3).
+- [x] 동시 `catchUp` 전체가 아니라 `ReadOutbox` 동시 실행을 세마포어로 제한한다(`api.subscription_max_catch_up_reads`, 기본 2). 읽기를 10초 넘게 기다리면 그 구독만 `RETRY_LATER`와 `retryAfterMs`.
+- [x] 같은 구간 읽기를 하나로 합친다. 읽기가 시작되기 전까지만 합류한다. 끝난 결과를 보관하는 캐시는 두지 않았다.
+- [x] 모든 클라이언트가 중복과 누락 없이 시퀀스를 한 번씩 받는다(500개 구독 테스트).
+- [x] `SEQUENCE_TOO_OLD`, `RESUME_UNSUPPORTED` 동작이 그대로다(검사 실패는 `Frame.Err`로 오도록 `resume_test.go`의 기대를 바꿨고 client 메시지는 같다). 따라잡는 중의 `SEQUENCE_TOO_OLD`는 연결을 끊지 않고 그 구독만 끝낸다.
+- [x] 취소된 클라이언트가 합쳐진 읽기를 취소하지 않는다. 마지막 대기자가 떠나면 읽기가 끝난다.
+- [x] 새 연결이나 풀이 없다. 읽기는 기존 경로다(INV-1).
+- [x] `complete`한 구독의 따라잡기 고루틴이 바로 끝난다. 연결당 구독 상한이 진행 중인 따라잡기도 센다.
+- [x] 클라이언트 주소마다의 구독 연결 몫과 `connection_init` 시한(설정, 기본값은 지금 동작).
+- [x] 새 동시성 케이스만 CPU1/race/count200.
 
 ## P6-18 AST 구독
 

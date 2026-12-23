@@ -170,7 +170,8 @@ func TestEngineReplaysHistory(t *testing.T) {
 }
 
 // TestEngineGapDisconnectsAll: a sequence gap means events were lost before
-// the engine; every connection resubscribes from the first missing one.
+// the engine; every connection resubscribes from the first missing one, or
+// from what it had not taken before that.
 func TestEngineGapDisconnectsAll(t *testing.T) {
 	e := NewEngine(EngineConfig{})
 	e.AddTopic("blocks", events.EventTypeBlock, numberEncoder(nil))
@@ -179,11 +180,12 @@ func TestEngineGapDisconnectsAll(t *testing.T) {
 	e.Publish(blockEvent(1, 1))
 	e.Publish(blockEvent(2, 2))
 	e.Publish(blockEvent(5, 5))
-	for _, c := range []*Conn{a, b} {
+	// a never took 1 and 2, which the disconnect discards; b had nothing.
+	for c, want := range map[*Conn]uint64{a: 1, b: 3} {
 		_, err := c.Take()
 		var slowErr *SlowError
 		require.ErrorAs(t, err, &slowErr)
-		require.Equal(t, uint64(3), slowErr.ResumeFrom)
+		require.Equal(t, want, slowErr.ResumeFrom)
 	}
 	e.Publish(blockEvent(0, 0)) // unsequenced events never count as gaps
 	c := e.Connect()

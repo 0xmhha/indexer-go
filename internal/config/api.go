@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/constants"
@@ -62,6 +63,20 @@ type APIConfig struct {
 	// resubscribe from. false subscribes each client subscription to the
 	// event bus directly, as before.
 	SubscriptionEngine bool `yaml:"subscription_engine"`
+
+	// SubscriptionMaxCatchUpReads is how many reads of stored events the
+	// subscriptions resuming from a sequence run at a time, of each chain;
+	// the others wait their turn. 0 means the default,
+	// constants.DefaultSubscriptionMaxCatchUpReads.
+	SubscriptionMaxCatchUpReads int `yaml:"subscription_max_catch_up_reads"`
+	// MaxSubscriptionConnectionsPerClient is how many subscription WebSocket
+	// connections (all chains together) one client address may hold; one
+	// over it is answered with 429. The client address is the one
+	// api.rate_limit uses. 0 turns the limit off.
+	MaxSubscriptionConnectionsPerClient int `yaml:"max_subscription_connections_per_client"`
+	// SubscriptionInitTimeout closes a subscription connection that sends no
+	// connection_init within it (code 4408). 0 turns it off.
+	SubscriptionInitTimeout time.Duration `yaml:"subscription_init_timeout"`
 }
 
 // APIRateLimitConfig limits the API requests of each client address.
@@ -145,6 +160,12 @@ func (a *APIConfig) validate() error {
 	}
 	if a.GraphQL.MaxSubscriptionConnections < 0 || a.GraphQL.MaxSubscriptionsPerConnection < 0 {
 		return fmt.Errorf("api.graphql.max_subscription_connections and max_subscriptions_per_connection cannot be negative (0 turns a limit off)")
+	}
+	if a.SubscriptionMaxCatchUpReads < 0 {
+		return fmt.Errorf("api.subscription_max_catch_up_reads cannot be negative (0 means the default, %d)", constants.DefaultSubscriptionMaxCatchUpReads)
+	}
+	if a.MaxSubscriptionConnectionsPerClient < 0 || a.SubscriptionInitTimeout < 0 {
+		return fmt.Errorf("api.max_subscription_connections_per_client and subscription_init_timeout cannot be negative (0 turns them off)")
 	}
 	if a.JSONRPC.MaxFiltersPerClient <= 0 {
 		return fmt.Errorf("api.jsonrpc.max_filters_per_client must be positive")

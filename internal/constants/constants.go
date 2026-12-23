@@ -43,6 +43,11 @@ const (
 	// hold (api.jsonrpc.max_filters_per_client).
 	DefaultJSONRPCMaxFiltersPerClient = 64
 
+	// DefaultSubscriptionMaxCatchUpReads is how many reads of stored events
+	// resuming subscriptions run at a time: of a PostgreSQL pool of four
+	// connections, one is reserved for API queries and ingestion needs one.
+	DefaultSubscriptionMaxCatchUpReads = 2
+
 	// DefaultGraphQLMaxDepth is the default deepest field nesting of a
 	// GraphQL request (the introspection query of GraphQL tools is 13 deep)
 	DefaultGraphQLMaxDepth = 15
