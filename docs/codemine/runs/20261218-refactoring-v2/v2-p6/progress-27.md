@@ -15,6 +15,12 @@
 - 오류 수에 원문 길이를 곱한 만큼 메모리를 쓰지 않는다(`TestErrorCostDoesNotGrowWithTheText`). 바꾸기 전에는 실패한다.
 - 빌드, vet, lint, `check-ast`, 문서 검사, `pkg/api`와 `internal/api`의 race 테스트, `pkg/app`의 스냅샷 테스트가 통과했다.
 
+## 검토 뒤 고친 것 (`review-27.md`)
+
+- 어휘 분석기는 ASCII가 아닌 주석 뒤에서 `\r\n`의 `\n`을 노드의 시작으로 줄 수 있다. 이때 라이브러리는 다음 줄의 0열을 답한다. 처음 구현은 달랐다. 이제 모든 오프셋에서 같은 값을 낸다.
+- 퍼즈는 원문 앞뒤 한 칸을 포함한 모든 오프셋을 비교한다(30초).
+- HTTP 경로의 검증 오류와 실행 오류 위치를 확인하는 테스트를 더했다(`TestServedErrorsAreLocated`).
+
 ## 하지 않은 것
 
 - 전체 테스트와 PostgreSQL 테스트. 저장소 코드는 바꾸지 않았다.

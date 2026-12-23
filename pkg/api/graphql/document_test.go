@@ -2,6 +2,9 @@ package graphql
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"runtime"
 	"slices"
 	"strings"
@@ -41,6 +44,7 @@ func TestErrorLocationsMatchTheLibrary(t *testing.T) {
 		"cr":               "{\r\r  " + strings.ReplaceAll(refused, " b:", "\r  b:") + "\r}\r",
 		"mixed":            "\n\r\r\n{\r\n\n\r  " + refused + "\r\n\r}",
 		"non ascii":        "# 블록 é\n{ # 😀\n " + refused + "\n}",
+		"non ascii crlf":   "{ #é\r\nnope }",
 		"byte order mark":  "\ufeff{\n " + refused + "\n}",
 		"unknown fields":   "query Q {\n  nope\r\n  block(number: \"1\") { hash\r nope }\n}",
 		"two nodes":        "query Q($a: Int) {\n  latestHeight\n}\nquery Q($a: Int) {\n latestHeight }",
@@ -80,18 +84,30 @@ func TestErrorLocationsMatchTheLibrary(t *testing.T) {
 	}
 }
 
-// FuzzPositionMatchesTheLibrary compares every offset a node can start at: a
-// node never starts at a line's end.
+// TestServedErrorsAreLocated: the HTTP path locates validation and execution
+// errors.
+func TestServedErrorsAreLocated(t *testing.T) {
+	h := documentTestHandler(t)
+	for query, want := range map[string]string{
+		"{\n\n nope }": `"locations":[{"line":3,"column":2}]`,
+		"{\n\n\n  block(number: \"x\") { hash } }": `"locations":[{"line":4,"column":3}]`,
+		"{ #\u00e9\r\nnope }":                      `"locations":[{"line":2,"column":0}]`,
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/graphql?query="+url.QueryEscape(query), nil))
+		assert.Contains(t, w.Body.String(), want, query)
+	}
+}
+
+// FuzzPositionMatchesTheLibrary compares every offset, and one before and
+// after the text.
 func FuzzPositionMatchesTheLibrary(f *testing.F) {
 	f.Add("{\n a\r\n b\r c }")
 	f.Add("\r\n\n\r\r\n")
 	f.Fuzz(func(t *testing.T, text string) {
 		d := &document{text: []byte(text)}
 		src := &source.Source{Body: []byte(text)}
-		for at := range len(text) {
-			if text[at] == '\n' || text[at] == '\r' {
-				continue
-			}
+		for at := -1; at <= len(text)+1; at++ {
 			if want, got := location.GetLocation(src, at), d.position(at); want != got {
 				t.Fatalf("offset %d of %q: %v, want %v", at, text, got, want)
 			}

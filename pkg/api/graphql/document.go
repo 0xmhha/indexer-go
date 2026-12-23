@@ -1,7 +1,7 @@
 package graphql
 
 import (
-	"sort"
+	"slices"
 
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/language/ast"
@@ -17,9 +17,10 @@ import (
 // after parsing), which leaves an error's offset in its location, and locate
 // turns the offsets into lines and columns with one index of the text.
 type document struct {
-	ast        *ast.Document
-	text       []byte
-	lineStarts []int // offsets of the lines' first bytes, filled on first use
+	ast     *ast.Document
+	text    []byte
+	breaks  []int // offsets of the line breaks, filled on first use
+	indexed bool
 }
 
 func parseDocument(text string) (*document, error) {
@@ -55,17 +56,26 @@ func (d *document) locate(result *graphql.Result) *graphql.Result {
 	return result
 }
 
-// position is location.GetLocation: "\r\n", "\n" and "\r" end a line, and
-// columns count bytes from 1.
+// position is location.GetLocation for every offset: "\r\n", "\n" and "\r" end
+// a line, columns count bytes from 1, and an offset inside "\r\n" is column 0
+// of the next line (the lexer gives some nodes such offsets after non-ASCII
+// comments).
 func (d *document) position(offset int) location.SourceLocation {
-	if d.lineStarts == nil {
-		d.lineStarts = []int{0}
+	if !d.indexed {
+		d.indexed = true
 		for i, c := range d.text {
-			if c == '\n' || c == '\r' && (i+1 == len(d.text) || d.text[i+1] != '\n') {
-				d.lineStarts = append(d.lineStarts, i+1)
+			if c == '\r' || c == '\n' && (i == 0 || d.text[i-1] != '\r') {
+				d.breaks = append(d.breaks, i)
 			}
 		}
 	}
-	line := sort.Search(len(d.lineStarts), func(i int) bool { return d.lineStarts[i] > offset })
-	return location.SourceLocation{Line: line, Column: offset - d.lineStarts[line-1] + 1}
+	passed, _ := slices.BinarySearch(d.breaks, offset) // breaks before offset
+	if passed == 0 {
+		return location.SourceLocation{Line: 1, Column: offset + 1}
+	}
+	start := d.breaks[passed-1] + 1
+	if d.text[start-1] == '\r' && start < len(d.text) && d.text[start] == '\n' {
+		start++
+	}
+	return location.SourceLocation{Line: passed + 1, Column: offset - start + 1}
 }
