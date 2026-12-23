@@ -170,7 +170,7 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		}
 
 		// Pack the call data
-		callData, err := contractABI.Pack(req.MethodName, convertedParams...)
+		callData, err := packCall(contractABI, req.MethodName, convertedParams)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to pack call data: %w", publicerror.Input(err))
 		}
@@ -538,7 +538,7 @@ func (p *Proxy) load(ctx context.Context, key string, usable func(interface{}) b
 		}
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 		defer cancel()
-		v, ttl, err := fetch(fctx)
+		v, ttl, err := p.guard(fctx, fetch)
 		if err != nil {
 			return nil, err
 		}
@@ -553,6 +553,21 @@ func (p *Proxy) load(ctx context.Context, key string, usable func(interface{}) b
 	case r := <-ch:
 		return r.Val, r.Err
 	}
+}
+
+// errFetchFailed answers a fetch that panicked; the log has the cause.
+var errFetchFailed = errors.New("internal error")
+
+// guard runs fetch and turns a panic into an error. The flight runs fetch
+// outside the goroutines of the requests, whose recovery does not reach it.
+func (p *Proxy) guard(ctx context.Context, fetch func(context.Context) (interface{}, time.Duration, error)) (v interface{}, ttl time.Duration, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			p.logger.Error("reading from the node panicked", zap.Any("panic", cause), zap.Stack("stack"))
+			v, ttl, err = nil, 0, errFetchFailed
+		}
+	}()
+	return fetch(ctx)
 }
 
 // latestBlockTTL is how long responses reuse the node's latest block
@@ -696,6 +711,21 @@ func (p *Proxy) handleRequest(ctx context.Context, req *Request) *Response {
 		Data:    data,
 		Error:   err,
 	}
+}
+
+// errParamsDoNotFit answers parameters the ABI cannot encode.
+var errParamsDoNotFit = errors.New("the parameters do not fit the ABI")
+
+// packCall encodes a call. The abi package expects values of the ABI's Go
+// types and panics on some others; the parameters come from the request, so
+// that is an error of the request.
+func packCall(contractABI abi.ABI, method string, params []interface{}) (data []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			data, err = nil, errParamsDoNotFit
+		}
+	}()
+	return contractABI.Pack(method, params...)
 }
 
 // convertParams converts JSON params to ABI-compatible types
