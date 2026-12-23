@@ -111,6 +111,9 @@ func (spec chainSpec) build(gql *graphql.Handler) *chainAPI {
 	}()
 	if spec.graphQL {
 		a.sub = spec.newSubscriptions()
+		if gql != nil {
+			a.sub.SetHandler(gql)
+		}
 	}
 	if spec.streams != nil {
 		a.streams = newSubscriptionStreams(spec.streams, spec.origins.CheckWebSocketOrigin, spec.logger)

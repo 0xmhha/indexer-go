@@ -145,6 +145,11 @@ ChainActivity.start(): String!
 ChainActivity.transactions(): String!
 ChainActivityConnection.nodes(): [ChainActivity!]!
 ChainActivityConnection.pageInfo(): PageInfo!
+ChainConfigChange.blockHash(): String!
+ChainConfigChange.blockNumber(): String!
+ChainConfigChange.newValue(): String!
+ChainConfigChange.oldValue(): String!
+ChainConfigChange.parameter(): String!
 ConsensusBlockSub.blockHash(): String!
 ConsensusBlockSub.blockNumber(): String!
 ConsensusBlockSub.commitCount(): Int!
@@ -577,7 +582,9 @@ INPUT_OBJECT ProposalFilter
 INPUT_OBJECT RecordFieldInput
 INPUT_OBJECT RegisterContractInput
 INPUT_OBJECT SystemContractEventFilter
+INPUT_OBJECT SystemContractSubscriptionFilter
 INPUT_OBJECT TransactionFilter
+INPUT_OBJECT TransactionSubscriptionFilter
 INPUT_OBJECT UpdateNotificationSettingInput
 ImmutablePosition.length(): Int!
 ImmutablePosition.start(): Int!
@@ -845,6 +852,7 @@ OBJECT Candidate
 OBJECT CandidateInfo
 OBJECT ChainActivity
 OBJECT ChainActivityConnection
+OBJECT ChainConfigChange
 OBJECT ConsensusBlockSub
 OBJECT ConsensusData
 OBJECT ConsensusErrorSub
@@ -954,6 +962,7 @@ OBJECT SetCodeAuthorizationWithTx
 OBJECT SmartAccount
 OBJECT SmartAccountConnection
 OBJECT Subscription
+OBJECT SystemContractEventSub
 OBJECT TokenBalance
 OBJECT TokenHolder
 OBJECT TokenHolderConnection
@@ -972,6 +981,7 @@ OBJECT ValidatorChangeEvent
 OBJECT ValidatorInfo
 OBJECT ValidatorInfoDetailed
 OBJECT ValidatorParticipation
+OBJECT ValidatorSetChange
 OBJECT ValidatorSigningActivity
 OBJECT ValidatorSigningActivityConnection
 OBJECT ValidatorSigningStats
@@ -1294,22 +1304,34 @@ SmartAccount.totalOps(): String!
 SmartAccountConnection.nodes(): [SmartAccount!]!
 SmartAccountConnection.pageInfo(): PageInfo!
 SmartAccountConnection.totalCount(): Int!
-Subscription.consensusBlock(): ConsensusBlockSub!
-Subscription.consensusError(): ConsensusErrorSub!
-Subscription.consensusFork(): ConsensusForkSub!
-Subscription.consensusValidatorChange(): ConsensusValidatorChangeSub!
-Subscription.dexTrade(markets: [String!]): DexTrade!
-Subscription.logs(filter: LogFilter!): Log!
-Subscription.newBlock(): Block!
-Subscription.newPendingTransactions(limit: Int): Transaction!
-Subscription.newTransaction(): Transaction!
-Subscription.reorg(): Reorg!
+Subscription.chainConfig(fromSequence: String): ChainConfigChange!
+Subscription.consensusBlock(fromSequence: String): ConsensusBlockSub!
+Subscription.consensusError(fromSequence: String): ConsensusErrorSub!
+Subscription.consensusFork(fromSequence: String): ConsensusForkSub!
+Subscription.consensusValidatorChange(fromSequence: String): ConsensusValidatorChangeSub!
+Subscription.dexTrade(fromSequence: String, markets: [String!]): DexTrade!
+Subscription.logs(filter: LogFilter!, fromSequence: String): Log!
+Subscription.newBlock(fromSequence: String): Block!
+Subscription.newPendingTransactions(fromSequence: String, limit: Int): Transaction!
+Subscription.newTransaction(filter: TransactionSubscriptionFilter, fromSequence: String): Transaction!
+Subscription.reorg(fromSequence: String): Reorg!
+Subscription.systemContractEvents(filter: SystemContractSubscriptionFilter, fromSequence: String): SystemContractEventSub!
+Subscription.validatorSet(fromSequence: String): ValidatorSetChange!
 SystemContractEventFilter.address: String
 SystemContractEventFilter.burner: String
 SystemContractEventFilter.fromBlock: String
 SystemContractEventFilter.minter: String
 SystemContractEventFilter.status: ProposalStatus
 SystemContractEventFilter.toBlock: String
+SystemContractEventSub.blockNumber(): String!
+SystemContractEventSub.contract(): String!
+SystemContractEventSub.data(): String!
+SystemContractEventSub.eventName(): String!
+SystemContractEventSub.logIndex(): Int!
+SystemContractEventSub.timestamp(): String!
+SystemContractEventSub.transactionHash(): String!
+SystemContractSubscriptionFilter.contract: String
+SystemContractSubscriptionFilter.eventTypes: [String!]
 TokenBalance.address(): String!
 TokenBalance.balance(): String!
 TokenBalance.decimals(): Int
@@ -1400,6 +1422,10 @@ TransactionStatusResult.confirmations(): String!
 TransactionStatusResult.gasUsed(): String
 TransactionStatusResult.status(): String!
 TransactionStatusResult.txHash(): String!
+TransactionSubscriptionFilter.from: [String!]
+TransactionSubscriptionFilter.fromBlock: String
+TransactionSubscriptionFilter.to: [String!]
+TransactionSubscriptionFilter.toBlock: String
 UpdateNotificationSettingInput.channels: [NotificationType!]
 UpdateNotificationSettingInput.condition: String
 UpdateNotificationSettingInput.delivery: String
@@ -1459,6 +1485,12 @@ ValidatorParticipation.endBlock(): String!
 ValidatorParticipation.participationRate(): Float!
 ValidatorParticipation.startBlock(): String!
 ValidatorParticipation.totalBlocks(): String!
+ValidatorSetChange.blockHash(): String!
+ValidatorSetChange.blockNumber(): String!
+ValidatorSetChange.changeType(): String!
+ValidatorSetChange.validator(): String!
+ValidatorSetChange.validatorInfo(): String
+ValidatorSetChange.validatorSetSize(): Int!
 ValidatorSigningActivity.blockHash(): String!
 ValidatorSigningActivity.blockNumber(): String!
 ValidatorSigningActivity.round(): Int!

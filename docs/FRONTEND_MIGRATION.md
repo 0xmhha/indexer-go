@@ -30,6 +30,22 @@ reconnect and resume/reconcile through durable stream cursors as supported.
 Notification streams use their own authentication/settings; they are not an
 operator-alert destination. Multi-chain clients use the corresponding chain route.
 
+The server offers only the `graphql-transport-ws` subprotocol. A client that
+offers only the old name `graphql-ws` no longer connects.
+
+Without options a `next` message has a fixed shape, whatever the document
+selects. A client that wants the selected fields only, with aliases and the
+schema's scalar forms (as a query answers them), sends
+`{"payloadFormat":"graphql"}` in `connection_init`. Its documents are then
+validated against the schema and must select one root field, so fix these first:
+arguments the schema does not declare (`replayLast` goes in `variables`), a
+`newTransaction` filter variable typed `TransactionFilter` (use
+`TransactionSubscriptionFilter`), and `logs` filters with `addresses` or nested
+topics (only the plain connection takes them), the `[Hash!]` variable type of
+`OnLogsByTopics` (the schema has no such type for it), and at most 32 such
+subscriptions per connection. See
+[API](API.md#5-websocket구독알림).
+
 A client with a high message rate that parses WebSocket frames itself may ask for
 batches: send `batchIntervalMs` (1..250) and optionally `maxBatchSize` (1..200,
 default 200) in the `connection_init` payload. Libraries for the

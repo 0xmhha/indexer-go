@@ -52,6 +52,12 @@ type EngineConfig struct {
 // Encoder encodes an event for a topic; false skips the event.
 type Encoder func(events.Event) ([]byte, bool)
 
+// SharedEncoder makes the value of an event that the writers of a shared
+// topic's connections finish themselves; false skips the event. It runs
+// while publishing, so it must not wait: what takes long belongs to the
+// value and is done by its readers.
+type SharedEncoder func(events.Event) (any, bool)
+
 // Frame is one encoded event for one subscription of a connection.
 // Payload is shared between connections and must not be modified.
 //
@@ -59,10 +65,14 @@ type Encoder func(events.Event) ([]byte, bool)
 // Selector's Tag of the frame's subscription (set on the frames Take
 // returns), so a writer that holds frames can tell a subscription from a
 // later one of the same id.
+//
+// A frame of a shared topic has Shared instead of Payload: the value its
+// SharedEncoder made, one per published event for all connections.
 type Frame struct {
 	Sub     string
 	Seq     uint64
 	Payload []byte
+	Shared  any
 	Err     error
 	Tag     any
 
@@ -96,6 +106,21 @@ var (
 type topic struct {
 	eventType events.EventType
 	encode    Encoder
+	share     SharedEncoder // set instead of encode for a shared topic
+}
+
+// frame returns the frame content of an event: false skips it.
+func (t topic) frame(ev events.Event) (Frame, bool) {
+	var f Frame
+	var ok bool
+	switch {
+	case t.share != nil:
+		f.Shared, ok = t.share(ev)
+	case t.encode != nil:
+		f.Payload, ok = t.encode(ev)
+	}
+	f.Seq = events.SequenceOf(ev)
+	return f, ok
 }
 
 // subscription is one subscription of a connection. keys, order and index
@@ -189,6 +214,16 @@ func (e *Engine) AddTopic(name string, eventType events.EventType, encode Encode
 	e.topics[name] = topic{eventType: eventType, encode: encode}
 }
 
+// AddSharedTopic adds a topic whose frames carry a value made once per
+// published event, for what differs between subscriptions and takes too long
+// to make while publishing. Frames replayed or read from the outbox have a
+// value of their own.
+func (e *Engine) AddSharedTopic(name string, eventType events.EventType, share SharedEncoder) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.topics[name] = topic{eventType: eventType, share: share}
+}
+
 // EventTypes returns the event types of the topics.
 func (e *Engine) EventTypes() []events.EventType {
 	e.mu.Lock()
@@ -242,11 +277,12 @@ func (e *Engine) Publish(ev events.Event) {
 		if s.match != nil && !s.match(ev) {
 			continue
 		}
-		payload, ok := enc.get(s.topic)
+		f, ok := enc.get(s.topic)
 		if !ok {
 			continue
 		}
-		if s.conn.deliver(s, Frame{Sub: s.id, Seq: seq, Payload: payload}) {
+		f.Sub = s.id
+		if s.conn.deliver(s, f) {
 			e.frames.Add(1)
 		}
 	}
@@ -260,28 +296,24 @@ type encodings struct {
 }
 
 type encoded struct {
-	topic   string
-	payload []byte
-	ok      bool
+	topic string
+	frame Frame
+	ok    bool
 }
 
-func (c *encodings) get(name string) ([]byte, bool) {
+func (c *encodings) get(name string) (Frame, bool) {
 	for _, d := range c.done {
 		if d.topic == name {
-			return d.payload, d.ok
+			return d.frame, d.ok
 		}
 	}
 	e := c.engine
 	e.mu.Lock()
 	t := e.topics[name]
 	e.mu.Unlock()
-	var payload []byte
-	ok := false
-	if t.encode != nil {
-		payload, ok = t.encode(c.ev)
-	}
-	c.done = append(c.done, encoded{topic: name, payload: payload, ok: ok})
-	return payload, ok
+	f, ok := t.frame(c.ev)
+	c.done = append(c.done, encoded{topic: name, frame: f, ok: ok})
+	return f, ok
 }
 
 // Close disconnects every connection with ErrConnClosed; later publishes
@@ -390,8 +422,9 @@ func (c *Conn) Subscribe(id, topicName string, sel Selector, replay int) error {
 			if ev == nil || ev.Type() != t.eventType || (match != nil && !match(ev)) {
 				continue
 			}
-			if payload, ok := t.encode(ev); ok {
-				frames = append(frames, Frame{Sub: id, Seq: events.SequenceOf(ev), Payload: payload, sub: s})
+			if f, ok := t.frame(ev); ok {
+				f.Sub, f.sub = id, s
+				frames = append(frames, f)
 			}
 		}
 		if len(frames) > replay {

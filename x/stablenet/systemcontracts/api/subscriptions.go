@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/ethereum/go-ethereum/common"
+	gql "github.com/graphql-go/graphql"
 
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/events"
@@ -20,6 +21,36 @@ func registerSubscriptions() {
 			return buildSystemContractFilter(variables["filter"])
 		},
 		Payload: systemContractEventsPayload,
+	})
+}
+
+// addSubscription declares the systemContractEvents field, so documents can
+// be validated and executed against it.
+func addSubscription(e *graphql.Extension) {
+	eventType := gql.NewObject(gql.ObjectConfig{
+		Name:        "SystemContractEventSub",
+		Description: "A system contract event as its block is indexed",
+		Fields: gql.Fields{
+			"contract":        &gql.Field{Type: gql.NewNonNull(graphql.AddressType)},
+			"eventName":       &gql.Field{Type: gql.NewNonNull(gql.String)},
+			"blockNumber":     &gql.Field{Type: gql.NewNonNull(graphql.BigIntType)},
+			"transactionHash": &gql.Field{Type: gql.NewNonNull(graphql.HashType)},
+			"logIndex":        &gql.Field{Type: gql.NewNonNull(gql.Int)},
+			"data":            &gql.Field{Type: gql.NewNonNull(gql.String), Description: "The event's arguments, JSON encoded"},
+			"timestamp":       &gql.Field{Type: gql.NewNonNull(graphql.BigIntType)},
+		},
+	})
+	filterType := gql.NewInputObject(gql.InputObjectConfig{
+		Name: "SystemContractSubscriptionFilter",
+		Fields: gql.InputObjectConfigFieldMap{
+			"contract":   &gql.InputObjectFieldConfig{Type: graphql.AddressType},
+			"eventTypes": &gql.InputObjectFieldConfig{Type: gql.NewList(gql.NewNonNull(gql.String))},
+		},
+	})
+	e.AddSubscription("systemContractEvents", &gql.Field{
+		Type:        gql.NewNonNull(eventType),
+		Description: "Subscribe to system contract events",
+		Args:        gql.FieldConfigArgument{"filter": &gql.ArgumentConfig{Type: filterType}},
 	})
 }
 

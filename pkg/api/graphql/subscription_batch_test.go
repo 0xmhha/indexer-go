@@ -523,7 +523,7 @@ func TestBatchAckBeforeFrames(t *testing.T) {
 	publishLogs(t, bus, 1, 2)
 	waitQueued(t, sub, 2)
 
-	require.True(t, c.writeFrames(&frameWriter{}, &batcher{}))
+	require.True(t, c.writeFrames(&frameWriter{}, &batcher{}, nil))
 	require.Equal(t, "connection_ack", readObject(t, peer).Type)
 	require.Equal(t, []uint64{1, 2}, sequences(t, readBatch(t, peer)))
 }
@@ -553,7 +553,7 @@ func TestBatchIntervalStartsAtTheFirstMessage(t *testing.T) {
 	for seq := uint64(1); seq <= 3; seq++ {
 		publishLogs(t, bus, seq, seq)
 		waitQueued(t, sub, seq)
-		require.True(t, c.writeFrames(w, b))
+		require.True(t, c.writeFrames(w, b, nil))
 	}
 	require.Len(t, timers, 1)
 	require.True(t, c.flush(w, b, writeWait))

@@ -293,7 +293,9 @@ subscription {
 }
 ```
 
-Outbox가 켜져 있으면 `extensions.sequence`와 재개 변수 `fromSequence`로 재동기화할 수 있다. `fromSequence`는 구독 처리기의 재개 변수이며 위 schema snapshot의 필드 인자로 나타나지 않는다. Queue overflow·`SLOW_SUBSCRIBER`·`SEQUENCE_TOO_OLD` 처리와 snapshot 절차는 [CONFIG](CONFIG.md)와 [구독 설계](analysis/subscriptions-design.md)에 있다.
+Subprotocol은 `graphql-transport-ws`만 알린다. 옛 이름 `graphql-ws`만 제안하는 클라이언트에는 subprotocol을 골라 주지 않으므로 브라우저에서는 연결이 실패한다.
+
+Outbox가 켜져 있으면 `extensions.sequence`와 `fromSequence`로 재동기화할 수 있다. `fromSequence`는 모든 구독 필드의 인자이며 같은 이름의 변수로도 보낼 수 있다. Queue overflow·`SLOW_SUBSCRIBER`·`SEQUENCE_TOO_OLD` 처리와 snapshot 절차는 [CONFIG](CONFIG.md)와 [구독 설계](analysis/subscriptions-design.md)에 있다.
 
 재개 요청은 차례를 기다릴 수 있다. 읽기를 10초 넘게 기다리면 그 id에 `error`(`extensions.code: RETRY_LATER`, `extensions.retryAfterMs`)를 보내고 그 구독만 끝낸다. 읽는 도중에 이벤트가 정리된 것을 알게 되면 같은 방식으로 `SEQUENCE_TOO_OLD`(`extensions.oldest`)를 보낸다. 두 경우 모두 그때까지의 `next` 메시지를 먼저 보내고, 연결과 다른 구독은 그대로다. 마지막으로 받은 sequence 다음부터 다시 구독한다.
 
@@ -302,6 +304,39 @@ Outbox가 켜져 있으면 `extensions.sequence`와 재개 변수 `fromSequence`
 저장된 이벤트를 따라잡는 동안에는 클라이언트가 늦게 읽어도 끊지 않고 그 속도에 맞춘다. `SLOW_SUBSCRIBER`는 실시간 전달로 바뀐 뒤 대기열이 넘칠 때 난다. 동시 읽기 자리는 모든 클라이언트가 함께 쓰며, 차례를 기다리는 재개는 `RETRY_LATER`를 받을 수 있다. 외부에 여는 서버는 `max_subscriptions_per_connection`과 `max_subscription_connections_per_client`를 함께 설정한다. 리버스 프록시 뒤에서는 `api.trusted_proxies`도 설정해야 클라이언트 주소가 구분된다.
 
 `complete`를 보낸 id를 다시 쓰면 서버는 이전 구독의 대기 중인 이벤트를 새 구독에 보내지 않는다. 이미 전송 중인 메시지는 `complete` 뒤에도 도착할 수 있다.
+
+### 구독 문서를 읽는 방식
+
+서버는 문서를 GraphQL parser로 한 번 읽는다. 구독 종류는 선택한 연산(`operationName`)의 루트 필드가 정한다. 프래그먼트와 inline fragment는 펼친다. 주석, 문자열, 별칭, 중첩 필드에 있는 이름은 영향을 주지 않는다. `null` literal이 있어도 같은 방식으로 읽는다.
+
+옵션 없는 연결은 parser가 읽지 못하는 문서(괄호 불일치, 빈 선택 `{}`, 끝의 `;` 등)를 예전처럼 주석과 문자열을 뺀 본문의 이름으로 받고 연결마다 한 번 경고한다. 이름이 없으면 그 id에 `error`를 보내고 연결은 유지한다.
+
+옵션이 없는 연결의 `next` 메시지는 선택 집합과 무관한 고정 형식이다. 연산 종류는 검사하지 않는다(`{ newBlock }`). 루트 필드가 여럿이면 하나만 전달한다. 필터는 `variables`의 `filter`(dexTrade는 `markets`)에서 읽고, 문서 안의 인자는 읽지 않는다.
+
+### 쿼리와 같은 응답 (`payloadFormat`)
+
+```json
+{"type":"connection_init","payload":{"payloadFormat":"graphql"}}
+{"type":"connection_ack","payload":{"payloadFormat":"graphql"}}
+```
+
+이 연결은 다음과 같이 동작한다. 다른 값은 close 4400이며 close 이유에 `payloadFormat`이 있다. 묶음 옵션과 함께 쓸 수 있다.
+
+- 문서를 스키마로 검증한다. `subscription` 연산이어야 하고 루트 필드는 하나여야 한다. `api.graphql.max_depth`와 `max_complexity`를 적용한다. 거절하면 그 id에 `error`(GraphQL 오류 배열)를 보낸다.
+- `next`의 `data`는 같은 객체를 조회한 결과와 같다. 선택한 필드만, 별칭, `__typename`, `@include`/`@skip`, 스키마의 scalar 형식(`BigInt`는 문자열)을 따른다.
+- 블록과 트랜잭션은 저장소에서 읽는다. 저장소에 이벤트 시점의 객체가 없으면(대기 중인 트랜잭션, reorg로 사라진 블록) 이벤트가 가진 값만 채운다. 없는 필드는 `errors`에 이유를 담고 `null`로 답한다. non-null 필드면 `data`가 `null`이다.
+- 저장소 읽기가 실패하면 그 이벤트에 `internal error`를, 시간 제한(`api.graphql.max_execution_time`, 없으면 10초)을 넘기면 `QUERY_TIMEOUT`을 담은 `next`를 `data` 없이 보낸다. 구독은 계속되며 실패는 캐시하지 않는다. 실행 중 panic은 그 구독을 `error`(`internal error`)로 끝낸다.
+- 필터는 인자(literal 또는 변수)로 준다. 같은 이름의 `variables`도 계속 읽으며 인자가 우선한다. `newTransaction(filter:)`의 타입은 `TransactionSubscriptionFilter`다. `logs(filter:)`의 `LogFilter`는 `address`, `topics`, `blockNumberFrom`, `blockNumberTo`만 받는다. 주소 여러 개나 위치별 topic 목록이 필요하면 옵션 없는 연결을 쓴다. `replayLast`는 인자가 아니라 변수로만 보낸다.
+- 연결 하나에 이런 구독은 32개까지다. 넘으면 `error`(`extensions.code: TOO_MANY_SUBSCRIPTIONS`, `limit: 32`)를 보낸다. `api.max_subscriptions_per_connection`이 더 작으면 그 값이 먼저 적용된다.
+- `api.subscription_engine: false`에서도 같다.
+
+#### 비용
+
+- 이벤트 하나의 실행 수는 모든 연결의 서로 다른 (문서 문자열, `operationName`, 선언한 변수) 조합 수다. 최악은 연결 수 × 32다. 서버 전체의 상한은 없으므로 외부에 여는 서버는 `max_subscription_connections_per_client`를 함께 설정한다.
+- 같은 조합은 실행 한 번과 JSON 인코딩 한 번을 함께 쓴다. 블록·트랜잭션 조회는 이벤트와 구독 종류당 한 번이다.
+- 조회와 실행은 query처럼 API 예약 reader와 query snapshot을 쓴다. PostgreSQL에서는 동시에 많은 실행이 그 자리를 기다리며, 기다린 시간도 제한에 든다.
+- 결과 바이트는 그 메시지가 어느 연결의 대기열에든 남아 있는 동안 메모리에 있다.
+- 재개(`fromSequence`)·replay 메시지와 직접 전달은 연결마다 실행한다.
 
 ### 메시지 묶음 전달
 

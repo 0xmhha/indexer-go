@@ -184,52 +184,6 @@ func TestSubscriptionServer_PingPong(t *testing.T) {
 	}
 }
 
-func TestParseSubscriptionType(t *testing.T) {
-	logger := zap.NewNop()
-	client := &subscriptionClient{logger: logger}
-
-	tests := []struct {
-		query    string
-		expected string
-	}{
-		{"subscription { newBlock { number } }", "newBlock"},
-		{"subscription { newTransaction { hash } }", "newTransaction"},
-		{"subscription { newPendingTransactions { hash } }", "newPendingTransactions"},
-		{"subscription { logs { address } }", "logs"},
-		{"subscription { unknown { field } }", ""},
-		{"query { block { number } }", ""},
-	}
-
-	for _, tt := range tests {
-		result := client.parseSubscriptionType(tt.query)
-		if result != tt.expected {
-			t.Errorf("parseSubscriptionType(%q) = %q, want %q", tt.query, result, tt.expected)
-		}
-	}
-}
-
-func TestContains(t *testing.T) {
-	tests := []struct {
-		s        string
-		substr   string
-		expected bool
-	}{
-		{"hello world", "world", true},
-		{"hello world", "foo", false},
-		{"newBlock", "newBlock", true},
-		{"subscription { newBlock }", "newBlock", true},
-		{"", "test", false},
-		{"test", "", true},
-	}
-
-	for _, tt := range tests {
-		result := contains(tt.s, tt.substr)
-		if result != tt.expected {
-			t.Errorf("contains(%q, %q) = %v, want %v", tt.s, tt.substr, result, tt.expected)
-		}
-	}
-}
-
 func TestBuildLogFilter(t *testing.T) {
 	addr1 := common.HexToAddress("0x1111111111111111111111111111111111111111")
 	addr2 := common.HexToAddress("0x2222222222222222222222222222222222222222")
