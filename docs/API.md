@@ -252,6 +252,28 @@ Outbox가 켜져 있으면 `extensions.sequence`와 재개 변수 `fromSequence`
 
 `complete`를 보낸 id를 다시 쓰면 서버는 이전 구독의 대기 중인 이벤트를 새 구독에 보내지 않는다. 이미 전송 중인 메시지는 `complete` 뒤에도 도착할 수 있다.
 
+### 메시지 묶음 전달
+
+`/graphql/ws` 연결은 `connection_init`의 payload로 메시지 묶음을 요청할 수 있다. 요청하지 않으면 메시지는 지금까지와 같다.
+
+```json
+{"type":"connection_init","payload":{"batchIntervalMs":50,"maxBatchSize":100}}
+{"type":"connection_ack","payload":{"batchIntervalMs":50,"maxBatchSize":100}}
+```
+
+| 필드 | 값 | 의미 |
+| --- | --- | --- |
+| `batchIntervalMs` | 정수 0..250 | 첫 메시지를 붙잡은 뒤 배열을 보내기까지의 시간. 없거나 0이면 묶지 않는다 |
+| `maxBatchSize` | 정수 1..200 | 배열 하나의 최대 메시지 수. 없으면 200 |
+
+- 묶음 연결의 text frame은 두 종류다. 배열이면 `next` 메시지들이고, 하나씩 보낼 때와 같은 순서다. 메시지가 하나뿐이어도 배열이다. 객체면 그 밖의 메시지(`connection_ack`, `pong`, `error`)다.
+- 배열은 `maxBatchSize`개가 모이거나 `batchIntervalMs`가 지나면 보낸다. 객체 메시지와 서버의 close 앞에서는 붙잡은 메시지를 먼저 보낸다. 그래서 읽는 순서는 묶지 않을 때와 같다.
+- 메시지마다 `extensions.sequence`가 그대로 있다. 이벤트를 생략하거나 합치지 않는다. `fromSequence` 재개와 `SLOW_SUBSCRIBER`의 `resumeFrom`도 같다.
+- `complete`한 구독의 붙잡힌 메시지는 버린다. 같은 id를 다시 구독해도 이전 메시지는 오지 않는다.
+- 두 필드의 값이 범위를 벗어나거나 정수가 아니면(`null` 포함) 연결을 close 4400으로 닫는다. close 이유에 필드 이름이 있다. payload의 다른 필드와 객체가 아닌 payload는 무시한다.
+- 설정은 첫 `connection_init`에서 정해진다. 뒤에 보낸 `connection_init`은 첫 설정의 `connection_ack`를 다시 받을 뿐이다.
+- `api.subscription_engine: false`에서는 값을 검사만 하고 묶지 않는다. 이때 `connection_ack`에는 payload가 없으므로 클라이언트는 이것으로 구분한다.
+
 API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 key의 소유이며 조건식·fast/durable·webhook challenge·채널 설정은 [Notifications 설정](CONFIG.md#notifications)을 따른다. Fast 경로는 commit 전 평가이고 durable 경로는 outbox 소비다. 일반 GraphQL 구독과 같은 전달 보장이라고 가정하지 않는다.
 
 ### 브라우저의 stream 연결

@@ -84,3 +84,20 @@ func TestTakenFramesStayIntact(t *testing.T) {
 	require.Equal(t, []string{"s:1", "s:2", "s:3"}, payloads(first))
 	require.Equal(t, []string{"s:4", "s:5", "s:6"}, payloads(second))
 }
+
+// TestTakeTagsFramesWithTheirSubscription: a frame carries the Tag of the
+// subscription it was queued for, so a writer that holds it can tell that
+// subscription from a later one of the same id.
+func TestTakeTagsFramesWithTheirSubscription(t *testing.T) {
+	e := NewEngine(EngineConfig{})
+	defer e.Close()
+	e.AddTopic("t", events.EventTypeBlock, func(events.Event) ([]byte, bool) { return []byte("{}"), true })
+	c := e.Connect()
+	defer c.Close()
+	require.NoError(t, c.Subscribe("a", "t", Selector{Tag: "first"}, 0))
+	e.Publish(&events.BlockEvent{Number: 1})
+	frames, err := c.Take()
+	require.NoError(t, err)
+	require.Len(t, frames, 1)
+	require.Equal(t, "first", frames[0].Tag)
+}
