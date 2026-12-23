@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
@@ -65,6 +66,8 @@ type SubscriptionServer struct {
 	catchUpReads int
 	// readWait overrides stream.DefaultReadWait (tests).
 	readWait time.Duration
+	// newBatchTimer overrides the timer of batch intervals (tests).
+	newBatchTimer func(time.Duration) batchTimer
 
 	engineMu sync.Mutex
 	closed   bool // set by Close: no engine starts and no connection is served
@@ -585,6 +588,10 @@ type subscriptionClient struct {
 	// initTimer closes the connection unless connection_init arrives first;
 	// nil without a timeout.
 	initTimer *time.Timer
+	// initialized is set by the first connection_init (readPump only).
+	initialized bool
+	// batch is set when the connection batches its "next" messages.
+	batch atomic.Pointer[batchSettings]
 }
 
 // busID returns the event bus id for a client subscription id.
@@ -697,17 +704,24 @@ func (c *subscriptionClient) writePump() {
 		}
 	}()
 	w := &frameWriter{}
+	b := &batcher{}
+	defer b.stopTimer()
 
 	for {
 		select {
 		case <-ready:
-			if !c.writeFrames(w) {
+			if !c.writeFrames(w, b) {
 				return
 			}
 
 		case <-failed:
-			c.writeFrames(w) // writes the reason and closes
+			c.writeFrames(w, b) // writes the reason and closes
 			return
+
+		case <-b.timer.expired:
+			if !c.flush(w, b, writeWait) {
+				return
+			}
 
 		case <-c.ctx.Done():
 			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
@@ -721,8 +735,7 @@ func (c *subscriptionClient) writePump() {
 			return
 
 		case message := <-c.send:
-			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+			if !c.writeQueued(w, b, message) {
 				return
 			}
 
@@ -769,11 +782,20 @@ func (w *frameWriter) next(f stream.Frame) []byte {
 
 // writeFrames writes the frames the engine queued for the connection. It
 // returns false when the connection must close: a write failed, or the
-// engine disconnected it (the client is told why).
-func (c *subscriptionClient) writeFrames(w *frameWriter) bool {
+// engine disconnected it (the client is told why). A batching connection
+// holds the "next" messages until its batch is due.
+func (c *subscriptionClient) writeFrames(w *frameWriter, b *batcher) bool {
 	frames, err := c.stream.Take()
 	if err != nil {
-		c.writeDisconnect(err)
+		// Held frames are older than what the disconnect left undelivered:
+		// writing them first keeps resumeFrom true. A connection the client
+		// ended is told nothing more.
+		if c.ctx.Err() != nil || c.flush(w, b, disconnectWait) {
+			c.writeDisconnect(err)
+		}
+		return false
+	}
+	if !c.startBatching(w, b) {
 		return false
 	}
 	// The batch's frames go out in one write.
@@ -784,10 +806,22 @@ func (c *subscriptionClient) writeFrames(w *frameWriter) bool {
 	ok := true
 	for _, f := range frames {
 		var data []byte
-		if f.Err != nil {
+		switch {
+		case f.Err != nil:
+			// Flushed first: endedMessage forgets the subscription, whose
+			// held frames would be dropped as completed ones.
+			ok = c.flush(w, b, writeWait)
 			data = c.endedMessage(f)
-		} else {
+		case b.on():
+			ok = c.hold(w, b, f)
+		default:
 			data = w.next(f)
+		}
+		if !ok {
+			break
+		}
+		if data == nil {
+			continue
 		}
 		if err := c.conn.WriteMessage(websocket.TextMessage, data); err != nil {
 			ok = false
@@ -904,8 +938,8 @@ func (c *subscriptionClient) handleMessage(data []byte) {
 	switch msg.Type {
 	case "connection_init":
 		c.stopInitTimer()
-		c.logger.Info("received connection_init, sending connection_ack")
-		c.sendMessage(wsMessage{Type: "connection_ack"})
+		c.logger.Info("received connection_init")
+		c.handleInit(msg.Payload)
 
 	case "subscribe":
 		c.logger.Info("received subscribe request", zap.String("id", msg.ID))
@@ -1663,14 +1697,23 @@ func (c *subscriptionClient) sendMessage(msg wsMessage) {
 		zap.String("message", string(data)),
 	)
 
-	select {
-	case <-c.ctx.Done():
-		return // connection closing; the send channel is never closed
-	case c.send <- data:
-	default:
+	if !c.enqueue(data) {
 		c.logger.Warn("send buffer full, dropping message",
 			zap.String("type", msg.Type),
 		)
+	}
+}
+
+// enqueue queues a message for writePump without waiting; false when the
+// queue is full. The message of a closing connection is dropped silently.
+func (c *subscriptionClient) enqueue(data []byte) bool {
+	select {
+	case <-c.ctx.Done():
+		return true // the send channel is never closed
+	case c.send <- data:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -1718,13 +1761,12 @@ func errorMessage(id, errMsg, code string, ext map[string]interface{}) wsMessage
 
 // cleanup unsubscribes from all EventBus subscriptions
 func (c *subscriptionClient) cleanup() {
-	c.logger.Info("cleaning up WebSocket client", zap.Int("subscriptions", len(c.subscriptions)))
-
 	// Cancel main context to stop all event loops
 	c.cancel()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.logger.Info("cleaning up WebSocket client", zap.Int("subscriptions", len(c.subscriptions)))
 
 	if c.stream != nil {
 		c.stream.Close()

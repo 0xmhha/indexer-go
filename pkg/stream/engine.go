@@ -55,8 +55,10 @@ type Encoder func(events.Event) ([]byte, bool)
 // Frame is one encoded event for one subscription of a connection.
 // Payload is shared between connections and must not be modified.
 //
-// A frame with Err ends its subscription and carries no event; Tag is then
-// the Selector's Tag of that subscription.
+// A frame with Err ends its subscription and carries no event. Tag is the
+// Selector's Tag of the frame's subscription (set on the frames Take
+// returns), so a writer that holds frames can tell a subscription from a
+// later one of the same id.
 type Frame struct {
 	Sub     string
 	Seq     uint64
@@ -439,6 +441,7 @@ func (c *Conn) Take() ([]Frame, error) {
 		if !ok || s != f.sub {
 			continue
 		}
+		f.Tag = s.tag
 		out = append(out, f)
 		if f.Err != nil {
 			delete(c.subs, f.Sub) // failSubscription took it out of the index

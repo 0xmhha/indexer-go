@@ -30,6 +30,23 @@ reconnect and resume/reconcile through durable stream cursors as supported.
 Notification streams use their own authentication/settings; they are not an
 operator-alert destination. Multi-chain clients use the corresponding chain route.
 
+A client with a high message rate that parses WebSocket frames itself may ask for
+batches: send `batchIntervalMs` (1..250) and optionally `maxBatchSize` (1..200,
+default 200) in the `connection_init` payload. Libraries for the
+`graphql-transport-ws` protocol (`graphql-ws` and others) do not understand
+arrays, so do not set these fields through them. Nothing changes for a client
+that does not ask. Read each text frame as follows:
+
+```js
+const data = JSON.parse(event.data)
+if (Array.isArray(data)) data.forEach(handleNext) // only "next" messages
+else handleControl(data) // connection_ack, pong, error
+```
+
+Batching is on only when `connection_ack` has a payload with the two values.
+Sequences, resume and errors are as without batching. Details are in
+[API](API.md#메시지-묶음-전달).
+
 ## Limits a client can hit
 
 The server refuses oversized or expensive requests instead of running them. Values are in [CONFIG](CONFIG.md); the table of codes is in [API](API.md#요청-상한과-오류-코드).
