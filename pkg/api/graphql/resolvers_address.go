@@ -18,8 +18,8 @@ import (
 
 // resolveAddressOverview returns comprehensive summary of an address. Every
 // value is a function the default resolver calls only when its field is
-// selected, so a field costs its reads only when asked for. They all read
-// with the request's context, so from one query snapshot.
+// selected, so a field costs its reads only when asked for. The stored values
+// are read with the request's context, so from one query snapshot.
 func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
@@ -78,6 +78,15 @@ func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, e
 	// (aliases). The default resolver calls a property only when its type is
 	// exactly func() interface{}, which this returns.
 	field := func(read func() interface{}) func() interface{} { return sync.OnceValue(read) }
+	// fromNode asks the node now, or, inside the snapshot of a split query,
+	// defers the question (node_split.go).
+	deferring := deferredReads(ctx) != nil
+	fromNode := func(name string, placeholder interface{}, ask func(context.Context) interface{}) interface{} {
+		if !deferring {
+			return ask(ctx)
+		}
+		return deferredValue{read: nodeRead{address: address.Hex(), field: name}, placeholder: placeholder, ask: ask}
+	}
 	return map[string]interface{}{
 		"address": addressStr,
 		"balance": field(func() interface{} {
@@ -96,8 +105,10 @@ func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, e
 			if s.rpcProxy == nil {
 				return false
 			}
-			code, err := s.rpcProxy.GetCode(ctx, &rpcproxy.CodeRequest{Address: address})
-			return err == nil && code != nil && code.IsContract
+			return fromNode("isContract", false, func(ctx context.Context) interface{} {
+				code, err := s.rpcProxy.GetCode(ctx, &rpcproxy.CodeRequest{Address: address})
+				return err == nil && code != nil && code.IsContract
+			})
 		}),
 		"contractInfo": field(func() interface{} {
 			if c := creation(); c != nil {
@@ -174,21 +185,25 @@ func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, e
 			if s.rpcProxy == nil {
 				return nil
 			}
-			resp, err := s.rpcProxy.GetBalance(ctx, &rpcproxy.BalanceRequest{Address: address})
-			if err != nil || resp == nil {
-				return nil
-			}
-			return resp.Balance.String()
+			return fromNode("currentBalance", nil, func(ctx context.Context) interface{} {
+				resp, err := s.rpcProxy.GetBalance(ctx, &rpcproxy.BalanceRequest{Address: address})
+				if err != nil || resp == nil {
+					return nil
+				}
+				return resp.Balance.String()
+			})
 		}),
 		"nonce": field(func() interface{} {
 			if s.rpcProxy == nil {
 				return nil
 			}
-			resp, err := s.rpcProxy.GetNonce(ctx, &rpcproxy.NonceRequest{Address: address})
-			if err != nil || resp == nil {
-				return nil
-			}
-			return fmt.Sprintf("%d", resp.Nonce)
+			return fromNode("nonce", nil, func(ctx context.Context) interface{} {
+				resp, err := s.rpcProxy.GetNonce(ctx, &rpcproxy.NonceRequest{Address: address})
+				if err != nil || resp == nil {
+					return nil
+				}
+				return fmt.Sprintf("%d", resp.Nonce)
+			})
 		}),
 		"isToken": field(func() interface{} { return metadata() != nil }),
 		"tokenMetadata": field(func() interface{} {

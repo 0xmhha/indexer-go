@@ -139,6 +139,17 @@ curl -s http://127.0.0.1:8080/openrpc.json
 - 스키마를 통과해도 거절될 수 있다. `offset`의 상한(`api.max_offset`)처럼 설정에 따라 다른 값은 스키마에 없다. 블록 범위의 크기처럼 두 인자를 함께 보는 조건도 없다. 아래 요청 상한을 본다. 정수 인자는 `1.0`처럼 소수점을 붙이지 않는다.
 - 확장 필드: `x-access`는 `read` 또는 `mutate`다. `x-scope`는 API key에 필요한 스코프이며 key가 필요 없으면 없다. `x-undocumented`는 설명 없이 등록한 메서드이며 `params`가 비어 있어도 인자를 받을 수 있다. 현재 StableNet 확장 메서드가 여기에 해당한다.
 
+### 노드에 묻는 GraphQL 필드와 `extensions.snapshot`
+
+PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot 안에서 DB를 읽는다. 다음 필드는 snapshot을 닫은 뒤에 노드에 묻는다.
+
+- 최상위 필드 `contractCall`, `transactionStatus`, `internalTransactionsRPC`, `liveBalance`
+- `addressOverview`의 `currentBalance`, `nonce`, 그리고 색인한 생성 기록이 없는 주소의 `isContract`
+
+이 필드를 고른 query의 응답에는 `extensions.snapshot.height`(문자열)가 붙는다. DB에서 읽은 값의 높이다. 노드에서 읽은 값은 요청 시점의 최신 값이므로 이 높이와 다를 수 있다. 노드 필드만 고른 query는 snapshot을 잡지 않고 `extensions.snapshot`도 없다. 따라서 상태를 rewind하는 동안에도 노드의 답을 돌려준다. `contractCall`이 `abi` 없이 읽는 저장 ABI는 실행 상태가 아니므로 그때도 같게 읽는다. DB 필드가 함께 있으면 rewind 중에는 전처럼 query 전체가 오류다. 그 밖의 query와 다른 수집 모드의 응답은 바뀌지 않는다. 실행 시간 상한 하나가 두 부분에 함께 걸린다. mutation은 snapshot을 쓰지 않는다.
+
+`tokenBalances`는 예외다. 저장소에 없는 token의 metadata는 지금도 snapshot 안에서 노드에 물을 수 있다.
+
 ### 요청 상한과 오류 코드
 
 GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), GraphQL 구독 연결 수와 연결당 구독 수(`api.graphql.max_subscription_connections`, `max_subscriptions_per_connection`), 구독 재개 읽기 수와 클라이언트별 구독 연결 수, `connection_init` 대기 시간(`api.subscription_max_catch_up_reads`, `max_subscription_connections_per_client`, `subscription_init_timeout`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.

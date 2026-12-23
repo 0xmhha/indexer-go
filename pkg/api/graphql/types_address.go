@@ -46,7 +46,8 @@ func (r *TypeRegistry) initAddressIndexingTypes() {
 				Type: graphql.NewNonNull(addressType),
 			},
 			"isContract": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Boolean),
+				Type:    graphql.NewNonNull(graphql.Boolean),
+				Resolve: resolveDeferrable,
 			},
 			"balance": &graphql.Field{
 				Type: graphql.NewNonNull(bigIntType),
@@ -85,10 +86,12 @@ func (r *TypeRegistry) initAddressIndexingTypes() {
 			"currentBalance": &graphql.Field{
 				Type:        bigIntType,
 				Description: "Current balance from RPC (real-time)",
+				Resolve:     resolveDeferrable,
 			},
 			"nonce": &graphql.Field{
 				Type:        bigIntType,
 				Description: "Current nonce (transaction count) from RPC",
+				Resolve:     resolveDeferrable,
 			},
 			"isToken": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Boolean),

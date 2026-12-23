@@ -429,6 +429,7 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 	})
 
 	// Add queries
+	b.schema.markNodeQuery("contractCall")
 	b.queries["contractCall"] = &graphql.Field{
 		Type:        contractCallResultType,
 		Description: "Execute a read-only contract call",
@@ -453,6 +454,7 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 		Resolve: b.schema.resolveContractCall,
 	}
 
+	b.schema.markNodeQuery("transactionStatus")
 	b.queries["transactionStatus"] = &graphql.Field{
 		Type:        transactionStatusResultType,
 		Description: "Get real-time transaction status",
@@ -465,6 +467,7 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 		Resolve: b.schema.resolveTransactionStatus,
 	}
 
+	b.schema.markNodeQuery("internalTransactionsRPC")
 	b.queries["internalTransactionsRPC"] = &graphql.Field{
 		Type:        internalTransactionsRPCResultType,
 		Description: "Get internal transactions using debug_traceTransaction RPC",
@@ -503,6 +506,7 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 		},
 	})
 
+	b.schema.markNodeQuery("liveBalance")
 	b.queries["liveBalance"] = &graphql.Field{
 		Type:        liveBalanceResultType,
 		Description: "Get live balance from chain RPC (real-time, not from indexed storage)",
