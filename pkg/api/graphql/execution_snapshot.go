@@ -45,6 +45,7 @@ func selectedReadOperation(doc *ast.Document, name string) bool {
 func (h *Handler) executeParsed(ctx context.Context, schema graphql.Schema, doc *ast.Document, name string, args map[string]interface{}) *graphql.Result {
 	var result *graphql.Result
 	execute := func(ctx context.Context) error {
+		ctx = h.schema.withLoaders(ctx) // inside the snapshot the loaders read
 		result = graphql.Execute(graphql.ExecuteParams{Schema: schema, Root: (map[string]interface{})(nil), AST: doc, OperationName: name, Args: args, Context: ctx})
 		return nil
 	}

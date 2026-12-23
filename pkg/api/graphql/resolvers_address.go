@@ -4,17 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
 
 // ========== Address Overview Resolver ==========
 
-// resolveAddressOverview returns comprehensive summary of an address
+// resolveAddressOverview returns comprehensive summary of an address. Every
+// value is a function the default resolver calls only when its field is
+// selected, so a field costs its reads only when asked for. They all read
+// with the request's context, so from one query snapshot.
 func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 	addressStr, err := argRequired[string](p.Args, "address", "invalid address")
@@ -23,217 +28,235 @@ func (s *Schema) resolveAddressOverview(p graphql.ResolveParams) (interface{}, e
 	}
 
 	address := argAddressLenient(addressStr)
-
-	// Initialize overview with address
-	overview := map[string]interface{}{
-		"address":          addressStr,
-		"isContract":       false,
-		"balance":          "0",
-		"transactionCount": 0,
-		"sentCount":        0,
-		"receivedCount":    0,
-		"internalTxCount":  0,
-		"erc20TokenCount":  0,
-		"erc721TokenCount": 0,
-		"contractInfo":     nil,
-		"verificationInfo": nil,
-		"firstSeen":        nil,
-		"lastSeen":         nil,
-		// New fields
-		"currentBalance":   nil,
-		"nonce":            nil,
-		"isToken":          false,
-		"tokenMetadata":    nil,
-		"hasDelegation":    false,
-		"delegationTarget": nil,
-		"asAuthorityCount": 0,
-		"asTargetCount":    0,
-	}
-
-	// Get balance from historical reader
-	balance, err := s.storage.GetAddressBalance(ctx, address, 0) // 0 = latest
-	if err == nil {
-		overview["balance"] = balance.String()
-	}
-
-	// Check if address is a contract
-	// First, try to get contract creation info from address indexing
 	addressReader, hasAddressReader := s.storage.(port.AddressIndexReader)
-	if hasAddressReader {
-		// Try to get contract creation info
-		creation, err := addressReader.GetContractCreation(ctx, address)
-		if err == nil && creation != nil {
-			overview["isContract"] = true
-			overview["contractInfo"] = s.contractCreationToMapWithName(creation)
+
+	// Reads that several fields share run once.
+	creation := sync.OnceValue(func() *port.ContractCreation {
+		if !hasAddressReader {
+			return nil
 		}
+		c, err := addressReader.GetContractCreation(ctx, address)
+		if err != nil {
+			return nil
+		}
+		return c
+	})
+	history := sync.OnceValue(func() addressHistory { return s.addressHistory(ctx, address) })
+	metadata := sync.OnceValue(func() *port.TokenMetadata {
+		m, err := s.storage.GetTokenMetadata(ctx, address)
+		if err != nil {
+			return nil
+		}
+		return m
+	})
+	delegation := sync.OnceValue(func() *port.AddressDelegationState {
+		d, err := s.storage.GetAddressDelegationState(ctx, address)
+		if err != nil {
+			return nil
+		}
+		return d
+	})
+	setCode := sync.OnceValue(func() *port.AddressSetCodeStats {
+		st, err := s.storage.GetAddressSetCodeStats(ctx, address)
+		if err != nil {
+			return nil
+		}
+		return st
+	})
+	blockTime := func(height uint64) interface{} {
+		if height == 0 {
+			return nil
+		}
+		block, err := s.storage.GetBlock(ctx, height)
+		if err != nil || block == nil {
+			return nil
+		}
+		return fmt.Sprintf("%d", block.Time)
 	}
 
-	// Fallback: If we don't have contract creation info, check bytecode via RPC
-	// This handles system contracts and contracts deployed before indexing started
-	if overview["isContract"] == false && s.rpcProxy != nil {
-		codeResp, err := s.rpcProxy.GetCode(ctx, &rpcproxy.CodeRequest{Address: address})
-		if err == nil && codeResp != nil && codeResp.IsContract {
-			overview["isContract"] = true
-		}
-	}
-
-	if hasAddressReader {
-
-		// Get internal transaction counts (from + to)
-		internalFrom, _, _ := addressReader.GetInternalTransactionsByAddress(ctx, address, true, port.FirstPage(1))
-		internalTo, _, _ := addressReader.GetInternalTransactionsByAddress(ctx, address, false, port.FirstPage(1))
-		// Note: We need actual count, not just len of paginated result
-		// For now, we check if any exist
-		internalCount := 0
-		if len(internalFrom) > 0 {
-			internalCount++
-		}
-		if len(internalTo) > 0 {
-			internalCount++
-		}
-		overview["internalTxCount"] = internalCount
-
-		// Get ERC20 token count (unique tokens)
-		erc20From, _, _ := addressReader.GetERC20TransfersByAddress(ctx, address, true, port.FirstPage(1000))
-		erc20To, _, _ := addressReader.GetERC20TransfersByAddress(ctx, address, false, port.FirstPage(1000))
-		tokenSet := make(map[string]bool)
-		for _, t := range erc20From {
-			tokenSet[t.ContractAddress.Hex()] = true
-		}
-		for _, t := range erc20To {
-			tokenSet[t.ContractAddress.Hex()] = true
-		}
-		overview["erc20TokenCount"] = len(tokenSet)
-
-		// Get ERC721 token count (unique NFT contracts)
-		erc721From, _, _ := addressReader.GetERC721TransfersByAddress(ctx, address, true, port.FirstPage(1000))
-		erc721To, _, _ := addressReader.GetERC721TransfersByAddress(ctx, address, false, port.FirstPage(1000))
-		nftSet := make(map[string]bool)
-		for _, t := range erc721From {
-			nftSet[t.ContractAddress.Hex()] = true
-		}
-		for _, t := range erc721To {
-			nftSet[t.ContractAddress.Hex()] = true
-		}
-		overview["erc721TokenCount"] = len(nftSet)
-	}
-
-	// Get transaction counts
-	txHashes, _, err := s.storage.GetTransactionsByAddress(ctx, address, port.Page{Limit: 10000, Offset: 0})
-	if err == nil {
-		overview["transactionCount"] = len(txHashes)
-
-		// Batch fetch all transactions
-		txs, locations, _ := s.storage.GetTransactions(ctx, txHashes)
-
-		// Count sent vs received
-		sentCount := 0
-		receivedCount := 0
-		var firstSeen, lastSeen uint64
-
-		for i, tx := range txs {
-			if tx == nil {
-				continue
+	// field makes a value read once however often an overview selects it
+	// (aliases). The default resolver calls a property only when its type is
+	// exactly func() interface{}, which this returns.
+	field := func(read func() interface{}) func() interface{} { return sync.OnceValue(read) }
+	return map[string]interface{}{
+		"address": addressStr,
+		"balance": field(func() interface{} {
+			balance, err := s.storage.GetAddressBalance(ctx, address, 0) // 0 = latest
+			if err != nil {
+				return "0"
 			}
-			location := locations[i]
-
-			// Update first/last seen
-			if location != nil {
-				if firstSeen == 0 || location.BlockHeight < firstSeen {
-					firstSeen = location.BlockHeight
+			return balance.String()
+		}),
+		// The bytecode check through RPC covers system contracts and
+		// contracts deployed before indexing started.
+		"isContract": field(func() interface{} {
+			if creation() != nil {
+				return true
+			}
+			if s.rpcProxy == nil {
+				return false
+			}
+			code, err := s.rpcProxy.GetCode(ctx, &rpcproxy.CodeRequest{Address: address})
+			return err == nil && code != nil && code.IsContract
+		}),
+		"contractInfo": field(func() interface{} {
+			if c := creation(); c != nil {
+				return s.contractCreationToMapWithName(ctx, c)
+			}
+			return nil
+		}),
+		"internalTxCount": field(func() interface{} {
+			if !hasAddressReader {
+				return 0
+			}
+			// Not a count: how many of the two directions have any.
+			count := 0
+			for _, isFrom := range []bool{true, false} {
+				txs, _, _ := addressReader.GetInternalTransactionsByAddress(ctx, address, isFrom, port.FirstPage(1))
+				if len(txs) > 0 {
+					count++
 				}
-				if location.BlockHeight > lastSeen {
-					lastSeen = location.BlockHeight
+			}
+			return count
+		}),
+		"erc20TokenCount": field(func() interface{} {
+			if !hasAddressReader {
+				return 0
+			}
+			tokens := make(map[common.Address]bool)
+			for _, isFrom := range []bool{true, false} {
+				transfers, _, _ := addressReader.GetERC20TransfersByAddress(ctx, address, isFrom, port.FirstPage(1000))
+				for _, t := range transfers {
+					tokens[t.ContractAddress] = true
 				}
 			}
-
-			// Count direction
-			if tx.To != nil && *tx.To == address {
-				receivedCount++
+			return len(tokens)
+		}),
+		"erc721TokenCount": field(func() interface{} {
+			if !hasAddressReader {
+				return 0
 			}
-			if tx.From == address {
-				sentCount++
+			tokens := make(map[common.Address]bool)
+			for _, isFrom := range []bool{true, false} {
+				transfers, _, _ := addressReader.GetERC721TransfersByAddress(ctx, address, isFrom, port.FirstPage(1000))
+				for _, t := range transfers {
+					tokens[t.ContractAddress] = true
+				}
 			}
-		}
-
-		overview["sentCount"] = sentCount
-		overview["receivedCount"] = receivedCount
-
-		if firstSeen > 0 {
-			// Get timestamp from block
-			block, err := s.storage.GetBlock(ctx, firstSeen)
-			if err == nil && block != nil {
-				overview["firstSeen"] = fmt.Sprintf("%d", block.Time)
+			return len(tokens)
+		}),
+		"transactionCount": field(func() interface{} { return history().total }),
+		"sentCount":        field(func() interface{} { return history().sent }),
+		"receivedCount":    field(func() interface{} { return history().received }),
+		"firstSeen":        field(func() interface{} { return blockTime(history().first) }),
+		"lastSeen":         field(func() interface{} { return blockTime(history().last) }),
+		"verificationInfo": field(func() interface{} {
+			v, err := s.storage.GetContractVerification(ctx, address)
+			if err != nil || v == nil {
+				return nil
 			}
-		}
-		if lastSeen > 0 {
-			block, err := s.storage.GetBlock(ctx, lastSeen)
-			if err == nil && block != nil {
-				overview["lastSeen"] = fmt.Sprintf("%d", block.Time)
+			return map[string]interface{}{
+				"address":              v.Address.Hex(),
+				"isVerified":           v.IsVerified,
+				"name":                 v.Name,
+				"compilerVersion":      v.CompilerVersion,
+				"optimizationEnabled":  v.OptimizationEnabled,
+				"optimizationRuns":     v.OptimizationRuns,
+				"licenseType":          v.LicenseType,
+				"sourceCode":           v.SourceCode,
+				"abi":                  v.ABI,
+				"constructorArguments": v.ConstructorArguments,
+				"matchGrade":           matchGradeValue(v),
 			}
+		}),
+		// Real-time values from RPC.
+		"currentBalance": field(func() interface{} {
+			if s.rpcProxy == nil {
+				return nil
+			}
+			resp, err := s.rpcProxy.GetBalance(ctx, &rpcproxy.BalanceRequest{Address: address})
+			if err != nil || resp == nil {
+				return nil
+			}
+			return resp.Balance.String()
+		}),
+		"nonce": field(func() interface{} {
+			if s.rpcProxy == nil {
+				return nil
+			}
+			resp, err := s.rpcProxy.GetNonce(ctx, &rpcproxy.NonceRequest{Address: address})
+			if err != nil || resp == nil {
+				return nil
+			}
+			return fmt.Sprintf("%d", resp.Nonce)
+		}),
+		"isToken": field(func() interface{} { return metadata() != nil }),
+		"tokenMetadata": field(func() interface{} {
+			if m := metadata(); m != nil {
+				return mapTokenMetadata(m)
+			}
+			return nil
+		}),
+		// EIP-7702 SetCode information
+		"hasDelegation": field(func() interface{} {
+			d := delegation()
+			return d != nil && d.HasDelegation
+		}),
+		"delegationTarget": field(func() interface{} {
+			if d := delegation(); d != nil && d.DelegationTarget != nil {
+				return d.DelegationTarget.Hex()
+			}
+			return nil
+		}),
+		"asAuthorityCount": field(func() interface{} {
+			if st := setCode(); st != nil {
+				return st.AsAuthorityCount
+			}
+			return 0
+		}),
+		"asTargetCount": field(func() interface{} {
+			if st := setCode(); st != nil {
+				return st.AsTargetCount
+			}
+			return 0
+		}),
+	}, nil
+}
+
+// addressHistory summarizes the transactions indexed for an address: how
+// many, in which direction, and the first and last block (0: none).
+type addressHistory struct {
+	total, sent, received int
+	first, last           uint64
+}
+
+func (s *Schema) addressHistory(ctx context.Context, address common.Address) addressHistory {
+	var h addressHistory
+	hashes, _, err := s.storage.GetTransactionsByAddress(ctx, address, port.Page{Limit: 10000, Offset: 0})
+	if err != nil {
+		return h
+	}
+	h.total = len(hashes)
+	// A hash that cannot be read leaves nil entries, which are skipped.
+	txs, locations, _ := s.storage.GetTransactions(ctx, hashes)
+	for i, tx := range txs {
+		if tx == nil {
+			continue
+		}
+		if location := locations[i]; location != nil {
+			if h.first == 0 || location.BlockHeight < h.first {
+				h.first = location.BlockHeight
+			}
+			h.last = max(h.last, location.BlockHeight)
+		}
+		if tx.To != nil && *tx.To == address {
+			h.received++
+		}
+		if tx.From == address {
+			h.sent++
 		}
 	}
-
-	// Get verification info
-	verification, err := s.storage.GetContractVerification(ctx, address)
-	if err == nil && verification != nil {
-		overview["verificationInfo"] = map[string]interface{}{
-			"address":              verification.Address.Hex(),
-			"isVerified":           verification.IsVerified,
-			"name":                 verification.Name,
-			"compilerVersion":      verification.CompilerVersion,
-			"optimizationEnabled":  verification.OptimizationEnabled,
-			"optimizationRuns":     verification.OptimizationRuns,
-			"licenseType":          verification.LicenseType,
-			"sourceCode":           verification.SourceCode,
-			"abi":                  verification.ABI,
-			"constructorArguments": verification.ConstructorArguments,
-			"matchGrade":           matchGradeValue(verification),
-		}
-	}
-
-	// === New fields for enhanced address overview ===
-
-	// Get current balance and nonce from RPC
-	if s.rpcProxy != nil {
-		// Current balance (real-time from RPC)
-		balanceResp, err := s.rpcProxy.GetBalance(ctx, &rpcproxy.BalanceRequest{Address: address})
-		if err == nil && balanceResp != nil {
-			overview["currentBalance"] = balanceResp.Balance.String()
-		}
-
-		// Nonce (transaction count from RPC)
-		nonceResp, err := s.rpcProxy.GetNonce(ctx, &rpcproxy.NonceRequest{Address: address})
-		if err == nil && nonceResp != nil {
-			overview["nonce"] = fmt.Sprintf("%d", nonceResp.Nonce)
-		}
-	}
-
-	// Get token metadata
-	tokenMetadata, err := s.storage.GetTokenMetadata(ctx, address)
-	if err == nil && tokenMetadata != nil {
-		overview["isToken"] = true
-		overview["tokenMetadata"] = mapTokenMetadata(tokenMetadata)
-	}
-
-	// Get EIP-7702 SetCode information
-	// Delegation state
-	delegationState, err := s.storage.GetAddressDelegationState(ctx, address)
-	if err == nil && delegationState != nil {
-		overview["hasDelegation"] = delegationState.HasDelegation
-		if delegationState.DelegationTarget != nil {
-			overview["delegationTarget"] = delegationState.DelegationTarget.Hex()
-		}
-	}
-
-	// SetCode stats
-	stats, err := s.storage.GetAddressSetCodeStats(ctx, address)
-	if err == nil && stats != nil {
-		overview["asAuthorityCount"] = stats.AsAuthorityCount
-		overview["asTargetCount"] = stats.AsTargetCount
-	}
-
-	return overview, nil
+	return h
 }
 
 // ========== Contract Creation Resolvers ==========
@@ -265,7 +288,7 @@ func (s *Schema) resolveContractCreation(p graphql.ResolveParams) (interface{}, 
 		return nil, err
 	}
 
-	return s.contractCreationToMapWithName(creation), nil
+	return s.contractCreationToMapWithName(ctx, creation), nil
 }
 
 // resolveContracts resolves all deployed contracts with pagination
@@ -299,7 +322,7 @@ func (s *Schema) resolveContracts(p graphql.ResolveParams) (interface{}, error) 
 	// Convert to maps with contract name from verification data
 	nodes := make([]interface{}, 0, len(contracts))
 	for _, creation := range contracts {
-		nodes = append(nodes, s.contractCreationToMapWithName(creation))
+		nodes = append(nodes, s.contractCreationToMapWithName(ctx, creation))
 	}
 
 	return map[string]interface{}{
@@ -348,7 +371,7 @@ func (s *Schema) resolveContractsByCreator(p graphql.ResolveParams) (interface{}
 				zap.Error(err))
 			continue
 		}
-		nodes = append(nodes, s.contractCreationToMapWithName(creation))
+		nodes = append(nodes, s.contractCreationToMapWithName(ctx, creation))
 	}
 
 	return map[string]interface{}{
@@ -778,7 +801,7 @@ func (s *Schema) resolveNFTsByOwner(p graphql.ResolveParams) (interface{}, error
 // ========== Helper mapper functions ==========
 
 // contractCreationToMapWithName converts ContractCreation to a map with contract name from verification
-func (s *Schema) contractCreationToMapWithName(creation *port.ContractCreation) map[string]interface{} {
+func (s *Schema) contractCreationToMapWithName(ctx context.Context, creation *port.ContractCreation) map[string]interface{} {
 	m := map[string]interface{}{
 		"contractAddress": creation.ContractAddress.Hex(),
 		"name":            nil,
@@ -790,7 +813,7 @@ func (s *Schema) contractCreationToMapWithName(creation *port.ContractCreation) 
 	}
 
 	// Try to get contract name from verification data
-	verification, err := s.storage.GetContractVerification(context.Background(), creation.ContractAddress)
+	verification, err := s.storage.GetContractVerification(ctx, creation.ContractAddress)
 	if err == nil && verification != nil && verification.Name != "" {
 		m["name"] = verification.Name
 	}

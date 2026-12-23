@@ -40,9 +40,7 @@ func referenceGetReceipts(ctx context.Context, s *Store, hashes []common.Hash) (
 	for i, h := range hashes {
 		r, err := s.GetReceipt(ctx, h)
 		if err != nil {
-			if first == nil {
-				first = err
-			}
+			first = receiptBatchError(first, err)
 			continue
 		}
 		out[i] = r
@@ -149,8 +147,11 @@ func TestBatchReadsFirstErrorByIndex(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, port.ErrNotFound)
 
+	// Receipts differ: a read failure wins over a missing item wherever it
+	// sits (port.Reader).
 	_, err = s.GetReceipts(ctx, []common.Hash{stored[0], missing, bad})
-	require.ErrorIs(t, err, port.ErrNotFound)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, port.ErrNotFound)
 	_, err = s.GetReceipts(ctx, []common.Hash{stored[0], bad, missing})
 	require.Error(t, err)
 	require.NotErrorIs(t, err, port.ErrNotFound)

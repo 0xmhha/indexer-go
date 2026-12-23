@@ -52,7 +52,10 @@ type Reader interface {
 	GetTransactionsByAddress(ctx context.Context, addr common.Address, page Page) ([]common.Hash, string, error)
 
 	// GetReceipts returns multiple receipts by transaction hashes (batch
-	// operation), with the same partial-result rule as GetTransactions.
+	// operation). Items follow the order of the hashes; one that is missing
+	// or cannot be read is nil, and the others are returned with the error.
+	// The error is the first that is not ErrNotFound, else ErrNotFound: a
+	// caller that gets ErrNotFound knows every nil item is missing.
 	GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error)
 
 	// GetReceiptsByBlockHash returns all receipts for a block by block hash

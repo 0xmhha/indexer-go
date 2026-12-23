@@ -147,7 +147,8 @@ func (s *TxReceiptLogRepo) GetTransactions(ctx context.Context, hashes []common.
 	return txs, locs, first
 }
 
-// GetReceipts implements port.Reader, batched like GetTransactions.
+// GetReceipts implements port.Reader, batched like GetTransactions, except
+// that a read failure wins over ErrNotFound.
 func (s *TxReceiptLogRepo) GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error) {
 	out := make([]*model.Receipt, len(hashes))
 	var first error
@@ -168,12 +169,12 @@ func (s *TxReceiptLogRepo) GetReceipts(ctx context.Context, hashes []common.Hash
 		for i, h := range chunk {
 			data, ok := found[h]
 			if !ok {
-				first = firstError(first, port.ErrNotFound)
+				first = receiptBatchError(first, port.ErrNotFound)
 				continue
 			}
 			r, err := model.DecodeReceipt(data)
 			if err != nil {
-				first = firstError(first, err)
+				first = receiptBatchError(first, err)
 				continue
 			}
 			out[offset+i] = r
@@ -190,6 +191,15 @@ func firstError(first, err error) error {
 		return first
 	}
 	return err
+}
+
+// receiptBatchError keeps the error GetReceipts reports: the first one that
+// is not ErrNotFound, else ErrNotFound.
+func receiptBatchError(kept, err error) error {
+	if kept == nil || (errors.Is(kept, port.ErrNotFound) && !errors.Is(err, port.ErrNotFound)) {
+		return err
+	}
+	return kept
 }
 
 // collectStored reads every row into a map keyed by hash and closes rows.

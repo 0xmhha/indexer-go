@@ -83,6 +83,16 @@ query AddressTransactions($address: String!, $after: String) {
 
 StableNet 시스템 컨트랙트 조회에서 `fromBlock`을 생략하면 첫 블록부터, `toBlock`을 생략하면 최신 블록까지 읽는다. `toBlock: "0"`은 블록 0까지다. `proposals`와 `depositMintProposals`는 `status`를 생략하면 모든 상태를, `proposals`는 `contract`를 생략할 때만 모든 컨트랙트를 돌려준다. `""`나 zero 주소를 주면 그 주소의 것만 찾는다. `proposer` 필터는 page를 자르기 전에 적용하고, `hasNextPage`는 다음 일치 항목이 있을 때만 참이다. JSON-RPC `getMintEvents`, `getBurnEvents`의 `toBlock`과 `getProposals`의 `status`도 같다(`getProposals`의 `contract`는 필수다).
 
+### 영수증과 `addressOverview`
+
+`Transaction.receipt`는 그 객체가 어디에서 나오든(`transaction`, `Block.transactions`, 거래 목록, `GET /v1/addresses/{address}/transactions`) 저장된 영수증을 돌려주고, 없으면 `null`이다. 선택하지 않으면 읽지 않는다. 한 요청의 영수증은 한 번의 묶음 조회로 읽는다. 제거된 블록(`orphanedBlock`, `orphanedTransaction`)의 거래는 그 블록에 있던 영수증을 돌려준다. `blocksRange`의 `includeReceipts` 인자는 받기만 하고 결과를 바꾸지 않는다.
+
+한 요청이 읽는 영수증은 서로 다른 거래 10,000건까지다. 넘는 거래의 `receipt`와 생성 거래의 `contractAddress`는 `null`이고, `errors`에는 몇 건이 넘었는지와 관계없이 항목이 하나만 붙는다. 영수증 조회가 실패하면 오류 항목 없이 `null`이 된다.
+
+`addressOverview`는 선택한 필드에 필요한 자료만 읽는다. 같은 필드를 별칭으로 여러 번 골라도 한 번 읽는다.
+
+읽기 시점이 하나로 고정되는 것은 요청 스냅샷이 있는 구성(실행 모드의 PostgreSQL)뿐이다. Pebble과 그 밖의 PostgreSQL 모드에서는 필드와 영수증을 차례로 읽으므로, 그 사이에 색인이나 재구성이 일어나면 서로 다른 시점의 값이 섞일 수 있다. 다만 거래의 `blockHash`와 다른 블록의 영수증은 돌려주지 않고 `null`로 답한다. `currentBalance`, `nonce`처럼 RPC로 읽는 필드는 어느 구성에서나 최신 값이다.
+
 ## 3. REST
 
 대표 경로는 다음과 같다.

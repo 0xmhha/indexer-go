@@ -3,6 +3,8 @@ package postgres
 import (
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	"github.com/0xmhha/indexer-go/pkg/core/port/porttest"
 )
 
@@ -12,4 +14,10 @@ import (
 func TestPortContracts(t *testing.T) {
 	testDSN(t)
 	porttest.Run(t, func(t *testing.T) any { return newTestStore(t) })
+}
+
+func TestReceiptBatchErrors(t *testing.T) {
+	testDSN(t)
+	porttest.ReceiptBatchErrors(t, func(t *testing.T) any { return newTestStore(t) },
+		func(t *testing.T, store any, tx common.Hash) { corrupt(t, store.(*Store), tx) })
 }

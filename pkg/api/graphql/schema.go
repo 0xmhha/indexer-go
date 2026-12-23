@@ -50,7 +50,7 @@ type SchemaBuilder struct {
 
 // NewSchemaBuilder creates a new schema builder
 func NewSchemaBuilder(store port.QueryStore, logger *zap.Logger) *SchemaBuilder {
-	return &SchemaBuilder{
+	b := &SchemaBuilder{
 		schema: &Schema{
 			storage:    store,
 			logger:     logger,
@@ -61,6 +61,21 @@ func NewSchemaBuilder(store port.QueryStore, logger *zap.Logger) *SchemaBuilder 
 		mutations:     make(graphql.Fields),
 		subscriptions: make(graphql.Fields),
 	}
+	b.schema.resolveTransactionFields(b.types)
+	return b
+}
+
+// resolveTransactionFields gives the Transaction fields kept in the receipt
+// their resolvers, which need the schema's storage.
+func (s *Schema) resolveTransactionFields(types *TypeRegistry) {
+	types.transactionType.AddFieldConfig(txKeyReceipt, &graphql.Field{
+		Type: types.receiptType, Resolve: s.resolveTransactionReceipt,
+	})
+	types.transactionType.AddFieldConfig(txKeyContractAddress, &graphql.Field{
+		Type:        addressType,
+		Description: "Contract address created by this transaction (null if not a contract creation)",
+		Resolve:     s.resolveTransactionContractAddress,
+	})
 }
 
 // Build constructs the final GraphQL schema

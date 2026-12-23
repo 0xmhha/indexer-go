@@ -3,6 +3,7 @@ package graphql
 import (
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
@@ -132,6 +133,7 @@ func (s *Schema) resolveOrphanedTransaction(p graphql.ResolveParams) (interface{
 			if i < len(ob.Receipts) {
 				receipt = s.receiptToMap(gethconv.ReceiptToGeth(ob.Receipts[i]))
 			}
+			txMap[txKeyReceipt] = receipt
 			out = append(out, map[string]interface{}{
 				"transaction":  txMap,
 				"receipt":      receipt,
@@ -154,7 +156,7 @@ func (s *Schema) orphanedBlockToMap(p graphql.ResolveParams, r port.OrphanReader
 		reorg = reorgToMap(rg)
 	}
 	return map[string]interface{}{
-		"block":    s.blockToMap(ob.Block),
+		"block":    s.orphanedBlockBody(ob),
 		"receipts": receipts,
 		"reorg":    reorg,
 	}
@@ -195,4 +197,30 @@ func reorgEventToMap(e *events.ReorgEvent) map[string]interface{} {
 		"removedBlocks": removed,
 		"detectedAt":    fmt.Sprintf("%d", e.CreatedAt.Unix()),
 	}
+}
+
+// orphanedBlockBody is the Block of a removed block. Its transactions answer
+// the receipts they had there, never those of the canonical chain.
+func (s *Schema) orphanedBlockBody(ob *port.OrphanedBlock) map[string]interface{} {
+	block := s.blockToMap(ob.Block)
+	transactions, ok := block["transactions"].(func() interface{})
+	if !ok {
+		return block
+	}
+	block["transactions"] = sync.OnceValue(func() interface{} {
+		out := transactions()
+		list, _ := out.([]interface{})
+		for i, item := range list {
+			tx, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			tx[txKeyReceipt] = nil
+			if i < len(ob.Receipts) {
+				tx[txKeyReceipt] = s.receiptToMap(gethconv.ReceiptToGeth(ob.Receipts[i]))
+			}
+		}
+		return out
+	})
+	return block
 }
