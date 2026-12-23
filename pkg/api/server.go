@@ -351,7 +351,7 @@ func (s *Server) setupRoutes() {
 		if err != nil {
 			s.logger.Error("failed to create the REST API", zap.Error(err))
 		} else {
-			s.router.Handle(restPath+"/*", rest.NewHandler(gql))
+			s.router.Handle(restPath+"/*", rest.NewHandler(gql).WithLogger(s.logger))
 			s.logger.Info("REST API enabled", zap.String("path", restPath))
 		}
 	}

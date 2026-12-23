@@ -589,12 +589,16 @@ func (p *Proxy) responseBlock(ctx context.Context, requested *big.Int) uint64 {
 		if v, ok := p.cache.Get(key); ok {
 			return v, nil
 		}
-		current, err := p.ethClient.BlockNumber(ctx)
+		// A panic is an error for every caller sharing this read, as in load.
+		v, _, err := p.guard(ctx, func(ctx context.Context) (interface{}, time.Duration, error) {
+			current, err := p.ethClient.BlockNumber(ctx)
+			return current, latestBlockTTL, err
+		})
 		if err != nil {
 			return nil, err
 		}
-		p.cache.Set(key, current, latestBlockTTL)
-		return current, nil
+		p.cache.Set(key, v, latestBlockTTL)
+		return v, nil
 	})
 	if err != nil {
 		return 0
