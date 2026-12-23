@@ -135,7 +135,10 @@ type KV interface {
 	Scan(ctx context.Context, lower, upper []byte, reverse bool, fn func(key, value []byte) bool) error
 	// NewCursor returns a cursor over the keys in [lower, upper) (a nil
 	// upper means no upper bound), bound to the block transaction in ctx
-	// like the other methods. The caller must close it.
+	// like the other methods. The cursor stops when ctx ends: its moves then
+	// return false and Error the context's error, so a caller must check
+	// Error before it takes what it read as complete. The caller must close
+	// the cursor.
 	NewCursor(ctx context.Context, lower, upper []byte) (Cursor, error)
 }
 

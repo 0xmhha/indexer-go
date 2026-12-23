@@ -33,7 +33,7 @@ func (s searchSource) CountAddressTransactions(ctx context.Context, addr common.
 // transaction index without loading them.
 func (s *PebbleStorage) countAddressTransactions(ctx context.Context, addr common.Address) (int, error) {
 	prefix := AddressTransactionKeyPrefix(addr)
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: prefixUpperBound(prefix),
 	})

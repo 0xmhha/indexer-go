@@ -228,6 +228,9 @@ func (s *PebbleStorage) GetBlocks(ctx context.Context, start, end uint64) ([]*mo
 	}
 	blocks := make([]*model.Block, 0, end-start+1)
 	for h := start; h <= end; h++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		b, err := s.GetBlock(ctx, h)
 		if errors.Is(err, port.ErrNotFound) {
 			continue

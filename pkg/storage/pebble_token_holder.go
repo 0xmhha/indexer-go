@@ -132,7 +132,7 @@ func (s *PebbleStorage) GetTokenHolderCount(ctx context.Context, token common.Ad
 
 	// Fallback: count by iterating (slower)
 	prefix := TokenHolderByTokenIndexPrefix(token)
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: prefixUpperBound(prefix),
 	})

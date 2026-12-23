@@ -88,6 +88,9 @@ func (s *PebbleStorage) GetLogs(ctx context.Context, filter *port.LogFilter) ([]
 	} else {
 		// Strategy 3: Scan all logs in block range
 		for blockNum := filter.FromBlock; blockNum <= toBlock; blockNum++ {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			blockLogs, err := s.GetLogsByBlock(ctx, blockNum)
 			if err != nil && err != port.ErrNotFound {
 				return nil, err
@@ -377,7 +380,7 @@ func (s *PebbleStorage) getLogsByAddressRange(ctx context.Context, address commo
 	startKey := LogAddressIndexKey(address, fromBlock, 0, 0)
 	endKey := LogAddressIndexKey(address, toBlock+1, 0, 0)
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: startKey,
 		UpperBound: endKey,
 	})
@@ -446,7 +449,7 @@ func (s *PebbleStorage) getLogsByTopicRange(ctx context.Context, topic common.Ha
 		return nil, fmt.Errorf("invalid topic index: %d", topicIndex)
 	}
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: startKey,
 		UpperBound: endKey,
 	})

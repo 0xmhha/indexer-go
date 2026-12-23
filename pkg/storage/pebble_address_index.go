@@ -175,7 +175,7 @@ func (s *PebbleStorage) GetContractsCount(ctx context.Context) (int, error) {
 
 	prefix := []byte(prefixContractCreation)
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})

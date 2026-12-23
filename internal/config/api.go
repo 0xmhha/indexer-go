@@ -95,6 +95,10 @@ type APIGraphQLConfig struct {
 	// MaxComplexity is the highest complexity allowed: every field counts
 	// 1, and the fields under a page count once per row asked for.
 	MaxComplexity int `yaml:"max_complexity"`
+	// MaxExecutionTime is the longest a query operation may execute, the
+	// wait for a database connection included. Mutations and subscriptions
+	// are not bound by it.
+	MaxExecutionTime time.Duration `yaml:"max_execution_time"`
 	// MaxSubscriptionConnections is how many subscription WebSocket
 	// connections (/graphql/ws, and /chains/{id}/graphql/ws of all chains
 	// together) the server holds; one over it is answered with 429.
@@ -157,6 +161,9 @@ func (a *APIConfig) validate() error {
 	}
 	if a.GraphQL.MaxDepth < 0 || a.GraphQL.MaxComplexity < 0 {
 		return fmt.Errorf("api.graphql.max_depth and max_complexity cannot be negative (0 turns a bound off)")
+	}
+	if a.GraphQL.MaxExecutionTime < 0 {
+		return fmt.Errorf("api.graphql.max_execution_time cannot be negative (0 turns the limit off)")
 	}
 	if a.GraphQL.MaxSubscriptionConnections < 0 || a.GraphQL.MaxSubscriptionsPerConnection < 0 {
 		return fmt.Errorf("api.graphql.max_subscription_connections and max_subscriptions_per_connection cannot be negative (0 turns a limit off)")

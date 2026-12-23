@@ -287,6 +287,9 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 	// Fetch blocks in range
 	blocks := make([]interface{}, 0, endNumber-startNumber+1)
 	for blockNum := startNumber; blockNum <= endNumber; blockNum++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		block, err := s.storage.GetBlock(ctx, blockNum)
 		if err != nil {
 			s.logger.Warn("failed to get block in range",
@@ -377,6 +380,9 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 	// range does not hold every block of it in memory.
 	var filteredTxs []map[string]interface{}
 	for h := blockFrom; h <= blockTo; h++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		block, err := s.storage.GetBlock(ctx, h)
 		if errors.Is(err, port.ErrNotFound) {
 			continue
@@ -663,7 +669,10 @@ func (s *Schema) resolveLogs(p graphql.ResolveParams) (interface{}, error) {
 	}
 
 	// Collect and filter logs
-	filteredLogs := s.collectLogsFromBlockRange(ctx, blockFrom, blockTo, filter, decode)
+	filteredLogs, err := s.collectLogsFromBlockRange(ctx, blockFrom, blockTo, filter, decode)
+	if err != nil {
+		return nil, err
+	}
 
 	totalCount := len(filteredLogs)
 	paginatedLogs := applyPagination(filteredLogs, pagination.Offset, pagination.Limit)
@@ -684,10 +693,13 @@ func (s *Schema) getDecodeParam(p graphql.ResolveParams) bool {
 }
 
 // collectLogsFromBlockRange collects logs from receipts in the block range
-func (s *Schema) collectLogsFromBlockRange(ctx context.Context, blockFrom, blockTo uint64, filter LogFilter, decode bool) []map[string]interface{} {
+func (s *Schema) collectLogsFromBlockRange(ctx context.Context, blockFrom, blockTo uint64, filter LogFilter, decode bool) ([]map[string]interface{}, error) {
 	var filteredLogs []map[string]interface{}
 
 	for blockNum := blockFrom; blockNum <= blockTo; blockNum++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		receipts, err := s.storage.GetReceiptsByBlockNumber(ctx, blockNum)
 		if err != nil {
 			if !errors.Is(err, port.ErrNotFound) {
@@ -711,7 +723,7 @@ func (s *Schema) collectLogsFromBlockRange(ctx context.Context, blockFrom, block
 		}
 	}
 
-	return filteredLogs
+	return filteredLogs, nil
 }
 
 // buildLogConnectionResponse builds the GraphQL connection response for logs

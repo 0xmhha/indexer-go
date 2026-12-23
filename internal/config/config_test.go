@@ -867,7 +867,7 @@ func TestAPISecurity(t *testing.T) {
 		t.Error("INDEXER_API_REST=false not applied")
 	}
 	want := APIRateLimitConfig{Enabled: true, PerSecond: 5, Burst: 10}
-	if cfg.API.RateLimit != want || cfg.API.GraphQL != (APIGraphQLConfig{MaxDepth: 8, MaxComplexity: 900}) ||
+	if cfg.API.RateLimit != want || cfg.API.GraphQL != (APIGraphQLConfig{MaxDepth: 8, MaxComplexity: 900, MaxExecutionTime: 12 * time.Second}) ||
 		strings.Join(cfg.API.TrustedProxies, ",") != "127.0.0.1,::1" {
 		t.Errorf("environment not applied: %+v", cfg.API)
 	}

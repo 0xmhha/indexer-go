@@ -24,9 +24,10 @@ func (s *Server) chainSpec() chainSpec {
 		direct:       s.config.DirectSubscriptions,
 		keepAlive:    s.config.EnableWebSocketKeepAlive,
 		limits: graphql.Limits{
-			MaxDepth:      s.config.GraphQLMaxDepth,
-			MaxComplexity: s.config.GraphQLMaxComplexity,
-			MaxOffset:     s.config.maxOffset(),
+			MaxDepth:         s.config.GraphQLMaxDepth,
+			MaxComplexity:    s.config.GraphQLMaxComplexity,
+			MaxOffset:        s.config.maxOffset(),
+			MaxExecutionTime: s.config.GraphQLMaxExecutionTime,
 		},
 		origins:             s.origins,
 		subLimit:            s.subLimit,

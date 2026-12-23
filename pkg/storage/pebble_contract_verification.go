@@ -88,7 +88,7 @@ func (s *PebbleStorage) CountVerifiedContracts(ctx context.Context) (int, error)
 	}
 
 	prefix := VerifiedContractIndexKeyPrefix()
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})

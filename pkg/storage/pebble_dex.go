@@ -285,7 +285,7 @@ func (s *PebbleStorage) ListDexTicks(ctx context.Context, market port.DexMarketK
 		return nil, port.ErrClosed
 	}
 	prefix := dexKey(prefixDexTick, dexMarketBytes(market))
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{LowerBound: prefix, UpperBound: prefixUpperBound(prefix)})
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{LowerBound: prefix, UpperBound: prefixUpperBound(prefix)})
 	if err != nil {
 		return nil, err
 	}

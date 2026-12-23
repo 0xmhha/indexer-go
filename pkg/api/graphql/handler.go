@@ -159,8 +159,9 @@ func (h *Handler) Validate(document string) []string {
 	return msgs
 }
 
-// Execute runs a GraphQL document against the served schema, without the
-// request limits (for fixed documents such as the REST API's).
+// Execute runs a GraphQL document against the served schema (for fixed
+// documents such as the REST API's). Of the request limits only the execution
+// time applies.
 func (h *Handler) Execute(ctx context.Context, document string, variables map[string]interface{}) *graphql.Result {
 	parsed, err := parseDocument(document)
 	if err != nil {

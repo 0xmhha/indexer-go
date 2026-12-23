@@ -7,6 +7,8 @@ internal/api/etherscan/page_tokens_history_test.go  # paging test of the token l
 pkg/app/token_metadata.go  # reads token metadata through the RPC proxy
 pkg/app/token_metadata_test.go
 pkg/storage/pebble_token.go  # Pebble token balance and transfer ports
+pkg/storage/pebble_token_holder.go  # Pebble ERC-20 token holder port, not credentials
+pkg/storage/pebble_token_metadata.go  # Pebble ERC-20 token metadata port, not credentials
 pkg/storage/postgres/tokens.go  # PostgreSQL token ports (TokenRepo), not credentials
 pkg/app/known_tokens_test.go  # chains keep their own known token metadata
 pkg/chains/known_tokens.go  # profile-defined token metadata (KnownTokenProfile)

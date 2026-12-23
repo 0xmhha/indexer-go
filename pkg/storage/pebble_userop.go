@@ -217,7 +217,7 @@ func (s *PebbleStorage) GetUserOpCount(ctx context.Context) (int, error) {
 
 	prefix := UserOpKeyPrefix()
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})
@@ -529,7 +529,7 @@ func (s *PebbleStorage) SaveSmartAccount(ctx context.Context, account *userop.Sm
 
 // getUserOpsByIndex retrieves all UserOps referenced by an index prefix (no pagination)
 func (s *PebbleStorage) getUserOpsByIndex(ctx context.Context, prefix []byte) ([]*userop.UserOperation, error) {
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: append(prefix, 0xff),
 	})

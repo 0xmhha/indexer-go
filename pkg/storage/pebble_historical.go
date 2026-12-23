@@ -181,7 +181,7 @@ func (s *PebbleStorage) getAddressBalance(ctx context.Context, addr common.Addre
 	copy(upperBound, prefix)
 	upperBound = append(upperBound, 0xff)
 
-	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+	iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 		LowerBound: prefix,
 		UpperBound: upperBound,
 	})
@@ -458,7 +458,7 @@ func (s *PebbleStorage) GetAddressStats(ctx context.Context, addr common.Address
 	// Iterate all transactions for this address
 	prefix := AddressTransactionKeyPrefix(addr)
 	return history.AddressStats(ctx, s, addr, func(yield func(common.Hash) error) error {
-		iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+		iter, err := s.newCtxIter(ctx, &pebble.IterOptions{
 			LowerBound: prefix,
 			UpperBound: prefixUpperBound(prefix),
 		})

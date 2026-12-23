@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/language/ast"
@@ -15,7 +16,8 @@ import (
 
 // Limits bound what one GraphQL request may ask for; a request over a
 // limit is refused before any resolver runs (api.graphql.max_depth,
-// api.graphql.max_complexity). 0 turns a limit off.
+// api.graphql.max_complexity). 0 turns a limit off. MaxExecutionTime is
+// the one limit applied while the request runs.
 type Limits struct {
 	// MaxDepth is the deepest field nesting allowed.
 	MaxDepth int
@@ -23,6 +25,9 @@ type Limits struct {
 	MaxComplexity int
 	// MaxOffset is the largest list offset allowed (api.max_offset).
 	MaxOffset int
+	// MaxExecutionTime is the longest a query operation executes
+	// (api.graphql.max_execution_time).
+	MaxExecutionTime time.Duration
 }
 
 func (l Limits) enabled() bool { return l.MaxDepth > 0 || l.MaxComplexity > 0 || l.MaxOffset > 0 }

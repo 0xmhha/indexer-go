@@ -85,6 +85,9 @@ func (s *Stats) scan(ctx context.Context, fromBlock, toBlock uint64, fn func(spo
 	}
 	var total uint64
 	for height := fromBlock; height <= toBlock; height++ {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		block, err := s.db.GetBlock(ctx, height)
 		if err != nil || block == nil {
 			continue
@@ -98,7 +101,7 @@ func (s *Stats) scan(ctx context.Context, fromBlock, toBlock uint64, fn func(spo
 			fn(sponsored{payer: fd.Payer, fee: s.fee(ctx, block, tx)})
 		}
 	}
-	return total, nil
+	return total, ctx.Err() // once ended, the last block may be missing
 }
 
 // fee returns gasUsed times the effective gas price of tx, or nil without a

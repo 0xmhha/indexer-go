@@ -135,10 +135,13 @@ func (s *Store) GetLatestEpochInfo(ctx context.Context) (*EpochInfo, error) {
 }
 
 // proposerCounts counts the stored blocks in [from, to] by proposer
-// (coinbase).
-func (s *Store) proposerCounts(ctx context.Context, from, to uint64) map[common.Address]uint64 {
+// (coinbase). It returns the context's error once ctx ended.
+func (s *Store) proposerCounts(ctx context.Context, from, to uint64) (map[common.Address]uint64, error) {
 	counts := make(map[common.Address]uint64)
 	for n := from; n <= to; n++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if b, err := s.db.GetBlock(ctx, n); err == nil && b != nil {
 			counts[b.Miner]++
 		}
@@ -146,7 +149,7 @@ func (s *Store) proposerCounts(ctx context.Context, from, to uint64) map[common.
 			break
 		}
 	}
-	return counts
+	return counts, ctx.Err() // once ended, the last block may be missing
 }
 
 // GetValidatorSigningStats returns signing statistics for a validator
@@ -170,7 +173,11 @@ func (s *Store) GetValidatorSigningStats(ctx context.Context, validatorAddress c
 
 	// Compute proposer stats from block headers
 	stats.TotalBlocks = totalBlocksInRange
-	stats.BlocksProposed = s.proposerCounts(ctx, fromBlock, toBlock)[validatorAddress]
+	proposed, err := s.proposerCounts(ctx, fromBlock, toBlock)
+	if err != nil {
+		return nil, err
+	}
+	stats.BlocksProposed = proposed[validatorAddress]
 	if totalBlocksInRange > 0 {
 		stats.ProposalRate = float64(stats.BlocksProposed) / float64(totalBlocksInRange) * constants.PercentageMultiplier
 	}
@@ -231,7 +238,10 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 
 	// Calculate signing rates, proposal stats, and convert to slice
 	totalBlocksInRange := toBlock - fromBlock + 1
-	proposerCounts := s.proposerCounts(ctx, fromBlock, toBlock)
+	proposerCounts, err := s.proposerCounts(ctx, fromBlock, toBlock)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]*ValidatorSigningStats, 0, len(statsMap))
 	for _, stats := range statsMap {
 		activityCount := stats.PrepareSignCount + stats.PrepareMissCount

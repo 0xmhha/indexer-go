@@ -89,6 +89,7 @@
     "GraphQL": {
       "MaxDepth": 9,
       "MaxComplexity": 999,
+      "MaxExecutionTime": 7000000000,
       "MaxSubscriptionConnections": 1500,
       "MaxSubscriptionsPerConnection": 25
     },
@@ -303,6 +304,7 @@
     "GraphQL": {
       "MaxDepth": 15,
       "MaxComplexity": 5000,
+      "MaxExecutionTime": 12000000000,
       "MaxSubscriptionConnections": 0,
       "MaxSubscriptionsPerConnection": 0
     },

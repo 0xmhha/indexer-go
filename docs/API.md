@@ -143,6 +143,7 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 | --- | --- | --- |
 | `/graphql` 본문 | 1 MiB | HTTP 413, `extensions.code: REQUEST_TOO_LARGE` |
 | GraphQL 깊이·복잡도 | `max_depth` 15, `max_complexity` 5000 | `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX` (HTTP 200) |
+| GraphQL query 실행 시간 (연결 대기 포함) | `api.graphql.max_execution_time`, 기본 12s (`0s` 제한 없음) | 데이터 없이 오류 1개, `extensions.code: QUERY_TIMEOUT`, `extensions.limit`(`"12s"` 형식) (HTTP 200, REST `/v1`은 HTTP 503). mutation과 구독에는 적용하지 않는다 |
 | GraphQL 구독 연결 수 (서버 전체) | `max_subscription_connections`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |
 | 연결당 GraphQL 구독 수 | `max_subscriptions_per_connection`, 기본 0(제한 없음) | 그 id에 `error`, `TOO_MANY_SUBSCRIPTIONS` |
 | 클라이언트 주소마다 GraphQL 구독 연결 수 | `api.max_subscription_connections_per_client`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |

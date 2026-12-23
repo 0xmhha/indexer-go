@@ -843,7 +843,7 @@ func (c *subscriptionClient) endedMessage(f stream.Frame) []byte {
 		delete(c.subscriptions, f.Sub)
 	}
 	c.mu.Unlock()
-	c.logger.Warn("Ending a resuming subscription", zap.String("conn", c.connID), zap.String("id", f.Sub), zap.Error(f.Err))
+	c.logger.Warn("Ending a resuming subscription", zap.String("conn", c.connID), zap.String("id", f.Sub), zap.Error(publicerror.Log(f.Err)))
 	message, code, ext := resumeError(f.Err)
 	msg := errorMessage(f.Sub, message, code, ext)
 	if code == "" { // the outbox could not be read

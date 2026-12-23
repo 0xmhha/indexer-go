@@ -162,8 +162,9 @@ func NewConfig() *Config {
 		Burst:     constants.DefaultRateLimitBurst,
 	}
 	cfg.API.GraphQL = APIGraphQLConfig{
-		MaxDepth:      constants.DefaultGraphQLMaxDepth,
-		MaxComplexity: constants.DefaultGraphQLMaxComplexity,
+		MaxDepth:         constants.DefaultGraphQLMaxDepth,
+		MaxComplexity:    constants.DefaultGraphQLMaxComplexity,
+		MaxExecutionTime: constants.DefaultGraphQLMaxExecutionTime,
 	}
 	cfg.API.JSONRPC = APIJSONRPCConfig{
 		MaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,

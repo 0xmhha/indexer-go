@@ -46,6 +46,10 @@ type Config struct {
 	GraphQLMaxDepth      int
 	GraphQLMaxComplexity int
 
+	// GraphQLMaxExecutionTime is the longest a GraphQL query executes
+	// (0: no limit).
+	GraphQLMaxExecutionTime time.Duration
+
 	// GraphQLMaxSubscriptionConnections bounds the server's subscription
 	// WebSocket connections, those of all chains together, and
 	// GraphQLMaxSubscriptionsPerConnection the subscriptions of each
@@ -182,6 +186,7 @@ func DefaultConfig() *Config {
 		RateLimitBurst:             constants.DefaultRateLimitBurst,
 		GraphQLMaxDepth:            constants.DefaultGraphQLMaxDepth,
 		GraphQLMaxComplexity:       constants.DefaultGraphQLMaxComplexity,
+		GraphQLMaxExecutionTime:    constants.DefaultGraphQLMaxExecutionTime,
 		MaxOffset:                  constants.DefaultMaxOffset,
 		JSONRPCMaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
 		EnableAPIKeyAuth:           false, // Disabled by default for development
@@ -223,6 +228,9 @@ func (c *Config) Validate() error {
 	}
 	if c.GraphQLMaxDepth < 0 || c.GraphQLMaxComplexity < 0 {
 		return errors.New("GraphQL depth and complexity limits cannot be negative")
+	}
+	if c.GraphQLMaxExecutionTime < 0 {
+		return errors.New("GraphQL execution time limit cannot be negative")
 	}
 	if c.GraphQLMaxSubscriptionConnections < 0 || c.GraphQLMaxSubscriptionsPerConnection < 0 {
 		return errors.New("GraphQL subscription limits cannot be negative")

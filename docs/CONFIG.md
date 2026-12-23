@@ -168,6 +168,7 @@ api:
   graphql:
     max_depth: 15                       # 필드 중첩 깊이 상한 (0 = 제한 없음)
     max_complexity: 5000                # 복잡도 상한 (0 = 제한 없음). offset으로 건너뛰는 항목도 센다
+    max_execution_time: 12s             # query 한 번의 실행 시간 상한, 연결 대기 포함 (0s = 제한 없음, 음수는 설정 오류). HTTP 쓰기 타임아웃 15s 이상이면 시작할 때 경고한다
     max_subscription_connections: 0     # 서버 전체의 GraphQL 구독 WebSocket 연결 상한 (0 = 제한 없음)
     max_subscriptions_per_connection: 0 # 연결 하나의 구독 수 상한 (0 = 제한 없음)
   jsonrpc:
@@ -772,6 +773,7 @@ INDEXER_API_RATE_LIMIT_BURST=200
 INDEXER_API_MAX_OFFSET=10000
 INDEXER_API_GRAPHQL_MAX_DEPTH=15
 INDEXER_API_GRAPHQL_MAX_COMPLEXITY=5000
+INDEXER_API_GRAPHQL_MAX_EXECUTION_TIME=12s
 INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS=0
 INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION=0
 INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS=2

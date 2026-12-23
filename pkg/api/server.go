@@ -88,6 +88,10 @@ func NewServer(config *Config, logger *zap.Logger, store port.QueryStore) (*Serv
 	return NewServerWithOptions(config, logger, store, nil)
 }
 
+// msgExecutionTimeAboveWriteTimeout is logged at startup for an execution time
+// limit that ends queries after the server can no longer answer them.
+const msgExecutionTimeAboveWriteTimeout = "api.graphql.max_execution_time is not below the HTTP write timeout: a query that runs that long cannot be answered"
+
 // NewServerWithOptions creates a new API server with optional configurations
 func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QueryStore, opts *ServerOptions) (*Server, error) {
 	// Validate configuration
@@ -98,6 +102,10 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 	trusted, err := apimiddleware.ParseTrustedProxies(config.TrustedProxies)
 	if err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
+	}
+	if config.EnableGraphQL && config.GraphQLMaxExecutionTime >= config.WriteTimeout {
+		logger.Warn(msgExecutionTimeAboveWriteTimeout,
+			zap.Duration("max_execution_time", config.GraphQLMaxExecutionTime), zap.Duration("write_timeout", config.WriteTimeout))
 	}
 	s := &Server{
 		config:         config,
