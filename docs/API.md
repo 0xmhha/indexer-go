@@ -12,6 +12,7 @@
 | `/rpc` | JSON-RPC |
 | `/v1/...` | 자주 조회하는 경로의 REST |
 | `/v1/subscriptions/stream` | API key 소유자의 알림 stream |
+| `/v1/auth/ws-ticket` | 브라우저가 알림 stream을 열 때 쓰는 일회용 티켓 발급(POST) |
 | `/api` | Etherscan 호환 API |
 | `/ws` | 별도 hub. 현재 색인 파이프라인의 이벤트가 연결되지 않음 |
 | `/health`, `/metrics` | 상태·Prometheus 지표 |
@@ -144,6 +145,29 @@ subscription {
 Outbox가 켜져 있으면 `extensions.sequence`와 재개 변수 `fromSequence`로 재동기화할 수 있다. `fromSequence`는 구독 처리기의 재개 변수이며 위 schema snapshot의 필드 인자로 나타나지 않는다. Queue overflow·`SLOW_SUBSCRIBER`·`SEQUENCE_TOO_OLD` 처리와 snapshot 절차는 [CONFIG](CONFIG.md)와 [구독 설계](analysis/subscriptions-design.md)에 있다.
 
 API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 key의 소유이며 조건식·fast/durable·webhook challenge·채널 설정은 [Notifications 설정](CONFIG.md#notifications)을 따른다. Fast 경로는 commit 전 평가이고 durable 경로는 outbox 소비다. 일반 GraphQL 구독과 같은 전달 보장이라고 가정하지 않는다.
+
+### 브라우저의 stream 연결
+
+브라우저는 WebSocket 요청에 헤더를 붙일 수 없다. 대신 API key를 일회용 티켓으로 바꿔 쓴다.
+
+1. `POST /v1/auth/ws-ticket`을 `X-API-Key` 또는 `Authorization: Bearer` 헤더와 함께 보낸다. 질의 인자의 key는 받지 않는다. key에 `notify_write` 스코프가 있어야 한다.
+2. 응답은 `201`과 `{"ticket":"...","expiresAt":"...","expiresInSeconds":30}`이다. `Cache-Control: no-store`가 붙는다.
+3. 30초 안에 `GET /v1/subscriptions/stream?ticket=...`(멀티체인은 `/chains/{id}/v1/subscriptions/stream?ticket=...`)로 WebSocket을 연다.
+
+티켓은 한 번만 쓸 수 있다. 연결이 그 뒤의 이유(Origin 거절, 연결 수 초과 등)로 실패해도 다시 쓸 수 없으므로 새로 발급한다. 재연결할 때마다 새 티켓이 필요하다. 루트에서 발급한 티켓은 어느 체인의 stream에도 쓸 수 있다.
+
+| 응답 | 상황 |
+| --- | --- |
+| 401 `UNAUTHENTICATED` | 발급: 헤더에 유효한 key가 없다. 연결: 모르는 티켓, 이미 쓴 티켓, 만료된 티켓 |
+| 403 `FORBIDDEN` | key에 `notify_write`가 없다 |
+| 400 `BAD_REQUEST` | 연결 요청에 티켓과 API key를 함께 보냈다. 티켓은 남는다 |
+| 429 `TOO_MANY_TICKETS` | 아직 쓰지 않은 티켓이 key 라벨당 16개 또는 전체 4,096개다 |
+
+오류 본문은 `{"code":"...","error":"..."}`이다. 다만 모르는 key를 보낸 요청과, `enable_api_key_auth: true`에서 key 없이 보낸 요청은 인증 middleware가 먼저 거절하므로 `code`가 없는 `{"error":"unauthorized",...}`를 받는다.
+
+티켓은 발급한 프로세스의 메모리에만 있다. 재시작하면 사라지고, 여러 프로세스가 같은 주소를 나눠 받는 배포에서는 발급한 프로세스로 연결해야 한다. 발급 endpoint는 stream을 여는 프로세스에만 있다. 티켓은 WebSocket upgrade인 stream 요청에만 효력이 있고, 서버 로그에는 질의 문자열을 쓰지 않는다. 앞단 proxy의 접속 로그에는 남을 수 있지만 이미 쓴 티켓은 다시 쓸 수 없다.
+
+다른 출처의 페이지에서 발급을 요청하려면 그 출처가 `api.allowed_origins`에 있어야 한다. CORS는 `POST`와 `X-API-Key` 헤더를 허용한다.
 
 `/ws` hub의 프로토콜은 존재하지만 현재 수집 파이프라인이 그 hub로 이벤트를 보내지 않는다. 이를 새 블록의 운영 구독 경로로 안내하지 않는다.
 

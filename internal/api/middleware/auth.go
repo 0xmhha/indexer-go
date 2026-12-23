@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -52,8 +53,9 @@ func APIKeyFromContext(ctx context.Context) (string, bool) {
 func APIKeyAuth(cfg AuthConfig, logger *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Skip auth for allowed paths
-			if cfg.AllowedPaths[r.URL.Path] {
+			// Skip auth for allowed paths, and for requests TicketAuth
+			// already authenticated.
+			if cfg.AllowedPaths[r.URL.Path] || authenticatedByTicket(r.Context()) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -150,6 +152,42 @@ func validateAPIKey(keys map[string]string, provided string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// HeaderKeyIdentity returns the request context carrying the identity of the
+// API key in the X-API-Key header or Authorization: Bearer. It reports false
+// without a known key there; a key in the query is not looked at.
+func HeaderKeyIdentity(r *http.Request, keys map[string]string, scopes map[string][]Scope) (context.Context, bool) {
+	key := headerAPIKey(r)
+	if key == "" {
+		return r.Context(), false
+	}
+	label, valid := validateAPIKey(keys, key)
+	if !valid {
+		return r.Context(), false
+	}
+	ctx := WithAPIKeyLabel(r.Context(), label)
+	return WithAPIKeyScopes(ctx, scopesFor(scopes, label)), true
+}
+
+// headerAPIKey returns the key of the X-API-Key header or Authorization:
+// Bearer, "" for none.
+func headerAPIKey(r *http.Request) string {
+	if key := r.Header.Get(APIKeyHeader); key != "" {
+		return key
+	}
+	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
+		return strings.TrimPrefix(auth, "Bearer ")
+	}
+	return ""
+}
+
+// WriteCodedError writes the {"code","error"} JSON error of the stream and
+// ticket endpoints.
+func WriteCodedError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "error": message})
 }
 
 // writeUnauthorized writes a 401 Unauthorized JSON response.

@@ -42,8 +42,10 @@ type Server struct {
 	notificationService notifications.Service
 	notificationStreams *notifications.Streams
 	chains              ChainStores
-	origins             apimiddleware.Origins
-	trustedProxies      []netip.Prefix
+	// tickets is nil unless the server has a stream endpoint.
+	tickets        *apimiddleware.TicketStore
+	origins        apimiddleware.Origins
+	trustedProxies []netip.Prefix
 
 	// Background work the server stops: the rate limiter's cleanup and the
 	// handlers of the root chain (api, nil without one) and of each chain.
@@ -69,6 +71,9 @@ type ServerOptions struct {
 	// The server then has no store of its own (store is nil) and serves no
 	// GraphQL, JSON-RPC or Etherscan API at the root.
 	Chains ChainStores
+
+	// ticketClock replaces time.Now for ticket expiry (tests).
+	ticketClock func() time.Time
 }
 
 // NewServer creates a new API server
@@ -131,6 +136,14 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 
 	if opts != nil && opts.Chains != nil {
 		s.chains = opts.Chains
+	}
+
+	if s.servesStream() {
+		var clock func() time.Time
+		if opts != nil {
+			clock = opts.ticketClock
+		}
+		s.tickets = apimiddleware.NewTicketStore(clock, nil)
 	}
 
 	// Setup middleware
@@ -230,6 +243,12 @@ func (s *Server) setupMiddleware() {
 		s.router.Use(apimiddleware.CORS(s.origins))
 	}
 
+	// A browser's WebSocket request presents a ticket instead of a key; it
+	// is redeemed before the API key middleware, on the stream paths only.
+	if s.tickets != nil {
+		s.router.Use(apimiddleware.TicketAuth(s.tickets, s.isStreamUpgrade))
+	}
+
 	// API key authentication middleware (if enabled)
 	scopes, _ := s.config.keyScopes() // validated by Config.Validate
 	if s.config.EnableAPIKeyAuth {
@@ -281,6 +300,11 @@ func (s *Server) setupRoutes() {
 	if s.config.HealthOnly {
 		s.logger.Info("API endpoints are served by other processes (health and metrics only)")
 		return
+	}
+
+	if s.tickets != nil {
+		s.router.Post(TicketPath, s.handleIssueTicket)
+		s.logger.Info("WebSocket ticket endpoint registered", zap.String("path", TicketPath))
 	}
 
 	if s.chains != nil {

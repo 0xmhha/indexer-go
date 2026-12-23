@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"sync"
@@ -55,12 +54,6 @@ func newSubscriptionStreams(streams *notifications.Streams, checkOrigin func(*ht
 	}
 }
 
-func writeStreamError(w http.ResponseWriter, status int, code, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "error": message})
-}
-
 // ServeHTTP upgrades a request with an API key to a stream connection of
 // the key's label. Without a key it answers 401, over the key's
 // connection limit 429, once the server is stopping 503.
@@ -72,15 +65,15 @@ func writeStreamError(w http.ResponseWriter, status int, code, message string) {
 func (h *subscriptionStreams) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	label, _ := apimiddleware.APIKeyFromContext(r.Context())
 	if label == "" {
-		writeStreamError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "an API key (api.keys) is required")
+		apimiddleware.WriteCodedError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "an API key (api.keys) is required")
 		return
 	}
 	if err := apimiddleware.RequireScope(r.Context(), apimiddleware.ScopeNotifyWrite); err != nil {
-		writeStreamError(w, http.StatusForbidden, "FORBIDDEN", "the notify_write scope is required (api.key_scopes)")
+		apimiddleware.WriteCodedError(w, http.StatusForbidden, "FORBIDDEN", "the notify_write scope is required (api.key_scopes)")
 		return
 	}
 	if !h.begin() {
-		writeStreamError(w, http.StatusServiceUnavailable, "STREAM_REFUSED", "the server is stopping")
+		apimiddleware.WriteCodedError(w, http.StatusServiceUnavailable, "STREAM_REFUSED", "the server is stopping")
 		return
 	}
 	defer h.wg.Done()
@@ -90,7 +83,7 @@ func (h *subscriptionStreams) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		if errors.Is(err, notifications.ErrTooManyStreams) {
 			status = http.StatusTooManyRequests
 		}
-		writeStreamError(w, status, "STREAM_REFUSED", err.Error())
+		apimiddleware.WriteCodedError(w, status, "STREAM_REFUSED", err.Error())
 		return
 	}
 	defer h.streams.Close(st)
