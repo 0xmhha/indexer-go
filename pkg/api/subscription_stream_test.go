@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -91,4 +92,43 @@ func apiKeyLabel(label string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(apimiddleware.WithAPIKeyLabel(r.Context(), label)))
 	})
+}
+
+// A client message is read and dropped without being held in memory.
+func TestStreamDropsClientMessagesWithoutHoldingThem(t *testing.T) {
+	const size, budget = 32 << 20, 16 << 20
+	streams := notifications.NewStreams(1)
+	h := newSubscriptionStreams(streams, func(*http.Request) bool { return true }, zap.NewNop())
+	web := httptest.NewServer(apiKeyLabel("alice", h))
+	defer web.Close()
+	defer h.close()
+	url := "ws" + strings.TrimPrefix(web.URL, "http")
+	conn, _, err := gws.DefaultDialer.Dial(url, nil)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+
+	ponged := make(chan struct{}, 1)
+	conn.SetPongHandler(func(string) error { ponged <- struct{}{}; return nil })
+	go func() { // the client reads so that its pong handler runs
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+
+	message := make([]byte, size)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	require.NoError(t, conn.WriteMessage(gws.BinaryMessage, message))
+	// The pong follows the server's read of the whole message.
+	require.NoError(t, conn.WriteControl(gws.PingMessage, nil, time.Now().Add(time.Second)))
+	select {
+	case <-ponged:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no pong")
+	}
+	runtime.ReadMemStats(&after)
+	require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(budget))
+	require.Equal(t, 1, streams.Connected("alice"))
 }

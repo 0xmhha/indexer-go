@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -141,8 +142,13 @@ func (h *subscriptionStreams) serve(conn *gws.Conn, st *notifications.Stream) {
 	})
 	go func() {
 		defer close(gone)
+		// A message is drained as it arrives, so none is held whole.
 		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
+			_, r, err := conn.NextReader()
+			if err != nil {
+				return
+			}
+			if _, err := io.Copy(io.Discard, r); err != nil {
 				return
 			}
 		}
