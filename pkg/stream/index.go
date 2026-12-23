@@ -45,6 +45,9 @@ type Selector struct {
 	// Match returns true for the events to receive; nil receives all that
 	// are tried.
 	Match func(events.Event) bool
+	// Tag is returned in the Err frame of a subscription that ended by
+	// itself (SubscribeFrom).
+	Tag any
 }
 
 // typeIndex holds one event type's subscriptions. Every slice in it is

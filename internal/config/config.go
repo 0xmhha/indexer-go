@@ -151,6 +151,7 @@ func NewConfig() *Config {
 	// The subscription engine is on unless a file or
 	// INDEXER_API_SUBSCRIPTION_ENGINE turns it off.
 	cfg.API.SubscriptionEngine = true
+	cfg.API.SubscriptionMaxCatchUpReads = constants.DefaultSubscriptionMaxCatchUpReads
 	// The REST API is on unless a file or INDEXER_API_REST turns it off.
 	cfg.API.EnableREST = true
 	// Likewise the API's rate limit and GraphQL bounds are on unless a file

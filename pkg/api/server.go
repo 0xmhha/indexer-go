@@ -106,7 +106,7 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 		router:         chi.NewRouter(),
 		origins:        apimiddleware.NewOrigins(config.AllowedOrigins),
 		trustedProxies: trusted,
-		subLimit:       graphql.NewConnectionLimit(config.GraphQLMaxSubscriptionConnections),
+		subLimit:       graphql.NewClientConnectionLimit(config.GraphQLMaxSubscriptionConnections, config.MaxSubscriptionConnectionsPerClient),
 	}
 	ready := false
 	defer func() {

@@ -173,6 +173,9 @@ api:
   jsonrpc:
     max_filters_per_client: 64          # 클라이언트 주소마다 활성 JSON-RPC 필터 상한 (1 이상, 환경 변수 INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT)
   subscription_engine: true             # GraphQL 구독을 구독 엔진으로 전달 (false = 이전 방식)
+  subscription_max_catch_up_reads: 2    # fromSequence 재개가 동시에 실행하는 저장된 이벤트 읽기 수 (체인마다, 0 = 기본값 2)
+  max_subscription_connections_per_client: 0 # 클라이언트 주소 하나의 구독 연결 상한 (0 = 제한 없음)
+  subscription_init_timeout: 0s         # connection_init을 기다리는 시간 (0 = 제한 없음)
 
   # REST API(refactoring plan R4-4): 클라이언트가 자주 폴링하는 조회를 GET으로 제공한다.
   #   GET /v1/blocks?limit&offset&numberFrom&numberTo&miner
@@ -232,6 +235,16 @@ api:
   #     subscribe는 그 id에 error 메시지(extensions.code: TOO_MANY_SUBSCRIPTIONS,
   #     extensions.limit)를 보낸다. 연결과 다른 구독은 그대로다. complete를 보내면 자리가
   #     돌아온다. 이미 쓰는 id를 다시 보낸 subscribe는 새 구독으로 세지 않는다.
+  # - subscription_max_catch_up_reads: fromSequence로 재개하는 구독이 아웃박스를 동시에
+  #   읽는 수다. 따라잡기 전체가 아니라 읽기 한 번만 센다. 느린 클라이언트를 기다리는
+  #   동안에는 자리를 잡지 않는다. 가까운 위치(sequence 256개 단위)에서 재개하는 구독은
+  #   읽기 하나를 나눠 받는다. 차례를 포함해 읽기를 10초 넘게 기다리면 그 구독만
+  #   error(extensions.code: RETRY_LATER, extensions.retryAfterMs)로 끝난다.
+  # - max_subscription_connections_per_client: 클라이언트 주소(rate_limit과 같은 주소)마다
+  #   /graphql/ws와 /chains/<id>/graphql/ws를 합친 연결 수다. 넘는 연결은 전체 상한과 같이
+  #   업그레이드 전에 HTTP 429로 거절한다. NAT 뒤의 사용자들은 주소 하나를 함께 쓴다.
+  # - subscription_init_timeout: 이 시간 안에 connection_init을 보내지 않은 구독 연결을
+  #   close 4408로 닫는다.
   # - max_offset: 목록의 offset은 저장소가 건너뛸 항목을 하나씩 읽고 버리므로 비용이 offset에
   #   비례한다(커서 after는 깊이와 무관하다). offset이 상한(기본 10,000)을 넘으면 저장소를 읽지
   #   않고 거절한다. GraphQL은 extensions.code: OFFSET_TOO_LARGE(extensions.offset, extensions.limit,
@@ -299,7 +312,8 @@ api:
   # 구독 종류(newBlock, logs 등)마다 이벤트를 한 번 직렬화해 조건이 맞는 연결에 같은
   # 바이트를 넣는다. 연결마다 대기열은 eventbus.subscriber_buffer_size개까지이고, 넘치면
   # 그 연결만 끊는다. 끊기 전에 구독마다 오류(extensions.code: SLOW_SUBSCRIBER,
-  # extensions.resumeFrom: 받지 못한 첫 sequence)를 보내고 close 1008로 닫는다. 소켓까지
+  # extensions.resumeFrom: 그 연결의 어느 구독에든 보내지 못한 가장 작은 sequence)를 보내고
+  # close 1008로 닫는다. 소켓까지
   # 막힌 클라이언트는 오류를 받지 못하므로, 마지막으로 받은 sequence 다음부터 다시
   # 구독한다. "next" 메시지에는 extensions.sequence(체인 안의 이벤트 번호)가 붙는다.
   # false는 구독마다 이벤트 버스를 직접 구독하던 이전 방식(가득 차면 버림)으로 되돌린다.
@@ -760,6 +774,9 @@ INDEXER_API_GRAPHQL_MAX_DEPTH=15
 INDEXER_API_GRAPHQL_MAX_COMPLEXITY=5000
 INDEXER_API_GRAPHQL_MAX_SUBSCRIPTION_CONNECTIONS=0
 INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION=0
+INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS=2
+INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT=0
+INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT=0s
 INDEXER_LOG_LEVEL=info
 INDEXER_LOG_FORMAT=json
 ```

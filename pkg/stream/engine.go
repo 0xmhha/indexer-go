@@ -1,12 +1,14 @@
 package stream
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -38,6 +40,13 @@ type EngineConfig struct {
 	// History is how many recent events are kept for subscriptions that
 	// ask for a replay.
 	History int
+	// MaxCatchUpReads is how many outbox reads resuming subscriptions run at
+	// a time (0: DefaultMaxCatchUpReads).
+	MaxCatchUpReads int
+	// ReadWait is how long a resuming subscription waits for one read, its
+	// turn included, before it fails with *RetryLaterError (0:
+	// DefaultReadWait).
+	ReadWait time.Duration
 }
 
 // Encoder encodes an event for a topic; false skips the event.
@@ -45,16 +54,25 @@ type Encoder func(events.Event) ([]byte, bool)
 
 // Frame is one encoded event for one subscription of a connection.
 // Payload is shared between connections and must not be modified.
+//
+// A frame with Err ends its subscription and carries no event; Tag is then
+// the Selector's Tag of that subscription.
 type Frame struct {
 	Sub     string
 	Seq     uint64
 	Payload []byte
+	Err     error
+	Tag     any
+
+	// sub is the subscription the frame was queued for: an id that was
+	// completed and used again must not receive it.
+	sub *subscription
 }
 
 // SlowError is the error of a connection disconnected because its queue
-// was full. ResumeFrom is the change stream sequence of the first event it
-// did not receive (0 if the events were not sequenced): resubscribing from
-// it misses nothing.
+// was full. ResumeFrom is the lowest change stream sequence the disconnect
+// left undelivered, over all of its subscriptions (0 if the events were not
+// sequenced): resubscribing from it misses nothing and may repeat events.
 type SlowError struct {
 	ResumeFrom uint64
 }
@@ -95,6 +113,16 @@ type subscription struct {
 	// it were delivered already (a subscription that resumed from the
 	// outbox, resume.go). 0 delivers every event.
 	next uint64
+	// cancel ends the reading of the outbox; nil for a live subscription.
+	// It and tag do not change once the subscription is in conn.subs.
+	cancel context.CancelFunc
+	tag    any
+	// failed is set when the subscription ended by itself and its Err frame
+	// waits in the queue.
+	failed bool
+	// dropped is the highest sequence of the pending events that were dropped
+	// for want of room: until next passes it, they are only in the outbox.
+	dropped uint64
 	// catching is true while the subscription reads the outbox; live
 	// events wait in pending meanwhile.
 	catching bool
@@ -113,8 +141,11 @@ type Engine struct {
 	// subscriptions counts the registered subscriptions, each once.
 	subscriptions atomic.Int64
 
-	// outbox is where subscriptions resume from (SetOutbox).
-	outbox atomic.Pointer[outboxSource]
+	// outbox is where subscriptions resume from (SetOutbox). readSlots holds
+	// one value per outbox read running.
+	outbox    atomic.Pointer[outboxSource]
+	readSlots atomic.Pointer[chan struct{}]
+	readWait  time.Duration
 
 	// pubMu serializes publishing with subscriptions that replay history.
 	pubMu   sync.Mutex
@@ -138,9 +169,13 @@ func NewEngine(cfg EngineConfig) *Engine {
 	if cfg.History <= 0 {
 		cfg.History = DefaultEngineHistory
 	}
-	e := &Engine{cfg: cfg, topics: make(map[string]topic), history: make([]events.Event, cfg.History)}
+	if cfg.ReadWait <= 0 {
+		cfg.ReadWait = DefaultReadWait
+	}
+	e := &Engine{cfg: cfg, readWait: cfg.ReadWait, topics: make(map[string]topic), history: make([]events.Event, cfg.History)}
 	empty := make(map[events.EventType]*typeIndex)
 	e.index.Store(&empty)
+	e.SetMaxCatchUpReads(cfg.MaxCatchUpReads)
 	return e
 }
 
@@ -291,7 +326,7 @@ func (e *Engine) Stats() EngineStats {
 // Connect opens a connection. Its writer reads frames with Take when Ready
 // signals, and calls Close when it is done.
 func (e *Engine) Connect() *Conn {
-	c := &Conn{engine: e, ready: make(chan struct{}, 1), space: make(chan struct{}, 1), done: make(chan struct{}), subs: make(map[string]*subscription)}
+	c := &Conn{engine: e, ready: make(chan struct{}, 1), done: make(chan struct{}), subs: make(map[string]*subscription)}
 	e.conns.Store(c, struct{}{})
 	if e.closed.Load() { // closed meanwhile: failAll may have missed c
 		c.fail(ErrConnClosed)
@@ -303,13 +338,15 @@ func (e *Engine) Connect() *Conn {
 type Conn struct {
 	engine *Engine
 	ready  chan struct{} // signalled when frames are queued
-	space  chan struct{} // signalled when Take empties the queue
 	done   chan struct{} // closed when the connection fails or closes
 
 	mu    sync.Mutex
 	queue []Frame
 	err   error
 	subs  map[string]*subscription
+	// space, when a catch-up waits for room in the queue, is closed and
+	// cleared by Take, which wakes every one waiting.
+	space chan struct{}
 }
 
 // Subscribe subscribes the connection to a topic as id, receiving the
@@ -330,7 +367,7 @@ func (c *Conn) Subscribe(id, topicName string, sel Selector, replay int) error {
 		return fmt.Errorf("%w: %q", ErrUnknownTopic, topicName)
 	}
 	match := sel.Match
-	s := &subscription{conn: c, id: id, topic: topicName, match: match, keys: indexKeys(sel.Keys)}
+	s := &subscription{conn: c, id: id, topic: topicName, match: match, tag: sel.Tag, keys: indexKeys(sel.Keys)}
 	c.mu.Lock()
 	if c.err != nil {
 		err := c.err
@@ -352,7 +389,7 @@ func (c *Conn) Subscribe(id, topicName string, sel Selector, replay int) error {
 				continue
 			}
 			if payload, ok := t.encode(ev); ok {
-				frames = append(frames, Frame{Sub: id, Seq: events.SequenceOf(ev), Payload: payload})
+				frames = append(frames, Frame{Sub: id, Seq: events.SequenceOf(ev), Payload: payload, sub: s})
 			}
 		}
 		if len(frames) > replay {
@@ -373,6 +410,9 @@ func (c *Conn) Unsubscribe(id string) {
 	delete(c.subs, id)
 	c.mu.Unlock()
 	if ok {
+		if s.cancel != nil {
+			s.cancel()
+		}
 		c.engine.unregister(s)
 	}
 }
@@ -395,17 +435,22 @@ func (c *Conn) Take() ([]Frame, error) {
 	}
 	out := make([]Frame, 0, len(c.queue))
 	for _, f := range c.queue {
-		if _, ok := c.subs[f.Sub]; ok {
-			out = append(out, f)
+		s, ok := c.subs[f.Sub]
+		if !ok || s != f.sub {
+			continue
+		}
+		out = append(out, f)
+		if f.Err != nil {
+			delete(c.subs, f.Sub) // failSubscription took it out of the index
 		}
 	}
 	// The taken frames are in out, a copy: clear the queue so its backing
 	// array does not keep their payloads alive until it is overwritten.
 	clear(c.queue)
 	c.queue = c.queue[:0]
-	select {
-	case c.space <- struct{}{}:
-	default:
+	if c.space != nil {
+		close(c.space)
+		c.space = nil
 	}
 	return out, nil
 }
@@ -421,16 +466,9 @@ func (c *Conn) push(f Frame) bool {
 		return false
 	}
 	if len(c.queue) >= c.engine.cfg.Buffer {
-		resume := f.Seq
-		for _, q := range c.queue {
-			if q.Seq != 0 {
-				resume = q.Seq
-				break
-			}
-		}
 		c.mu.Unlock()
 		c.engine.disconnects.Add(1)
-		c.fail(&SlowError{ResumeFrom: resume})
+		c.fail(&SlowError{ResumeFrom: f.Seq})
 		return false
 	}
 	c.queue = append(c.queue, f)
@@ -450,6 +488,11 @@ func (c *Conn) fail(err error) {
 		c.mu.Unlock()
 		return
 	}
+	var slow *SlowError
+	if errors.As(err, &slow) && slow.ResumeFrom != 0 {
+		// A copy: the engine gives one error to every connection it fails.
+		err = &SlowError{ResumeFrom: c.lowestUndelivered(slow.ResumeFrom)}
+	}
 	c.err = err
 	c.queue = nil
 	subs := c.subs
@@ -457,7 +500,37 @@ func (c *Conn) fail(err error) {
 	close(c.done)
 	c.mu.Unlock()
 	c.engine.conns.Delete(c)
+	for _, s := range subs {
+		if s.cancel != nil {
+			s.cancel()
+		}
+	}
 	if len(subs) > 0 {
 		c.engine.unregister(slices.Collect(maps.Values(subs))...)
 	}
+}
+
+// lowestUndelivered returns the lowest of from and the sequences that the
+// connection still owes its client: those queued, and the position of every
+// subscription still reading the outbox or ended before the client was told.
+// The events such a subscription holds are all at or after its position.
+// Frames Take returned are not counted: the writer sends them before it asks
+// again and learns of the failure. c.mu is held.
+func (c *Conn) lowestUndelivered(from uint64) uint64 {
+	lowest := func(seq uint64) {
+		if seq != 0 {
+			from = min(from, seq)
+		}
+	}
+	for _, f := range c.queue {
+		if c.subs[f.Sub] == f.sub {
+			lowest(f.Seq)
+		}
+	}
+	for _, s := range c.subs {
+		if s.catching || s.failed {
+			lowest(s.next)
+		}
+	}
+	return from
 }

@@ -70,6 +70,9 @@ var envVars = []envVar{
 	{"INDEXER_API_WEBSOCKET_KEEPALIVE", "false", "maybe"},
 	{"INDEXER_API_REST", "false", "maybe"},
 	{"INDEXER_API_SUBSCRIPTION_ENGINE", "false", "maybe"},
+	{"INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS", "5", "x"},
+	{"INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT", "7", "x"},
+	{"INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT", "9s", "9"},
 	{"INDEXER_API_CORS_ENABLED", "true", "maybe"},
 	{"INDEXER_API_CORS_ALLOWED_ORIGINS", "https://a.test, https://b.test,,", ""},
 	{"INDEXER_API_KEYS", "alice:fake-key-alice-0000000000, bob:fake-key-bob-000000000000", "nocolon"},
@@ -226,7 +229,7 @@ func TestEnvVarTableMatchesSource(t *testing.T) {
 	for _, v := range envVars {
 		inTable[v.Name] = true
 	}
-	require.Len(t, envVars, 70)
+	require.Len(t, envVars, 73)
 	read := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, name := range files {

@@ -49,8 +49,11 @@ type chainSpec struct {
 	limits       graphql.Limits
 	origins      apimiddleware.Origins
 	// subLimit is the server's, shared by every chain's subscription server.
-	subLimit            *graphql.ConnectionLimit
-	maxSubscriptions    int
+	subLimit         *graphql.ConnectionLimit
+	maxSubscriptions int
+	// catchUpReads and initTimeout are of each chain's subscription server.
+	catchUpReads        int
+	initTimeout         time.Duration
 	maxFiltersPerClient int
 }
 
@@ -132,6 +135,8 @@ func (spec chainSpec) newSubscriptions() *graphql.SubscriptionServer {
 	sub.SetDirect(spec.direct)
 	sub.SetCheckOrigin(spec.origins.CheckWebSocketOrigin)
 	sub.SetLimits(spec.subLimit, spec.maxSubscriptions)
+	sub.SetCatchUpReads(spec.catchUpReads)
+	sub.SetInitTimeout(spec.initTimeout)
 	if ob := spec.outbox(); ob != nil {
 		sub.SetOutbox(ob)
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/stream"
@@ -31,6 +33,9 @@ const (
 	// of it.
 	defaultPongWait = 60 * time.Second
 	maxMessageSize  = 4096
+	// closeInitTimeout is the close code of the graphql-ws protocol for a
+	// connection_init that did not arrive in time.
+	closeInitTimeout = 4408
 )
 
 // SubscriptionServer handles GraphQL subscriptions over WebSocket.
@@ -54,6 +59,12 @@ type SubscriptionServer struct {
 	// connLimit and maxSubscriptions are set by SetLimits.
 	connLimit        *ConnectionLimit
 	maxSubscriptions int
+	// initTimeout is set by SetInitTimeout, catchUpReads by SetCatchUpReads
+	// (guarded by engineMu).
+	initTimeout  time.Duration
+	catchUpReads int
+	// readWait overrides stream.DefaultReadWait (tests).
+	readWait time.Duration
 
 	engineMu sync.Mutex
 	closed   bool // set by Close: no engine starts and no connection is served
@@ -86,12 +97,29 @@ func (s *SubscriptionServer) SetCheckOrigin(check func(r *http.Request) bool) {
 
 // SetLimits bounds the server's connections and each connection's running
 // subscriptions (0: no bound). Servers given the same ConnectionLimit count
-// their connections together. An upgrade request over the limit is
-// answered with 429; a subscription over it gets an error for its id.
+// their connections together, per client too. An upgrade request over a
+// limit is answered with 429; a subscription over it gets an error for its id.
 // Call it before serving.
 func (s *SubscriptionServer) SetLimits(connections *ConnectionLimit, subscriptionsPerConnection int) {
 	s.connLimit = connections
 	s.maxSubscriptions = subscriptionsPerConnection
+}
+
+// SetCatchUpReads bounds the outbox reads that resuming subscriptions run at
+// a time (0: stream.DefaultMaxCatchUpReads).
+func (s *SubscriptionServer) SetCatchUpReads(n int) {
+	s.engineMu.Lock()
+	defer s.engineMu.Unlock()
+	s.catchUpReads = n
+	if s.engine != nil {
+		s.engine.SetMaxCatchUpReads(n)
+	}
+}
+
+// SetInitTimeout closes connections that send no connection_init within d
+// with code 4408 (0: they may stay without one). Call it before serving.
+func (s *SubscriptionServer) SetInitTimeout(d time.Duration) {
+	s.initTimeout = d
 }
 
 // SetDirect selects the former delivery (true): a bus subscription per
@@ -261,7 +289,11 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 		return s.engine
 	}
 	s.stopEngineLocked()
-	e := stream.NewEngine(stream.EngineConfig{Buffer: bus.SubscriberBufferSize()})
+	e := stream.NewEngine(stream.EngineConfig{
+		Buffer:          bus.SubscriberBufferSize(),
+		MaxCatchUpReads: s.catchUpReads,
+		ReadWait:        s.readWait,
+	})
 	e.SetOutbox(s.outbox)
 	for name, eventType := range builtinSubscriptions {
 		e.AddTopic(name, eventType, subscriptionEncoder(name))
@@ -334,7 +366,7 @@ func (s *SubscriptionServer) forget(c *subscriptionClient) {
 	s.engineMu.Lock()
 	delete(s.clients, c)
 	s.engineMu.Unlock()
-	s.connLimit.release()
+	s.connLimit.release(c.address)
 }
 
 // isClosed reports whether Close was called.
@@ -409,8 +441,9 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The slot is taken before the upgrade, so a connection over the limit
 	// costs no upgrade; it is returned here unless readPump takes the
 	// connection over.
-	if !s.connLimit.acquire() {
-		s.logger.Warn("Refusing a subscription connection over api.graphql.max_subscription_connections",
+	address := clientAddress(r)
+	if !s.connLimit.acquire(address) {
+		s.logger.Warn("Refusing a subscription connection over a connection limit",
 			zap.String("remote_addr", r.RemoteAddr))
 		refuseOverLimit(w)
 		return
@@ -418,7 +451,7 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	served := false
 	defer func() {
 		if !served {
-			s.connLimit.release()
+			s.connLimit.release(address)
 		}
 	}()
 
@@ -453,6 +486,7 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pongWait:        s.keepAliveWait(),
 		connID:          newConnID(),
 		shutdown:        make(chan struct{}),
+		address:         address,
 	}
 	if e := s.subscriptionEngine(); e != nil {
 		// An engine closed after it was returned fails the connection
@@ -474,8 +508,42 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	served = true
+	if d := s.initTimeout; d > 0 {
+		client.initTimer = time.AfterFunc(d, client.closeUninitialized)
+	}
 	go client.writePump()
 	go client.readPump()
+}
+
+// clientAddress is the address the per-client connection limit counts: the
+// one the ClientIP middleware put in the request's context, or else the
+// connection's peer.
+func clientAddress(r *http.Request) string {
+	if addr, ok := apimiddleware.ClientAddrFrom(r.Context()); ok {
+		return addr
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// closeUninitialized closes a connection that sent no connection_init in
+// time.
+func (c *subscriptionClient) closeUninitialized() {
+	c.logger.Info("closing a connection without connection_init", zap.String("conn", c.connID))
+	_ = c.conn.WriteControl(websocket.CloseMessage,
+		websocket.FormatCloseMessage(closeInitTimeout, "Connection initialisation timeout"),
+		time.Now().Add(disconnectWait))
+	_ = c.conn.Close()
+}
+
+// stopInitTimer disarms the init timeout, if any.
+func (c *subscriptionClient) stopInitTimer() {
+	if c.initTimer != nil {
+		c.initTimer.Stop()
+	}
 }
 
 // keepAliveWait is the silence after which a keep-alive connection closes.
@@ -512,6 +580,11 @@ type subscriptionClient struct {
 	// shutdown is closed by the server's Close for a connection of direct
 	// delivery.
 	shutdown chan struct{}
+	// address is the client address counted by the connection limit.
+	address string
+	// initTimer closes the connection unless connection_init arrives first;
+	// nil without a timeout.
+	initTimer *time.Timer
 }
 
 // busID returns the event bus id for a client subscription id.
@@ -554,6 +627,7 @@ type subscribePayload struct {
 func (c *subscriptionClient) readPump() {
 	defer func() {
 		c.logger.Info("WebSocket connection closing")
+		c.stopInitTimer()
 		c.cleanup()
 		_ = c.conn.Close()
 		c.server.forget(c)
@@ -709,7 +783,13 @@ func (c *subscriptionClient) writeFrames(w *frameWriter) bool {
 	_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 	ok := true
 	for _, f := range frames {
-		if err := c.conn.WriteMessage(websocket.TextMessage, w.next(f)); err != nil {
+		var data []byte
+		if f.Err != nil {
+			data = c.endedMessage(f)
+		} else {
+			data = w.next(f)
+		}
+		if err := c.conn.WriteMessage(websocket.TextMessage, data); err != nil {
 			ok = false
 			break
 		}
@@ -718,6 +798,49 @@ func (c *subscriptionClient) writeFrames(w *frameWriter) bool {
 		return false
 	}
 	return ok
+}
+
+// endedMessage forgets the subscription the engine ended and returns the
+// "error" message that tells the client why.
+func (c *subscriptionClient) endedMessage(f stream.Frame) []byte {
+	c.mu.Lock()
+	// The id may have been completed and used again since.
+	if sub, ok := c.subscriptions[f.Sub]; ok && sub == f.Tag {
+		delete(c.subscriptions, f.Sub)
+	}
+	c.mu.Unlock()
+	c.logger.Warn("Ending a resuming subscription", zap.String("conn", c.connID), zap.String("id", f.Sub), zap.Error(f.Err))
+	message, code, ext := resumeError(f.Err)
+	msg := errorMessage(f.Sub, message, code, ext)
+	if code == "" { // the outbox could not be read
+		msg = plainErrorMessage(f.Sub, message)
+	}
+	data, _ := json.Marshal(msg)
+	return data
+}
+
+// resumeError returns the message, extensions.code and further extensions of
+// a failure to read the stored events of a resuming subscription; an empty
+// code for any other error.
+func resumeError(err error) (string, string, map[string]interface{}) {
+	var (
+		tooOld *stream.TooOldError
+		busy   *stream.RetryLaterError
+	)
+	switch {
+	case errors.As(err, &tooOld):
+		ext := map[string]interface{}{}
+		if tooOld.Oldest != 0 {
+			ext["oldest"] = tooOld.Oldest
+		}
+		return fmt.Sprintf("events from sequence %d are no longer kept; start again from a snapshot (streamSequence)", tooOld.From),
+			"SEQUENCE_TOO_OLD", ext
+	case errors.As(err, &busy):
+		return "the server is busy reading stored events; resume later", "RETRY_LATER",
+			map[string]interface{}{"retryAfterMs": busy.After.Milliseconds()}
+	default:
+		return "failed to create subscription", "", nil
+	}
 }
 
 // disconnectWait bounds the writes that tell a disconnected client why.
@@ -780,6 +903,7 @@ func (c *subscriptionClient) handleMessage(data []byte) {
 
 	switch msg.Type {
 	case "connection_init":
+		c.stopInitTimer()
 		c.logger.Info("received connection_init, sending connection_ack")
 		c.sendMessage(wsMessage{Type: "connection_ack"})
 
@@ -918,35 +1042,38 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 	}
 
 	if c.stream != nil {
+		// The connection's lock is held until the engine has the
+		// subscription (which never waits), so that a disconnect tells the
+		// client to resume it only when the engine counted its position, and
+		// endedMessage finds it however early its reading fails.
+		clientSub := &clientSubscription{id: id, subType: subType, cancelFunc: func() {}}
+		c.mu.Lock()
+		if _, dup := c.subscriptions[id]; dup {
+			c.mu.Unlock()
+			c.sendError(id, fmt.Sprintf("subscriber for %s already exists", id))
+			return
+		}
 		sel := subscriptionSelector(eventType, filter)
+		sel.Tag = clientSub
+		c.subscriptions[id] = clientSub
 		if resume {
 			err = c.stream.SubscribeFrom(c.ctx, id, subType, sel, from)
 		} else {
 			err = c.stream.Subscribe(id, subType, sel, replayLast)
 		}
 		if err != nil {
-			var tooOld *stream.TooOldError
-			switch {
-			case errors.Is(err, stream.ErrDuplicateSub):
-				c.sendError(id, fmt.Sprintf("subscriber for %s already exists", id))
-			case errors.As(err, &tooOld):
-				ext := map[string]interface{}{}
-				if tooOld.Oldest != 0 {
-					ext["oldest"] = tooOld.Oldest
-				}
-				c.sendErrorCode(id, fmt.Sprintf("events from sequence %d are no longer kept; start again from a snapshot (streamSequence)", from),
-					"SEQUENCE_TOO_OLD", ext)
-			case errors.Is(err, stream.ErrNoOutbox):
+			delete(c.subscriptions, id)
+		}
+		c.mu.Unlock()
+		if err != nil {
+			if errors.Is(err, stream.ErrNoOutbox) {
 				c.sendErrorCode(id, "resuming from a sequence is not supported: events are not kept (eventbus.outbox)", "RESUME_UNSUPPORTED", nil)
-			default:
+			} else {
 				c.logger.Error("failed to create subscription", zap.String("id", id), zap.Error(publicerror.Log(err)))
 				c.sendError(id, "failed to create subscription")
 			}
 			return
 		}
-		c.mu.Lock()
-		c.subscriptions[id] = &clientSubscription{id: id, subType: subType, cancelFunc: func() {}}
-		c.mu.Unlock()
 		c.logger.Info("subscription started", zap.String("id", id), zap.String("type", subType))
 		return
 	}
@@ -1553,14 +1680,15 @@ func (c *subscriptionClient) sendError(id string, errMsg string) {
 		zap.String("id", id),
 		zap.String("error", errMsg),
 	)
+	c.sendMessage(plainErrorMessage(id, errMsg))
+}
+
+// plainErrorMessage is the "error" message of subscription id without a code.
+func plainErrorMessage(id, errMsg string) wsMessage {
 	payload, _ := json.Marshal([]map[string]string{
 		{"message": errMsg},
 	})
-	c.sendMessage(wsMessage{
-		ID:      id,
-		Type:    "error",
-		Payload: payload,
-	})
+	return wsMessage{ID: id, Type: "error", Payload: payload}
 }
 
 // sendFailure sends what the client may read of err.
@@ -1574,12 +1702,18 @@ func (c *subscriptionClient) sendFailure(id string, err error) {
 // sendErrorCode sends an error message with extensions.code (and further
 // extensions).
 func (c *subscriptionClient) sendErrorCode(id, errMsg, code string, ext map[string]interface{}) {
+	c.sendMessage(errorMessage(id, errMsg, code, ext))
+}
+
+// errorMessage is the "error" message of subscription id with
+// extensions.code (and further extensions).
+func errorMessage(id, errMsg, code string, ext map[string]interface{}) wsMessage {
 	if ext == nil {
 		ext = map[string]interface{}{}
 	}
 	ext["code"] = code
 	payload, _ := json.Marshal([]map[string]interface{}{{"message": errMsg, "extensions": ext}})
-	c.sendMessage(wsMessage{ID: id, Type: "error", Payload: payload})
+	return wsMessage{ID: id, Type: "error", Payload: payload}
 }
 
 // cleanup unsubscribes from all EventBus subscriptions

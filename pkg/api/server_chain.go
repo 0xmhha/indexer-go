@@ -31,6 +31,8 @@ func (s *Server) chainSpec() chainSpec {
 		origins:             s.origins,
 		subLimit:            s.subLimit,
 		maxSubscriptions:    s.config.GraphQLMaxSubscriptionsPerConnection,
+		catchUpReads:        s.config.SubscriptionMaxCatchUpReads,
+		initTimeout:         s.config.SubscriptionInitTimeout,
 		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
 	}
 }

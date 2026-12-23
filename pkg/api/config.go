@@ -53,6 +53,16 @@ type Config struct {
 	GraphQLMaxSubscriptionConnections    int
 	GraphQLMaxSubscriptionsPerConnection int
 
+	// SubscriptionMaxCatchUpReads bounds the reads of stored events that
+	// resuming subscriptions run at a time, of each chain (0: the default,
+	// stream.DefaultMaxCatchUpReads).
+	SubscriptionMaxCatchUpReads int
+	// MaxSubscriptionConnectionsPerClient bounds the subscription WebSocket
+	// connections of one client address, and SubscriptionInitTimeout the
+	// wait for their connection_init (0: no bound).
+	MaxSubscriptionConnectionsPerClient int
+	SubscriptionInitTimeout             time.Duration
+
 	// JSONRPCMaxFiltersPerClient is how many active JSON-RPC filters one
 	// client address may hold (must be positive).
 	JSONRPCMaxFiltersPerClient int
@@ -216,6 +226,9 @@ func (c *Config) Validate() error {
 	}
 	if c.GraphQLMaxSubscriptionConnections < 0 || c.GraphQLMaxSubscriptionsPerConnection < 0 {
 		return errors.New("GraphQL subscription limits cannot be negative")
+	}
+	if c.SubscriptionMaxCatchUpReads < 0 || c.MaxSubscriptionConnectionsPerClient < 0 || c.SubscriptionInitTimeout < 0 {
+		return errors.New("subscription catch-up reads, connections per client and init timeout cannot be negative")
 	}
 	if c.JSONRPCMaxFiltersPerClient <= 0 {
 		return errors.New("JSON-RPC max filters per client must be positive")

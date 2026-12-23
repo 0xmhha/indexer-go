@@ -96,7 +96,10 @@
       "MaxFiltersPerClient": 5
     },
     "MaxOffset": 321,
-    "SubscriptionEngine": false
+    "SubscriptionEngine": false,
+    "SubscriptionMaxCatchUpReads": 5,
+    "MaxSubscriptionConnectionsPerClient": 7,
+    "SubscriptionInitTimeout": 9000000000
   },
   "SystemContracts": {
     "Enabled": true,
@@ -307,7 +310,10 @@
       "MaxFiltersPerClient": 64
     },
     "MaxOffset": 10000,
-    "SubscriptionEngine": true
+    "SubscriptionEngine": true,
+    "SubscriptionMaxCatchUpReads": 2,
+    "MaxSubscriptionConnectionsPerClient": 0,
+    "SubscriptionInitTimeout": 0
   },
   "SystemContracts": {
     "Enabled": false,

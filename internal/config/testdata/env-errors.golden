@@ -44,6 +44,12 @@ INDEXER_API_REST=maybe
   invalid INDEXER_API_REST: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_API_SUBSCRIPTION_ENGINE=maybe
   invalid INDEXER_API_SUBSCRIPTION_ENGINE: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS=x
+  invalid INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS: strconv.Atoi: parsing "x": invalid syntax
+INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT=x
+  invalid INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT: strconv.Atoi: parsing "x": invalid syntax
+INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT=9
+  invalid INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT: time: missing unit in duration "9"
 INDEXER_API_CORS_ENABLED=maybe
   invalid INDEXER_API_CORS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_API_KEYS=nocolon

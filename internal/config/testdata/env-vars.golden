@@ -79,6 +79,12 @@ INDEXER_API_REST=false
   .API.EnableREST: true -> false
 INDEXER_API_SUBSCRIPTION_ENGINE=false
   .API.SubscriptionEngine: true -> false
+INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS=5
+  .API.SubscriptionMaxCatchUpReads: 2 -> 5
+INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT=7
+  .API.MaxSubscriptionConnectionsPerClient: 0 -> 7
+INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT=9s
+  .API.SubscriptionInitTimeout: 0 -> 9000000000
 INDEXER_API_CORS_ENABLED=true
   .API.EnableCORS: false -> true
 INDEXER_API_CORS_ALLOWED_ORIGINS=https://a.test, https://b.test,,
