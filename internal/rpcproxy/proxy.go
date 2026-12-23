@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
 
+	abidata "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
 )
 
@@ -200,7 +201,7 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		decodedOk := false
 
 		if len(method.Outputs) > 0 {
-			outputs, err := method.Outputs.Unpack(result)
+			outputs, err := abidata.Unpack(method.Outputs, result)
 			if err == nil && len(outputs) > 0 {
 				if len(outputs) == 1 {
 					decoded = p.formatOutput(outputs[0])

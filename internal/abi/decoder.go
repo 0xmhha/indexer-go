@@ -174,7 +174,7 @@ func (d *Decoder) DecodeLog(log *types.Log) (*DecodedLog, error) {
 	}
 
 	if len(nonIndexed) > 0 {
-		err = nonIndexed.UnpackIntoMap(args, log.Data)
+		err = UnpackIntoMap(nonIndexed, args, log.Data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse non-indexed parameters: %w", err)
 		}
@@ -226,7 +226,7 @@ func (d *Decoder) DecodeTxInput(to *common.Address, input []byte) (*DecodedTxInp
 
 	// Decode parameters
 	args := make(map[string]interface{})
-	err = method.Inputs.UnpackIntoMap(args, input[4:])
+	err = UnpackIntoMap(method.Inputs, args, input[4:])
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode parameters: %w", err)
 	}

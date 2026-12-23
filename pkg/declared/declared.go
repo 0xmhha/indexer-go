@@ -43,6 +43,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 
+	abidata "github.com/0xmhha/indexer-go/internal/abi"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
@@ -486,7 +487,7 @@ func (t *TablePlan) Decode(l *model.Log) (map[string]string, error) {
 		return nil, fmt.Errorf("log has %d topics, %s needs %d", len(l.Topics), t.Event.Sig, len(indexed)+1)
 	}
 	values := map[string]interface{}{}
-	if err := t.Event.Inputs.NonIndexed().UnpackIntoMap(values, l.Data); err != nil {
+	if err := abidata.UnpackIntoMap(t.Event.Inputs, values, l.Data); err != nil {
 		return nil, fmt.Errorf("decode %s data: %w", t.Event.Sig, err)
 	}
 	for i, a := range indexed {
