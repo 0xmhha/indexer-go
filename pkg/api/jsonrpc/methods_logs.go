@@ -350,11 +350,20 @@ func (h *Handler) logToJSONWithDecode(log *model.Log, decode bool) map[string]in
 
 // logFilterFields are the members of a log filter object, without blockHash.
 func logFilterFields() []ParamDescriptor {
+	block := func(name string) ParamDescriptor {
+		return ParamDescriptor{Name: name, Type: ParamNumeric, Pattern: patternBlockNumber,
+			Description: "a number, a numeric string, earliest, latest or pending"}
+	}
+	// The bounds are those of validateLogFilterSize.
+	address := ParamDescriptor{Name: "address", Type: ParamStringOrArray, MaxItems: maxLogFilterAddresses}
+	position := ParamDescriptor{Type: ParamStringOrArray, Nullable: true, MaxItems: maxLogFilterTopicValues,
+		Items: &ParamDescriptor{Type: ParamHash}}
+	topics := ParamDescriptor{Name: "topics", Type: ParamArray, MaxItems: maxLogFilterTopics}
 	return []ParamDescriptor{
-		{Name: "fromBlock", Type: ParamNumeric, Description: "a number, a numeric string, earliest, latest or pending"},
-		{Name: "toBlock", Type: ParamNumeric, Description: "a number, a numeric string, earliest, latest or pending"},
-		optional("address", ParamStringOrArray),
-		optional("topics", ParamArray),
+		block("fromBlock"),
+		block("toBlock"),
+		described(each(address, optional("", ParamAddress)), "an address or a list of addresses"),
+		described(each(topics, position), "by topic position: null for any, a hash, or a list of hashes"),
 		{Name: "decode", Type: ParamBoolean, Description: "add the arguments decoded with a stored ABI"},
 	}
 }

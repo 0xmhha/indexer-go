@@ -10,6 +10,10 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 )
 
+// openRPCPath is where the document describing the JSON-RPC methods is
+// served, at the root and under /chains/{id}; it follows /rpc.
+const openRPCPath = "/openrpc.json"
+
 // chainSpec returns what every chain's handlers take from this server's
 // configuration.
 func (s *Server) chainSpec() chainSpec {
@@ -104,6 +108,7 @@ func (s *Server) mountRootQueryAPIs() {
 			s.logger.Info("Notification service configured for JSON-RPC")
 		}
 		s.router.Post(s.config.JSONRPCPath, s.api.rpc.ServeHTTP)
+		s.router.Get(openRPCPath, s.api.rpc.ServeOpenRPC)
 	}
 }
 

@@ -268,17 +268,19 @@ func abiSpecs() []Spec {
 	object := func(fields ...ParamDescriptor) []ParamDescriptor {
 		return []ParamDescriptor{{Name: "contract", Type: ParamObject, Required: true, Fields: fields}}
 	}
-	address := required("address", ParamAddress)
+	address := patterned(required("address", ParamAddress), patternAddressAnyX)
+	// Reading needs an address that has an ABI, so one left out is not found.
+	stored := described(address, "a contract with a stored ABI; without one the call fails with -32603")
 	return []Spec{
 		{Name: "setContractABI", Summary: "Stores the ABI of a contract.",
-			Params:         object(required("address", ParamAddress), optional("name", ParamString), required("abi", ParamString)),
+			Params:         object(address, optional("name", ParamString), described(required("abi", ParamString), "the ABI as a JSON string")),
 			ParamStructure: ParamsByPosition, Access: AccessMutate, Scope: middleware.ScopeAdminABI,
 			builtin: (*Handler).setContractABI},
 		{Name: "getContractABI", Summary: "Returns the stored ABI of a contract.",
-			Params: object(address), ParamStructure: ParamsByPosition, Access: AccessRead,
+			Params: object(stored), ParamStructure: ParamsByPosition, Access: AccessRead,
 			builtin: (*Handler).getContractABI},
 		{Name: "deleteContractABI", Summary: "Deletes the stored ABI of a contract.",
-			Params: object(ParamDescriptor{Name: "address", Type: ParamAddress,
+			Params: object(ParamDescriptor{Name: "address", Type: ParamAddress, Pattern: patternAddressAnyX,
 				Description: "without it nothing is deleted and the answer is a success"}),
 			ParamStructure: ParamsByPosition, Access: AccessMutate, Scope: middleware.ScopeAdminABI,
 			builtin: (*Handler).deleteContractABI},
@@ -286,14 +288,16 @@ func abiSpecs() []Spec {
 			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).listContractABIs},
 		{Name: "decodeLog", Summary: "Decodes a log with the ABI of its contract.",
 			Params: []ParamDescriptor{{Name: "log", Type: ParamObject, Required: true, Fields: []ParamDescriptor{
-				address,
-				{Name: "topics", Type: ParamArray, Required: true, Description: "hashes; the first names the event"},
+				stored,
+				{Name: "topics", Type: ParamArray, Required: true,
+					Description: "hashes; the first names the event; without it the call fails with -32603",
+					Items:       &ParamDescriptor{Type: ParamHash, Nullable: true}},
 				{Name: "data", Type: ParamString, Description: "hex; needed when the event has arguments that are not indexed"},
-				optional("blockNumber", ParamInteger),
+				unsigned(optional("blockNumber", ParamInteger)),
 				optional("txHash", ParamHash),
-				optional("txIndex", ParamInteger),
+				unsigned(optional("txIndex", ParamInteger)),
 				optional("blockHash", ParamHash),
-				optional("logIndex", ParamInteger),
+				unsigned(optional("logIndex", ParamInteger)),
 			}}},
 			ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).decodeLog},
 	}

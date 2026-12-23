@@ -89,6 +89,22 @@ type ParamDescriptor struct {
 	Description string
 	// Fields are the members of an object parameter, when they are described.
 	Fields []ParamDescriptor
+	// Items describes the elements of an array parameter, or of a
+	// string-or-array parameter in either form. Its Name is not used.
+	Items *ParamDescriptor
+	// Pattern is the ECMA 262 pattern of a string value. Leave it empty when
+	// the handler accepts other strings too.
+	Pattern string
+	// MinItems and MaxItems are the fewest and most elements an array may
+	// hold; zero means no bound.
+	MinItems, MaxItems int
+	// MayBeEmpty says that "" is accepted for a required string, which
+	// otherwise is described as not empty.
+	MayBeEmpty bool
+	// Minimum and Maximum bound an integer; nil means no bound.
+	Minimum, Maximum *int
+	// Nullable says that null is a value here, as an array element can be.
+	Nullable bool
 }
 
 // ErrorDescriptor is an error a method may answer beyond the common ones.
@@ -121,6 +137,32 @@ func required(name string, t ParamType) ParamDescriptor {
 
 func optional(name string, t ParamType) ParamDescriptor {
 	return ParamDescriptor{Name: name, Type: t}
+}
+
+// patterned returns p with the pattern of the strings it takes.
+func patterned(p ParamDescriptor, pattern string) ParamDescriptor {
+	p.Pattern = pattern
+	return p
+}
+
+// described returns p with a description.
+func described(p ParamDescriptor, text string) ParamDescriptor {
+	p.Description = text
+	return p
+}
+
+func bound(n int) *int { return &n }
+
+// unsigned returns p as an integer that cannot be negative.
+func unsigned(p ParamDescriptor) ParamDescriptor {
+	p.Minimum = bound(0)
+	return p
+}
+
+// each returns the array parameter p with the description of its elements.
+func each(p ParamDescriptor, item ParamDescriptor) ParamDescriptor {
+	p.Items = &item
+	return p
 }
 
 // pageParams are the parameters of a paged list.

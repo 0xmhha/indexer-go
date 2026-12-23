@@ -36,11 +36,15 @@ var (
 // RegisterSpec adds a method with its description. Register before the
 // server is built (in init): a handler serves what was registered when it was
 // made. These are wiring bugs and panic: a name registered twice, an unknown
-// access, param structure or scope, and a notification_ name with another
+// access, param structure or scope, a name beginning with "rpc.", which is
+// reserved, and a notification_ name with another
 // scope than its own.
 func RegisterSpec(spec Spec) {
 	if spec.Name == "" || spec.Handler == nil {
 		panic(fmt.Sprintf("jsonrpc: method %q needs a name and a handler", spec.Name))
+	}
+	if strings.HasPrefix(spec.Name, reservedPrefix) {
+		panic(fmt.Sprintf("jsonrpc: method %q: names beginning with %q are reserved", spec.Name, reservedPrefix))
 	}
 	switch spec.Access {
 	case "", AccessRead, AccessMutate:
@@ -60,6 +64,9 @@ func RegisterSpec(spec Spec) {
 	}
 	if strings.HasPrefix(spec.Name, notificationPrefix) && spec.Scope != "" && spec.Scope != middleware.ScopeNotifyWrite {
 		panic(fmt.Sprintf("jsonrpc: method %q needs scope %s and cannot take %q", spec.Name, middleware.ScopeNotifyWrite, spec.Scope))
+	}
+	if err := checkDescription(spec); err != nil {
+		panic(fmt.Sprintf("jsonrpc: method %q: %v", spec.Name, err))
 	}
 	extensionsMu.Lock()
 	defer extensionsMu.Unlock()

@@ -555,23 +555,36 @@ func notificationSpecs() []Spec {
 	id := required("id", ParamString)
 	// settingFields are the members a setting is created or updated with;
 	// name, type and eventTypes differ between the two.
+	strs := func(p ParamDescriptor) ParamDescriptor { return each(p, optional("", ParamString)) }
+	addresses := func(p ParamDescriptor) ParamDescriptor {
+		return each(p, patterned(optional("", ParamString), patternAddressNoX))
+	}
+	// atLeastOne is for the list a setting cannot be created without.
+	atLeastOne := func(p ParamDescriptor) ParamDescriptor {
+		p.MinItems = 1
+		return p
+	}
+	topic := patterned(optional("", ParamString), patternWordAnyX)
+	topics := each(optional("topics", ParamArray),
+		ParamDescriptor{Type: ParamArray, Nullable: true, Items: &topic})
 	settingFields := []ParamDescriptor{
 		optional("enabled", ParamBoolean),
 		optional("delivery", ParamString),
 		optional("condition", ParamString),
 		optional("payload", ParamString),
-		optional("channels", ParamArray),
+		strs(optional("channels", ParamArray)),
 		{Name: "filter", Type: ParamObject, Fields: []ParamDescriptor{
-			optional("addresses", ParamArray),
-			optional("topics", ParamArray),
+			addresses(optional("addresses", ParamArray)),
+			topics,
 			optional("minValue", ParamString),
 			optional("event", ParamString),
-			optional("participants", ParamArray),
+			addresses(optional("participants", ParamArray)),
 		}},
-		{Name: "destination", Type: ParamObject, Fields: []ParamDescriptor{
+		{Name: "destination", Type: ParamObject, Description: "what type and channels need: webhookURL for webhook, " +
+			"emailTo for email, slackWebhookURL for slack; nothing for stream", Fields: []ParamDescriptor{
 			optional("webhookURL", ParamString),
 			optional("webhookSecret", ParamString),
-			optional("emailTo", ParamArray),
+			strs(optional("emailTo", ParamArray)),
 			optional("emailSubject", ParamString),
 			optional("slackWebhookURL", ParamString),
 			optional("slackChannel", ParamString),
@@ -585,23 +598,23 @@ func notificationSpecs() []Spec {
 	return []Spec{
 		spec("notification_getSettings", "Returns the notification settings.", AccessRead,
 			(*Handler).getNotificationSettings,
-			optional("types", ParamArray), optional("enabled", ParamBoolean),
+			strs(optional("types", ParamArray)), optional("enabled", ParamBoolean),
 			optional("limit", ParamInteger), optional("offset", ParamInteger)),
 		spec("notification_getSetting", "Returns a notification setting.", AccessRead,
 			(*Handler).getNotificationSetting, id),
 		spec("notification_createSetting", "Creates a notification setting.", AccessMutate,
 			(*Handler).createNotificationSetting,
-			append([]ParamDescriptor{required("name", ParamString), required("type", ParamString), required("eventTypes", ParamArray)},
+			append([]ParamDescriptor{required("name", ParamString), required("type", ParamString), atLeastOne(strs(required("eventTypes", ParamArray)))},
 				settingFields...)...),
 		spec("notification_updateSetting", "Changes a notification setting.", AccessMutate,
 			(*Handler).updateNotificationSetting,
-			append([]ParamDescriptor{id, optional("name", ParamString), optional("eventTypes", ParamArray)},
+			append([]ParamDescriptor{id, optional("name", ParamString), strs(optional("eventTypes", ParamArray))},
 				settingFields...)...),
 		spec("notification_deleteSetting", "Deletes a notification setting.", AccessMutate,
 			(*Handler).deleteNotificationSetting, id),
 		spec("notification_list", "Returns notifications.", AccessRead,
 			(*Handler).getNotifications,
-			optional("settingId", ParamString), optional("status", ParamArray), optional("eventTypes", ParamArray),
+			optional("settingId", ParamString), strs(optional("status", ParamArray)), strs(optional("eventTypes", ParamArray)),
 			optional("limit", ParamInteger), optional("offset", ParamInteger)),
 		spec("notification_get", "Returns a notification.", AccessRead,
 			(*Handler).getNotification, id),

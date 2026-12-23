@@ -443,7 +443,7 @@ func setCodeSpecs() []Spec {
 			(*Handler).getAddressSetCodeInfo, required("address", ParamAddress)),
 		spec("getSetCodeTransactionsInBlock", "Returns the SetCode transactions of a block.",
 			(*Handler).getSetCodeTransactionsInBlock, ParamDescriptor{Name: "blockNumber", Type: ParamNumeric, Required: true,
-				Description: "a number, or a string of decimal digits"}),
+				Description: "a number, or a string of decimal digits", Pattern: patternDigits}),
 		spec("getRecentSetCodeTransactions", "Returns the latest SetCode transactions.",
 			(*Handler).getRecentSetCodeTransactions, optional("limit", ParamInteger)),
 		count,

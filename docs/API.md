@@ -10,6 +10,7 @@
 | `/playground` | GraphQL Playground와 introspection |
 | `/graphql/ws` | GraphQL 구독 |
 | `/rpc` | JSON-RPC |
+| `/openrpc.json` | JSON-RPC 메서드를 설명하는 OpenRPC 1.3.2 문서 (GET) |
 | `/v1/...` | 자주 조회하는 경로의 REST |
 | `/v1/subscriptions/stream` | API key 소유자의 알림 stream |
 | `/v1/auth/ws-ticket` | 브라우저가 알림 stream을 열 때 쓰는 일회용 티켓 발급(POST) |
@@ -17,7 +18,7 @@
 | `/ws` | 별도 hub. 현재 색인 파이프라인의 이벤트가 연결되지 않음 |
 | `/health`, `/metrics` | 상태·Prometheus 지표 |
 
-멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics만 제공한다.
+멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/openrpc.json`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics만 제공한다.
 
 멀티체인의 체인별 GraphQL에는 RPC proxy를 연결하지 않는다. 그래서 노드를 호출하는 필드는 비활성이다.
 
@@ -104,7 +105,25 @@ curl -s http://127.0.0.1:8080/rpc \
   -d '{"jsonrpc":"2.0","method":"getLatestHeight","params":{},"id":1}'
 ```
 
-프로젝트 메서드 이름과 Ethereum 호환 메서드 일부를 제공한다. 모든 Ethereum RPC가 구현돼 있다고 가정하지 않는다. 예를 들어 현재 목록에는 `getLatestHeight`, `getBlock`, `getTxResult`, `getTxReceipt`, `eth_getLogs`, filter 메서드가 있고 `eth_subscribe`는 없다. 인자·반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다.
+프로젝트 메서드 이름과 Ethereum 호환 메서드 일부를 제공한다. 모든 Ethereum RPC가 구현돼 있다고 가정하지 않는다. 예를 들어 현재 목록에는 `getLatestHeight`, `getBlock`, `getTxResult`, `getTxReceipt`, `eth_getLogs`, filter 메서드가 있고 `eth_subscribe`는 없다. 메서드의 인자는 아래 OpenRPC 문서에서 확인한다. 반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다.
+
+### OpenRPC 문서
+
+서버는 제공하는 메서드를 OpenRPC 1.3.2 문서로 설명한다. `rpc.discover` 메서드와 `GET /openrpc.json`(멀티체인은 `GET /chains/{id}/openrpc.json`)이 같은 문서를 돌려준다.
+
+```bash
+curl -s http://127.0.0.1:8080/openrpc.json
+```
+
+- 제공 조건과 인증은 `/rpc`와 같다. JSON-RPC를 끈 서버, `indexer.mode: declared`, `node.role: ingest`에는 없다. `/rpc` 경로를 바꿔 조립한 서버에서도 문서 경로는 `/openrpc.json`이다.
+- 문서는 핸들러를 만들 때 한 번 만든다. 같은 빌드 구성에서는 바이트가 같다. `info.version`은 빌드 버전이 아니라 프로토콜 버전 `1.0.0`이다.
+- GET 응답에는 `ETag`와 `Cache-Control: no-cache`가 있다. `If-None-Match`가 같으면 304다.
+- 파라미터의 이름, 필수 여부, JSON Schema를 싣는다. 결과의 모양은 아직 설명하지 않으므로 모든 메서드의 `result.schema`가 `{}`다.
+- `paramStructure`가 `by-name`인 메서드는 인자가 모두 선택이어도 `params`에 객체(`{}`)를 보낸다. `params`를 빼면 `-32602`다. `notification_getSettings`, `notification_list`는 빼도 된다. `paramStructure`가 없는 메서드는 `params`를 읽지 않는다.
+- 스키마의 `pattern`은 핸들러가 거절하는 형식만 적는다. `pattern`이 없는 주소·해시는 설명에 적은 형식(20바이트, 32바이트 hex)으로 보낸다. 조건에 따라 필수가 되는 인자는 `description`에 적는다.
+- 선택 인자와 객체의 선택 필드는 `null`을 보내면 생략한 것과 같다. 스키마에는 `null`을 적지 않았다. 예외는 세 가지이며 `null`이 `-32602`다. `getExecutionCalls`의 모든 인자, `deleteContractABI`의 `address`, `getTransactionsByAddressFiltered`의 `filter.minValue`, `maxValue`, `txType`, `successOnly`다.
+- 스키마를 통과해도 거절될 수 있다. `offset`의 상한(`api.max_offset`)처럼 설정에 따라 다른 값은 스키마에 없다. 블록 범위의 크기처럼 두 인자를 함께 보는 조건도 없다. 아래 요청 상한을 본다. 정수 인자는 `1.0`처럼 소수점을 붙이지 않는다.
+- 확장 필드: `x-access`는 `read` 또는 `mutate`다. `x-scope`는 API key에 필요한 스코프이며 key가 필요 없으면 없다. `x-undocumented`는 설명 없이 등록한 메서드이며 `params`가 비어 있어도 인자를 받을 수 있다. 현재 StableNet 확장 메서드가 여기에 해당한다.
 
 ### 요청 상한과 오류 코드
 

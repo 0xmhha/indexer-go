@@ -48,7 +48,7 @@ const (
 )
 
 // chainRoutes serves every chain's API under /chains/{id}/: graphql,
-// graphql/ws (subscriptions), playground and rpc. The handlers of a chain
+// graphql/ws (subscriptions), playground, rpc and openrpc.json. The handlers of a chain
 // are built from its store when first requested and rebuilt when the chain
 // restarts with a new store.
 type chainRoutes struct {
@@ -105,6 +105,9 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 	}
 	if s.config.EnableJSONRPC && !spec.declaredOnly {
 		s.router.Post("/chains/{id}/rpc", cr.serve(func(h *chainHandlers) http.Handler { return h.rpc }))
+		s.router.Get("/chains/{id}"+openRPCPath, cr.serve(func(h *chainHandlers) http.Handler {
+			return http.HandlerFunc(h.rpc.ServeOpenRPC)
+		}))
 	}
 	if _, ok := chains.(ChainNotifications); ok {
 		s.router.Get("/chains/{id}"+SubscriptionStreamPath, cr.serve(func(h *chainHandlers) http.Handler { return h.streamHandler() }))
