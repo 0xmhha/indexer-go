@@ -32,10 +32,13 @@ type BuildInfo struct {
 }
 
 // ChainDescription is what GET /version says about one chain. A value that
-// is not known is left out of the answer.
+// is not known is left out of the answer. JSON-RPC answers the chain id.
 type ChainDescription struct {
 	// Profile is the id of the chain profile.
 	Profile string
+	// ChainID is what eth_chainId and net_version answer; nil when it is not
+	// known. GET /version does not say it.
+	ChainID *uint64
 	// Features returns the names of the features active on the chain,
 	// sorted: an empty slice when there are none, a nil one when that is not
 	// known. A nil function means it is not known either. It is called for

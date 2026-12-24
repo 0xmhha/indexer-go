@@ -32,6 +32,8 @@ type Handler struct {
 	abiDecoder    *abiDecoder.Decoder
 	notifications notifications.Service // nil when notifications are off
 	maxOffset     int                   // largest list offset a request may give; 0: no limit
+	chainID       *uint64               // nil when it is not known
+	clientVersion string                // the build's version; "" without one
 	methodSet                           // the methods of version 1
 	v2            methodSet             // the methods of version 2
 }
@@ -62,6 +64,11 @@ type Options struct {
 	// an ABI set or removed here takes effect in them. Whoever made it has
 	// loaded the stored ABIs. Nil gives the handler a decoder of its own.
 	ABIDecoder *abiDecoder.Decoder
+	// ChainID is the chain id eth_chainId and net_version answer; nil when
+	// it is not known.
+	ChainID *uint64
+	// ClientVersion is the build's version in web3_clientVersion.
+	ClientVersion string
 }
 
 // NewHandler creates a new JSON-RPC handler
@@ -79,6 +86,8 @@ func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts Optio
 		filterManager: NewFilterManager(context.Background(), 5*time.Minute), // 5 minute filter timeout
 		abiDecoder:    opts.ABIDecoder,
 		maxOffset:     constants.DefaultMaxOffset,
+		chainID:       opts.ChainID,
+		clientVersion: opts.ClientVersion,
 	}
 
 	for _, p := range Protocols() {

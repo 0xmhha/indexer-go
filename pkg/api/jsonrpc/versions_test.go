@@ -105,8 +105,10 @@ func TestSpecProtocols(t *testing.T) {
 
 	s := versionServer(t)
 	assert.Contains(t, s.MethodNames(), "test_plain")
-	assert.Equal(t, []string{"eth_getLogs", "rpc.discover", "test_split"}, s.V2().MethodNames(),
-		"a registration that names no protocol is version 1 only")
+	served := s.V2().MethodNames()
+	assert.Subset(t, served, []string{"eth_getLogs", "rpc.discover", "test_split"})
+	assert.NotContains(t, served, "test_plain", "a registration that names no protocol is version 1 only")
+	assert.NotContains(t, served, "getBlock", "a built-in version 1 method stays on version 1")
 }
 
 func TestV2DoesNotServeV1Names(t *testing.T) {
@@ -308,8 +310,11 @@ func TestV2OpenRPCDocument(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(v2.Body.Bytes(), &doc))
 	assert.Equal(t, "2.0.0", doc.Info.Version)
-	require.Len(t, doc.Methods, 1)
-	assert.Equal(t, "rpc.discover", doc.Methods[0].Name)
+	names := make([]string, 0, len(doc.Methods))
+	for _, m := range doc.Methods {
+		names = append(names, m.Name)
+	}
+	assert.Equal(t, s.V2().MethodNames(), names)
 	require.Len(t, doc.Components.Errors, len(ErrorTable()))
 	for _, e := range ErrorTable() {
 		assert.Equal(t, e.Code, doc.Components.Errors[e.Name].Code, e.Name)

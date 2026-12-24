@@ -77,7 +77,7 @@ func valueOf(t *testing.T, name string, schema map[string]any) any {
 	switch schema["type"] {
 	case "string":
 		pattern, _ := schema["pattern"].(string)
-		candidates := []string{"1", "0x1234567890123456789012345678901234567890",
+		candidates := []string{"1", tagLatest, "0x1234567890123456789012345678901234567890",
 			"0x1234567890123456789012345678901234567890123456789012345678901234"}
 		if name == "abi" {
 			return scopeTestABI
@@ -163,7 +163,7 @@ func TestDocumentDescribesEveryMethod(t *testing.T) {
 	second, _ := discover(t, again)
 	assert.Equal(t, string(raw), string(second), "the same registry gives the same bytes")
 	assert.Equal(t, string(raw), string(h.document))
-	assert.Contains(t, string(raw), `"info":{"title":"indexer-go JSON-RPC API","version":"1.0.0"}`)
+	assert.Contains(t, string(raw), `"info":{"title":"indexer-go JSON-RPC API","version":"1.0.0","description":`)
 }
 
 func mapKeys[V any](m map[string]V) []string {

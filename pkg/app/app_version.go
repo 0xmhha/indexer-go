@@ -35,6 +35,10 @@ func (a *App) chainDescription() api.ChainDescription {
 	if a.profile != nil {
 		d.Profile = a.profile.ID()
 	}
+	if a.chainID != nil && a.chainID.IsUint64() {
+		id := a.chainID.Uint64()
+		d.ChainID = &id
+	}
 	if a.features != nil {
 		names := a.features.Enabled()
 		d.Features = func(context.Context) []string { return names }

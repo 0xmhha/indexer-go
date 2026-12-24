@@ -222,6 +222,10 @@ func TestVersionOfAnAPIProcess(t *testing.T) {
 	assert.Equal(t, activeFeatures(ingest), got.EnabledFeatures)
 	assert.Equal(t, []string{"v1", "v2"}, got.ProtocolVersions)
 	assert.Len(t, got.GraphQLSchemaHash, 64)
+
+	// It asks the node for the chain id when it starts.
+	assert.JSONEq(t, `{"jsonrpc":"2.0","result":"`+sc.Chain.ChainID().String()+`","id":1}`,
+		serve(t, node.apiServer.Router(), http.MethodPost, "/rpc", `{"jsonrpc":"2.0","id":1,"method":"net_version"}`))
 }
 
 // TestVersionRequestsHoldOneConnection: while the read of the feature states

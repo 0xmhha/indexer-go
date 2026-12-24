@@ -26,7 +26,7 @@ examples/chainprofile/          Project Arc testnet profile in a separate module
 pkg/
   api/
     graphql/                    GraphQL (graphql-go, hand-written schema)
-    jsonrpc/                    JSON-RPC (HTTP POST, filters; no eth_subscribe)
+    jsonrpc/                    JSON-RPC (HTTP POST, filters; no eth_subscribe; read-only standard eth_/net_/web3_ methods from indexed data on every path, in the pkg/core/model/jsonv2 form)
   events/                       In-process EventBus used in production
   chains/                       Adapter interfaces and registries (profiles, aliases, accounting; known tokens come from profiles through chains.KnownTokenProfile); chains.Selectable checks --adapter/adapter_type
     evm/                        Generic EVM adapter and its options (WithTxDecoder, WithHeaderHasher, ...); the only profile pkg/app links

@@ -29,6 +29,9 @@ const (
 	protocolVersion   = "1.0.0"
 	protocolVersionV2 = "2.0.0"
 	documentTitle     = "indexer-go JSON-RPC API"
+	// documentDescription says what the methods with Ethereum names are.
+	documentDescription = "The eth_, net_, web3_ and rpc_ methods are a read-only part of the Ethereum API, " +
+		"served from indexed data: there is no eth_call and no state."
 
 	resultName        = "result"
 	resultDescription = "The shape of the result is not described yet."
@@ -68,8 +71,9 @@ type openRPCComponents struct {
 }
 
 type openRPCInfo struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title       string `json:"title"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
 }
 
 type openRPCMethod struct {
@@ -103,7 +107,7 @@ type openRPCError struct {
 func openRPC(registry map[string]*Spec, p Protocol) (json.RawMessage, error) {
 	doc := openRPCDocument{
 		OpenRPC: openRPCVersion,
-		Info:    openRPCInfo{Title: documentTitle, Version: protocolVersion},
+		Info:    openRPCInfo{Title: documentTitle, Version: protocolVersion, Description: documentDescription},
 		Methods: make([]openRPCMethod, 0, len(registry)),
 	}
 	for _, name := range slices.Sorted(maps.Keys(registry)) {

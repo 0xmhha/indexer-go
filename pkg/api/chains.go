@@ -358,14 +358,15 @@ func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventB
 			spec.notifier, spec.streams = svc, streams
 		}
 	}
+	var desc ChainDescription
+	if cd, ok := cr.chains.(ChainDescriptions); ok {
+		desc, _ = cd.ChainDescription(id)
+	}
+	spec.chainID = desc.ChainID
 	gql, err := spec.newGraphQL()
 	if err != nil {
 		spec.logger.Error("failed to create GraphQL handler", zap.Error(err))
 		return nil, http.StatusInternalServerError
-	}
-	var desc ChainDescription
-	if cd, ok := cr.chains.(ChainDescriptions); ok {
-		desc, _ = cd.ChainDescription(id)
 	}
 	var hash string
 	if cr.hashSchema {

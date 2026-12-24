@@ -35,6 +35,7 @@ func (s *Server) chainSpec() chainSpec {
 		catchUpReads:        s.config.SubscriptionMaxCatchUpReads,
 		initTimeout:         s.config.SubscriptionInitTimeout,
 		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
+		clientVersion:       s.build.Version,
 	}
 }
 
@@ -44,6 +45,7 @@ func (s *Server) rootSpec() chainSpec {
 	spec := s.chainSpec()
 	spec.store, spec.logger = s.storage, s.logger
 	spec.rpcProxy = s.rpcProxy
+	spec.chainID = s.chain.ChainID
 	spec.notifier, spec.streams = s.notificationService, s.notificationStreams
 	spec.graphQL = s.config.EnableGraphQL
 	spec.jsonRPC = s.config.EnableJSONRPC && !spec.declaredOnly
