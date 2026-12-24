@@ -21,7 +21,8 @@ func checkDocument(raw []byte) []string {
 		return []string{err.Error()}
 	}
 	c := &checker{doc: doc}
-	c.members("document", doc, "openrpc", "info", "methods")
+	c.members("document", doc, "openrpc", "info", "methods", "components")
+	c.components(doc)
 	if v, _ := doc["openrpc"].(string); !regexp.MustCompile(`^1\.3\.\d+$`).MatchString(v) {
 		c.fail("openrpc: %q is not a 1.3 version", v)
 	}
@@ -69,6 +70,28 @@ func (c *checker) text(at string, object map[string]any, key string) string {
 		c.fail("%s: %s is not a non-empty string", at, key)
 	}
 	return v
+}
+
+// components checks the error map, the only part of components written.
+func (c *checker) components(doc map[string]any) {
+	v, present := doc["components"]
+	if !present {
+		return
+	}
+	components, _ := v.(map[string]any)
+	c.members("components", components, "errors")
+	errs, ok := components["errors"].(map[string]any)
+	if !ok {
+		c.fail("components: errors is not an object")
+	}
+	for name, e := range errs {
+		entry, _ := e.(map[string]any)
+		c.members("components.errors."+name, entry, "code", "message", "data")
+		if code, ok := entry["code"].(float64); !ok || code != float64(int(code)) {
+			c.fail("%s: error code %v is not an integer", name, entry["code"])
+		}
+		c.text("components.errors."+name, entry, "message")
+	}
 }
 
 func (c *checker) flag(at string, object map[string]any, key string) bool {

@@ -30,15 +30,16 @@ type MethodFunc func(ctx context.Context, d MethodDeps, params json.RawMessage) 
 
 var (
 	extensionsMu sync.RWMutex
-	extensions   = map[string]Spec{}
+	extensions   = map[string][]Spec{}
 )
 
 // RegisterSpec adds a method with its description. Register before the
 // server is built (in init): a handler serves what was registered when it was
 // made. These are wiring bugs and panic: a name registered twice, an unknown
 // access, param structure or scope, a name beginning with "rpc.", which is
-// reserved, and a notification_ name with another
-// scope than its own.
+// reserved, an unknown or repeated protocol, and a notification_ name (or, on
+// version 2, a notify_ name) with another scope than its own. One name may be
+// registered more than once when no two of the specs share a protocol.
 func RegisterSpec(spec Spec) {
 	if spec.Name == "" || spec.Handler == nil {
 		panic(fmt.Sprintf("jsonrpc: method %q needs a name and a handler", spec.Name))
@@ -62,7 +63,16 @@ func RegisterSpec(spec Spec) {
 			panic(fmt.Sprintf("jsonrpc: method %q: %v", spec.Name, err))
 		}
 	}
-	if strings.HasPrefix(spec.Name, notificationPrefix) && spec.Scope != "" && spec.Scope != middleware.ScopeNotifyWrite {
+	needsNotify := false
+	for i, p := range spec.Protocols {
+		if !slices.Contains(Protocols(), p) || slices.Contains(spec.Protocols[:i], p) {
+			panic(fmt.Sprintf("jsonrpc: method %q has an unknown or repeated protocol %q", spec.Name, p))
+		}
+	}
+	for _, p := range spec.protocols() {
+		needsNotify = needsNotify || isNotification(p, spec.Name)
+	}
+	if needsNotify && spec.Scope != "" && spec.Scope != middleware.ScopeNotifyWrite {
 		panic(fmt.Sprintf("jsonrpc: method %q needs scope %s and cannot take %q", spec.Name, middleware.ScopeNotifyWrite, spec.Scope))
 	}
 	if err := checkDescription(spec); err != nil {
@@ -70,10 +80,15 @@ func RegisterSpec(spec Spec) {
 	}
 	extensionsMu.Lock()
 	defer extensionsMu.Unlock()
-	if _, dup := extensions[spec.Name]; dup {
-		panic(fmt.Sprintf("jsonrpc: method %q registered twice", spec.Name))
+	for _, other := range extensions[spec.Name] {
+		for _, p := range spec.protocols() {
+			if slices.Contains(other.protocols(), p) {
+				panic(fmt.Sprintf("jsonrpc: method %q registered twice", spec.Name))
+			}
+		}
 	}
-	extensions[spec.Name] = spec
+	spec.Protocols = slices.Clone(spec.Protocols)
+	extensions[spec.Name] = append(extensions[spec.Name], spec)
 }
 
 // RegisterMethod adds a query without a description.
@@ -103,28 +118,46 @@ func builtinSpecs() []Spec {
 	)
 }
 
-// newRegistry returns the methods a handler serves by name. A name taken
-// twice, by the tables or by an extension, panics.
-func newRegistry() map[string]*Spec {
-	registry := map[string]*Spec{}
-	add := func(spec Spec) {
-		if _, dup := registry[spec.Name]; dup {
-			panic(fmt.Sprintf("jsonrpc: method %q is built in and registered again", spec.Name))
+// The prefixes of the notification methods' names. A name with one needs
+// notify_write whether or not the method is served.
+const notifyPrefix = "notify_" // version 2; version 1 has notificationPrefix
+
+// isNotification reports whether name is a notification method of protocol p.
+// The version 1 prefix keeps its rule on every version.
+func isNotification(p Protocol, name string) bool {
+	return strings.HasPrefix(name, notificationPrefix) || p == ProtocolV2 && strings.HasPrefix(name, notifyPrefix)
+}
+
+// newRegistry returns, for every protocol, the methods a handler serves by
+// name. A name taken twice in a protocol, by the tables or by an extension,
+// panics.
+func newRegistry() map[Protocol]map[string]*Spec {
+	registry := map[Protocol]map[string]*Spec{}
+	for _, p := range Protocols() {
+		registry[p] = map[string]*Spec{}
+	}
+	add := func(spec Spec, extension bool) {
+		for _, p := range spec.protocols() {
+			if _, dup := registry[p][spec.Name]; dup {
+				panic(fmt.Sprintf("jsonrpc: method %q is built in and registered again", spec.Name))
+			}
+			served := spec
+			if extension && isNotification(p, spec.Name) {
+				served.Scope, served.ScopeSubject, served.NoSnapshot = middleware.ScopeNotifyWrite, notificationSubject, true
+			}
+			registry[p][spec.Name] = &served
 		}
-		registry[spec.Name] = &spec
 	}
 	for _, spec := range builtinSpecs() {
-		add(spec)
+		add(spec, false)
 	}
 
 	extensionsMu.RLock()
 	defer extensionsMu.RUnlock()
 	for _, name := range slices.Sorted(maps.Keys(extensions)) {
-		spec := extensions[name]
-		if strings.HasPrefix(name, notificationPrefix) {
-			spec.Scope, spec.ScopeSubject, spec.NoSnapshot = middleware.ScopeNotifyWrite, notificationSubject, true
+		for _, spec := range extensions[name] {
+			add(spec, true)
 		}
-		add(spec)
 	}
 	return registry
 }

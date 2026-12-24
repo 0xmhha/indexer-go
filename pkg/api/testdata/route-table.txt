@@ -10,6 +10,9 @@ GET /health
 GET /openrpc.json
 GET /playground
 POST /rpc
+POST /rpc/v1
+POST /rpc/v2
+GET /rpc/v2/openrpc.json
 GET /subscribers
 * /v1/*
 GET /version
@@ -25,6 +28,9 @@ GET /health
 GET /openrpc.json
 GET /playground
 POST /rpc
+POST /rpc/v1
+POST /rpc/v2
+GET /rpc/v2/openrpc.json
 GET /subscribers
 * /v1/*
 POST /v1/auth/ws-ticket
@@ -51,6 +57,9 @@ GET /health
 * /metrics
 GET /openrpc.json
 POST /rpc
+POST /rpc/v1
+POST /rpc/v2
+GET /rpc/v2/openrpc.json
 GET /subscribers
 GET /version
 == single only rest, streams
@@ -75,6 +84,9 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+POST /node/v1
+POST /node/v2
+GET /node/v2/openrpc.json
 GET /openrpc.json
 * /q
 GET /q-play
@@ -90,6 +102,9 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+POST /node/v1
+POST /node/v2
+GET /node/v2/openrpc.json
 GET /openrpc.json
 * /q
 GET /q-play
@@ -104,6 +119,9 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+POST /node/v1
+POST /node/v2
+GET /node/v2/openrpc.json
 GET /openrpc.json
 * /q
 GET /q-play
@@ -119,6 +137,9 @@ GET /graphql/ws
 GET /health
 * /metrics
 POST /node
+POST /node/v1
+POST /node/v2
+GET /node/v2/openrpc.json
 GET /openrpc.json
 * /q
 GET /q-play
@@ -156,6 +177,9 @@ GET /chains/{id}/graphql/ws
 GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
+POST /chains/{id}/rpc/v1
+POST /chains/{id}/rpc/v2
+GET /chains/{id}/rpc/v2/openrpc.json
 * /chains/{id}/v1/*
 GET /chains/{id}/version
 GET /health
@@ -170,6 +194,9 @@ GET /chains/{id}/graphql/ws
 GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
+POST /chains/{id}/rpc/v1
+POST /chains/{id}/rpc/v2
+GET /chains/{id}/rpc/v2/openrpc.json
 * /chains/{id}/v1/*
 GET /chains/{id}/v1/subscriptions/stream
 GET /chains/{id}/version
@@ -186,6 +213,9 @@ GET /chains/{id}/graphql/ws
 GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
+POST /chains/{id}/rpc/v1
+POST /chains/{id}/rpc/v2
+GET /chains/{id}/rpc/v2/openrpc.json
 * /chains/{id}/v1/*
 GET /chains/{id}/version
 GET /health
@@ -197,6 +227,9 @@ GET /chains
 GET,POST /chains/{id}/ext/{name}
 GET /chains/{id}/openrpc.json
 POST /chains/{id}/rpc
+POST /chains/{id}/rpc/v1
+POST /chains/{id}/rpc/v2
+GET /chains/{id}/rpc/v2/openrpc.json
 GET /chains/{id}/version
 GET /health
 * /metrics
@@ -237,6 +270,9 @@ GET /chains/{id}/graphql/ws
 GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
+POST /chains/{id}/rpc/v1
+POST /chains/{id}/rpc/v2
+GET /chains/{id}/rpc/v2/openrpc.json
 * /chains/{id}/v1/*
 GET /chains/{id}/version
 GET /health
@@ -252,6 +288,9 @@ GET /chains/{id}/graphql/ws
 GET /chains/{id}/openrpc.json
 GET /chains/{id}/playground
 POST /chains/{id}/rpc
+POST /chains/{id}/rpc/v1
+POST /chains/{id}/rpc/v2
+GET /chains/{id}/rpc/v2/openrpc.json
 * /chains/{id}/v1/*
 GET /chains/{id}/version
 GET /ext-number/{id:[0-9]+}
@@ -264,6 +303,9 @@ GET /health
 GET /openrpc.json
 GET /playground
 POST /rpc
+POST /rpc/v1
+POST /rpc/v2
+GET /rpc/v2/openrpc.json
 GET /subscribers
 * /v1/*
 GET /version

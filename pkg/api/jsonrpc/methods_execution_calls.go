@@ -18,14 +18,14 @@ func (h *Handler) getExecutionCalls(ctx context.Context, params json.RawMessage)
 		if !errors.As(err, &e) {
 			e = executioncalls.Error(err)
 		}
-		code := -32050
+		code := SnapshotUnavailable
 		switch e.Code {
 		case "invalid_execution_call_query":
 			code = InvalidParams
 		case "execution_calls_not_collected":
-			code = -32051
+			code = ExecutionCallsNotCollected
 		case "execution_call_cursor_stale":
-			code = -32052
+			code = ExecutionCallCursorStale
 		}
 		if cause := e.Cause(); cause != nil {
 			logFailure(ctx, h.logger, e.Code, cause)

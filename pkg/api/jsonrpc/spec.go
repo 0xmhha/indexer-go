@@ -34,7 +34,10 @@ type Spec struct {
 	// that does not read the indexed data.
 	NoSnapshot bool
 	// Handler serves a method registered from outside the package.
-	Handler     MethodFunc
+	Handler MethodFunc
+	// Protocols are the versions that serve the method. Empty means version 1
+	// only, so that a method is no version 2 contract unless it says so.
+	Protocols   []Protocol
 	Errors      []ErrorDescriptor
 	Deprecation *Deprecation
 
@@ -118,6 +121,14 @@ type Deprecation struct {
 	Reason      string
 	Replacement string
 	Sunset      time.Time // zero: no date set
+}
+
+// protocols returns the versions that serve the method.
+func (s *Spec) protocols() []Protocol {
+	if len(s.Protocols) == 0 {
+		return []Protocol{ProtocolV1}
+	}
+	return s.Protocols
 }
 
 // scopeSubject returns what the scope errors call the method.

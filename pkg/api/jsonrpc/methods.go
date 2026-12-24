@@ -32,9 +32,27 @@ type Handler struct {
 	abiDecoder    *abiDecoder.Decoder
 	notifications notifications.Service // nil when notifications are off
 	maxOffset     int                   // largest list offset a request may give; 0: no limit
-	registry      map[string]*Spec      // methods by name; not changed after NewHandler
-	document      json.RawMessage       // the OpenRPC document of registry
-	documentTag   string                // its entity tag
+	methodSet                           // the methods of version 1
+	v2            methodSet             // the methods of version 2
+}
+
+// methodSet is what one protocol serves. It is not changed after NewHandler.
+type methodSet struct {
+	registry    map[string]*Spec // methods by name
+	document    json.RawMessage  // the OpenRPC document of registry
+	documentTag string           // its entity tag
+}
+
+// protocolKey is the context key of the protocol of the call being served.
+type protocolKey struct{}
+
+// methods returns what protocol p serves; any value but ProtocolV2 is
+// version 1.
+func (h *Handler) methods(p Protocol) *methodSet {
+	if p == ProtocolV2 {
+		return &h.v2
+	}
+	return &h.methodSet
 }
 
 // Options configure a handler or a server. The zero value is what NewHandler
@@ -61,15 +79,16 @@ func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts Optio
 		filterManager: NewFilterManager(context.Background(), 5*time.Minute), // 5 minute filter timeout
 		abiDecoder:    opts.ABIDecoder,
 		maxOffset:     constants.DefaultMaxOffset,
-		registry:      registry,
 	}
 
-	document, err := openRPC(registry)
-	if err != nil {
-		// The document holds strings, numbers and booleans only.
-		logger.Error("failed to describe the JSON-RPC methods", zap.Error(err))
+	for _, p := range Protocols() {
+		document, err := openRPC(registry[p], p)
+		if err != nil {
+			// The document holds strings, numbers and booleans only.
+			logger.Error("failed to describe the JSON-RPC methods", zap.Error(err))
+		}
+		*h.methods(p) = methodSet{registry: registry[p], document: document, documentTag: documentTag(document)}
 	}
-	h.document, h.documentTag = document, documentTag(document)
 
 	if h.abiDecoder == nil {
 		h.abiDecoder = abiDecoder.NewStoredDecoder(context.Background(), store, logger)
@@ -85,16 +104,32 @@ func (h *Handler) Close() {
 	}
 }
 
-// HandleMethod handles a JSON-RPC method call
+// HandleMethod handles a method call of version 1.
 func (h *Handler) HandleMethod(ctx context.Context, method string, params json.RawMessage) (interface{}, *Error) {
-	if rpcErr := checkParamsOffset(params, h.maxOffset); rpcErr != nil {
-		return nil, rpcErr
+	return h.dispatch(ctx, ProtocolV1, method, params)
+}
+
+// dispatch handles a method call of protocol p.
+func (h *Handler) dispatch(ctx context.Context, p Protocol, method string, params json.RawMessage) (interface{}, *Error) {
+	spec, ok := h.methods(p).registry[method]
+	// Counted before anything can refuse the call.
+	countCall(p, method, ok)
+	// Version 1 checks the offset before it looks at the method, as it always
+	// has. Version 2 checks it last, so that a name it does not serve is
+	// answered as that whatever its params are.
+	if p != ProtocolV2 {
+		if rpcErr := checkParamsOffset(params, h.maxOffset); rpcErr != nil {
+			return nil, rpcErr
+		}
 	}
-	spec, ok := h.registry[method]
 	if !ok {
-		// The notification_ names ask for their scope whether or not the
+		// The notification names ask for their scope whether or not the
 		// method is served.
-		if strings.HasPrefix(method, notificationPrefix) {
+		prefix := notificationPrefix
+		if p == ProtocolV2 {
+			prefix, method = notifyPrefix, clip(method)
+		}
+		if strings.HasPrefix(method, prefix) {
 			if rpcErr := requireScope(ctx, middleware.ScopeNotifyWrite, notificationSubject); rpcErr != nil {
 				return nil, rpcErr
 			}
@@ -106,6 +141,17 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 			return nil, rpcErr
 		}
 	}
+	if p == ProtocolV2 {
+		checked, rpcErr := checkNamedParams(spec, params)
+		if rpcErr == nil {
+			rpcErr = checkParamsOffset(checked, h.maxOffset)
+		}
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		params = checked
+	}
+	ctx = context.WithValue(ctx, protocolKey{}, p)
 	// The name goes with a failure into the log.
 	ctx = context.WithValue(ctx, methodKey{}, method)
 	if !spec.usesSnapshot() {
@@ -116,7 +162,7 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 	err := port.WithQuerySnapshot(ctx, h.storage, func(view context.Context) error { result, rpcErr = h.call(view, spec, params); return nil })
 	if err != nil {
 		logFailure(ctx, h.logger, "query snapshot unavailable", err)
-		return nil, NewError(-32050, "query snapshot unavailable", map[string]interface{}{"retryable": errors.Is(err, port.ErrExecutionRewinding), "reason": publicerror.Text(err)})
+		return nil, NewError(SnapshotUnavailable, "query snapshot unavailable", map[string]interface{}{"retryable": errors.Is(err, port.ErrExecutionRewinding), "reason": publicerror.Text(err)})
 	}
 	return result, rpcErr
 }
@@ -133,7 +179,7 @@ func (h *Handler) call(ctx context.Context, spec *Spec, params json.RawMessage) 
 func coreSpecs() []Spec {
 	return []Spec{
 		{Name: discoverMethod, Summary: "Returns the OpenRPC document that describes the methods.",
-			ParamStructure: ParamsNone, Access: AccessRead, NoSnapshot: true, builtin: (*Handler).discover},
+			ParamStructure: ParamsNone, Access: AccessRead, NoSnapshot: true, Protocols: Protocols(), builtin: (*Handler).discover},
 		{Name: "getLatestHeight", Summary: "Returns the latest indexed block height.",
 			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).getLatestHeight},
 		{Name: "getBlock", Summary: "Returns a block by number.",

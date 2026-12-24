@@ -11,9 +11,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/urlredact"
+	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -54,7 +56,8 @@ const (
 )
 
 // chainRoutes serves every chain's API under /chains/{id}/: graphql,
-// graphql/ws (subscriptions), playground, rpc, openrpc.json and version. The handlers of a chain
+// graphql/ws (subscriptions), playground, rpc (and rpc/v1, rpc/v2,
+// rpc/v2/openrpc.json), openrpc.json and version. The handlers of a chain
 // are built from its store when first requested and rebuilt when the chain
 // restarts with a new store. A chain is built by one request at a time,
 // without holding up the other chains.
@@ -149,10 +152,10 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 		}))
 	}
 	if s.config.EnableJSONRPC && !spec.declaredOnly {
-		s.router.Post("/chains/{id}/rpc", cr.serve(func(h *chainHandlers) http.Handler { return h.rpc }))
-		s.router.Get("/chains/{id}"+openRPCPath, cr.serve(func(h *chainHandlers) http.Handler {
-			return http.HandlerFunc(h.rpc.ServeOpenRPC)
-		}))
+		mountJSONRPC(s.router, "/chains/{id}"+constants.DefaultJSONRPCPath, "/chains/{id}"+openRPCPath,
+			func(pick func(*jsonrpc.Server) http.Handler) http.HandlerFunc {
+				return cr.serve(func(h *chainHandlers) http.Handler { return pick(h.rpc) })
+			})
 	}
 	if _, ok := chains.(ChainNotifications); ok {
 		s.router.Get("/chains/{id}"+SubscriptionStreamPath, cr.serve(func(h *chainHandlers) http.Handler { return h.streamHandler() }))

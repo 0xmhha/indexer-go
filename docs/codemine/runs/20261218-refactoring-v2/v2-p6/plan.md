@@ -218,6 +218,14 @@ func Register[Req, Res any](r *Registry, s Spec, h func(context.Context, Deps, R
 | 에러 | `-32000 ~ -32099`는 서버 정의 영역이다. 기존 코드(`FilterNotFound`와 `InvalidBlockRange`=`-32000`, `Unauthorized=-32001`, `Forbidden=-32002`, `RateLimited=-32005`, `-32050` 스냅샷 불가, `LimitExceeded=-32060`)를 표에 옮긴다. 새 코드는 표에만 더한다. |
 | `GET /version` | 키 `version`, `name`은 유지(호환). 더하는 키: `buildVersion`, `gitCommit`, `protocolVersions`, `defaultProtocolVersion`, `openrpcVersion`, `graphqlSchemaHash`, `chainProfile`, `enabledFeatures`. 빌드 정보(`cmd/cli`의 `version`, `commit`)는 `pkg/app`을 거쳐 `api.ServerOptions`로 주입한다(`pkg/api`가 `cmd`를 import하지 않는다). 멀티체인에서는 체인별 `chainProfile`, `enabledFeatures`를 `/chains/{id}/version`으로 준다. |
 
+P6-4에서 정한 것이며 위 표와 다르면 아래를 따른다.
+
+- v2의 OpenRPC 문서는 `JSONRPCPath`/v2/openrpc.json(체인별로도)이다. `/rpc/v1/openrpc.json`은 두지 않는다. `info.version`은 `2.0.0`이고 `components.errors`에 오류 코드 표를 싣는다.
+- 응답에 `schemaVersion`, `protocolVersion` 같은 메타, 버전 헤더, `Deprecation` 헤더를 두지 않는다.
+- `Spec.Protocols`가 버전을 정한다. 비우면 v1뿐이다. v2의 내장 메서드는 지금 `rpc.discover`뿐이다. `eth_getLogs`와 필터 메서드는 주소를 대소문자가 섞인 형식으로 답하므로, v2 로그 형식과 함께 다음 작업에서 v2에 올린다. v1 이름을 v2 `Spec`에 잇는 번역기는 두지 않는다.
+- v2는 없는 이름에 `-32601`만 답한다. 요청 객체와 이름 있는 파라미터를 엄격히 읽는다.
+- 메트릭은 `api_jsonrpc_calls_total{protocol, method}`다. 거절한 호출도 센다.
+
 - `Deprecated` 메서드의 `Sunset` 날짜는 코드에 하드코딩하지 않고 `Spec`에 둔다. 지금은 날짜를 정하지 않고 헤더도 내지 않는다(D29).
 - 표준 `eth_*` 추가(P6-7)는 `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber/Hash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`, `rpc_modules`다. `eth_getBalance`는 질문 2와 함께 정한다.
   - 인덱서가 가진 데이터로만 답한다. 블록 태그는 `latest`, `earliest`, 숫자만 받고 `pending`, `safe`, `finalized`는 가능한 범위(`finality` 설정과 일치)에서만 받는다. 못 받는 태그는 `-32602`에 이유를 쓴다.

@@ -43,6 +43,10 @@ const (
 	Forbidden         = -32002         // The API key lacks the scope the method needs
 	RateLimited       = -32005         // A batch asked for more work than the caller's rate limit allows
 	LimitExceeded     = -32060         // A query asks for more blocks, rows or filters than the server allows
+
+	SnapshotUnavailable        = -32050 // The stored data cannot be read as one consistent view
+	ExecutionCallsNotCollected = -32051 // The calls of the asked range are not collected
+	ExecutionCallCursorStale   = -32052 // A call cursor no longer matches the stored data
 )
 
 // NewError creates a new JSON-RPC error
