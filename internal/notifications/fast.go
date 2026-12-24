@@ -175,7 +175,9 @@ func (s *NotificationService) notifyFast(ctx context.Context, evs []events.Event
 			if d == nil {
 				continue
 			}
-			s.settleExpressions(ctx, d)
+			if s.settleExpressions(ctx, d) {
+				break // disabled
+			}
 			if d.n == nil {
 				continue
 			}

@@ -85,6 +85,8 @@ outbox batch는 최대 512개다(`stream.DefaultBatch`). 처음 구현은 batch 
 - 3번: `TestReorganizationBetweenReads`, `TestRefusedStreamMessageGivesItsBytesBack`를 더했다.
 - 4번의 나머지와 5번: `docs/CONFIG.md`에 적었다.
 
+반영분을 다시 리뷰한 결과도 고쳤다. 알림을 저장하지 못해 묶음을 다시 보낼 때와 성공한 batch가 다시 올 때 조건식 오류를 또 세던 것을 설정별 마지막 sequence(`settled`)와 `deliveredSeq`로 막았다. fast path는 블록 중간에 꺼진 설정을 더 평가하지 않는다. RED: `TestConditionErrorsCountOnceWhenSendingFails`는 메시지 2건 대신 10건, `TestFastSettingStopsWhenDisabled`는 10건 대신 11건이었다.
+
 리뷰가 살아남았다고 적은 변이와 새로 더한 줄의 변이 9개를 다시 돌렸고 모두 시험이 잡았다.
 
 ## 확인하지 않은 것

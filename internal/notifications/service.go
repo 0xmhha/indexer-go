@@ -154,8 +154,11 @@ type NotificationService struct {
 	// bodies reads the bodies of version 2 payloads (SetBodyReader).
 	bodies BodyReader
 	// deliveredSeq is the last change stream sequence whose chunk was
-	// delivered; only the goroutine that handles batches uses it.
+	// delivered, and settled each setting's last sequence whose expression
+	// outcome was counted in the chunk being delivered; only the goroutine
+	// that handles batches uses them.
 	deliveredSeq uint64
+	settled      map[string]uint64
 
 	// stream is the change stream the service consumes as group (R3-5);
 	// nil consumes the event bus instead.
@@ -236,6 +239,7 @@ func NewService(
 		limits:   newDestinationLimits(config.DestinationRateLimit, config.DestinationBurst),
 
 		exprErrors: map[string]int{},
+		settled:    map[string]uint64{},
 	}
 	s.handlers[NotificationTypeStream] = &streamHandler{streams: s.streams, logger: s.logger}
 	return s
@@ -504,14 +508,27 @@ func (s *NotificationService) handleBatch(ctx context.Context, batch []port.Outb
 		}
 		drafts = append(drafts, d...)
 		if matched++; matched == bodyChunk {
-			if err := s.deliver(ctx, drafts); err != nil {
+			if err := s.deliverChunk(ctx, drafts, entry.Seq); err != nil {
 				return err
 			}
-			s.deliveredSeq = entry.Seq
 			drafts, matched = nil, 0
 		}
 	}
-	return s.deliver(ctx, drafts)
+	if len(drafts) == 0 {
+		return nil
+	}
+	return s.deliverChunk(ctx, drafts, batch[len(batch)-1].Seq)
+}
+
+// deliverChunk delivers the drafts of the change stream up to a sequence.
+// What it delivered or counted is not repeated when the batch comes again.
+func (s *NotificationService) deliverChunk(ctx context.Context, drafts []*draft, last uint64) error {
+	if err := s.deliver(ctx, drafts, s.settled); err != nil {
+		return err
+	}
+	s.deliveredSeq = last
+	clear(s.settled)
+	return nil
 }
 
 // draft is what an event a setting matches has yet to do: the outcome of the
@@ -529,7 +546,7 @@ type draft struct {
 
 // notify creates, stores and queues the notifications of an event.
 func (s *NotificationService) notify(ctx context.Context, event events.Event) error {
-	return s.deliver(ctx, s.draft(event))
+	return s.deliver(ctx, s.draft(event), map[string]uint64{})
 }
 
 // draft creates the notifications of an event for the durable settings (all
@@ -559,10 +576,11 @@ func (s *NotificationService) draft(event events.Event) []*draft {
 }
 
 // deliver reads the bodies the drafts still lack, then settles and sends them
-// in order. Nothing is counted or sent when a body cannot be read, so the
-// drafts of a batch delivered again count once. A setting its expression
-// errors disable gets none of the drafts after that.
-func (s *NotificationService) deliver(ctx context.Context, drafts []*draft) error {
+// in order. Nothing is counted or sent when a body cannot be read. settled
+// keeps what was counted when sending fails, so drafts delivered again count
+// once. A setting its expression errors disable gets none of the drafts after
+// that.
+func (s *NotificationService) deliver(ctx context.Context, drafts []*draft, settled map[string]uint64) error {
 	if err := s.fillBodies(ctx, drafts, map[events.Event]json.RawMessage{}); err != nil {
 		return err
 	}
@@ -571,8 +589,9 @@ func (s *NotificationService) deliver(ctx context.Context, drafts []*draft) erro
 		if disabled[d.setting.ID] {
 			continue
 		}
-		if s.settleExpressions(ctx, d) {
-			disabled[d.setting.ID] = true
+		if seq := events.SequenceOf(d.event); seq == 0 || seq > settled[d.setting.ID] {
+			settled[d.setting.ID] = seq
+			disabled[d.setting.ID] = s.settleExpressions(ctx, d)
 		}
 		if d.n == nil {
 			continue

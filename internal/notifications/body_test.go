@@ -806,3 +806,61 @@ func TestRefusedStreamMessageGivesItsBytesBack(t *testing.T) {
 	require.False(t, c.offer([]byte("two")), "the queue holds one message")
 	assert.EqualValues(t, len("one"), c.queued.Load())
 }
+
+// refusingStore refuses to store notifications of a setting while told to.
+type refusingStore struct {
+	Storage
+	refuse error
+}
+
+func (r *refusingStore) SaveNotification(ctx context.Context, n *Notification) error {
+	if r.refuse != nil {
+		return r.refuse
+	}
+	return r.Storage.SaveNotification(ctx, n)
+}
+
+// TestConditionErrorsCountOnceWhenSendingFails: neither a chunk sent again
+// after a notification could not be stored nor a batch delivered again after
+// it succeeded counts or reports an error twice.
+func TestConditionErrorsCountOnceWhenSendingFails(t *testing.T) {
+	failing := conditionSetting("failing", `bigCmp(tx.hash + "x", 1) > 0`)
+	s, storage := bodyService(t, newFakeBodies(0), failing, bodySetting("hook", ""))
+	require.NoError(t, storage.SaveSetting(context.Background(), failing))
+	store := &refusingStore{Storage: storage, refuse: errors.New("broken")}
+	s.storage = store
+	conn, err := s.Streams().Open("o")
+	require.NoError(t, err)
+	batch := []port.OutboxEntry{txEntry(t, 1, 0), txEntry(t, 2, 1)}
+	for range 2 * maxExpressionErrors {
+		require.ErrorIs(t, s.handleBatch(context.Background(), batch), store.refuse)
+	}
+	store.refuse = nil
+	for range maxExpressionErrors {
+		require.NoError(t, s.handleBatch(context.Background(), batch))
+	}
+	assert.Len(t, conn.Messages(), len(batch))
+	assert.Equal(t, len(batch), s.exprErrors["failing"])
+	assert.True(t, s.settings["failing"].Enabled)
+	assert.Len(t, stored(t, storage)["hook"], len(batch))
+}
+
+// TestFastSettingStopsWhenDisabled: the fast path evaluates a setting its
+// errors disabled on no further event of the block.
+func TestFastSettingStopsWhenDisabled(t *testing.T) {
+	st := conditionSetting("s", `tx.value == "5" || bigCmp(tx.hash + "x", 1) > 0`)
+	st.Delivery = DeliveryFast
+	s, storage := bodyService(t, newFakeBodies(0), st)
+	require.NoError(t, storage.SaveSetting(context.Background(), st))
+	conn, err := s.Streams().Open("o")
+	require.NoError(t, err)
+	var evs []events.Event
+	for i := range maxExpressionErrors + 1 {
+		tx, r, _ := bodyTx(byte(i))
+		tx.Value = big.NewInt(int64(i / maxExpressionErrors * 5)) // only the last notifies
+		evs = append(evs, events.NewBlockTransactionEvent(tx, r, 9, bodyBlockHash, uint(i)))
+	}
+	require.NoError(t, s.notifyFast(context.Background(), evs))
+	assert.Len(t, conn.Messages(), maxExpressionErrors)
+	assert.False(t, s.settings["s"].Enabled)
+}
