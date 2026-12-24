@@ -67,26 +67,35 @@ func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilte
 		if latestHeight >= maxUnboundedScan {
 			lowest = latestHeight - maxUnboundedScan + 1
 		}
-		h := latestHeight
-		for ; len(collected) < need; h-- {
-			if err := ctx.Err(); err != nil {
+		// The page may fill with the newest block, so the reads start at
+		// one block and grow, but not past what the matches per block so far
+		// suggest the page still needs.
+		scan := blockScan{from: lowest, to: latestHeight, first: 1, descending: true,
+			expected: func(visited uint64) uint64 {
+				if len(collected) == 0 {
+					return blockReadChunk
+				}
+				found, missing := uint64(len(collected)), uint64(need-len(collected))
+				return (missing*visited + found - 1) / found
+			}}
+		if len(collected) < need {
+			err := scanBlocks(ctx, s.storage, scan, func(h uint64, block *model.Block, err error) (bool, error) {
+				switch {
+				case errors.Is(err, port.ErrNotFound):
+				case err != nil:
+					return false, fmt.Errorf("failed to get block %d: %w", h, err)
+				default:
+					matches := s.filterTransactionsFromBlocks([]*model.Block{block}, filter)
+					reverseSlice(matches)
+					collected = append(collected, matches...)
+				}
+				return len(collected) < need, nil
+			})
+			if err != nil {
 				return nil, err
 			}
-			block, err := s.storage.GetBlock(ctx, h)
-			switch {
-			case errors.Is(err, port.ErrNotFound):
-			case err != nil:
-				return nil, fmt.Errorf("failed to get block %d: %w", h, err)
-			default:
-				matches := s.filterTransactionsFromBlocks([]*model.Block{block}, filter)
-				reverseSlice(matches)
-				collected = append(collected, matches...)
-			}
-			if h == lowest {
-				if len(collected) < need && lowest > 0 {
-					scannedThrough = &lowest
-				}
-				break
+			if len(collected) < need && lowest > 0 {
+				scannedThrough = &lowest
 			}
 		}
 	}

@@ -26,6 +26,12 @@ func (s *cancellingStore) GetBlock(context.Context, uint64) (*model.Block, error
 	return &model.Block{}, nil
 }
 
+func (s *cancellingStore) GetBlocks(context.Context, uint64, uint64) ([]*model.Block, error) {
+	s.reads++
+	s.cancel()
+	return []*model.Block{{}}, nil
+}
+
 func (s *cancellingStore) GetReceiptsByBlockNumber(context.Context, uint64) ([]*model.Receipt, error) {
 	s.reads++
 	s.cancel()

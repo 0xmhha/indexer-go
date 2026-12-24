@@ -64,6 +64,13 @@ func (s *stallingStore) GetBlock(ctx context.Context, n uint64) (*model.Block, e
 	return s.bigBlockStore.GetBlock(ctx, n)
 }
 
+func (s *stallingStore) GetBlocks(ctx context.Context, from, to uint64) ([]*model.Block, error) {
+	if err := s.wait(ctx, "block"); err != nil {
+		return nil, err
+	}
+	return s.bigBlockStore.GetBlocks(ctx, from, to)
+}
+
 func (s *stallingStore) GetReceipts(ctx context.Context, hashes []common.Hash) ([]*model.Receipt, error) {
 	if err := s.wait(ctx, "receipts"); err != nil {
 		return nil, err

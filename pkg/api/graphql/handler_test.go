@@ -90,7 +90,9 @@ func (m *mockStorage) gethGetReceiptsByBlockNumber(ctx context.Context, blockNum
 
 func (m *mockStorage) gethGetBlocks(ctx context.Context, startHeight, endHeight uint64) ([]*types.Block, error) {
 	blocks := make([]*types.Block, 0, endHeight-startHeight+1)
-	for i := startHeight; i <= endHeight; i++ {
+	// last ends the loop at endHeight, which may be the largest height.
+	for i, last := startHeight, false; !last && i <= endHeight; i++ {
+		last = i == endHeight
 		if block, ok := m.blocks[i]; ok {
 			blocks = append(blocks, block)
 		}
