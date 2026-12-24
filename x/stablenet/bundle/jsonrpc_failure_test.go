@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -116,6 +117,18 @@ func failureParams() map[string]string {
 	}
 }
 
+// failureParamsV2 holds valid parameters of the methods version 2 alone has or
+// reads differently.
+func failureParamsV2() map[string]string {
+	hash := `{"hash":` + failHash + `}`
+	return map[string]string{
+		"idx_getLatestHeight": `{}`, "idx_getBlock": `{"number":"0x1"}`,
+		"idx_getTransaction": hash, "idx_getReceipt": hash,
+		"idx_listTransactions": `{"address":` + failAddress + `}`,
+		"eth_getLogs":          `[{}]`,
+	}
+}
+
 func TestJSONRPCStoreFailuresAnswerFixedMessage(t *testing.T) {
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
@@ -148,13 +161,13 @@ func TestJSONRPCStoreFailuresAnswerFixedMessage(t *testing.T) {
 	breakReads()
 	params := failureParams()
 	failed := 0
-	call := func(method, params string) string {
+	serveOn := func(handler http.Handler, method, params string) string {
 		t.Helper()
 		causeLogs()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":%q,"params":%s}`, method, params)
 		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/rpc", strings.NewReader(body))
 		response := httptest.NewRecorder()
-		server.ServeHTTP(response, request)
+		handler.ServeHTTP(response, request)
 		answer := response.Body.String()
 		for _, private := range []string{"pebble", "sstable", "checksum", "invalid table", ".sst"} {
 			assert.NotContains(t, answer, private, method)
@@ -167,6 +180,10 @@ func TestJSONRPCStoreFailuresAnswerFixedMessage(t *testing.T) {
 		}
 		return answer
 	}
+	call := func(method, params string) string {
+		t.Helper()
+		return serveOn(server, method, params)
+	}
 	for _, method := range server.MethodNames() {
 		p, ok := params[method]
 		require.True(t, ok, "no parameters for %s", method)
@@ -177,6 +194,23 @@ func TestJSONRPCStoreFailuresAnswerFixedMessage(t *testing.T) {
 	}
 	call("eth_getFilterLogs", logFilter)
 	assert.Greater(t, failed, 50, "answers of a failed store")
+
+	failed = 0
+	maps.Copy(params, failureParamsV2())
+	for _, method := range server.V2().MethodNames() {
+		if method == "rpc.discover" {
+			continue // The document reads no store and lists the error texts.
+		}
+		p, ok := params[method]
+		require.True(t, ok, "no parameters for %s", method)
+		answer := serveOn(server.V2(), method, p)
+		assert.NotContains(t, answer, `-32602`, method)
+	}
+	for _, id := range []string{logFilter, blockFilter, pendingFilter} {
+		serveOn(server.V2(), "eth_getFilterChanges", id)
+	}
+	serveOn(server.V2(), "eth_getFilterLogs", logFilter)
+	assert.Greater(t, failed, 12, "answers of a failed store")
 
 	// Code and message stay.
 	assert.JSONEq(t, `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"failed to get block","data":"internal error"}}`,

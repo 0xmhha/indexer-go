@@ -129,16 +129,22 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 		return nil, rpcErr
 	}
 
-	// Get current block height for the filter's starting point
-	latestHeight, err := h.storage.GetLatestHeight(ctx)
-	if err != nil && err != port.ErrNotFound {
-		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
-	}
-
 	// Check if decoding is requested
 	decode := false
 	if filterParam.Decode != nil {
 		decode = *filterParam.Decode
+	}
+
+	return h.installLogFilter(ctx, filter, decode)
+}
+
+// installLogFilter creates a log filter whose changes begin after the latest
+// indexed block, and returns its id.
+func (h *Handler) installLogFilter(ctx context.Context, filter *port.LogFilter, decode bool) (interface{}, *Error) {
+	// Get current block height for the filter's starting point
+	latestHeight, err := h.storage.GetLatestHeight(ctx)
+	if err != nil && err != port.ErrNotFound {
+		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
 	// Create filter
@@ -241,12 +247,14 @@ func (h *Handler) ethGetFilterChanges(ctx context.Context, params json.RawMessag
 		return nil, NewError(InvalidParams, "missing filter ID", nil)
 	}
 
-	filterID := p[0]
+	return h.filterChanges(ctx, p[0], p[0])
+}
 
-	// Get filter
+// filterChanges polls a filter; shown is how an error names its id.
+func (h *Handler) filterChanges(ctx context.Context, filterID, shown string) (interface{}, *Error) {
 	filter, exists := h.filterManager.GetFilter(filterID)
 	if !exists {
-		return nil, NewError(FilterNotFound, fmt.Sprintf("filter %s not found", filterID), nil)
+		return nil, errFilterNotFound(shown)
 	}
 
 	switch filter.Type {
@@ -257,19 +265,19 @@ func (h *Handler) ethGetFilterChanges(ctx context.Context, params json.RawMessag
 			return nil, InternalFailure(ctx, h.logger, "failed to get logs", err, zap.String("filterID", filterID))
 		}
 
+		// Convert logs to JSON format with decode setting from filter
+		result, rpcErr := h.encodeLogs(ctx, logs, filter.Decode)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+
 		// Record the block the poll read up to
 		h.filterManager.SetPollPoint(filterID, currentHeight, currentHash)
-
-		// Convert logs to JSON format with decode setting from filter
-		result := make([]interface{}, len(logs))
-		for i, log := range logs {
-			result[i] = h.logToJSONWithDecode(log, filter.Decode)
-		}
 
 		h.logger.Debug("got filter changes",
 			zap.String("filterID", filterID),
 			zap.String("type", "log"),
-			zap.Int("count", len(result)),
+			zap.Int("count", len(logs)),
 			zap.Bool("decode", filter.Decode),
 		)
 
@@ -337,37 +345,53 @@ func (h *Handler) ethGetFilterLogs(ctx context.Context, params json.RawMessage) 
 		return nil, NewError(InvalidParams, "missing filter ID", nil)
 	}
 
-	filterID := p[0]
+	return h.filterLogs(ctx, p[0], p[0])
+}
 
-	// Get filter
+// filterLogs returns every log a log filter matches; shown is how an error
+// names its id.
+func (h *Handler) filterLogs(ctx context.Context, filterID, shown string) (interface{}, *Error) {
 	filter, exists := h.filterManager.GetFilter(filterID)
 	if !exists {
-		return nil, NewError(FilterNotFound, fmt.Sprintf("filter %s not found", filterID), nil)
+		return nil, errFilterNotFound(shown)
 	}
 
 	if filter.Type != LogFilterType {
-		return nil, NewError(InvalidParams, "filter is not a log filter", nil)
+		const notLogs = "filter is not a log filter"
+		if callProtocol(ctx) == ProtocolV2 {
+			return nil, invalidParams(notLogs)
+		}
+		return nil, NewError(InvalidParams, notLogs, nil)
 	}
 
 	// Get all logs matching the filter (not just changes)
-	logs, rpcErr := h.getLogsBounded(ctx, filter.LogFilter)
+	read := h.getLogsBounded
+	if callProtocol(ctx) == ProtocolV2 {
+		read = h.logsInRange
+	}
+	logs, rpcErr := read(ctx, filter.LogFilter)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
 
 	// Convert logs to JSON format with decode setting from filter
-	result := make([]interface{}, len(logs))
-	for i, log := range logs {
-		result[i] = h.logToJSONWithDecode(log, filter.Decode)
+	result, rpcErr := h.encodeLogs(ctx, logs, filter.Decode)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
 
 	h.logger.Debug("got filter logs",
 		zap.String("filterID", filterID),
-		zap.Int("count", len(result)),
+		zap.Int("count", len(logs)),
 		zap.Bool("decode", filter.Decode),
 	)
 
 	return result, nil
+}
+
+// errFilterNotFound names the id the caller sent.
+func errFilterNotFound(filterID string) *Error {
+	return NewError(FilterNotFound, fmt.Sprintf("filter %s not found", filterID), nil)
 }
 
 // advanceFilter records that a log or block filter has seen the canonical
@@ -412,7 +436,7 @@ func filterSpecs() []Spec {
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: logFilterFields()}},
 			ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethNewFilter},
 		{Name: "eth_newBlockFilter", Summary: "Creates a filter of new blocks.",
-			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).ethNewBlockFilter},
+			ParamStructure: ParamsNone, Access: AccessRead, Protocols: Protocols(), builtin: (*Handler).ethNewBlockFilter},
 		{Name: "eth_newPendingTransactionFilter", Summary: "Creates a filter of pending transactions.",
 			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).ethNewPendingTransactionFilter},
 		{Name: "eth_uninstallFilter", Summary: "Removes a filter.",

@@ -42,8 +42,8 @@ func nothing(context.Context, MethodDeps, json.RawMessage) (interface{}, *Error)
 
 var bothProtocols = []Protocol{ProtocolV1, ProtocolV2}
 
-// registerVersionMethods adds the methods the version 2 tests call. No built-in
-// method but rpc.discover is on version 2.
+// registerVersionMethods adds the methods the version 2 tests call. The methods
+// have names of their own, beside the built-in ones of version 2.
 func registerVersionMethods(t *testing.T) {
 	t.Helper()
 	restoreRegistry(t)
@@ -101,19 +101,19 @@ func TestSpecProtocols(t *testing.T) {
 	assert.Panics(t, func() { RegisterSpec(named("test_split", ProtocolV2)) })
 	assert.Panics(t, func() { RegisterSpec(named("test_plain", bothProtocols...)) })
 	// A built-in version 1 name is free on version 2.
-	RegisterSpec(named("eth_getLogs", ProtocolV2))
+	RegisterSpec(named("getLatestHeight", ProtocolV2))
 
 	s := versionServer(t)
 	assert.Contains(t, s.MethodNames(), "test_plain")
 	served := s.V2().MethodNames()
-	assert.Subset(t, served, []string{"eth_getLogs", "rpc.discover", "test_split"})
+	assert.Subset(t, served, []string{"getLatestHeight", "rpc.discover", "test_split"})
 	assert.NotContains(t, served, "test_plain", "a registration that names no protocol is version 1 only")
 	assert.NotContains(t, served, "getBlock", "a built-in version 1 method stays on version 1")
 }
 
 func TestV2DoesNotServeV1Names(t *testing.T) {
 	s := versionServer(t)
-	for _, method := range []string{"getLatestHeight", "eth_getLogs", "notification_getSettings", "setContractABI", "nope"} {
+	for _, method := range []string{"getLatestHeight", "getBlock", "notification_getSettings", "setContractABI", "nope"} {
 		w := serve(s.V2(), context.Background(), rpcCall(method, ""))
 		assert.JSONEq(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"method '%s' not found"}}`, method),
 			w.Body.String(), method)

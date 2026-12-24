@@ -48,6 +48,15 @@ type methodSet struct {
 // protocolKey is the context key of the protocol of the call being served.
 type protocolKey struct{}
 
+// callProtocol returns the protocol of the call being served; a call made
+// outside the dispatcher is version 1.
+func callProtocol(ctx context.Context) Protocol {
+	if p, _ := ctx.Value(protocolKey{}).(Protocol); p == ProtocolV2 {
+		return ProtocolV2
+	}
+	return ProtocolV1
+}
+
 // methods returns what protocol p serves; any value but ProtocolV2 is
 // version 1.
 func (h *Handler) methods(p Protocol) *methodSet {

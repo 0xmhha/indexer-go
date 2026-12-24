@@ -95,6 +95,7 @@
 - [x] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다. (패키지 `pkg/core/model/jsonv2`와 시험만 만들었다. `internal/notifications`와 `pkg/api/jsonrpc`는 아직 쓰지 않는다. `progress-7a.md`)
 - [x] 핵심 메서드: `idx_getLatestHeight`, `idx_getBlock`, `idx_getTransaction`, `idx_getReceipt`, `idx_listTransactions`(`after`, `nextCursor`). (v2에만 있다. v1과 동치 테스트는 `pkg/app/rpc_idx_test.go`다. `progress-7c.md`)
 - [x] `rpc_modules`. (`progress-7b.md`)
+- [x] `eth_getLogs`와 필터 메서드 6개를 v2에 올리고 배치 응답 크기를 32 MiB로 제한한다(`progress-7d.md`).
 - [x] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다. (`progress-7b.md`)
 - [ ] 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).
 - [x] `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`.
