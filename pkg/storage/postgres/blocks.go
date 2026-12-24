@@ -7,6 +7,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -63,8 +64,9 @@ func writeBlockTransactions(ctx context.Context, q querier, b *model.Block, immu
 	if len(b.Transactions) == 0 {
 		return nil
 	}
-	var hashes, froms, tos, datas [][]byte
-	var indexes []int32
+	var hashes, froms, tos, datas, selectors [][]byte
+	var indexes, kinds []int32
+	var values []pgtype.Numeric
 	for i, tx := range b.Transactions {
 		data, err := model.EncodeTransaction(tx)
 		if err != nil {
@@ -74,6 +76,10 @@ func writeBlockTransactions(ctx context.Context, q querier, b *model.Block, immu
 		if tx.To != nil {
 			to = tx.To.Bytes()
 		}
+		kind, value, selector := transactionFilterColumns(tx)
+		kinds = append(kinds, kind)
+		values = append(values, value)
+		selectors = append(selectors, selector)
 		hashes = append(hashes, tx.Hash.Bytes())
 		froms = append(froms, tx.From.Bytes())
 		tos = append(tos, to)
@@ -86,10 +92,10 @@ func writeBlockTransactions(ctx context.Context, q querier, b *model.Block, immu
 	}
 	var written, added int64
 	err := q.QueryRow(ctx, `WITH written AS(
- INSERT INTO transactions(hash,block_number,tx_index,block_hash,from_addr,to_addr,data)
- SELECT h,$2,i,$3,f,t,d FROM unnest($1::bytea[],$4::integer[],$5::bytea[],$6::bytea[],$7::bytea[]) AS x(h,i,f,t,d)
- ON CONFLICT(hash) DO UPDATE SET block_number=EXCLUDED.block_number,tx_index=EXCLUDED.tx_index,block_hash=EXCLUDED.block_hash,from_addr=EXCLUDED.from_addr,to_addr=EXCLUDED.to_addr,data=EXCLUDED.data`+guard+`
- RETURNING xmax=0 AS inserted) SELECT count(*),count(*) FILTER(WHERE inserted) FROM written`, hashes, i64(b.Number), b.Hash.Bytes(), indexes, froms, tos, datas).Scan(&written, &added)
+ INSERT INTO transactions(hash,block_number,tx_index,block_hash,from_addr,to_addr,data,tx_type,value,method_selector)
+ SELECT h,$2,i,$3,f,t,d,k,v,s FROM unnest($1::bytea[],$4::integer[],$5::bytea[],$6::bytea[],$7::bytea[],$8::integer[],$9::numeric[],$10::bytea[]) AS x(h,i,f,t,d,k,v,s)
+ ON CONFLICT(hash) DO UPDATE SET block_number=EXCLUDED.block_number,tx_index=EXCLUDED.tx_index,block_hash=EXCLUDED.block_hash,from_addr=EXCLUDED.from_addr,to_addr=EXCLUDED.to_addr,data=EXCLUDED.data,tx_type=EXCLUDED.tx_type,value=EXCLUDED.value,method_selector=EXCLUDED.method_selector`+guard+`
+ RETURNING xmax=0 AS inserted) SELECT count(*),count(*) FILTER(WHERE inserted) FROM written`, hashes, i64(b.Number), b.Hash.Bytes(), indexes, froms, tos, datas, kinds, values, selectors).Scan(&written, &added)
 	if err != nil {
 		return fmt.Errorf("store transactions of block %d: %w", b.Number, err)
 	}

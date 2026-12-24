@@ -757,6 +757,37 @@ SQL 값은 `$1`, `$2` 등의 placeholder와 별도 인자로 전달한다. 검�
 
 schema/table 식별자는 값 placeholder로 바인딩할 수 없으므로 schema 허용 규칙과 `pgx.Identifier.Sanitize`를 적용한다. 정렬식·방향·연산자는 코드에 정의된 항목만 사용한다. 재색인도 catalog에서 얻은 이름을 schema와 함께 식별자로 처리한다. 여러 명령이 있는 SQL은 배포물에 포함된 migration처럼 신뢰된 정적 코드에만 사용한다. 새 원천 DB도 같은 규칙을 따른다. [OWASP SQL 인젝션 방어](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)
 
+### 필터 컬럼 (migration 26)
+
+목록 필터가 비교하는 값을 `data` 옆의 컬럼에도 저장한다. `transactions`의 `tx_type`, `value`, `method_selector`와 `receipts`의 `gas_used`다. `method_selector`는 입력의 앞 4바이트이고 입력이 그보다 짧으면 NULL이다.
+
+- 새로 쓰는 행은 모두 채운다. 표를 다시 쓰지 않고 인덱스를 만들지 않는다. 조회는 아직 이 컬럼을 읽지 않는다.
+- 이 migration 전에 저장한 행은 NULL이다. 그런 행이 있는 DB에는 `meta`의 `filter_columns_pending`에 그 행들의 가장 높은 블록 높이가 남는다. 항목이 없으면 모든 행이 채워져 있다.
+- 올리기 전에 이 DB에 쓰는 이전 빌드의 색인 프로세스를 멈춘다. migration 뒤에도 이전 빌드가 쓰면 그 행은 NULL인데 위 항목으로 알 수 없다. 조회만 하는 API 프로세스도 멈추는 것이 좋다. migration은 표의 잠금을 얻을 때까지 진행 중인 조회를 기다린다.
+
+#### 이전 빌드로 되돌리기
+
+이전 빌드는 migration 26이 적용된 schema를 거부한다. 되돌리려면 이 DB를 쓰는 프로세스(색인, API)를 모두 멈추고 아래 SQL을 실행한다. `<schema>`는 `database.postgres.schema` 값이다(비웠으면 `public`, multi-chain은 체인마다 실행한다). 지워지는 컬럼 값은 `data`에서 다시 만들 수 있는 값이다. view를 다시 만들면 실행한 역할이 view의 소유자가 된다. 그래서 schema를 소유한 역할, 곧 `database.postgres.dsn`의 역할로 실행한다. view에 따로 준 권한은 다시 줘야 한다. 이후의 migration이 있는 빌드를 썼다면 그 migration을 먼저 되돌려야 한다.
+
+<!-- filter-columns-down -->
+```sql
+-- 먼저: SET search_path TO <schema>;
+BEGIN;
+DROP VIEW exec_visible_transactions;
+DROP VIEW exec_visible_receipts;
+ALTER TABLE transactions DROP COLUMN tx_type, DROP COLUMN value, DROP COLUMN method_selector;
+ALTER TABLE receipts DROP COLUMN gas_used;
+CREATE VIEW exec_visible_transactions AS
+ SELECT t.* FROM transactions t WHERE t.block_number <= COALESCE(
+  (SELECT visible_height FROM exec_control WHERE id),9223372036854775807);
+CREATE VIEW exec_visible_receipts AS
+ SELECT r.* FROM receipts r WHERE r.block_number <= COALESCE(
+  (SELECT visible_height FROM exec_control WHERE id),9223372036854775807);
+DELETE FROM meta WHERE name = 'filter_columns_pending';
+DELETE FROM schema_migrations WHERE version = 26;
+COMMIT;
+```
+
 ## Environment Variables
 
 Docker/Kubernetes 배포 시 환경변수를 사용할 수 있습니다:

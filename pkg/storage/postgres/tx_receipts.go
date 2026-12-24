@@ -29,11 +29,12 @@ func (s *TxReceiptLogRepo) SetReceipt(ctx context.Context, r *model.Receipt) err
 	if err := s.write(); err != nil {
 		return err
 	}
-	err = s.execLater(ctx, `INSERT INTO receipts (tx_hash, block_number, tx_index, block_hash, status, contract_address, data)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	err = s.execLater(ctx, `INSERT INTO receipts (tx_hash, block_number, tx_index, block_hash, status, contract_address, data, gas_used)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (tx_hash) DO UPDATE SET block_number = EXCLUDED.block_number, tx_index = EXCLUDED.tx_index,
-			block_hash = EXCLUDED.block_hash, status = EXCLUDED.status, contract_address = EXCLUDED.contract_address, data = EXCLUDED.data`,
-		r.TxHash.Bytes(), i64(r.BlockNumber), int64(r.TxIndex), r.BlockHash.Bytes(), i64(r.Status), contract, data)
+			block_hash = EXCLUDED.block_hash, status = EXCLUDED.status, contract_address = EXCLUDED.contract_address, data = EXCLUDED.data,
+			gas_used = EXCLUDED.gas_used`,
+		r.TxHash.Bytes(), i64(r.BlockNumber), int64(r.TxIndex), r.BlockHash.Bytes(), i64(r.Status), contract, data, receiptGasUsed(r))
 	if err != nil {
 		return fmt.Errorf("store receipt %s: %w", r.TxHash.Hex(), err)
 	}

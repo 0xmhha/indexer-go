@@ -91,7 +91,7 @@
 | 표 | 컬럼 | 쓰는 필터 |
 | --- | --- | --- |
 | `transactions` | `tx_type integer` | GraphQL `transactions`의 `type`, 수수료 위임 여부 |
-| `transactions` | `value numeric(78,0)` | 최소, 최대 금액 |
+| `transactions` | `value numeric` | 최소, 최대 금액 |
 | `transactions` | `method_selector bytea` | 메서드. 입력이 4바이트보다 짧으면 NULL |
 | `receipts` | `gas_used numeric(20,0)` | 최소, 최대 가스 |
 
