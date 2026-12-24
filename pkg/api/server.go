@@ -297,6 +297,13 @@ func (s *Server) setupMiddleware() {
 		s.router.Use(apimiddleware.APIKeyIdentifyScoped(s.config.APIKeys, scopes, s.logger))
 		s.logger.Info("API keys configured for protected operations", zap.Int("configured_keys", len(s.config.APIKeys)))
 	}
+
+	// The stream paths still take a key in the query; the next release will
+	// not, so the label of such a key is told once. It runs after the API
+	// key middleware, which names the label.
+	if s.tickets != nil {
+		s.router.Use(apimiddleware.WarnQueryKey(s.isStreamUpgrade, TicketPath, s.logger))
+	}
 }
 
 // setupRoutes configures the API routes

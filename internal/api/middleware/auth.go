@@ -17,6 +17,9 @@ const (
 	// APIKeyHeader is the header used to pass the API key.
 	APIKeyHeader = "X-API-Key"
 
+	// apiKeyQueryParam is the query parameter a key may be sent in.
+	apiKeyQueryParam = "api_key"
+
 	// apiKeyContextKey stores the authenticated API key in request context.
 	apiKeyContextKey contextKey = "api_key"
 )
@@ -101,7 +104,7 @@ func requestAPIKey(r *http.Request) string {
 	if key := r.Header.Get(APIKeyHeader); key != "" {
 		return key
 	}
-	if key := r.URL.Query().Get("api_key"); key != "" {
+	if key := r.URL.Query().Get(apiKeyQueryParam); key != "" {
 		return key
 	}
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
