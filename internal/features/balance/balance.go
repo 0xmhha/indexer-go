@@ -98,7 +98,9 @@ type handler struct {
 // base fee go, which value moves are visible). An account seen for the
 // first time starts from the node's balance before the block. If a change
 // would make a balance negative, the indexed balance has diverged from the
-// chain: the account is reset to the node's balance after the block.
+// chain: the account is reset to the node's balance after the block. So is
+// the gas payer of a blob transaction whose receipt carries no blob gas
+// price, since the accounting cannot count that fee.
 //
 // Storage and required node-read errors fail the block, so its transaction
 // rolls back and the live loop retries it. Only allow_pruned_state permits
@@ -153,8 +155,23 @@ func (h *handler) applyDeltas(ctx context.Context, b *feature.Block, merged []ch
 			return fmt.Errorf("update balance of %s by %s (%s, tx %s): %w", d.Address.Hex(), d.Delta, d.Reason, d.TxHash.Hex(), err)
 		}
 	}
+	// Reset after every change of the block, so that each account is read
+	// once and its last record is the node's balance.
+	causes := map[common.Address]resyncCause{}
+	for _, addr := range unpricedBlobPayers(b) {
+		// A missing blob fee leaves a balance too high, so it does not
+		// explain one that would have become negative.
+		if !diverged[addr] {
+			causes[addr] = causeUnpricedBlobGas
+			diverged[addr] = true
+		}
+	}
 	for _, addr := range sortedAddresses(diverged) {
-		if err := h.resync(ctx, addr, n); err != nil {
+		cause, ok := causes[addr]
+		if !ok {
+			cause = causeNegativeBalance
+		}
+		if err := h.resync(ctx, addr, n, cause); err != nil {
 			return err
 		}
 	}
@@ -165,6 +182,35 @@ func (h *handler) applyDeltas(ctx context.Context, b *feature.Block, merged []ch
 		}
 	}
 	return nil
+}
+
+// resyncCause says why an indexed balance no longer follows the chain.
+type resyncCause string
+
+const (
+	// causeNegativeBalance: a change would have made the balance negative.
+	causeNegativeBalance resyncCause = "negative balance"
+	// causeUnpricedBlobGas: the source gave no blob gas price, so the
+	// block's changes lack the blob fee.
+	causeUnpricedBlobGas resyncCause = "blob gas price unknown"
+)
+
+// unpricedBlobPayers returns the gas payers of the block's blob transactions
+// whose receipt carries no blob gas price. A receipt of another transaction
+// type may report blob gas for a chain's own purpose; it pays no blob fee. Sources that derive
+// receipts from consensus data cannot price blob gas without the chain's blob
+// schedule. Failed transactions pay it too.
+func unpricedBlobPayers(b *feature.Block) []common.Address {
+	var payers []common.Address
+	for i, tx := range b.Model.Transactions {
+		if i >= len(b.Receipts) || b.Receipts[i] == nil {
+			continue
+		}
+		if r := b.Receipts[i]; len(tx.BlobHashes) > 0 && r.BlobGasUsed > 0 && r.BlobGasPrice == nil {
+			payers = append(payers, chains.GasPayer(tx))
+		}
+	}
+	return payers
 }
 
 // sortedAddresses returns the keys of set in order, so resets happen in the
@@ -212,18 +258,24 @@ func mergeDeltas(deltas []chains.BalanceDelta) []chains.BalanceDelta {
 
 // resync resets a diverged account to the node's balance after block n.
 // Missing state aborts the block unless allow_pruned_state is set.
-func (h *handler) resync(ctx context.Context, addr common.Address, n uint64) error {
+func (h *handler) resync(ctx context.Context, addr common.Address, n uint64, cause resyncCause) error {
 	balance, err := h.balanceAt(ctx, addr, new(big.Int).SetUint64(n))
 	if err != nil && (!h.allowPrunedState || unanswered(err)) {
 		return fmt.Errorf("read balance of diverged %s at block %d: %w", addr.Hex(), n, err)
 	}
 	if err != nil {
 		h.logger.Warn("Indexed balance diverged and the node keeps no balance of the block",
-			zap.String("address", addr.Hex()), zap.Uint64("block", n), zap.Error(err))
+			zap.String("address", addr.Hex()), zap.Uint64("block", n), zap.String("cause", string(cause)), zap.Error(err))
 		return nil
 	}
-	h.logger.Warn("Indexed balance diverged from the chain; reset to the node balance",
-		zap.String("address", addr.Hex()), zap.Uint64("block", n), zap.String("balance", balance.String()))
+	// An unpriced blob fee is expected of its source, so it is not a warning
+	// once the balance is right again.
+	log := h.logger.Warn
+	if cause == causeUnpricedBlobGas {
+		log = h.logger.Debug
+	}
+	log("Indexed balance diverged from the chain; reset to the node balance",
+		zap.String("address", addr.Hex()), zap.Uint64("block", n), zap.String("cause", string(cause)), zap.String("balance", balance.String()))
 	if err := h.w.SetBalance(ctx, addr, n, balance); err != nil {
 		return fmt.Errorf("reset balance of %s at block %d: %w", addr.Hex(), n, err)
 	}

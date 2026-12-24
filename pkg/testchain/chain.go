@@ -16,8 +16,13 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/trie"
+	"github.com/holiman/uint256"
 )
+
+// BlobGasPrice is the price of one unit of blob gas on a test chain.
+const BlobGasPrice = 3_000_000_000
 
 // Account is a deterministic key pair used to sign scenario transactions.
 type Account struct {
@@ -44,6 +49,11 @@ type TxSpec struct {
 	GasUsed uint64       // defaults to 21000
 	Logs    []*types.Log // address/topics/data only; positions are filled in
 	Creates bool         // contract creation: receipt carries ContractAddress
+
+	// NoBlobGasPrice leaves the blob gas price out of a blob transaction's
+	// receipt, as a source that cannot derive it does. The sender pays the
+	// blob gas either way.
+	NoBlobGasPrice bool
 
 	// StableNet mode only: native value moves inside the transaction
 	// (internal calls, mints, burns), and whether the sender is an
@@ -271,6 +281,13 @@ func (c *Chain) appendBlock(specs []TxSpec, extra []byte, roots ...common.Hash) 
 			TransactionIndex:  uint(i),
 			Logs:              []*types.Log{},
 		}
+		blobGas := uint64(len(tx.BlobHashes())) * params.BlobTxBlobGasPerBlob
+		if blobGas > 0 {
+			r.BlobGasUsed = blobGas
+			if !s.NoBlobGasPrice {
+				r.BlobGasPrice = big.NewInt(BlobGasPrice)
+			}
+		}
 		if s.Creates {
 			r.ContractAddress = crypto.CreateAddress(s.From.Address, tx.Nonce())
 		}
@@ -305,6 +322,8 @@ func (c *Chain) appendBlock(specs []TxSpec, extra []byte, roots ...common.Hash) 
 		// fee is burned, or distributed in StableNet mode (settleBlock).
 		cost := new(big.Int).Mul(new(big.Int).SetUint64(gasUsed), price)
 		sub(state, s.From.Address, cost)
+		// Blob gas is burned and paid even when the transaction fails.
+		sub(state, s.From.Address, new(big.Int).Mul(new(big.Int).SetUint64(blobGas), big.NewInt(BlobGasPrice)))
 		tip := new(big.Int).Sub(price, baseFee)
 		if tip.Sign() > 0 {
 			add(state, c.coinbase, new(big.Int).Mul(new(big.Int).SetUint64(gasUsed), tip))
@@ -398,6 +417,11 @@ func withNonce(tx types.TxData, nonce uint64, chainID *big.Int) types.TxData {
 		cp := *t
 		cp.Nonce = nonce
 		cp.ChainID = chainID
+		return &cp
+	case *types.BlobTx:
+		cp := *t
+		cp.Nonce = nonce
+		cp.ChainID = uint256.MustFromBig(chainID)
 		return &cp
 	case *types.SetCodeTx:
 		cp := *t

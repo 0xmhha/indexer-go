@@ -69,8 +69,8 @@
 
 ## P3B-E1 blob 요금
 
-- [ ] RED: 가격이 없는 blob receipt에서 잔액이 노드와 다르다. 재현되지 않으면 이 항목을 닫고 이유를 적는다.
-- [ ] 가스를 낸 계정만 `resync`로 맞춘다. 상태가 없을 때 실패, `allow_pruned_state: true`일 때 경고를 테스트한다.
+- [x] RED: 가격이 없는 blob receipt에서 잔액이 노드와 다르다. 재현되지 않으면 이 항목을 닫고 이유를 적는다.
+- [x] 가스를 낸 계정만 `resync`로 맞춘다. 상태가 없을 때 실패, `allow_pruned_state: true`일 때 경고를 테스트한다.
 
 ## 마무리
 
