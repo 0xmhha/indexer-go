@@ -169,6 +169,11 @@ func TestV2RequestObjects(t *testing.T) {
 		{"object id", `{"jsonrpc":"2.0","id":{},"method":"test_nil"}`, http.StatusOK, []string{invalid, `"id":null`}},
 		{"boolean id", `{"jsonrpc":"2.0","id":true,"method":"test_nil"}`, http.StatusOK, []string{invalid, `"id":null`}},
 		{"member in another case", `{"jsonrpc":"2.0","id":3,"Method":"test_nil"}`, http.StatusOK, []string{invalid, `"id":3`}},
+		{"params in another case", `{"jsonrpc":"2.0","id":3,"method":"test_nil","Params":{}}`, http.StatusOK, []string{invalid, `"id":3`}},
+		{"id in another case", `{"jsonrpc":"2.0","Id":3,"method":"test_nil"}`, http.StatusOK, []string{invalid, `"id":null`}},
+		{"params twice", `{"jsonrpc":"2.0","id":3,"method":"test_nil","params":{},"params":null}`, http.StatusOK, []string{invalid, `"id":3`}},
+		{"method twice through an escape", `{"jsonrpc":"2.0","id":3,"method":"test_nil","m\u0065thod":"test_nil"}`, http.StatusOK, []string{invalid}},
+		{"another member", `{"jsonrpc":"2.0","id":3,"method":"test_nil","trace":1,"trace":2}`, http.StatusOK, []string{`"result":null`}},
 		{"no version, no id", `{"method":"test_nil"}`, http.StatusOK, []string{invalid}},
 		{"batch of non objects", `[1,[]]`, http.StatusOK, []string{
 			`[{"jsonrpc":"2.0","error":{"code":-32600,"message":"invalid request"},"id":null},` +
@@ -264,6 +269,19 @@ func TestV2ByNameParams(t *testing.T) {
 		w := serve(s, context.Background(), rpcCall("test_named", `{"Limit":1,"nope":2}`))
 		assert.Contains(t, w.Body.String(), result(`{"Limit":1,"nope":2}`))
 	})
+}
+
+// The offset limit holds on version 2 too, before the handler runs.
+func TestV2ChecksTheOffset(t *testing.T) {
+	restoreRegistry(t)
+	RegisterSpec(Spec{Name: "test_list", Protocols: []Protocol{ProtocolV2}, ParamStructure: ParamsByName,
+		Params: []ParamDescriptor{optional("offset", ParamInteger)}, Handler: echoParams})
+	h := versionServer(t)
+	h.SetMaxOffset(10)
+	w := serve(h.V2(), context.Background(), rpcCall("test_list", `{"offset":11}`))
+	assert.Contains(t, w.Body.String(), offsetTooLargeCode)
+	w = serve(h.V2(), context.Background(), rpcCall("test_list", `{"offset":10}`))
+	assert.Contains(t, w.Body.String(), `"result"`)
 }
 
 func TestV2OpenRPCDocument(t *testing.T) {

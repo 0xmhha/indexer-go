@@ -71,10 +71,18 @@ func (c *Config) checkJSONRPCPath() error {
 	if c.EnableGraphQL {
 		taken[c.GraphQLPath], taken[c.GraphQLPlaygroundPath] = true, true
 	}
+	routed := map[string]bool{}
+	for _, r := range registeredRoutes() {
+		routed[r.key()] = true
+	}
 	for _, suffix := range []string{"", jsonRPCV1Suffix, jsonRPCV2Suffix, jsonRPCV2Suffix + openRPCPath} {
 		path := base + suffix
 		underREST := c.EnableREST && (path == c.restPath() || strings.HasPrefix(path, c.restPath()+"/"))
-		if taken[path] || underREST || strings.HasPrefix(path, chainsPath+"/") {
+		method := http.MethodPost
+		if strings.HasSuffix(suffix, openRPCPath) {
+			method = http.MethodGet
+		}
+		if taken[path] || routed[Route{Method: method, Pattern: path}.key()] || underREST || strings.HasPrefix(path, chainsPath+"/") {
 			return fmt.Errorf("the JSON-RPC path %q collides with another path of the server at %q", c.JSONRPCPath, path)
 		}
 	}

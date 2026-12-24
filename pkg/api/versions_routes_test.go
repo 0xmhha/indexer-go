@@ -134,6 +134,27 @@ func TestJSONRPCPathIsValidated(t *testing.T) {
 	assert.Error(t, served("/rpc", func(c *Config) { c.GraphQLPlaygroundPath = "/rpc/v2/openrpc.json" }))
 	assert.Error(t, served("/rpc", func(c *Config) { c.RESTPath = "/rpc" }))
 	assert.Error(t, served("/rpc", func(c *Config) { c.RESTPath = "/rpc/v1/" }))
+	// So does a registered route, when its method is the same.
+	for _, tt := range []struct {
+		method, pattern string
+		refused         bool
+	}{
+		{http.MethodPost, "/rpc/v2", true},
+		{http.MethodPost, "/rpc/v1", true},
+		{http.MethodGet, "/rpc/v2/openrpc.json", true},
+		{http.MethodGet, "/rpc/v2", false},
+	} {
+		func() {
+			route := Route{Method: tt.method, Pattern: tt.pattern}
+			RegisterRoute(route)
+			defer func() {
+				routeMu.Lock()
+				defer routeMu.Unlock()
+				delete(routes, route.key())
+			}()
+			assert.Equal(t, tt.refused, served("/rpc") != nil, "%s %s", tt.method, tt.pattern)
+		}()
+	}
 	// What is not served takes no path.
 	assert.NoError(t, served("/graphql", func(c *Config) { c.EnableGraphQL = false }))
 	assert.NoError(t, served("/v1/rpc", func(c *Config) { c.EnableREST = false }))

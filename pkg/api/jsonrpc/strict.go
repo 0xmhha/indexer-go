@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"go.uber.org/zap"
@@ -59,20 +60,55 @@ func (s *Server) answerObject(ctx context.Context, value json.RawMessage) (*Resp
 		countCall(s.protocol, "", false)
 		return NewErrorResponse(responseID(id), NewError(InvalidRequest, "invalid request", nil)), true
 	}
-	var members map[string]json.RawMessage
-	if len(value) == 0 || value[0] != '{' || json.Unmarshal(value, &members) != nil {
+	if len(value) == 0 || value[0] != '{' {
 		return invalid(nil)
 	}
+	members, exact := requestMembers(value)
 	id := members["id"]
 	if len(id) > 0 && (id[0] == '{' || id[0] == '[' || id[0] == 't' || id[0] == 'f') {
 		return invalid(nil)
 	}
 	version, versionOK := stringMember(members, "jsonrpc")
 	method, methodOK := stringMember(members, "method")
-	if !versionOK || !methodOK {
+	if !exact || !versionOK || !methodOK {
 		return invalid(id)
 	}
 	return s.answer(ctx, &Request{JSONRPC: version, Method: method, Params: members["params"], ID: id})
+}
+
+// requestMemberNames are the members of a request object.
+var requestMemberNames = []string{"jsonrpc", "id", "method", "params"}
+
+// requestMembers returns the members of a request object by name. It reports
+// false when one is written twice or in another case: ignoring "Params" or
+// "Id" would run another call than the one that was meant. Members with other
+// names are left out.
+func requestMembers(value json.RawMessage) (map[string]json.RawMessage, bool) {
+	members := make(map[string]json.RawMessage, len(requestMemberNames))
+	dec := json.NewDecoder(bytes.NewReader(value))
+	if _, err := dec.Token(); err != nil { // the opening brace
+		return members, false
+	}
+	exact := true
+	for dec.More() {
+		token, err := dec.Token()
+		name, isName := token.(string)
+		var member json.RawMessage
+		if err != nil || !isName || dec.Decode(&member) != nil {
+			return members, false
+		}
+		i := slices.IndexFunc(requestMemberNames, func(n string) bool { return strings.EqualFold(n, name) })
+		if i < 0 {
+			continue
+		}
+		_, repeated := members[name]
+		if repeated || requestMemberNames[i] != name {
+			exact = false
+			continue
+		}
+		members[name] = member
+	}
+	return members, exact
 }
 
 // stringMember returns a member that is a string, or "" when there is none.

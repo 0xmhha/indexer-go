@@ -24,6 +24,7 @@ func ErrorTable() []ErrorInfo {
 		{"Forbidden", Forbidden, "forbidden", "the API key lacks the scope the method needs"},
 		{"RateLimited", RateLimited, "rate limit exceeded", "a batch asked for more than the rate limit allows"},
 		{"SnapshotUnavailable", SnapshotUnavailable, "query snapshot unavailable", "the stored data cannot be read as one consistent view"},
+		{"ExecutionCallsUnavailable", SnapshotUnavailable, "execution_calls_unavailable", "the calls could not be read, or the request ended before they were"},
 		{"ExecutionCallsNotCollected", ExecutionCallsNotCollected, "execution_calls_not_collected", "the calls of the asked range are not collected"},
 		{"ExecutionCallCursorStale", ExecutionCallCursorStale, "execution_call_cursor_stale", "a call cursor no longer matches the stored data"},
 		{"LimitExceeded", LimitExceeded, "limit exceeded", "more blocks, rows or filters than the server allows"},
