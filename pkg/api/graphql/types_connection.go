@@ -37,7 +37,7 @@ func (r *TypeRegistry) initConnectionTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
-				Description: "Depends on the query. blocks: the number of indexed blocks, whatever the number range; " +
+				Description: "Depends on the query. blocks: the latest indexed height plus one, whatever the number range, and 0 for a page past the end; " +
 					"with a timestamp or miner filter, the number of nodes in this page. blocksByTimeRange: the number of nodes in this page.",
 			},
 			"pageInfo": &graphql.Field{

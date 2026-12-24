@@ -120,7 +120,7 @@ query AddressTransactions($address: String!, $after: String) {
 | `epochs` | 기록한 epoch 전체 |
 | `topFeePayers` | 블록 범위의 fee payer 전체 |
 | `internalTransactionsRPC` | 그 거래의 내부 거래 전체 |
-| `blocks` | 번호 범위와 무관하게 색인한 블록 전체. timestamp나 miner 필터를 주면 페이지 개수 |
+| `blocks` | 번호 범위와 무관하게 색인한 최신 높이에 1을 더한 값(0번이 아닌 블록부터 색인했으면 실제 블록 수보다 크다). 끝을 넘은 페이지는 0. timestamp나 miner 필터를 주면 페이지 개수 |
 | `transactions` | `from`, `to`, `type` 필터가 없으면 블록 범위와 무관하게 색인한 거래 전체. 필터를 주면 찾은 일치 항목 수이고, 후보를 다 읽지 않았으면 하한 |
 | `logs` | 블록 범위를 주면 읽은 블록(`scannedThrough` 참고)의 일치 로그 수. 없으면 멈출 때까지 찾은 수(하한) |
 | `blocksByTimeRange`, `transactionsByAddress`, `transactionsByAddressFiltered`, `contractsByCreator`, `balanceHistory` | 페이지 개수 |

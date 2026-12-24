@@ -44,7 +44,7 @@ func TestListFieldDescriptions(t *testing.T) {
 		"TopFeePayersResult":            "Number of unique fee payers in the block range, not only those returned.",
 		"InternalTransactionsRPCResult": "Number of internal transactions of the transaction.",
 
-		"BlockConnection": "Depends on the query. blocks: the number of indexed blocks, whatever the number range; " +
+		"BlockConnection": "Depends on the query. blocks: the latest indexed height plus one, whatever the number range, and 0 for a page past the end; " +
 			"with a timestamp or miner filter, the number of nodes in this page. blocksByTimeRange: the number of nodes in this page.",
 		"ContractCreationConnection": "Depends on the query. contracts: the number of indexed contracts. " +
 			"contractsByCreator: the number of nodes in this page.",

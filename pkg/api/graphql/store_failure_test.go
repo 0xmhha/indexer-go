@@ -86,8 +86,9 @@ func TestRefusedErrorsAreLoggedUpToABound(t *testing.T) {
 	h := &Handler{logger: zap.New(core)}
 	errs := make([]error, maxLoggedErrors+5)
 	for i := range errs {
-		errs[i] = &port.StoreError{Cause: errors.New("placeholder-cause")}
+		errs[i] = &resolverFailure{err: &port.StoreError{Cause: errors.New("placeholder-cause")}, message: "failed to get logs"}
 	}
+	errs[len(errs)-1] = &port.StoreError{Cause: errors.New("placeholder-cause")}
 	result := h.publicErrors(&graphql.Result{Errors: gqlerrors.FormatErrors(errs...)})
 	for _, e := range result.Errors {
 		assert.Equal(t, publicerror.Internal, e.Message)
@@ -96,4 +97,5 @@ func TestRefusedErrorsAreLoggedUpToABound(t *testing.T) {
 	rest := logs.FilterMessage("GraphQL request failed in more fields").All()
 	require.Len(t, rest, 1)
 	assert.EqualValues(t, 5, rest[0].ContextMap()["fields"])
+	assert.Equal(t, []interface{}{"failed to get logs"}, rest[0].ContextMap()["failures"], "each message once")
 }
