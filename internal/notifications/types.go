@@ -43,6 +43,16 @@ const (
 	DeliveryStatusCancelled DeliveryStatus = "cancelled"
 )
 
+// PayloadVersion is the form of a setting's notification payload.
+type PayloadVersion string
+
+const (
+	// PayloadV1 (the default) has the event's JSON as payload.data.
+	PayloadV1 PayloadVersion = "v1"
+	// PayloadV2 has the version 2 JSON of pkg/core/model/jsonv2 (body.go).
+	PayloadV2 PayloadVersion = "v2"
+)
+
 // NotificationSetting represents a user's notification configuration.
 type NotificationSetting struct {
 	ID   string           `json:"id"`
@@ -69,6 +79,8 @@ type NotificationSetting struct {
 	// notification's payload.result (expression.go). Both are optional.
 	Condition string `json:"condition,omitempty"`
 	Payload   string `json:"payload,omitempty"`
+	// PayloadVersion is v1 when empty.
+	PayloadVersion PayloadVersion `json:"payload_version,omitempty"`
 }
 
 // NotifyFilter defines conditions for triggering notifications.
@@ -131,6 +143,8 @@ type EventPayload struct {
 	Decoded map[string]string `json:"decoded,omitempty"`
 	// Result is the value of the setting's payload expression.
 	Result json.RawMessage `json:"result,omitempty"`
+	// PayloadVersion is v2 on a version 2 payload and left out of version 1.
+	PayloadVersion PayloadVersion `json:"payload_version,omitempty"`
 }
 
 // BlockEventData contains block-specific event data.

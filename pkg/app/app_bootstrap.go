@@ -355,6 +355,10 @@ func (a *App) initNotificationService() error {
 	// Create notification service
 	service := notifications.NewService(notifConfig, notifStorage, a.eventBus, a.logger)
 
+	// Version 2 payloads read transactions, receipts and blocks. Multichain
+	// chains are Apps of their own and each gets its own store here.
+	service.SetBodyReader(a.storage)
+
 	// Register handlers
 	if notifConfig.Webhook.Enabled {
 		service.RegisterHandler(notifications.NewWebhookHandler(&notifConfig.Webhook, a.logger))

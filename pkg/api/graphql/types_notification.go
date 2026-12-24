@@ -161,6 +161,10 @@ func (r *TypeRegistry) initNotificationTypes() {
 				Type:        graphql.String,
 				Description: "durable or fast",
 			},
+			"payloadVersion": &graphql.Field{
+				Type:        graphql.String,
+				Description: "Form of the notification payload: v1 or v2",
+			},
 			"channels": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(notificationTypeEnumType))),
 				Description: "Every channel the notifications go to: type first, then the further channels",
@@ -473,6 +477,10 @@ var createNotificationSettingInputType = sharedInput(graphql.InputObjectConfig{
 			Type:        graphql.String,
 			Description: "When notifications are created: durable (default, after the block is stored; none missed or repeated) or fast (before it is stored; sooner, at least once)",
 		},
+		"payloadVersion": &graphql.InputObjectFieldConfig{
+			Type:        graphql.String,
+			Description: "Form of the notification payload: v1 (default; payload.data is the event's JSON) or v2 (payload.data has the chain's transaction, receipt, log or block in the version 2 JSON, and payload.payload_version is v2)",
+		},
 		"filter": &graphql.InputObjectFieldConfig{
 			Type:        notificationFilterInputType,
 			Description: "Optional filter configuration",
@@ -516,6 +524,10 @@ var updateNotificationSettingInputType = sharedInput(graphql.InputObjectConfig{
 		"delivery": &graphql.InputObjectFieldConfig{
 			Type:        graphql.String,
 			Description: "When notifications are created: durable (default, after the block is stored; none missed or repeated) or fast (before it is stored; sooner, at least once)",
+		},
+		"payloadVersion": &graphql.InputObjectFieldConfig{
+			Type:        graphql.String,
+			Description: "Form of the notification payload: v1 (default; payload.data is the event's JSON) or v2 (payload.data has the chain's transaction, receipt, log or block in the version 2 JSON, and payload.payload_version is v2)",
 		},
 		"filter": &graphql.InputObjectFieldConfig{
 			Type:        notificationFilterInputType,

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common/hexutil"
+
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/publicerror"
@@ -226,6 +228,11 @@ func (h *SlackHandler) buildAttachments(notification *Notification) []SlackAttac
 
 // addEventSpecificFields adds event-specific fields to the Slack message.
 func (h *SlackHandler) addEventSpecificFields(fields *[]SlackField, notification *Notification) {
+	if notification.Payload.PayloadVersion == PayloadV2 {
+		addVersion2Fields(fields, notification)
+		return
+	}
+
 	// Parse the event data
 	var data map[string]interface{}
 	if err := json.Unmarshal(notification.Payload.Data, &data); err != nil {
@@ -264,6 +271,41 @@ func (h *SlackHandler) addEventSpecificFields(fields *[]SlackField, notification
 			})
 		}
 	}
+}
+
+// addVersion2Fields adds the event details of a version 2 payload. A body
+// that is null or of another shape (a test notification) adds nothing.
+func addVersion2Fields(fields *[]SlackField, notification *Notification) {
+	var data struct {
+		Address     string `json:"address"` // a log
+		Transaction *struct {
+			From  string       `json:"from"`
+			To    string       `json:"to"`
+			Value *hexutil.Big `json:"value"`
+		} `json:"transaction"`
+		Receipt *struct {
+			ContractAddress string `json:"contractAddress"`
+		} `json:"receipt"`
+	}
+	if err := json.Unmarshal(notification.Payload.Data, &data); err != nil {
+		return
+	}
+	add := func(title, value, format string, short bool) {
+		if value != "" {
+			*fields = append(*fields, SlackField{Title: title, Value: fmt.Sprintf(format, value), Short: short})
+		}
+	}
+	if tx := data.Transaction; tx != nil {
+		add("From", tx.From, "`%s`", true)
+		add("To", tx.To, "`%s`", true)
+		if tx.Value != nil && tx.Value.ToInt().Sign() != 0 {
+			add("Value", tx.Value.ToInt().String(), "%s", true)
+		}
+	}
+	if notification.EventType == EventTypeContractCreation && data.Receipt != nil {
+		add("Contract", data.Receipt.ContractAddress, "`%s`", false)
+	}
+	add("Contract", data.Address, "`%s`", false)
 }
 
 // SlackMessage represents a Slack incoming webhook message.

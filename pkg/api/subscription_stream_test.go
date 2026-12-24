@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/core/types"
 	gws "github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
@@ -17,6 +18,8 @@ import (
 
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/notifications"
+	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/storage"
 )
 
 // TestSubscriptionStreamStopsWithTheServer: a stream connection counts
@@ -155,4 +158,44 @@ func TestStreamKeepsConnectionForPings(t *testing.T) {
 		t.Fatal("no pong")
 	}
 	require.Equal(t, 1, streams.Connected("alice"))
+}
+
+// TestStreamReaderPassesTheByteBound: a connection that reads is not ended
+// however much it was sent in all.
+func TestStreamReaderPassesTheByteBound(t *testing.T) {
+	const sent, size = 12, 1 << 20 // twice that in hex: over the 16 MiB a connection may be behind
+	store, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
+	require.NoError(t, err)
+	defer func() { _ = store.Close() }()
+	bus := events.NewEventBus(sent, sent)
+	go bus.Run()
+	defer bus.Stop()
+	config := notifications.DefaultConfig()
+	config.Enabled = true
+	service := notifications.NewService(config, notifications.NewPebbleStorage(store), bus, zap.NewNop())
+	require.NoError(t, service.Start(t.Context()))
+	defer func() { require.NoError(t, service.Stop(context.Background())) }()
+	_, err = notifications.ForCaller(service, "alice").CreateSetting(t.Context(), &notifications.NotificationSetting{
+		Name: "logs", Type: notifications.NotificationTypeStream, Enabled: true,
+		EventTypes: []notifications.EventType{notifications.EventTypeLog},
+	})
+	require.NoError(t, err)
+
+	h := newSubscriptionStreams(service.Streams(), func(*http.Request) bool { return true }, zap.NewNop())
+	web := httptest.NewServer(apiKeyLabel("alice", h))
+	defer web.Close()
+	defer h.close()
+	conn, _, err := gws.DefaultDialer.Dial("ws"+strings.TrimPrefix(web.URL, "http"), nil)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	require.Eventually(t, func() bool { return service.Streams().Connected("alice") == 1 }, 5*time.Second, 5*time.Millisecond)
+	total := 0
+	for i := range sent {
+		require.True(t, bus.Publish(events.NewLogEvent(&types.Log{Data: make([]byte, size), BlockNumber: uint64(i)})))
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(10*time.Second)))
+		_, data, err := conn.ReadMessage()
+		require.NoError(t, err, "message %d", i)
+		total += len(data)
+	}
+	require.Greater(t, total, 16<<20)
 }
