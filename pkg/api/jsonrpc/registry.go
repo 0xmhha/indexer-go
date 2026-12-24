@@ -106,6 +106,7 @@ func RegisterMutationMethod(name string, fn MethodFunc) {
 func builtinSpecs() []Spec {
 	return slices.Concat(
 		coreSpecs(),
+		idxSpecs(),
 		executionSpecs(),
 		executionCallSpecs(),
 		historicalSpecs(),
