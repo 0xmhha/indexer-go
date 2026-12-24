@@ -39,9 +39,7 @@ func (s *Server) handleStrict(w http.ResponseWriter, r *http.Request, body []byt
 			s.writeErrorResponse(w, nil, NewError(ParseError, "parse error", err.Error()))
 			return
 		}
-		s.runBatch(w, r, len(batch), func(ctx context.Context, i int) (*Response, bool) {
-			return s.answerObject(ctx, batch[i])
-		})
+		s.runBatch(w, r, len(batch), func(i int) (*Request, *Response) { return s.parseObject(batch[i]) })
 		return
 	}
 	resp, answered := s.answerObject(r.Context(), value)
@@ -53,12 +51,22 @@ func (s *Server) handleStrict(w http.ResponseWriter, r *http.Request, body []byt
 }
 
 // answerObject runs the request that value, a JSON value without space around
-// it, holds. An id that is no string, number or null is not readable and is
-// answered as null.
+// it, holds.
 func (s *Server) answerObject(ctx context.Context, value json.RawMessage) (*Response, bool) {
-	invalid := func(id json.RawMessage) (*Response, bool) {
+	req, invalid := s.parseObject(value)
+	if invalid != nil {
+		return invalid, true
+	}
+	return s.answer(ctx, req)
+}
+
+// parseObject returns the request that value holds, or the answer when it
+// holds none. An id that is no string, number or null is not readable and is
+// answered as null.
+func (s *Server) parseObject(value json.RawMessage) (*Request, *Response) {
+	invalid := func(id json.RawMessage) (*Request, *Response) {
 		countCall(s.protocol, "", false)
-		return NewErrorResponse(responseID(id), NewError(InvalidRequest, "invalid request", nil)), true
+		return nil, NewErrorResponse(responseID(id), NewError(InvalidRequest, "invalid request", nil))
 	}
 	if len(value) == 0 || value[0] != '{' {
 		return invalid(nil)
@@ -73,7 +81,7 @@ func (s *Server) answerObject(ctx context.Context, value json.RawMessage) (*Resp
 	if !exact || !versionOK || !methodOK {
 		return invalid(id)
 	}
-	return s.answer(ctx, &Request{JSONRPC: version, Method: method, Params: members["params"], ID: id})
+	return &Request{JSONRPC: version, Method: method, Params: members["params"], ID: id}, nil
 }
 
 // requestMemberNames are the members of a request object.

@@ -120,7 +120,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 75)
+	require.Len(t, specs, 81)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -422,6 +422,11 @@ func TestBuiltinDispatchTable(t *testing.T) {
 
 	got := map[string]row{}
 	for _, spec := range builtinSpecs() {
+		// The version 2 descriptions of a version 1 name are in
+		// TestV2LogDispatchTable.
+		if !slices.Contains(spec.protocols(), ProtocolV1) && strings.HasPrefix(spec.Name, "eth_") {
+			continue
+		}
 		name := runtime.FuncForPC(reflect.ValueOf(spec.builtin).Pointer()).Name()
 		handler := name[strings.LastIndex(name, ".")+1:]
 		if handler == spec.Name {

@@ -160,14 +160,19 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 		return
 	}
 
-	s.runBatch(w, r, len(batch), func(ctx context.Context, i int) (*Response, bool) {
-		return s.answer(ctx, &batch[i])
-	})
+	s.runBatch(w, r, len(batch), func(i int) (*Request, *Response) { return &batch[i], nil })
 }
 
-// runBatch answers a batch of n requests; answer runs the i-th one.
-func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int,
-	answer func(context.Context, int) (*Response, bool)) {
+// maxBatchResponseBytes bounds the encoded answers of one batch, so that a
+// hundred large results are not held at once. A single call is not bounded.
+const maxBatchResponseBytes = 32 << 20
+
+// batchElement returns the i-th request of a batch, or the answer of an
+// element that is no request object.
+type batchElement func(i int) (*Request, *Response)
+
+// runBatch answers a batch of n requests.
+func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int, element batchElement) {
 	// Empty batch is invalid
 	if n == 0 {
 		s.writeErrorResponse(w, nil, NewError(InvalidRequest, "empty batch", nil))
@@ -194,29 +199,104 @@ func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int,
 		return
 	}
 
-	responses := make(BatchResponse, 0, n)
+	// Every answer is encoded once, as soon as its method returns, and only
+	// the bytes are kept.
+	answers := make([][]byte, 0, n)
+	size := 0
+	full := false
 
 	for i := range n {
 		if ctx.Err() != nil {
 			// The client left: stop working and write nothing.
 			return
 		}
-		if resp, answered := answer(ctx, i); answered {
-			responses = append(responses, *resp)
+		req, invalid := element(i)
+		if full {
+			if resp, answered := s.refuseTooLarge(req, invalid); answered {
+				answers = append(answers, s.encodeElement(resp))
+			}
+			continue
 		}
+		resp, answered := invalid, true
+		if invalid == nil {
+			resp, answered = s.answer(ctx, req)
+		}
+		if !answered {
+			continue
+		}
+		encoded := s.encodeElement(resp)
+		size += len(encoded)
+		if size > maxBatchResponseBytes {
+			s.logger.Warn("batch response too large",
+				zap.Int("batch_size", n),
+				zap.Int("max_batch_response_bytes", maxBatchResponseBytes))
+			full = true
+			encoded = s.encodeElement(tooLargeResponse(resp.ID))
+		}
+		answers = append(answers, encoded)
 	}
 
-	if len(responses) == 0 {
+	if len(answers) == 0 {
 		// Only notifications: there is nothing to say, not even "[]".
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	s.writeBatch(w, answers)
+}
 
-	// Write batch response
+// refuseTooLarge answers an element that comes after the bound of a batch's
+// answers was passed; its method does not run. It returns false for a
+// notification that is to be left unanswered.
+func (s *Server) refuseTooLarge(req *Request, invalid *Response) (*Response, bool) {
+	if invalid != nil {
+		return tooLargeResponse(invalid.ID), true
+	}
+	if s.silentNotifications && req.ID == nil && req.JSONRPC == "2.0" && req.Method != "" {
+		return nil, false
+	}
+	// A refused call is counted like any other.
+	_, served := s.handler.methods(s.protocol).registry[req.Method]
+	countCall(s.protocol, req.Method, served)
+	return tooLargeResponse(responseID(req.ID)), true
+}
+
+func tooLargeResponse(id interface{}) *Response {
+	return NewErrorResponse(id, NewError(LimitExceeded, "response too large", nil))
+}
+
+// encodeElement returns the bytes of one answer of a batch. An answer that
+// cannot be encoded fails alone.
+func (s *Server) encodeElement(resp *Response) []byte {
+	encoded, err := json.Marshal(resp)
+	if err == nil {
+		return encoded
+	}
+	s.logger.Error("failed to encode batch response", zap.Error(err))
+	encoded, err = json.Marshal(NewErrorResponse(resp.ID, NewError(InternalError, "failed to encode response", nil)))
+	if err != nil {
+		s.logger.Error("failed to encode batch error response", zap.Error(err))
+		return []byte("null")
+	}
+	return encoded
+}
+
+// writeBatch writes the encoded answers as an array, without putting them
+// into one buffer first.
+func (s *Server) writeBatch(w http.ResponseWriter, answers [][]byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	if err := json.NewEncoder(w).Encode(responses); err != nil {
-		s.logger.Error("failed to encode batch response", zap.Error(err))
+	separator := []byte{'['}
+	for _, answer := range answers {
+		for _, part := range [][]byte{separator, answer} {
+			if _, err := w.Write(part); err != nil {
+				s.logger.Debug("failed to write batch response", zap.Error(err))
+				return
+			}
+		}
+		separator = []byte{','}
+	}
+	if _, err := w.Write([]byte("]\n")); err != nil {
+		s.logger.Debug("failed to write batch response", zap.Error(err))
 	}
 }
 

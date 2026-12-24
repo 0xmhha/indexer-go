@@ -218,7 +218,7 @@ func (h *Handler) rpcModules(ctx context.Context, params json.RawMessage) (inter
 	if rpcErr := noParams(params); rpcErr != nil {
 		return nil, rpcErr
 	}
-	p, _ := ctx.Value(protocolKey{}).(Protocol)
+	p := callProtocol(ctx)
 	modules := map[string]string{}
 	for name := range h.methods(p).registry {
 		end := strings.IndexAny(name, "_.")

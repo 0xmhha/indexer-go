@@ -175,7 +175,7 @@ curl -s http://127.0.0.1:8080/rpc \
 
 경로가 버전을 정한다. 버전 헤더나 `Deprecation` 헤더는 없고 응답에 버전 정보를 더하지 않는다. `/rpc`와 `/rpc/v1`은 같은 요청에 같은 바이트로 답한다. 버전이 달라도 필터, 알림 설정, 속도 제한, 인증은 하나다.
 
-지금 v2에 있는 내장 메서드는 `rpc.discover`와 아래의 "표준 메서드", `idx_*`다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
+v2의 내장 메서드는 `rpc.discover`와 아래의 "표준 메서드", `idx_*`, "v2의 로그와 필터"의 7개다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
 
 v2가 요청을 읽는 방식은 v1과 다르다.
 
@@ -223,6 +223,21 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 - `idx_listTransactions`는 주소가 sender, recipient, fee payer인 트랜잭션을 최신순으로 준다. v1의 `getTransactionsByAddressFiltered`는 오래된 순이고 fee payer만인 트랜잭션은 주지 않는다. `limit`이 범위를 벗어나면 줄이지 않고 `-32602`다. 저장소가 받지 않는 `after`도 `-32602`다.
 - `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했으면 일부만 담은 페이지를 주지 않고 `-32053`으로 답한다.
 
+### v2의 로그와 필터
+
+`eth_getLogs`, `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_uninstallFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`다. 파라미터는 순서로 받는다. v1의 응답과 인자 해석은 바뀌지 않는다.
+
+- 필터는 두 경로가 함께 쓴다. 한쪽에서 만든 id를 다른 쪽에서 조회할 수 있다. 응답 형식은 조회한 경로를 따른다. v2의 로그는 v2 JSON 형식이다(주소와 hex는 소문자, `removed` 포함). `decode`로 만든 필터도 v2에서 조회하면 `decoded`가 없다.
+- 필터 객체의 키는 `address`(주소 또는 주소 배열), `topics`, `fromBlock`, `toBlock`, `blockHash`뿐이다. `eth_newFilter`는 `blockHash`를 받지 않는다. 다른 키(`decode` 포함), 대소문자가 다른 키, 두 번 쓴 키는 `-32602`다. 값이 `null`인 키는 생략한 것과 같다.
+- `fromBlock`, `toBlock`은 `latest`, `earliest`(블록 0), 0x 16진 수량이다. 10진 문자열, JSON 숫자, `pending`, `safe`, `finalized`는 `-32602`다. 생략하면 둘 다 `latest`다. v1 `eth_getLogs`의 `fromBlock` 기본값은 0이다.
+- `toBlock`이 블록 0이면 최신까지가 아니라 블록 0까지다. `eth_getLogs`는 빈 배열을 돌려준다. `eth_newFilter`는 `-32602`로 거절한다.
+- 두 끝을 모두 숫자나 `earliest`로 적었는데 `fromBlock`이 더 크면 `-32000`이다. 한쪽이 `latest`(생략 포함)이면 오류가 아니라 빈 배열이다.
+- 주소, hash, topic은 0x를 붙인 정확한 길이만 받는다. topic 자리의 배열 안에는 `null`을 쓸 수 없다.
+- `eth_getLogs`의 `blockHash`가 색인되지 않은 블록이면 `result: null`이다. v1은 `-32603`("block not found")이다.
+- 블록 필터의 `eth_getFilterChanges`는 소문자 hex hash 배열이다. pending 트랜잭션 필터는 만들 수 있지만 색인기에 pending 트랜잭션의 출처가 없어 조회 결과가 항상 빈 배열이다.
+- 블록, 행, 필터 수, 필터 크기의 상한과 오류 코드는 v1과 같다(아래 "요청 상한과 오류 코드").
+- 필터의 `fromBlock`이 `latest`이면 만들 때의 높이로 고정된다. `toBlock`이 `latest`이면 고정하지 않아서, `eth_getFilterLogs`가 조회할 때의 최신 높이까지 읽는다(v1은 만들 때의 높이로 고정한다). 범위가 10,000블록을 넘으면 `-32060`이다. `eth_getFilterChanges`는 v1처럼 범위와 무관하게 새 블록을 따라간다.
+
 ### 오류 코드 표
 
 모든 버전이 쓰는 코드다. v2의 OpenRPC 문서는 이 표를 `components.errors`에 싣는다. `message`는 대표 문구이며 실제 응답은 더 자세할 수 있다.
@@ -244,7 +259,7 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 | `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았다 |
 | `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
 | `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
-| `-32060` | `LimitExceeded` | 블록, 행, 필터 수가 상한을 넘는다 |
+| `-32060` | `LimitExceeded` | 블록, 행, 필터 수 또는 배치 응답 크기가 상한을 넘는다 |
 
 ### 호출 메트릭
 
@@ -300,13 +315,16 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 | 목록 `offset` | `api.max_offset` 10,000 (GraphQL, JSON-RPC, REST) | GraphQL `OFFSET_TOO_LARGE` (HTTP 200), JSON-RPC `-32602`(`data.code: OFFSET_TOO_LARGE`), REST HTTP 400 |
 | `/api` POST 본문 | 2 MiB | HTTP 413, Etherscan 형식 `status: "0"` |
 | JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |
+| JSON-RPC 배치 응답 크기 (모든 버전) | 항목 응답을 인코딩한 합 32 MiB | 넘긴 항목과 그 뒤 항목은 `-32060` "response too large" |
 | JSON-RPC 배치 속도 | 항목마다 토큰 1개 | HTTP 429, `Retry-After: 1`, `-32005` |
 | `eth_getLogs`, `eth_getFilterLogs` | 10,000블록, 10,000행 | `-32060` |
 | 활성 필터 | 서버 전체 4,096개, 클라이언트 주소마다 64개(`max_filters_per_client`) | `-32060` |
 | 로그 필터 크기 (`eth_newFilter`, `eth_getLogs`) | 토픽 자리 4개, 자리마다 값 1,000개, 주소 1,000개 | `-32602` |
 | 알림 스트림 클라이언트 메시지 | 4 KiB | close 1009 |
 
-`eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
+배치 응답 크기는 항목의 응답을 인코딩한 바이트를 순서대로 더해 본다. 32 MiB를 넘기게 한 항목은 실행은 됐지만 결과를 버리고 오류로 답한다. 그 뒤의 항목은 실행하지 않는다(뒤에 있는 v2 notification도 실행하지 않고 답하지 않는다). 앞의 항목은 그대로 답한다. 각 오류는 자기 `id`를 가지며 합에는 넣지 않는다. 단일 호출에는 이 상한이 없다.
+
+v1의 `eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 
 ### GraphQL 인자 오류
 

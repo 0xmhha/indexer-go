@@ -286,12 +286,14 @@ api:
   # - JSON-RPC 본문 2 MiB, 배치 100개. 배치는 항목마다 rate_limit 토큰을 쓴다(첫 항목은
   #   요청이 이미 썼다). 토큰이 모자라면 아무 항목도 실행하지 않고 HTTP 429, Retry-After: 1,
   #   JSON-RPC 오류 -32005로 답한다. 클라이언트가 끊으면 남은 항목은 실행하지 않는다.
+  # - JSON-RPC 배치의 응답: 인코딩한 합 32 MiB. 넘긴 항목과 그 뒤 항목은 -32060 "response too large"이고
+  #   뒤 항목은 실행하지 않는다. 100개의 큰 결과를 한꺼번에 들고 있지 않기 위해서다. 단일 호출은 예외다.
   # - eth_getLogs, eth_getFilterLogs: 한 번에 최대 10,000블록, 최대 10,000행.
-  #   넘으면 JSON-RPC 오류 -32060(LimitExceeded). toBlock이 0이거나 earliest여도 최신 높이까지로
-  #   계산한다. 그래서 체인이 10,000블록을 넘으면 fromBlock 없이 보낸 요청(0부터 최신까지)은
+  #   넘으면 JSON-RPC 오류 -32060(LimitExceeded). v1에서는 toBlock이 0이거나 earliest여도 최신 높이까지로
+  #   계산한다(v2는 블록 0까지다. API.md "v2의 로그와 필터"). 그래서 체인이 10,000블록을 넘으면 fromBlock 없이 보낸 요청(0부터 최신까지)은
   #   실패하므로 범위를 지정해야 한다. 범위는 호출마다 한 번 정해진다. fromBlock이 toBlock보다
   #   크면 go-ethereum처럼 오류 -32000 "invalid block range params"로 답하고 저장소를 읽지 않는다
-  #   (eth_newFilter도 명시한 역순 범위를 거절한다). 색인된 블록이 없으면 빈 결과다. 제네시스 블록의
+  #   (eth_newFilter도 명시한 역순 범위를 거절한다). v2는 한쪽이 latest이면 오류 대신 빈 결과다. 색인된 블록이 없으면 빈 결과다. 제네시스 블록의
   #   blockHash도 빈 결과다(로그가 없다). eth_getFilterChanges는 이 범위 상한을 받지 않는다.
   # - JSON-RPC 필터(eth_newFilter, eth_newBlockFilter, eth_newPendingTransactionFilter): 서버 전체에서
   #   활성 필터 4,096개, 클라이언트 주소마다 api.jsonrpc.max_filters_per_client개(기본 64). 넘으면 -32060.

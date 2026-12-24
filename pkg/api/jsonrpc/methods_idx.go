@@ -45,9 +45,6 @@ const (
 	idxMaxLimit     = 100
 )
 
-// patternIdxHash is the pattern of the hashes idx_* takes.
-const patternIdxHash = `^0x[0-9a-fA-F]{64}$`
-
 // idxOneSelector is why idx_getBlock refuses none or several selectors.
 const idxOneSelector = "exactly one of number, hash and timestamp"
 
@@ -90,7 +87,7 @@ type idxTransactionPage struct {
 // idxSpecs describes the methods of this file.
 func idxSpecs() []Spec {
 	v2 := []Protocol{ProtocolV2}
-	hash := []ParamDescriptor{patterned(described(required(idxHash, ParamHash), "the hash of the transaction"), patternIdxHash)}
+	hash := []ParamDescriptor{patterned(described(required(idxHash, ParamHash), "the hash of the transaction"), patternHash32)}
 	selector := func(name string, t ParamType, pattern, text string) ParamDescriptor {
 		p := patterned(optional(name, t), pattern)
 		p.Description, p.Nullable = text+"; give exactly one of number, hash and timestamp", true
@@ -109,7 +106,7 @@ func idxSpecs() []Spec {
 		{Name: methodIdxGetBlock, Summary: "Returns a block by number, hash or timestamp, or null when there is none. Give " + idxOneSelector + ".",
 			Params: []ParamDescriptor{
 				selector(idxNumber, ParamString, patternQuantity, "the number of the block, a hex quantity"),
-				selector(idxHash, ParamHash, patternIdxHash, "the hash of the block"),
+				selector(idxHash, ParamHash, patternHash32, "the hash of the block"),
 				selector(idxTimestamp, ParamString, patternQuantity,
 					"a time in seconds, a hex quantity: the first block at or after it, or the latest block when every block is earlier"),
 				full,

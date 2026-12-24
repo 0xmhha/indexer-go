@@ -8,6 +8,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
+	"github.com/0xmhha/indexer-go/pkg/core/model/jsonv2"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
@@ -164,12 +165,7 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	}
 
 	// Convert logs to JSON format
-	result := make([]interface{}, len(logs))
-	for i, log := range logs {
-		result[i] = h.logToJSONWithDecode(log, decode)
-	}
-
-	return result, nil
+	return h.encodeLogs(ctx, logs, decode)
 }
 
 const (
@@ -308,6 +304,27 @@ func (h *Handler) parseBlockNumber(blockParam interface{}) (uint64, error) {
 	default:
 		return 0, inputError{fmt.Errorf("invalid block number type: %T", blockParam)}
 	}
+}
+
+// encodeLogs writes logs in the form of the protocol of the call. The
+// version 2 form has no decoded arguments, whatever decode says.
+func (h *Handler) encodeLogs(ctx context.Context, logs []*model.Log, decode bool) (interface{}, *Error) {
+	if callProtocol(ctx) == ProtocolV2 {
+		result := make([]json.RawMessage, len(logs))
+		for i, log := range logs {
+			encoded, err := jsonv2.Log(log)
+			if err != nil {
+				return nil, InternalFailure(ctx, h.logger, "failed to encode log", err)
+			}
+			result[i] = encoded
+		}
+		return result, nil
+	}
+	result := make([]interface{}, len(logs))
+	for i, log := range logs {
+		result[i] = h.logToJSONWithDecode(log, decode)
+	}
+	return result, nil
 }
 
 // logToJSONWithDecode converts a log to JSON-friendly format with optional decoding
