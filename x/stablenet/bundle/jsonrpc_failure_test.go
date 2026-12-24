@@ -110,6 +110,9 @@ func failureParams() map[string]string {
 		"getProposal": proposal, "getProposals": `{"contract":` + failAddress + `}`, "getProposalVotes": proposal,
 		"getMintEvents": `{"fromBlock":1,"toBlock":2}`, "getBurnEvents": `{"fromBlock":1,"toBlock":2}`,
 		"rpc.discover": `[]`,
+		"eth_chainId":  `[]`, "eth_blockNumber": `[]`, "net_version": `[]`, "web3_clientVersion": `[]`, "rpc_modules": `[]`,
+		"eth_getBlockByNumber": `["0x1",true]`, "eth_getBlockByHash": `[` + failHash + `,true]`,
+		"eth_getTransactionByHash": `[` + failHash + `]`, "eth_getTransactionReceipt": `[` + failHash + `]`,
 	}
 }
 

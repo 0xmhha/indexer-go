@@ -175,7 +175,7 @@ curl -s http://127.0.0.1:8080/rpc \
 
 경로가 버전을 정한다. 버전 헤더나 `Deprecation` 헤더는 없고 응답에 버전 정보를 더하지 않는다. `/rpc`와 `/rpc/v1`은 같은 요청에 같은 바이트로 답한다. 버전이 달라도 필터, 알림 설정, 속도 제한, 인증은 하나다.
 
-지금 v2에 있는 내장 메서드는 `rpc.discover`뿐이다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
+지금 v2에 있는 내장 메서드는 `rpc.discover`와 아래 "표준 메서드"다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
 
 v2가 요청을 읽는 방식은 v1과 다르다.
 
@@ -184,6 +184,28 @@ v2가 요청을 읽는 방식은 v1과 다르다.
 - 이름으로 받는 파라미터는 객체여야 한다. 필수 인자가 없는 메서드는 생략하거나 `null`을 보내도 된다. 설명에 없는 이름, 대소문자가 다른 이름, 두 번 쓴 이름은 `-32602`이고 `data`가 그 이름을 알려 준다(64바이트까지). 필드를 설명한 중첩 객체도 같다.
 - 인자를 받지 않는 메서드는 생략, `null`, `{}`, `[]`만 받는다.
 - 배치의 상한과 항목마다의 속도 제한은 v1과 같다.
+
+### 표준 메서드
+
+표준 메서드는 Ethereum API의 읽기 전용 일부다. 색인한 데이터로만 답하며 `eth_call`이나 상태 조회는 없다. 모든 경로(`/rpc`, `/rpc/v1`, `/rpc/v2`, 체인별 경로)에서 같고 인자는 배열로 받는다.
+
+| 메서드 | 인자 | 결과 |
+| --- | --- | --- |
+| `eth_chainId` | 없음 | 16진 수량. 체인 id를 모르면 `-32603` `chain id is not known` |
+| `net_version` | 없음 | 10진 문자열. 위와 같다 |
+| `eth_blockNumber` | 없음 | 마지막으로 색인한 높이. 색인한 블록이 없으면 `"0x0"` |
+| `eth_getBlockByNumber` | `block`, `full`(선택, 기본 `false`) | 블록 또는 `null` |
+| `eth_getBlockByHash` | `hash`, `full`(선택) | 블록 또는 `null` |
+| `eth_getTransactionByHash` | `hash` | 트랜잭션 또는 `null` |
+| `eth_getTransactionReceipt` | `hash` | receipt 또는 `null` |
+| `web3_clientVersion` | 없음 | `indexer-go/<빌드 버전>`, 버전이 없으면 `indexer-go/dev` |
+| `rpc_modules` | 없음 | 그 프로토콜의 네임스페이스. `eth`, `net`, `web3`, `rpc`는 `"1.0"`이고, v2만 그 밖의 네임스페이스를 `"2.0"`으로 더한다 |
+
+- `block`은 16진 수량, `latest`, `earliest`(블록 0)만 받는다. `pending`, `safe`, `finalized`는 `-32602`이고 `data`가 이유를 알려 준다. 블록 0부터 색인하지 않았으면 `earliest`는 `null`이다.
+- 수량은 `0x` 접두를 쓰고 앞에 0을 붙이지 않는다. hash는 `0x`와 32바이트 hex다. 인자가 더 많으면 `-32602`다.
+- 블록, 트랜잭션, receipt의 필드와 형식은 [v2 JSON 형식](codemine/runs/20261218-refactoring-v2/v2-p6/method-names-v2.md)을 따른다. fee market 트랜잭션의 `gasPrice`는 receipt의 실제 가격이며 receipt가 저장돼 있지 않으면 뺀다.
+- 타입 번호와 hash는 체인의 것이다. go-ethereum의 `ethclient`는 `0x16`처럼 모르는 타입이 든 블록과 트랜잭션을 읽지 못한다.
+- uncle이 있는 블록을 `ethclient`의 `BlockByNumber`, `BlockByHash`로 읽으면 `eth_getUncleByBlockHashAndIndex`도 호출한다. 이 메서드는 없다.
 
 ### 오류 코드 표
 

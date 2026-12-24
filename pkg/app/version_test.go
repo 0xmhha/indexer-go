@@ -100,6 +100,8 @@ func TestVersionHoldsNoSetting(t *testing.T) {
 		assert.NotContains(t, body, cfg.Database.Postgres.Schema)
 	}
 	assert.Equal(t, "v9.9.9", got.BuildVersion)
+	assert.JSONEq(t, `{"jsonrpc":"2.0","result":"indexer-go/v9.9.9","id":1}`,
+		serve(t, app.apiServer.Router(), http.MethodPost, "/rpc", `{"jsonrpc":"2.0","id":1,"method":"web3_clientVersion"}`))
 	assert.Nil(t, got.GitCommit, "a build given no commit names none")
 	assert.Equal(t, "evm", got.ChainProfile)
 	assert.NotEmpty(t, got.EnabledFeatures)

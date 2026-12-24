@@ -27,7 +27,7 @@ func checkDocument(raw []byte) []string {
 		c.fail("openrpc: %q is not a 1.3 version", v)
 	}
 	info, _ := doc["info"].(map[string]any)
-	c.members("info", info, "title", "version")
+	c.members("info", info, "title", "version", "description")
 	c.text("info", info, "title")
 	c.text("info", info, "version")
 	methods, ok := doc["methods"].([]any)

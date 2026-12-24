@@ -35,6 +35,10 @@ type chainSpec struct {
 	verificationTimeout time.Duration
 	// rpcProxy reaches the chain's node from GraphQL; REST never uses it.
 	rpcProxy *rpcproxy.Proxy
+	// chainID and clientVersion are what JSON-RPC says about the chain and
+	// the build.
+	chainID       *uint64
+	clientVersion string
 
 	// underID says the chain is served under /chains/{id}/, where not every
 	// registered route can be mounted (chainRoutable).
@@ -183,7 +187,8 @@ func (spec chainSpec) newREST(gql *graphql.Handler, decoder *abi.Decoder) http.H
 }
 
 func (spec chainSpec) newJSONRPC(decoder *abi.Decoder) *jsonrpc.Server {
-	srv := jsonrpc.NewServerWithOptions(spec.store, spec.logger, jsonrpc.Options{ABIDecoder: decoder})
+	srv := jsonrpc.NewServerWithOptions(spec.store, spec.logger, jsonrpc.Options{
+		ABIDecoder: decoder, ChainID: spec.chainID, ClientVersion: spec.clientVersion})
 	srv.SetMaxFiltersPerClient(spec.maxFiltersPerClient)
 	srv.SetMaxOffset(spec.limits.MaxOffset)
 	if spec.notifier != nil {

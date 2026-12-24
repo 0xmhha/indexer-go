@@ -68,6 +68,9 @@ func sample(p ParamDescriptor) any {
 		if p.Name == "abi" {
 			return scopeTestABI
 		}
+		if p.Pattern == patternBlockTag {
+			return tagLatest
+		}
 		return "1"
 	case ParamInteger, ParamNumeric:
 		return 1
@@ -113,7 +116,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 61)
+	require.Len(t, specs, 70)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -332,6 +335,15 @@ func TestBuiltinDispatchTable(t *testing.T) {
 	}
 	want := map[string]row{
 		"decodeLog":                           {"", "", true},
+		"eth_blockNumber":                     {"ethBlockNumber", "", true},
+		"eth_chainId":                         {"ethChainID", "", false},
+		"eth_getBlockByHash":                  {"ethGetBlockByHash", "", true},
+		"eth_getBlockByNumber":                {"ethGetBlockByNumber", "", true},
+		"eth_getTransactionByHash":            {"ethGetTransactionByHash", "", true},
+		"eth_getTransactionReceipt":           {"ethGetTransactionReceipt", "", true},
+		"net_version":                         {"netVersion", "", false},
+		"rpc_modules":                         {"rpcModules", "", false},
+		"web3_clientVersion":                  {"web3ClientVersion", "", false},
 		"deleteContractABI":                   {"", admin, false},
 		"eth_getFilterChanges":                {"ethGetFilterChanges", "", true},
 		"eth_getFilterLogs":                   {"ethGetFilterLogs", "", true},

@@ -1,8 +1,14 @@
 decodeLog
 deleteContractABI
+eth_blockNumber
+eth_chainId
+eth_getBlockByHash
+eth_getBlockByNumber
 eth_getFilterChanges
 eth_getFilterLogs
 eth_getLogs
+eth_getTransactionByHash
+eth_getTransactionReceipt
 eth_newBlockFilter
 eth_newFilter
 eth_newPendingTransactionFilter
@@ -62,6 +68,7 @@ getValidatorSigningStats
 getWBFTBlockExtra
 getWBFTBlockExtraByHash
 listContractABIs
+net_version
 notification_cancel
 notification_checkExpressions
 notification_createSetting
@@ -76,4 +83,6 @@ notification_retry
 notification_test
 notification_updateSetting
 rpc.discover
+rpc_modules
 setContractABI
+web3_clientVersion

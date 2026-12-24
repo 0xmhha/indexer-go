@@ -94,14 +94,14 @@
 - [x] 이름표를 정했다([method-names-v2.md](method-names-v2.md)).
 - [x] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다. (패키지 `pkg/core/model/jsonv2`와 시험만 만들었다. `internal/notifications`와 `pkg/api/jsonrpc`는 아직 쓰지 않는다. `progress-7a.md`)
 - [ ] 핵심 메서드: `idx_getLatestHeight`, `idx_getBlock`, `idx_getTransaction`, `idx_getReceipt`, `idx_listTransactions`(`after`, `nextCursor`).
-- [ ] `rpc_modules`.
-- [ ] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다.
+- [x] `rpc_modules`. (`progress-7b.md`)
+- [x] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다. (`progress-7b.md`)
 - [ ] 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).
-- [ ] `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`.
-- [ ] 블록 태그 처리. 못 받는 태그는 `-32602`와 이유.
-- [ ] 16진 수량과 해시 형식 검증(앞의 0, 길이). 오류 경로 table-driven.
+- [x] `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`.
+- [x] 블록 태그 처리. 못 받는 태그는 `-32602`와 이유.
+- [x] 16진 수량과 해시 형식 검증(앞의 0, 길이). 오류 경로 table-driven.
 - [ ] `eth_getBalance`는 `balance.native`가 켜진 경우만. 없으면 0이 아니라 오류.
-- [ ] 기존 `eth_*` 7개의 동작이 바뀌지 않는다.
+- [x] 기존 `eth_*` 7개의 동작이 바뀌지 않는다.
 - [ ] 메서드 이전마다 v1과 v2 동치 테스트.
 
 ## P6-8 GraphQL 분해와 `TypeRegistry`
