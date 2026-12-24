@@ -26,8 +26,9 @@ const (
 	openRPCVersion = "1.3.2"
 	// protocolVersion is the version of the protocol, not of the build, so
 	// that builds serving the same methods answer the same bytes.
-	protocolVersion = "1.0.0"
-	documentTitle   = "indexer-go JSON-RPC API"
+	protocolVersion   = "1.0.0"
+	protocolVersionV2 = "2.0.0"
+	documentTitle     = "indexer-go JSON-RPC API"
 
 	resultName        = "result"
 	resultDescription = "The shape of the result is not described yet."
@@ -58,6 +59,12 @@ type openRPCDocument struct {
 	OpenRPC string          `json:"openrpc"`
 	Info    openRPCInfo     `json:"info"`
 	Methods []openRPCMethod `json:"methods"`
+	// Components is left out of the version 1 document.
+	Components *openRPCComponents `json:"components,omitempty"`
+}
+
+type openRPCComponents struct {
+	Errors map[string]openRPCError `json:"errors"`
 }
 
 type openRPCInfo struct {
@@ -91,9 +98,9 @@ type openRPCError struct {
 	Message string `json:"message"`
 }
 
-// openRPC returns the document that describes the methods of registry, in
+// openRPC returns the document that describes the methods of protocol p, in
 // name order: the same registry gives the same bytes.
-func openRPC(registry map[string]*Spec) (json.RawMessage, error) {
+func openRPC(registry map[string]*Spec, p Protocol) (json.RawMessage, error) {
 	doc := openRPCDocument{
 		OpenRPC: openRPCVersion,
 		Info:    openRPCInfo{Title: documentTitle, Version: protocolVersion},
@@ -101,6 +108,14 @@ func openRPC(registry map[string]*Spec) (json.RawMessage, error) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(registry)) {
 		doc.Methods = append(doc.Methods, describeMethod(registry[name]))
+	}
+	if p == ProtocolV2 {
+		doc.Info.Version = protocolVersionV2
+		errs := map[string]openRPCError{}
+		for _, e := range ErrorTable() {
+			errs[e.Name] = openRPCError{Code: e.Code, Message: e.Message}
+		}
+		doc.Components = &openRPCComponents{Errors: errs}
 	}
 	out, err := json.Marshal(doc)
 	if err != nil {
@@ -287,9 +302,10 @@ func (d ParamDescriptor) objectSchema() map[string]any {
 	return s
 }
 
-// discover serves rpc.discover.
-func (h *Handler) discover(context.Context, json.RawMessage) (interface{}, *Error) {
-	return h.document, nil
+// discover serves rpc.discover with the document of the call's protocol.
+func (h *Handler) discover(ctx context.Context, _ json.RawMessage) (interface{}, *Error) {
+	p, _ := ctx.Value(protocolKey{}).(Protocol)
+	return h.methods(p).document, nil
 }
 
 // ServeOpenRPC answers a GET with the OpenRPC document rpc.discover returns.
@@ -297,8 +313,9 @@ func (h *Handler) discover(context.Context, json.RawMessage) (interface{}, *Erro
 func (s *Server) ServeOpenRPC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("ETag", s.handler.documentTag)
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(s.handler.document))
+	set := s.handler.methods(s.protocol)
+	w.Header().Set("ETag", set.documentTag)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(set.document))
 }
 
 // documentTag returns the entity tag of a document.

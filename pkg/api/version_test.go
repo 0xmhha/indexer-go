@@ -75,7 +75,7 @@ func TestVersion(t *testing.T) {
 		"name":                   "indexer-go",
 		"buildVersion":           "v1.2.3",
 		"gitCommit":              "abc1234",
-		"protocolVersions":       []any{"v1"},
+		"protocolVersions":       []any{"v1", "v2"},
 		"defaultProtocolVersion": "v1",
 		"openrpcVersion":         "1.3.2",
 		"graphqlSchemaHash":      servedSchemaHash(t),
@@ -177,7 +177,7 @@ func TestChainVersion(t *testing.T) {
 
 	_, root, _ := getVersion(t, s, "/version")
 	assert.Equal(t, "v1.2.3", root["buildVersion"])
-	assert.Equal(t, []any{"v1"}, root["protocolVersions"])
+	assert.Equal(t, []any{"v1", "v2"}, root["protocolVersions"])
 	for _, key := range []string{"chainProfile", "enabledFeatures", "graphqlSchemaHash"} {
 		assert.NotContains(t, root, key)
 	}
@@ -209,7 +209,7 @@ func TestChainVersionWithoutGraphQL(t *testing.T) {
 	s := versionServer(t, zap.NewNop(), nil, &ServerOptions{Chains: chains}, func(c *Config) { c.EnableGraphQL = false })
 	code, body, _ := getVersion(t, s, "/chains/a/version")
 	assert.Equal(t, http.StatusOK, code)
-	assert.Equal(t, []any{"v1"}, body["protocolVersions"])
+	assert.Equal(t, []any{"v1", "v2"}, body["protocolVersions"])
 	assert.NotContains(t, body, "graphqlSchemaHash")
 }
 

@@ -220,7 +220,7 @@ func TestVersionOfAnAPIProcess(t *testing.T) {
 	assert.NotContains(t, body, cfg.Database.Postgres.Schema)
 	assert.Equal(t, "evm", got.ChainProfile)
 	assert.Equal(t, activeFeatures(ingest), got.EnabledFeatures)
-	assert.Equal(t, []string{"v1"}, got.ProtocolVersions)
+	assert.Equal(t, []string{"v1", "v2"}, got.ProtocolVersions)
 	assert.Len(t, got.GraphQLSchemaHash, 64)
 }
 

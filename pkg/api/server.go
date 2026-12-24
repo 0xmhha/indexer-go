@@ -282,9 +282,9 @@ func (s *Server) setupMiddleware() {
 			APIKeys:   s.config.APIKeys,
 			KeyScopes: scopes,
 			AllowedPaths: map[string]bool{
-				"/health":   true,
+				healthPath:  true,
 				versionPath: true,
-				"/metrics":  true,
+				metricsPath: true,
 			},
 		}
 		s.router.Use(apimiddleware.APIKeyAuth(authCfg, s.logger))
@@ -309,7 +309,7 @@ func (s *Server) setupMiddleware() {
 // setupRoutes configures the API routes
 func (s *Server) setupRoutes() {
 	// Health check endpoint
-	s.router.Get("/health", s.handleHealth)
+	s.router.Get(healthPath, s.handleHealth)
 
 	// API version endpoint
 	s.router.Get(versionPath, func(w http.ResponseWriter, r *http.Request) {
@@ -318,10 +318,10 @@ func (s *Server) setupRoutes() {
 	})
 
 	// Prometheus metrics endpoint
-	s.router.Handle("/metrics", promhttp.Handler())
+	s.router.Handle(metricsPath, promhttp.Handler())
 
 	// EventBus subscriber stats endpoint (if EventBus is configured)
-	s.router.Get("/subscribers", s.handleSubscribers)
+	s.router.Get(subscribersPath, s.handleSubscribers)
 
 	if s.config.HealthOnly {
 		s.logger.Info("API endpoints are served by other processes (health and metrics only)")

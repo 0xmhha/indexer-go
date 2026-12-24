@@ -122,7 +122,8 @@ type Config struct {
 	// GraphQLPlaygroundPath is the GraphQL playground path (default: /playground)
 	GraphQLPlaygroundPath string
 
-	// JSONRPCPath is the JSON-RPC endpoint path (default: /rpc)
+	// JSONRPCPath is the JSON-RPC endpoint path (default: /rpc). Its /v1 and
+	// /v2 are the paths of the protocol versions; a trailing slash is dropped.
 	JSONRPCPath string
 
 	// ShutdownTimeout is the graceful shutdown timeout
@@ -232,6 +233,11 @@ func (c *Config) Validate() error {
 	}
 	if c.JSONRPCMaxFiltersPerClient <= 0 {
 		return errors.New("JSON-RPC max filters per client must be positive")
+	}
+	if c.servesJSONRPC() {
+		if err := c.checkJSONRPCPath(); err != nil {
+			return err
+		}
 	}
 	if _, err := apimiddleware.ParseTrustedProxies(c.TrustedProxies); err != nil {
 		return err

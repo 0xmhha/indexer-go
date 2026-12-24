@@ -21,9 +21,11 @@ import (
 type Server struct {
 	handler *Handler
 	logger  *zap.Logger
+	// protocol is what the requests are served as; empty means version 1.
+	protocol Protocol
 
-	// The options below are off on the /rpc and /chains/{id}/rpc paths, whose
-	// answers existing clients depend on.
+	// The options below are off for version 1, whose answers existing clients
+	// depend on, and on for version 2.
 
 	// silentNotifications leaves a request without an id unanswered, as
 	// JSON-RPC 2.0 asks; its method still runs.
@@ -41,10 +43,33 @@ func NewServer(store port.QueryStore, logger *zap.Logger) *Server {
 // NewServerWithOptions creates a new JSON-RPC server with options.
 func NewServerWithOptions(store port.QueryStore, logger *zap.Logger, opts Options) *Server {
 	return &Server{
-		handler: NewHandlerWithOptions(store, logger, opts),
-		logger:  logger,
+		handler:  NewHandlerWithOptions(store, logger, opts),
+		logger:   logger,
+		protocol: ProtocolV1,
 	}
 }
+
+// ProtocolView serves another protocol over a Server's handler, so that
+// filters, notifications and limits are the same on both. It has nothing of
+// its own to close.
+type ProtocolView struct{ server Server }
+
+// V2 returns the view that serves version 2.
+func (s *Server) V2() *ProtocolView {
+	return &ProtocolView{server: Server{handler: s.handler, logger: s.logger, protocol: ProtocolV2,
+		silentNotifications: true, explicitNullResult: true}}
+}
+
+// ServeHTTP implements http.Handler.
+func (v *ProtocolView) ServeHTTP(w http.ResponseWriter, r *http.Request) { v.server.ServeHTTP(w, r) }
+
+// ServeOpenRPC answers a GET with the view's OpenRPC document.
+func (v *ProtocolView) ServeOpenRPC(w http.ResponseWriter, r *http.Request) {
+	v.server.ServeOpenRPC(w, r)
+}
+
+// MethodNames returns the names of the methods the view serves, sorted.
+func (v *ProtocolView) MethodNames() []string { return v.server.MethodNames() }
 
 // SetMaxFiltersPerClient sets how many filters one client may hold.
 func (s *Server) SetMaxFiltersPerClient(n int) { s.handler.filterManager.SetMaxFiltersPerClient(n) }
@@ -52,10 +77,10 @@ func (s *Server) SetMaxFiltersPerClient(n int) { s.handler.filterManager.SetMaxF
 // Close stops the server's background work (the filter manager's cleanup).
 func (s *Server) Close() { s.handler.Close() }
 
-// MethodNames returns the names of the methods the server serves, sorted:
-// the built-in ones and those registered before the server was made.
+// MethodNames returns the names of the version 1 methods the server serves,
+// sorted: the built-in ones and those registered before the server was made.
 func (s *Server) MethodNames() []string {
-	return slices.Sorted(maps.Keys(s.handler.registry))
+	return slices.Sorted(maps.Keys(s.handler.methods(s.protocol).registry))
 }
 
 // ServeHTTP implements http.Handler
@@ -84,6 +109,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = r.Body.Close() }()
+
+	if s.protocol == ProtocolV2 {
+		s.handleStrict(w, r, body)
+		return
+	}
 
 	// Check if it's a batch request
 	var isBatch bool
@@ -130,17 +160,25 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 		return
 	}
 
+	s.runBatch(w, r, len(batch), func(ctx context.Context, i int) (*Response, bool) {
+		return s.answer(ctx, &batch[i])
+	})
+}
+
+// runBatch answers a batch of n requests; answer runs the i-th one.
+func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int,
+	answer func(context.Context, int) (*Response, bool)) {
 	// Empty batch is invalid
-	if len(batch) == 0 {
+	if n == 0 {
 		s.writeErrorResponse(w, nil, NewError(InvalidRequest, "empty batch", nil))
 		return
 	}
 
 	// Limit batch size to prevent DoS via large batch arrays
 	const maxBatchSize = 100
-	if len(batch) > maxBatchSize {
+	if n > maxBatchSize {
 		s.logger.Warn("batch request too large",
-			zap.Int("batch_size", len(batch)),
+			zap.Int("batch_size", n),
 			zap.Int("max_batch_size", maxBatchSize))
 		s.writeErrorResponse(w, nil, NewError(InvalidRequest, "batch too large (max 100 requests)", nil))
 		return
@@ -151,19 +189,19 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 	// The rate limiter took one token for the request; the other items cost
 	// one each. Run none of them when the bucket cannot pay, rather than a
 	// prefix of the batch.
-	if !middleware.ChargeFrom(ctx)(len(batch) - 1) {
+	if !middleware.ChargeFrom(ctx)(n - 1) {
 		s.writeBatchRateLimited(w)
 		return
 	}
 
-	responses := make(BatchResponse, 0, len(batch))
+	responses := make(BatchResponse, 0, n)
 
-	for i := range batch {
+	for i := range n {
 		if ctx.Err() != nil {
 			// The client left: stop working and write nothing.
 			return
 		}
-		if resp, answered := s.answer(ctx, &batch[i]); answered {
+		if resp, answered := answer(ctx, i); answered {
 			responses = append(responses, *resp)
 		}
 	}
@@ -199,13 +237,15 @@ func (s *Server) writeBatchRateLimited(w http.ResponseWriter) {
 func (s *Server) answer(ctx context.Context, req *Request) (*Response, bool) {
 	id := responseID(req.ID)
 	if req.JSONRPC != "2.0" {
+		countCall(s.protocol, "", false)
 		return NewErrorResponse(id, NewError(InvalidRequest, "invalid jsonrpc version", nil)), true
 	}
 	if req.Method == "" {
+		countCall(s.protocol, "", false)
 		return NewErrorResponse(id, NewError(InvalidRequest, "missing method", nil)), true
 	}
 
-	result, rpcErr := s.handler.HandleMethod(ctx, req.Method, req.Params)
+	result, rpcErr := s.handler.dispatch(ctx, s.protocol, req.Method, req.Params)
 
 	switch {
 	case s.silentNotifications && req.ID == nil:

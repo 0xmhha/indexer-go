@@ -9,8 +9,9 @@
 | `/graphql` | GraphQL 조회·조작 |
 | `/playground` | GraphQL Playground와 introspection |
 | `/graphql/ws` | GraphQL 구독 |
-| `/rpc` | JSON-RPC |
-| `/openrpc.json` | JSON-RPC 메서드를 설명하는 OpenRPC 1.3.2 문서 (GET) |
+| `/rpc`, `/rpc/v1`, `/rpc/v2` | JSON-RPC. `/rpc`와 `/rpc/v1`은 v1, `/rpc/v2`는 v2 (아래 "프로토콜 버전") |
+| `/openrpc.json` | v1 메서드를 설명하는 OpenRPC 1.3.2 문서 (GET) |
+| `/rpc/v2/openrpc.json` | v2 메서드를 설명하는 OpenRPC 1.3.2 문서 (GET) |
 | `/v1/...` | 자주 조회하는 경로의 REST |
 | `/v1/subscriptions/stream` | API key 소유자의 알림 stream |
 | `/v1/auth/ws-ticket` | 브라우저가 알림 stream을 열 때 쓰는 일회용 티켓 발급(POST) |
@@ -18,7 +19,7 @@
 | `/version` | 빌드, 프로토콜, 스키마, 체인 정보 (GET, 아래 `GET /version`) |
 | `/health`, `/metrics` | 상태·Prometheus 지표 |
 
-멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`, `/chains/{id}/openrpc.json`, `/chains/{id}/version`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics·version만 제공한다.
+멀티체인은 `/chains/{id}/graphql`, `/chains/{id}/rpc`(`/rpc/v1`, `/rpc/v2`, `/rpc/v2/openrpc.json`), `/chains/{id}/openrpc.json`, `/chains/{id}/version`, `/chains/{id}/v1/...`처럼 체인별 경로를 사용한다. 체인 목록은 `GET /chains`다. 루트 탐색 API가 있다고 가정하지 않는다. `ingest` 역할의 HTTP는 health·metrics·version만 제공한다.
 
 멀티체인의 체인별 GraphQL에는 RPC proxy를 연결하지 않는다. 그래서 노드를 호출하는 필드는 비활성이다.
 
@@ -33,14 +34,14 @@
 
 ```json
 {"version":"1.0.0","name":"indexer-go","buildVersion":"v1.2.3","gitCommit":"abc1234",
- "protocolVersions":["v1"],"defaultProtocolVersion":"v1","openrpcVersion":"1.3.2",
+ "protocolVersions":["v1","v2"],"defaultProtocolVersion":"v1","openrpcVersion":"1.3.2",
  "graphqlSchemaHash":"<SHA-256 hex>","chainProfile":"evm","enabledFeatures":["address.index","token.transfers"]}
 ```
 
 | 키 | 내용 | 없는 경우 |
 |---|---|---|
 | `buildVersion`, `gitCommit` | 빌드할 때 넣은 버전과 커밋. 넣지 않고 빌드하면 `buildVersion`은 `dev`다 | 빌드에 값이 없음 |
-| `protocolVersions`, `defaultProtocolVersion` | JSON-RPC 프로토콜 버전. 지금은 `v1`뿐이고 `/rpc`가 `v1`이다 | JSON-RPC를 제공하지 않음 |
+| `protocolVersions`, `defaultProtocolVersion` | JSON-RPC 프로토콜 버전. `v1`, `v2`이고 `/rpc`가 `v1`이다 | JSON-RPC를 제공하지 않음 |
 | `openrpcVersion` | OpenRPC 문서가 따르는 명세 버전 | JSON-RPC를 제공하지 않음 |
 | `graphqlSchemaHash` | 제공하는 GraphQL 스키마의 SHA-256 (아래 설명) | GraphQL을 제공하지 않음, 멀티체인 루트 |
 | `chainProfile` | 체인 profile id | 멀티체인 루트, profile을 알 수 없음 |
@@ -170,13 +171,52 @@ curl -s http://127.0.0.1:8080/rpc \
 
 프로젝트 메서드 이름과 Ethereum 호환 메서드 일부를 제공한다. 모든 Ethereum RPC가 구현돼 있다고 가정하지 않는다. 예를 들어 현재 목록에는 `getLatestHeight`, `getBlock`, `getTxResult`, `getTxReceipt`, `eth_getLogs`, filter 메서드가 있고 `eth_subscribe`는 없다. 메서드의 인자는 아래 OpenRPC 문서에서 확인한다. 반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다.
 
+### 프로토콜 버전
+
+경로가 버전을 정한다. 버전 헤더나 `Deprecation` 헤더는 없고 응답에 버전 정보를 더하지 않는다. `/rpc`와 `/rpc/v1`은 같은 요청에 같은 바이트로 답한다. 버전이 달라도 필터, 알림 설정, 속도 제한, 인증은 하나다.
+
+지금 v2에 있는 내장 메서드는 `rpc.discover`뿐이다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
+
+v2가 요청을 읽는 방식은 v1과 다르다.
+
+- `id`가 없는 요청(notification)에는 답하지 않는다(204). 값이 없는 성공은 `"result": null`이다.
+- JSON이 아니면 `-32700`, JSON이지만 요청 객체가 아니면 `-32600`이다. 배치는 항목마다 판단한다. `id`를 읽을 수 없으면 `null`이다. 객체의 키 이름은 대소문자까지 `jsonrpc`, `method`, `params`, `id`여야 한다.
+- 이름으로 받는 파라미터는 객체여야 한다. 필수 인자가 없는 메서드는 생략하거나 `null`을 보내도 된다. 설명에 없는 이름, 대소문자가 다른 이름, 두 번 쓴 이름은 `-32602`이고 `data`가 그 이름을 알려 준다(64바이트까지). 필드를 설명한 중첩 객체도 같다.
+- 인자를 받지 않는 메서드는 생략, `null`, `{}`, `[]`만 받는다.
+- 배치의 상한과 항목마다의 속도 제한은 v1과 같다.
+
+### 오류 코드 표
+
+모든 버전이 쓰는 코드다. v2의 OpenRPC 문서는 이 표를 `components.errors`에 싣는다. `message`는 대표 문구이며 실제 응답은 더 자세할 수 있다.
+
+| 코드 | 이름 | 뜻 |
+| --- | --- | --- |
+| `-32700` | `ParseError` | 읽을 수 있는 JSON이 아니다 |
+| `-32600` | `InvalidRequest` | 요청 객체가 아니거나 배치가 비었거나 너무 크다 |
+| `-32601` | `MethodNotFound` | 그 프로토콜에 없는 메서드다 |
+| `-32602` | `InvalidParams` | 메서드가 받는 인자가 아니다 |
+| `-32603` | `InternalError` | 서버가 실패했다 |
+| `-32000` | `FilterNotFound` | 필터가 없다 |
+| `-32000` | `InvalidBlockRange` | 시작 블록이 끝 블록보다 크다 |
+| `-32001` | `Unauthorized` | API key가 필요하다 |
+| `-32002` | `Forbidden` | API key에 필요한 스코프가 없다 |
+| `-32005` | `RateLimited` | 배치가 속도 제한을 넘는다 |
+| `-32050` | `SnapshotUnavailable` | 저장한 데이터를 한 시점으로 읽을 수 없다 |
+| `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았다 |
+| `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
+| `-32060` | `LimitExceeded` | 블록, 행, 필터 수가 상한을 넘는다 |
+
+### 호출 메트릭
+
+`/metrics`의 `api_jsonrpc_calls_total{protocol, method}`는 호출을 센다. 배치는 항목마다 하나다. 거절한 호출도 센다. `method`는 그 프로토콜에 등록된 이름이고, 그 밖의 이름이나 거절한 요청 객체는 `unknown`이다. 파싱 오류와 속도 제한으로 실행하지 않은 배치는 세지 않는다. 체인 레이블은 없다.
+
 ### 컨트랙트 ABI 등록
 
 `setContractABI`와 `deleteContractABI`(스코프 `admin_abi`)는 ABI를 저장하고, 같은 체인의 GraphQL과 JSON-RPC 로그 decode에 다음 요청부터 반영한다. 멀티체인의 체인끼리는 ABI를 나누지 않는다. 저장이 실패하면 `-32603`이고 decode에 쓰는 ABI는 바뀌지 않는다. 저장된 ABI는 핸들러를 만들 때 한 번 읽는다. 따라서 같은 데이터베이스를 쓰는 다른 프로세스가 바꾼 ABI는 다시 시작하기 전까지 반영하지 않는다(`node.role: api` 프로세스 포함).
 
 ### OpenRPC 문서
 
-서버는 제공하는 메서드를 OpenRPC 1.3.2 문서로 설명한다. `rpc.discover` 메서드와 `GET /openrpc.json`(멀티체인은 `GET /chains/{id}/openrpc.json`)이 같은 문서를 돌려준다.
+서버는 제공하는 메서드를 OpenRPC 1.3.2 문서로 설명한다. v1 경로의 `rpc.discover` 메서드와 `GET /openrpc.json`(멀티체인은 `GET /chains/{id}/openrpc.json`)이 같은 문서를 돌려준다. v2는 `/rpc/v2`의 `rpc.discover`와 `GET /rpc/v2/openrpc.json`(멀티체인은 `/chains/{id}/rpc/v2/openrpc.json`)이다. v2 문서는 `info.version`이 `2.0.0`이고 `components.errors`가 있다. 아래 설명은 v1 문서 기준이다.
 
 ```bash
 curl -s http://127.0.0.1:8080/openrpc.json

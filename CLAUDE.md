@@ -160,6 +160,7 @@ Settings that are read but not wired (`eventbus.type` other than local, the `eve
 | `/playground` | HTTP | GraphQL playground |
 | `/graphql/ws` | WebSocket | GraphQL subscriptions |
 | `/rpc` | JSON-RPC | Ethereum-compatible RPC |
+| `/rpc/v1`, `/rpc/v2` | JSON-RPC | Protocol versions over one handler (also per chain): v1 answers `/rpc`'s bytes; v2 (`Spec.Protocols`, only `rpc.discover` built in) reads request objects and by-name params strictly, has its own OpenRPC document at `/rpc/v2/openrpc.json`; error codes are in `jsonrpc.ErrorTable` |
 | `/openrpc.json` | HTTP GET | OpenRPC 1.3.2 document generated from the method registry (also the method `rpc.discover`; served where and when `/rpc` is, per chain under `/chains/{id}/`; results are not described yet) |
 | `/api` | HTTP | Etherscan-compatible API |
 | `/v1/...` | HTTP GET | REST API of the most polled paths (blocks, transactions, address balance/overview/tokens/transactions, stats); responses equal the GraphQL response of a fixed document, with ETag/Cache-Control; successful responses are kept for 1s and concurrent identical requests share one execution (`internal/api/rest`, R4-4, R4-5) |

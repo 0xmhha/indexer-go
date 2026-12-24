@@ -172,6 +172,7 @@ api:
     max_subscriptions_per_connection: 0 # 연결 하나의 구독 수 상한 (0 = 제한 없음)
   jsonrpc:
     max_filters_per_client: 64          # 클라이언트 주소마다 활성 JSON-RPC 필터 상한 (1 이상, 환경 변수 INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT)
+    # 경로는 /rpc, /rpc/v1(v1), /rpc/v2(v2)다. 호출 수는 /metrics의 api_jsonrpc_calls_total{protocol,method}다 (API.md).
   subscription_engine: true             # GraphQL 구독을 구독 엔진으로 전달 (false = 이전 방식)
   subscription_max_catch_up_reads: 2    # fromSequence 재개가 동시에 실행하는 저장된 이벤트 읽기 수 (체인마다, 0 = 기본값 2)
   max_subscription_connections_per_client: 0 # 클라이언트 주소 하나의 구독 연결 상한 (0 = 제한 없음)
