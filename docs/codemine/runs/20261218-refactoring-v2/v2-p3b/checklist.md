@@ -34,12 +34,12 @@
 
 ## P3B-B2 실행기 (PG)
 
-- [ ] `port.RelationalReader`(선택 포트)와 읽기 전용 트랜잭션.
-- [ ] 스냅샷 안에서는 savepoint를 쓴다. 트랜잭션을 겹쳐 열지 않는다.
-- [ ] `set_config`로 시간 제한. 57014 분류. 만료 뒤 연결 재사용.
-- [ ] 세마포어(색인하는 프로세스 1, `api` 역할 최대 4). 기다리다 컨텍스트가 끝나는 경우. race 200회(`GOMAXPROCS=1`, 기본값).
-- [ ] `TestPool4NonStarvationUnderQueryEngine`, `TestQueryVisibleHeight`.
-- [ ] `api` 역할처럼 예약 연결이 없는 경우.
+- [x] `port.RelationalReader`(선택 포트)와 읽기 전용 트랜잭션.
+- [x] 스냅샷 안에서는 savepoint를 쓴다. 트랜잭션을 겹쳐 열지 않는다.
+- [x] `set_config`로 시간 제한. 57014 분류. 만료 뒤 연결 재사용.
+- [x] 세마포어(색인하는 프로세스 1, `api` 역할 최대 4). 기다리다 컨텍스트가 끝나는 경우. race 200회(`GOMAXPROCS=1`, 기본값).
+- [x] `TestPool4NonStarvationUnderQueryEngine`, `TestQueryVisibleHeight`.
+- [x] `api` 역할처럼 예약 연결이 없는 경우.
 
 ## P3B-B3 첫 소비자 (PG)
 

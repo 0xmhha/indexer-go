@@ -56,6 +56,20 @@ func (s *ExecutionRepo) ReadSnapshot(ctx context.Context, read func(context.Cont
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
+	if err := admitExecutionRead(ctx, tx); err != nil {
+		return err
+	}
+	viewCtx, cancel := context.WithCancel(ctx)
+	v := &executionReadView{owner: s.Pool4Coordinator, tx: tx, ctx: viewCtx, cancel: cancel, gate: make(chan struct{}, 1)}
+	v.gate <- struct{}{}
+	defer v.stop()
+	return read(context.WithValue(viewCtx, executionReadKey{}, v))
+}
+
+// admitExecutionRead is the rewind check of an execution-mode read: tx holds
+// the shared execution lock until it ends, and no rewind or maintenance is
+// pending.
+func admitExecutionRead(ctx context.Context, tx pgx.Tx) error {
 	var locked bool
 	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock_shared("+executionLockSQL+")").Scan(&locked); err != nil {
 		return err
@@ -70,11 +84,7 @@ func (s *ExecutionRepo) ReadSnapshot(ctx context.Context, read func(context.Cont
 	if c.Rewinding {
 		return port.ErrExecutionRewinding
 	}
-	viewCtx, cancel := context.WithCancel(ctx)
-	v := &executionReadView{owner: s.Pool4Coordinator, tx: tx, ctx: viewCtx, cancel: cancel, gate: make(chan struct{}, 1)}
-	v.gate <- struct{}{}
-	defer v.stop()
-	return read(context.WithValue(viewCtx, executionReadKey{}, v))
+	return nil
 }
 
 // executionReadConnection reuses an API reservation when supplied. The caller

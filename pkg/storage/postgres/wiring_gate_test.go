@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/0xmhha/indexer-go/pkg/query"
 	"github.com/0xmhha/indexer-go/pkg/storage"
 )
 
@@ -26,7 +27,7 @@ var lateWiredFields = map[string]bool{"TokenRepo.fetcher": true}
 // Store's coordinator, which block transactions, the execution mode and the
 // reserved query connection depend on.
 func TestRepositoriesDoNotReachStore(t *testing.T) {
-	s := newStore(nil, "", Options{})
+	s := newStore(nil, "", Options{Catalog: &query.Catalog{}})
 	w := &wiringWalk{seen: map[wiringVisit]bool{}, coordinator: reflect.ValueOf(s.Pool4Coordinator).Pointer()}
 	root := reflect.ValueOf(s).Elem()
 	for i := range root.NumField() {

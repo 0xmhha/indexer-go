@@ -18,7 +18,8 @@ func publicationFixture(t *testing.T, parts int) (*Store, port.ExecutionConfig, 
 	require.NoError(t, s.InitExecution(t.Context(), cfg))
 	require.NoError(t, s.SeedExecution(t.Context(), port.ExecutionBaseline{Ref: cfg.Anchor, Root: cfg.AnchorRoot}))
 	p := firstExecutionPart(port.ExecutionBlocks, cfg)
-	b := &model.Block{Number: p.Ref.Height, Hash: common.Hash(p.Ref.Hash), ParentHash: common.Hash(p.Parent), StateRoot: common.HexToHash("0x14")}
+	publication := port.ExecutionPublication{Ref: p.Ref, Parent: p.Parent, Digest: p.Digest, Root: execwire.Hash(common.HexToHash("0x14"))}
+	b := publicationBlock(publication)
 	for _, w := range port.ExecutionWriters()[:parts] {
 		p.Writer = w
 		require.NoError(t, s.WriteExecutionPart(t.Context(), p, func(ctx context.Context) error {
@@ -28,7 +29,12 @@ func publicationFixture(t *testing.T, parts int) (*Store, port.ExecutionConfig, 
 			return nil
 		}))
 	}
-	return s, cfg, port.ExecutionPublication{Ref: p.Ref, Parent: p.Parent, Digest: p.Digest, Root: execwire.Hash(b.StateRoot)}
+	return s, cfg, publication
+}
+
+// publicationBlock is the block a publication of publicationFixture publishes.
+func publicationBlock(p port.ExecutionPublication) *model.Block {
+	return &model.Block{Number: p.Ref.Height, Hash: common.Hash(p.Ref.Hash), ParentHash: common.Hash(p.Parent), StateRoot: common.Hash(p.Root)}
 }
 func TestExecutionPublicationSevenPartsFreshAndAtomicVisibility(t *testing.T) {
 	s, cfg, p := publicationFixture(t, 7)
