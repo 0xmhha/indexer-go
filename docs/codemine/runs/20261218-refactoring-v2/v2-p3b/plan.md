@@ -2,7 +2,7 @@
 
 기준 main `9e6388ae`(2026-12-24). 상위 문서는 [설계서 5.3·6·7 Phase 3](../../../../analysis/refactoring-v2-design.md)과 [검증서 3·4.3·5 SEC-09](../../../../analysis/refactoring-v2-verification.md)다. 선행 작업 [V2-P3A](../v2-p3a/plan.md)와 [V2-P6](../v2-p6/closing-validation.md)은 끝났다.
 
-**구현은 사용자가 이 계획을 보고 승인한 뒤에 시작한다.** 첫 번째 계획의 "확인하지 않았다" 항목은 네 문서로 닫았다. [facts-a 인코딩](facts-a-encoding.md), [facts-b JSON과 undo](facts-b-json-undo.md), [facts-c 러너와 질의 실행](facts-c-runner-query.md), [facts-d 소비처](facts-d-consumers.md)다. 성능 측정은 `PERF-01` HOLD라 하지 않는다. 이 문서의 SQL 문장 수는 일회용 DB에서 센 것이고 시간이 아니다.
+**2026-12-24에 사용자가 이 범위(13장 1번)를 확정하고 구현을 승인했다.** 첫 번째 계획의 "확인하지 않았다" 항목은 네 문서로 닫았다. [facts-a 인코딩](facts-a-encoding.md), [facts-b JSON과 undo](facts-b-json-undo.md), [facts-c 러너와 질의 실행](facts-c-runner-query.md), [facts-d 소비처](facts-d-consumers.md)다. 성능 측정은 `PERF-01` HOLD라 하지 않는다. 이 문서의 SQL 문장 수는 일회용 DB에서 센 것이고 시간이 아니다.
 
 ## 1. 한눈에 보는 결론
 
@@ -196,7 +196,7 @@ A1~A3, B1, C1, E1은 파일이 거의 겹치지 않아 동시에 할 수 있다.
 
 ## 13. 결정
 
-첫 번째 계획의 질문 12개는 범위를 줄이면서 대부분 사라졌다. 아래는 2026-12-24에 다른 모델(antigravity)과 논의해 합의한 추천이다(D30). 1번은 사용자가 확정한다.
+첫 번째 계획의 질문 12개는 범위를 줄이면서 대부분 사라졌다. 아래는 2026-12-24에 다른 모델(antigravity)과 논의해 합의한 추천이다(D30). 1번은 같은 날 사용자가 확정했다.
 
 1. **범위.** A~D와 E1만 하고 나머지는 9장의 조건까지 미룬다(추천). 대안은 첫 번째 계획 전체다.
 2. **`pkg/query`의 크기.** 표 일곱 개와 소비자 하나로 시작한다(추천). 대안은 소비자마다 SQL을 직접 쓰는 것이다. 그 편이 작지만 Phase 7이 요구하는 질의 구조가 남지 않는다.

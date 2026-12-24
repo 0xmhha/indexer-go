@@ -1,13 +1,13 @@
 # V2-P3B checklist
 
-기준 계획은 [plan.md](plan.md)다. 사용자 승인 전에는 구현 항목을 시작하지 않는다. 첫 번째 계획의 항목은 [deferred-designs.md](deferred-designs.md)와 git 이력에 있다. PG 표시는 `scripts/test-postgres.sh`가 필요하다는 뜻이다. 기능과 결함 수정은 RED를 먼저 만든다.
+기준 계획은 [plan.md](plan.md)다. 첫 번째 계획의 항목은 [deferred-designs.md](deferred-designs.md)와 git 이력에 있다. PG 표시는 `scripts/test-postgres.sh`가 필요하다는 뜻이다. 기능과 결함 수정은 RED를 먼저 만든다.
 
 ## 착수 전
 
 - [x] V2-P3A와 V2-P6이 끝났다.
 - [x] 첫 번째 계획의 "확인하지 않았다" 항목을 닫았다(facts-a~d).
-- [ ] 13장의 결정이 [작업 보드](../README.md)에 기록됐다.
-- [ ] 사용자가 구현을 승인했다.
+- [x] 13장의 결정이 [작업 보드](../README.md)에 기록됐다.
+- [x] 사용자가 구현을 승인했다(2026-12-24).
 
 ## P3B-A1 범위 조회
 
