@@ -17,8 +17,8 @@
 
 ## P3B-A2 주소별 거래
 
-- [ ] RED: `transactionsByAddress`와 필터 있는 조회의 문장 수 상한(PG).
-- [ ] 후보를 묶어 거래와 receipt를 읽는다. 커서, 순서, 개수는 그대로다.
+- [x] RED: `transactionsByAddress`와 필터 있는 조회의 문장 수 상한(PG).
+- [x] 후보를 묶어 거래와 receipt를 읽는다. 커서, 순서, 개수는 그대로다. 블록 시각은 선택 포트 `port.BlockTimeReader`로 1문장에 읽는다([progress-A2](progress-A2.md)).
 
 ## P3B-A3 통계
 
