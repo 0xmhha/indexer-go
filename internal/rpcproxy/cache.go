@@ -2,6 +2,8 @@ package rpcproxy
 
 import (
 	"container/list"
+	"crypto/sha256"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -269,9 +271,28 @@ func NewCacheKeyBuilder(prefix string) *CacheKeyBuilder {
 	return &CacheKeyBuilder{prefix: prefix}
 }
 
-// ContractCall builds a cache key for contract calls
-func (b *CacheKeyBuilder) ContractCall(address string, method string, params string) string {
-	return b.prefix + ":contract:" + address + ":" + method + ":" + params
+// storedABIKey marks the key of a contract call that supplies no ABI and is
+// answered with the stored one; a supplied ABI is named by its digest.
+const storedABIKey = "stored"
+
+// ContractCall builds a cache key for decoded contract calls. It names
+// everything the answer depends on: the ABI (abiJSON, "": the stored one)
+// packs the parameters and decodes the result. The ABI enters as its
+// SHA-256 digest, whose size does not follow the ABI's. method and params
+// come from the request and may contain ':', so method carries its length
+// and params ends the key.
+func (b *CacheKeyBuilder) ContractCall(address, method, params, block, abiJSON string) string {
+	abiKey := storedABIKey
+	if abiJSON != "" {
+		abiKey = fmt.Sprintf("sha256-%x", sha256.Sum256([]byte(abiJSON)))
+	}
+	return fmt.Sprintf("%s:contract:%s:%s:%s:%d:%s:%s", b.prefix, address, block, abiKey, len(method), method, params)
+}
+
+// EthCall builds a cache key for raw eth_call answers. Its kind differs from
+// ContractCall's, whose entries hold decoded responses.
+func (b *CacheKeyBuilder) EthCall(address string, data []byte, block string) string {
+	return fmt.Sprintf("%s:ethcall:%s:%s:%x", b.prefix, address, block, data)
 }
 
 // TransactionStatus builds a cache key for transaction status

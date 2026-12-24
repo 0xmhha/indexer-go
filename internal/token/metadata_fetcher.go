@@ -337,12 +337,9 @@ func (f *MetadataFetcher) decodeString(data []byte) (string, error) {
 
 	// Get string data
 	start := offset + 32
-	end := start + length
-	if end > uint64(len(data)) {
-		end = uint64(len(data))
-	}
+	length = min(length, uint64(len(data))-start)
 
-	return string(data[start:end]), nil
+	return string(data[start : start+length]), nil
 }
 
 // extractBaseURI extracts base URI from a full token URI

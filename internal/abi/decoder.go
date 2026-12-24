@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"strings"
+	"sync"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -48,8 +48,11 @@ type DecodedTxInput struct {
 	Args       map[string]interface{} `json:"args"`
 }
 
-// Decoder handles ABI decoding operations
+// Decoder handles ABI decoding operations. It is safe for concurrent use.
 type Decoder struct {
+	mu sync.RWMutex // guards contracts
+	// contracts holds the loaded ABIs. An ABI is replaced, never changed, so
+	// it can be read after the lock is released.
 	contracts map[common.Address]*ContractABI
 }
 
@@ -63,12 +66,14 @@ func NewDecoder() *Decoder {
 // LoadABI loads and parses an ABI for a contract
 func (d *Decoder) LoadABI(address common.Address, name string, abiJSON string) error {
 	// Parse ABI
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return fmt.Errorf("failed to parse ABI: %w", err)
 	}
 
 	// Store contract ABI
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.contracts[address] = &ContractABI{
 		Address: address,
 		Name:    name,
@@ -81,18 +86,28 @@ func (d *Decoder) LoadABI(address common.Address, name string, abiJSON string) e
 
 // UnloadABI removes an ABI from the decoder
 func (d *Decoder) UnloadABI(address common.Address) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	delete(d.contracts, address)
+}
+
+// contract returns the ABI loaded for a contract.
+func (d *Decoder) contract(address common.Address) (*ContractABI, bool) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	contractABI, exists := d.contracts[address]
+	return contractABI, exists
 }
 
 // HasABI checks if an ABI is loaded for a contract
 func (d *Decoder) HasABI(address common.Address) bool {
-	_, exists := d.contracts[address]
+	_, exists := d.contract(address)
 	return exists
 }
 
 // GetABI returns the ABI for a contract
 func (d *Decoder) GetABI(address common.Address) (*ContractABI, error) {
-	contractABI, exists := d.contracts[address]
+	contractABI, exists := d.contract(address)
 	if !exists {
 		return nil, fmt.Errorf("ABI not found for contract %s", address.Hex())
 	}
@@ -102,7 +117,7 @@ func (d *Decoder) GetABI(address common.Address) (*ContractABI, error) {
 // DecodeLog decodes an event log using the contract's ABI
 func (d *Decoder) DecodeLog(log *types.Log) (*DecodedLog, error) {
 	// Get contract ABI
-	contractABI, exists := d.contracts[log.Address]
+	contractABI, exists := d.contract(log.Address)
 	if !exists {
 		return nil, fmt.Errorf("ABI not found for contract %s", log.Address.Hex())
 	}
@@ -147,7 +162,7 @@ func (d *Decoder) DecodeLog(log *types.Log) (*DecodedLog, error) {
 	}
 
 	if len(nonIndexed) > 0 {
-		err = nonIndexed.UnpackIntoMap(args, log.Data)
+		err = UnpackIntoMap(nonIndexed, args, log.Data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse non-indexed parameters: %w", err)
 		}
@@ -178,7 +193,7 @@ func (d *Decoder) DecodeTxInput(to *common.Address, input []byte) (*DecodedTxInp
 	}
 
 	// Get contract ABI
-	contractABI, exists := d.contracts[*to]
+	contractABI, exists := d.contract(*to)
 	if !exists {
 		return nil, fmt.Errorf("ABI not found for contract %s", to.Hex())
 	}
@@ -199,7 +214,7 @@ func (d *Decoder) DecodeTxInput(to *common.Address, input []byte) (*DecodedTxInp
 
 	// Decode parameters
 	args := make(map[string]interface{})
-	err = method.Inputs.UnpackIntoMap(args, input[4:])
+	err = UnpackIntoMap(method.Inputs, args, input[4:])
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode parameters: %w", err)
 	}
@@ -254,7 +269,7 @@ func serializeValue(value interface{}) interface{} {
 
 // ValidateABI validates an ABI JSON string
 func ValidateABI(abiJSON string) error {
-	_, err := abi.JSON(strings.NewReader(abiJSON))
+	_, err := Parse(abiJSON)
 	if err != nil {
 		return fmt.Errorf("invalid ABI: %w", err)
 	}
@@ -263,7 +278,7 @@ func ValidateABI(abiJSON string) error {
 
 // GetEventSignature returns the event signature hash for an event
 func GetEventSignature(abiJSON string, eventName string) (common.Hash, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return common.Hash{}, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -278,7 +293,7 @@ func GetEventSignature(abiJSON string, eventName string) (common.Hash, error) {
 
 // GetMethodSelector returns the method selector (first 4 bytes) for a function
 func GetMethodSelector(abiJSON string, methodName string) ([]byte, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -293,7 +308,7 @@ func GetMethodSelector(abiJSON string, methodName string) ([]byte, error) {
 
 // ExtractEventsFromABI extracts event names and signatures from an ABI
 func ExtractEventsFromABI(abiJSON string) (map[string]common.Hash, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -308,7 +323,7 @@ func ExtractEventsFromABI(abiJSON string) (map[string]common.Hash, error) {
 
 // ExtractMethodsFromABI extracts method names and selectors from an ABI
 func ExtractMethodsFromABI(abiJSON string) (map[string][]byte, error) {
-	parsed, err := abi.JSON(strings.NewReader(abiJSON))
+	parsed, err := Parse(abiJSON)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}
@@ -334,7 +349,7 @@ func UnmarshalContractABI(data []byte) (*ContractABI, error) {
 	}
 
 	// Parse the ABI
-	parsed, err := abi.JSON(strings.NewReader(c.ABI))
+	parsed, err := Parse(c.ABI)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse ABI: %w", err)
 	}

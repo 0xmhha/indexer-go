@@ -208,3 +208,45 @@ func TestSingleParseBodyFailureWithURLPrecedence(t *testing.T) {
 		require.True(t, body.closed)
 	}
 }
+
+func bodyOfSize(t *testing.T, size int) string {
+	t.Helper()
+	// A JSON request whose query is padded with a comment to the wanted size.
+	prefix := `{"query":"{ latestHeight } #`
+	suffix := `"}`
+	pad := size - len(prefix) - len(suffix)
+	require.Positive(t, pad)
+	return prefix + strings.Repeat("a", pad) + suffix
+}
+
+func postBody(h *Handler, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestRequestBodyOverLimitIs413(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 15, MaxComplexity: 5000}
+	w := postBody(h, bodyOfSize(t, 2<<20))
+	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	require.Contains(t, w.Body.String(), "REQUEST_TOO_LARGE")
+}
+
+func TestRequestBodyAtLimitIsServed(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{MaxDepth: 15, MaxComplexity: 5000}
+	w := postBody(h, bodyOfSize(t, maxRequestBodyBytes))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"latestHeight":"100"`)
+}
+
+func TestRequestBodyLimitAppliesWithoutComplexityLimits(t *testing.T) {
+	h := newTestHandler(t)
+	h.limits = Limits{}
+	w := postBody(h, bodyOfSize(t, 2<<20))
+	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	require.Contains(t, w.Body.String(), "REQUEST_TOO_LARGE")
+}

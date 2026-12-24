@@ -30,7 +30,7 @@ type liveVectors struct {
 	Receipts        map[string]json.RawMessage `json:"receipts"`
 }
 
-func loadVectors(t *testing.T) liveVectors {
+func loadVectors(t testing.TB) liveVectors {
 	t.Helper()
 	b, err := os.ReadFile("testdata/live_vectors.json")
 	require.NoError(t, err)

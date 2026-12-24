@@ -20,6 +20,8 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
+
+	abidata "github.com/0xmhha/indexer-go/internal/abi"
 )
 
 // Proxy is the main RPC proxy service
@@ -113,23 +115,23 @@ func (p *Proxy) Stop() error {
 
 // ContractCall executes a contract call and returns decoded result
 func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*ContractCallResponse, error) {
-	// Build cache key
-	paramsStr := string(req.Params)
+	// Build cache key. A call without an ABI does not name the stored one:
+	// after the stored ABI changes, an answer lives until its TTL ends.
 	blockStr := "latest"
 	if req.BlockNumber != nil {
 		blockStr = req.BlockNumber.String()
 	}
-	cacheKey := p.keyBuilder.ContractCall(req.ContractAddress.Hex(), req.MethodName, paramsStr+blockStr)
+	cacheKey := p.keyBuilder.ContractCall(req.ContractAddress.Hex(), req.MethodName, string(req.Params), blockStr, req.ABI)
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		// Get ABI
-		var contractABI abi.ABI
+		var call *abidata.Call
 		var err error
 
 		if req.ABI != "" {
 			// Use provided ABI
-			contractABI, err = abi.JSON(strings.NewReader(req.ABI))
-			if err != nil {
+			call, err = abidata.FindCall(req.ABI, req.MethodName)
+			if err != nil && !errors.Is(err, abidata.ErrNoMethod) {
 				return nil, 0, fmt.Errorf("failed to parse provided ABI: %w", err)
 			}
 		} else {
@@ -141,15 +143,13 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 			if verification.ABI == "" {
 				return nil, 0, ErrABINotFound
 			}
-			contractABI, err = abi.JSON(strings.NewReader(verification.ABI))
-			if err != nil {
+			call, err = abidata.FindCall(verification.ABI, req.MethodName)
+			if err != nil && !errors.Is(err, abidata.ErrNoMethod) {
 				return nil, 0, fmt.Errorf("failed to parse stored ABI: %w", err)
 			}
 		}
 
-		// Find method in ABI
-		method, exists := contractABI.Methods[req.MethodName]
-		if !exists {
+		if errors.Is(err, abidata.ErrNoMethod) {
 			return nil, 0, ErrMethodNotFound
 		}
 
@@ -162,13 +162,13 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		}
 
 		// Convert params to correct types based on ABI
-		convertedParams, err := p.convertParams(method.Inputs, params)
+		convertedParams, err := p.convertParams(call.Inputs, params)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to convert parameters: %w", err)
 		}
 
 		// Pack the call data
-		callData, err := contractABI.Pack(req.MethodName, convertedParams...)
+		callData, err := packCall(call, convertedParams)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to pack call data: %w", err)
 		}
@@ -197,8 +197,8 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 		var decoded interface{}
 		decodedOk := false
 
-		if len(method.Outputs) > 0 {
-			outputs, err := method.Outputs.Unpack(result)
+		if len(call.Outputs) > 0 {
+			outputs, err := call.Unpack(result)
 			if err == nil && len(outputs) > 0 {
 				if len(outputs) == 1 {
 					decoded = p.formatOutput(outputs[0])
@@ -447,7 +447,7 @@ func (p *Proxy) Call(ctx context.Context, msg ethereum.CallMsg, block *big.Int) 
 		blockStr = block.String()
 		ttl = p.config.Cache.ImmutableTTL
 	}
-	cacheKey := p.keyBuilder.ContractCall(msg.To.Hex(), "eth_call", fmt.Sprintf("%x@%s", msg.Data, blockStr))
+	cacheKey := p.keyBuilder.EthCall(msg.To.Hex(), msg.Data, blockStr)
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
@@ -536,7 +536,7 @@ func (p *Proxy) load(ctx context.Context, key string, usable func(interface{}) b
 		}
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 		defer cancel()
-		v, ttl, err := fetch(fctx)
+		v, ttl, err := p.guard(fctx, fetch)
 		if err != nil {
 			return nil, err
 		}
@@ -551,6 +551,21 @@ func (p *Proxy) load(ctx context.Context, key string, usable func(interface{}) b
 	case r := <-ch:
 		return r.Val, r.Err
 	}
+}
+
+// errFetchFailed answers a fetch that panicked; the log has the cause.
+var errFetchFailed = errors.New("internal error")
+
+// guard runs fetch and turns a panic into an error. The flight runs fetch
+// outside the goroutines of the requests, whose recovery does not reach it.
+func (p *Proxy) guard(ctx context.Context, fetch func(context.Context) (interface{}, time.Duration, error)) (v interface{}, ttl time.Duration, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			p.logger.Error("reading from the node panicked", zap.Any("panic", cause), zap.Stack("stack"))
+			v, ttl, err = nil, 0, errFetchFailed
+		}
+	}()
+	return fetch(ctx)
 }
 
 // latestBlockTTL is how long responses reuse the node's latest block
@@ -574,12 +589,16 @@ func (p *Proxy) responseBlock(ctx context.Context, requested *big.Int) uint64 {
 		if v, ok := p.cache.Get(key); ok {
 			return v, nil
 		}
-		current, err := p.ethClient.BlockNumber(ctx)
+		// A panic is an error for every caller sharing this read, as in load.
+		v, _, err := p.guard(ctx, func(ctx context.Context) (interface{}, time.Duration, error) {
+			current, err := p.ethClient.BlockNumber(ctx)
+			return current, latestBlockTTL, err
+		})
 		if err != nil {
 			return nil, err
 		}
-		p.cache.Set(key, current, latestBlockTTL)
-		return current, nil
+		p.cache.Set(key, v, latestBlockTTL)
+		return v, nil
 	})
 	if err != nil {
 		return 0
@@ -696,15 +715,30 @@ func (p *Proxy) handleRequest(ctx context.Context, req *Request) *Response {
 	}
 }
 
+// errParamsDoNotFit answers parameters the ABI cannot encode.
+var errParamsDoNotFit = errors.New("the parameters do not fit the ABI")
+
+// packCall encodes a call. The abi package expects values of the ABI's Go
+// types and panics on some others; the parameters come from the request, so
+// that is an error of the request.
+func packCall(call *abidata.Call, params []interface{}) (data []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			data, err = nil, errParamsDoNotFit
+		}
+	}()
+	return call.Pack(params)
+}
+
 // convertParams converts JSON params to ABI-compatible types
-func (p *Proxy) convertParams(inputs abi.Arguments, params []interface{}) ([]interface{}, error) {
+func (p *Proxy) convertParams(inputs []abidata.Param, params []interface{}) ([]interface{}, error) {
 	if len(params) != len(inputs) {
 		return nil, fmt.Errorf("parameter count mismatch: expected %d, got %d", len(inputs), len(params))
 	}
 
 	result := make([]interface{}, len(params))
 	for i, input := range inputs {
-		converted, err := p.convertParam(input.Type, params[i])
+		converted, err := p.convertParam(input.Type.Leaf, params[i])
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert parameter %d (%s): %w", i, input.Name, err)
 		}

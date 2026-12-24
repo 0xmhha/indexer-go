@@ -201,7 +201,7 @@ func (cr *chainRoutes) lookup(id string) (*chainHandlers, int) {
 		graphql: gql,
 		sub:     sub.Handler(),
 		rpc:     jsonrpc.NewServer(store, logger),
-		rest:    rest.NewHandler(gql),
+		rest:    rest.NewHandler(gql).WithLogger(logger),
 		routes:  map[string]http.Handler{},
 	}
 	if notifier != nil {

@@ -84,6 +84,9 @@ func (l *Logs) BlockWithReceipts(ctx context.Context, n uint64) (*model.Block, [
 	}
 	var receipts []*model.Receipt
 	byTx := map[common.Hash]*model.Receipt{}
+	if err := checkLogs(logs); err != nil {
+		return nil, nil, fmt.Errorf("source: eth_getLogs %d: %w", n, err)
+	}
 	for _, gl := range logs {
 		if gl.BlockHash != b.Hash || gl.BlockNumber != n {
 			return nil, nil, fmt.Errorf("source: a log of block %d belongs to block %d %s, not %s (the node switched branches)",
@@ -109,6 +112,9 @@ func (l *Logs) LogsInRange(ctx context.Context, from, to uint64) ([]*model.Log, 
 	if err := l.src.rpc.CallContext(ctx, &logs, "eth_getLogs", filter); err != nil {
 		return nil, fmt.Errorf("source: eth_getLogs %d..%d: %w", from, to, err)
 	}
+	if err := checkLogs(logs); err != nil {
+		return nil, fmt.Errorf("source: eth_getLogs %d..%d: %w", from, to, err)
+	}
 	out := make([]*model.Log, 0, len(logs))
 	for _, gl := range logs {
 		if gl.BlockNumber < from || gl.BlockNumber > to {
@@ -117,6 +123,16 @@ func (l *Logs) LogsInRange(ctx context.Context, from, to uint64) ([]*model.Log, 
 		out = append(out, gethconv.LogFromGeth(gl))
 	}
 	return out, nil
+}
+
+// checkLogs requires every element of an eth_getLogs answer to be a log.
+func checkLogs(logs []*types.Log) error {
+	for i, l := range logs {
+		if l == nil {
+			return fmt.Errorf("logs[%d] is null", i)
+		}
+	}
+	return nil
 }
 
 // Headers returns the headers (blocks without transactions) of the given

@@ -96,6 +96,12 @@ curl -s http://127.0.0.1:8080/rpc \
 
 프로젝트 메서드 이름과 Ethereum 호환 메서드 일부를 제공한다. 모든 Ethereum RPC가 구현돼 있다고 가정하지 않는다. 예를 들어 현재 목록에는 `getLatestHeight`, `getBlock`, `getTxResult`, `getTxReceipt`, `eth_getLogs`, filter 메서드가 있고 `eth_subscribe`는 없다. 인자·반환 형식은 `pkg/api/jsonrpc`와 체인별 method 등록 코드를 확인한다.
 
+### 컨트랙트 호출의 ABI
+
+`contractCall(abi)`는 호출하는 메서드의 타입만 읽는다. ABI는 1 MiB, 타입 문자열과 인자·필드 이름은 256바이트, 배열과 튜플의 중첩은 16단계, 이름이 같은 메서드는 128개까지 받는다. 넘으면 `failed to parse provided ABI: ...`로 답한다. 길이가 0인 배열 타입(`T[0]`), 필드가 없는 튜플, 이름이 같은 필드가 둘인 튜플도 같은 오류다. 셋 다 Solidity 컴파일러가 만들지 않는 타입이다. 배열과 튜플 인자는 받지 않는다. `setContractABI`는 크기, 중첩, 이름, `T[0]`에 같은 상한을 적용하고, 상한을 넘는 저장된 ABI는 시작할 때 경고를 남기고 건너뛴다.
+
+컨트랙트의 답이 타입과 맞지 않거나 1 MiB를 넘으면 `result` 없이 `decoded: false`와 `rawResult`만 답한다. 여러 오프셋이 같은 값을 가리켜 답의 크기보다 값이 훨씬 많아지는 데이터도 같다.
+
 ## 5. WebSocket·구독·알림
 
 색인 이벤트 구독은 `/graphql/ws`를 사용한다. `graphql-transport-ws` 프로토콜을 사용할 수 있으며 연결은 `connection_init` 뒤 `subscribe`로 구독한다. 예를 들면 다음 GraphQL 문서다.

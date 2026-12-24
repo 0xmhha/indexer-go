@@ -2,12 +2,19 @@ package rpcproxy
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/recovered"
 )
+
+// errHandlerFailed answers a request whose handler panicked; the log has the
+// cause.
+var errHandlerFailed = errors.New("internal error")
 
 // RequestHandler processes RPC requests
 type RequestHandler func(ctx context.Context, req *Request) *Response
@@ -174,8 +181,9 @@ func (wp *WorkerPool) processRequest(workerID int, req *Request) {
 			}
 		}
 
-		resp = wp.handler(ctx, req)
-		if resp.Success {
+		var panicked bool
+		resp, panicked = wp.handle(ctx, req)
+		if panicked || resp.Success {
 			break
 		}
 
@@ -208,6 +216,22 @@ func (wp *WorkerPool) processRequest(workerID int, req *Request) {
 		zap.String("request_id", req.ID),
 		zap.Bool("success", resp.Success),
 		zap.Duration("latency", resp.Latency))
+}
+
+// handle runs the handler. A panic is the request's error: the handler runs
+// on a worker goroutine, which no request's recovery covers.
+func (wp *WorkerPool) handle(ctx context.Context, req *Request) (resp *Response, panicked bool) {
+	err := recovered.Call(func() error {
+		resp = wp.handler(ctx, req)
+		return nil
+	})
+	var cause *recovered.PanicError
+	if errors.As(err, &cause) {
+		wp.logger.Error("Request handler panicked",
+			zap.String("request_id", req.ID), zap.Error(cause), zap.ByteString("stack", cause.Stack))
+		return &Response{ID: req.ID, Error: errHandlerFailed}, true
+	}
+	return resp, false
 }
 
 // Stats returns worker pool statistics

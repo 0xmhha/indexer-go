@@ -18,6 +18,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -29,6 +30,10 @@ const ID = "evm"
 // ErrHashMismatch means a hash computed from the decoded data differs from the
 // hash the node reported: the profile does not understand the encoding.
 var ErrHashMismatch = errors.New("evm: computed hash differs from reported hash")
+
+// ErrInvalidHeaderNumber means a header has no block number or one that does
+// not fit in a uint64.
+var ErrInvalidHeaderNumber = errors.New("evm: invalid header number")
 
 // ErrSenderMismatch means the recovered sender differs from the node's "from".
 var ErrSenderMismatch = errors.New("evm: recovered sender differs from reported sender")
@@ -153,6 +158,9 @@ func (p *Profile) DecodeBlock(raw json.RawMessage) (*model.Block, error) {
 	if err := json.Unmarshal(raw, &head); err != nil {
 		return nil, fmt.Errorf("evm: decode header: %w", err)
 	}
+	if _, err := headerNumber(&head); err != nil {
+		return nil, err
+	}
 	var body rpcBlock
 	if err := json.Unmarshal(raw, &body); err != nil {
 		return nil, fmt.Errorf("evm: decode block: %w", err)
@@ -186,7 +194,10 @@ func (p *Profile) DecodeBlock(raw json.RawMessage) (*model.Block, error) {
 	b.Uncles = body.Uncles
 	if body.Withdrawals != nil {
 		b.Withdrawals = make([]model.Withdrawal, 0, len(body.Withdrawals))
-		for _, w := range body.Withdrawals {
+		for i, w := range body.Withdrawals {
+			if w == nil {
+				return nil, fmt.Errorf("evm: block %d: withdrawals[%d] is null", b.Number, i)
+			}
 			b.Withdrawals = append(b.Withdrawals, model.Withdrawal{Index: w.Index, Validator: w.Validator, Address: w.Address, Amount: w.Amount})
 		}
 	}
@@ -288,6 +299,7 @@ func DecodeOpaque(raw json.RawMessage) (*model.Transaction, error) {
 	}, nil
 }
 
+// headerToModel converts a header whose number headerNumber has accepted.
 func headerToModel(h *types.Header) *model.Block {
 	return &model.Block{
 		ParentHash:       h.ParentHash,
@@ -322,9 +334,17 @@ func (p *Profile) DecodeReceipts(raw json.RawMessage) ([]*model.Receipt, error) 
 	}
 	out := make([]*model.Receipt, len(items))
 	err := parallelFor(len(items), func(i int) error {
+		if isNullEntry(items[i]) {
+			return fmt.Errorf("evm: receipt %d: null entry in receipts", i)
+		}
 		var r types.Receipt
 		if err := r.UnmarshalJSON(items[i]); err != nil {
 			return fmt.Errorf("evm: receipt %d: %w", i, err)
+		}
+		for j, l := range r.Logs {
+			if l == nil {
+				return fmt.Errorf("evm: receipt %d: logs[%d] is null", i, j)
+			}
 		}
 		out[i] = gethconv.ReceiptFromGeth(&r)
 		return nil
@@ -334,6 +354,9 @@ func (p *Profile) DecodeReceipts(raw json.RawMessage) ([]*model.Receipt, error) 
 	}
 	return out, nil
 }
+
+// isNullEntry reports whether a list element is the JSON null.
+func isNullEntry(raw json.RawMessage) bool { return string(raw) == "null" }
 
 // parallelDecodeMin is the transaction or receipt count from which a
 // block's items are decoded on several cores. Decoding is dominated by
@@ -346,6 +369,9 @@ const parallelDecodeMin = 32
 func (p *Profile) decodeTxs(raws []json.RawMessage) ([]*model.Transaction, error) {
 	out := make([]*model.Transaction, len(raws))
 	err := parallelFor(len(raws), func(i int) error {
+		if isNullEntry(raws[i]) {
+			return fmt.Errorf("tx %d: null entry in transactions", i)
+		}
 		tx, err := p.decodeTx(raws[i])
 		if err != nil {
 			return fmt.Errorf("tx %d: %w", i, err)
@@ -386,7 +412,8 @@ func parallelFor(n int, fn func(i int) error) error {
 				if i >= n {
 					return
 				}
-				errs[i] = fn(i)
+				// A panic here would not reach the caller's goroutine.
+				errs[i] = recovered.Call(func() error { return fn(i) })
 			}
 		}()
 	}

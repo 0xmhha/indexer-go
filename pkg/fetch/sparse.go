@@ -9,6 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 )
 
@@ -75,7 +76,18 @@ func rangeLogs(ctx context.Context, rs RangeSource, from, to uint64, splits int)
 
 // readLogBlocks returns the blocks of [from, to] that have declared logs,
 // each its header with receipts holding only those logs, in height order.
-func (f *Fetcher) readLogBlocks(ctx context.Context, from, to uint64) ([]*fetchedBlock, error) {
+// The ingest and the backfill of the declared mode read through it. A panic
+// is returned as an error, its stack logged.
+func (f *Fetcher) readLogBlocks(ctx context.Context, from, to uint64) (blocks []*fetchedBlock, err error) {
+	err = recovered.Call(func() (err error) {
+		blocks, err = f.logBlocks(ctx, from, to)
+		return err
+	})
+	f.logPanic(from, err)
+	return blocks, err
+}
+
+func (f *Fetcher) logBlocks(ctx context.Context, from, to uint64) ([]*fetchedBlock, error) {
 	rs, err := f.rangeSource()
 	if err != nil {
 		return nil, err
