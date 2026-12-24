@@ -223,18 +223,18 @@
 
 ## P6-18 AST 구독
 
-- [ ] RED: 주석에 `"reorg"`가 있는 `newBlock` 구독이 `reorg`로 오판된다.
-- [ ] RED: 별칭, 프래그먼트, 변수 인자가 있는 구독이 오판되거나 실패한다.
-- [ ] 문서를 `graphql-go`의 파서로 한 번 파싱한다. 연산 종류와 루트 필드를 AST에서 읽는다. `operationName`과 루트 프래그먼트를 처리한다.
-- [ ] `payloadFormat`이 없는 연결은 지금 동작하는 문서를 계속 받는다(D29). `subscription`이 없는 문서와 루트 필드가 여럿인 문서는 연결마다 한 번 경고한다. 파서가 읽지 못하는 문서만 그 id에 오류로 답한다.
-- [ ] `payloadFormat: "graphql"`인 연결은 스키마로 검증하고 루트 필드 하나를 요구한다. `connection_ack`가 받은 값을 돌려준다. 모르는 값은 4400으로 닫는다.
-- [ ] `contains`, `containsHelper`, `registeredSubscriptionIn`의 문자열 검색을 없앤다. `subscription_test.go`의 `contains` 테스트를 파서 테스트로 바꾼다.
-- [ ] `payloadFormat: "graphql"`인 연결만 선택 집합과 별칭으로 페이로드를 투영한다.
-- [ ] 같은 연결만 숫자 필드를 쿼리와 같은 문자열로 낸다. 다른 연결의 바이트는 그대로다.
-- [ ] 스키마에 `chainConfig`, `validatorSet`을 선언한다. `fromSequence`, `filter`를 인자로 선언한다. 스냅샷 변경 사유를 기록한다.
-- [ ] `graphql-ws` 서브프로토콜 광고를 뺀다(D29). `graphql-transport-ws`는 그대로다.
-- [ ] `fromSequence` 재개, `streamSequence`, `SLOW_SUBSCRIBER` 동작이 그대로다(`subscription_engine_test.go`, `resume_test.go`).
-- [ ] 퍼즈: 임의 문서가 패닉이나 무한 대기를 만들지 않는다. 문서 길이 상한은 기존 요청 상한을 따른다.
+- [x] RED: 주석에 `"reorg"`가 있는 `newBlock` 구독이 `reorg`로 오판된다.
+- [x] RED: 별칭, 프래그먼트, 변수 인자가 있는 구독이 오판되거나 실패한다.
+- [x] 문서를 `graphql-go`의 파서로 한 번 파싱한다. 연산 종류와 루트 필드를 AST에서 읽는다. `operationName`과 루트 프래그먼트를 처리한다.
+- [x] `payloadFormat`이 없는 연결은 지금 동작하는 문서를 계속 받는다(D29). `subscription`이 없는 문서와 루트 필드가 여럿인 문서는 연결마다 한 번 경고한다. 파서가 읽지 못하는 문서는 본문의 이름으로 받고 한 번 경고한다. 이름이 없으면 그 id에 오류로 답한다.
+- [x] `payloadFormat: "graphql"`인 연결은 스키마로 검증하고 루트 필드 하나를 요구한다. `connection_ack`가 받은 값을 돌려준다. 모르는 값은 4400으로 닫는다.
+- [x] `contains`, `containsHelper`, `registeredSubscriptionIn`의 문자열 검색을 없앤다. `subscription_test.go`의 `contains` 테스트를 파서 테스트로 바꾼다.
+- [x] `payloadFormat: "graphql"`인 연결만 선택 집합과 별칭으로 페이로드를 투영한다.
+- [x] 같은 연결만 숫자 필드를 쿼리와 같은 문자열로 낸다. 다른 연결의 바이트는 그대로다.
+- [x] 스키마에 `chainConfig`, `validatorSet`을 선언한다. `fromSequence`, `filter`를 인자로 선언한다. 스냅샷 변경 사유를 기록한다.
+- [x] `graphql-ws` 서브프로토콜 광고를 뺀다(D29). `graphql-transport-ws`는 그대로다.
+- [x] `fromSequence` 재개, `streamSequence`, `SLOW_SUBSCRIBER` 동작이 그대로다(`subscription_engine_test.go`, `resume_test.go`).
+- [x] 퍼즈: 임의 문서가 패닉이나 무한 대기를 만들지 않는다. 문서 길이 상한은 기존 요청 상한을 따른다.
 
 ## P6-19 WS 티켓 인증
 

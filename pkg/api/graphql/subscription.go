@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,6 +69,13 @@ type SubscriptionServer struct {
 	readWait time.Duration
 	// newBatchTimer overrides the timer of batch intervals (tests).
 	newBatchTimer func(time.Duration) batchTimer
+	// frameWait overrides writeWait for the messages of the format (tests).
+	frameWait time.Duration
+	// renders runs the reads and executions of the format.
+	renders renderGroup
+	// handler is set by SetHandler: the schema of connections with
+	// payloadFormat "graphql".
+	handler *Handler
 
 	engineMu sync.Mutex
 	closed   bool // set by Close: no engine starts and no connection is served
@@ -89,6 +97,13 @@ func (s *SubscriptionServer) SetOutbox(ob stream.Outbox) {
 	if s.engine != nil {
 		s.engine.SetOutbox(ob)
 	}
+}
+
+// SetHandler gives the server the schema that connections with
+// payloadFormat "graphql" are validated against and executed with; without
+// one they are refused. Call it before serving.
+func (s *SubscriptionServer) SetHandler(h *Handler) {
+	s.handler = h
 }
 
 // SetCheckOrigin sets the check of the Origin header of upgrade requests
@@ -300,10 +315,12 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 	e.SetOutbox(s.outbox)
 	for name, eventType := range builtinSubscriptions {
 		e.AddTopic(name, eventType, subscriptionEncoder(name))
+		e.AddSharedTopic(graphqlTopic+name, eventType, sharedEncoder(name))
 	}
 	for _, name := range registeredSubscriptionNames() {
 		spec, _ := registeredSubscription(name)
 		e.AddTopic(name, spec.EventType, subscriptionEncoder(name))
+		e.AddSharedTopic(graphqlTopic+name, spec.EventType, sharedEncoder(name))
 	}
 	for _, eventType := range e.EventTypes() {
 		e.SetKeys(eventType, eventKeys(eventType))
@@ -329,11 +346,16 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 // Close stops the server's delivery and serves no new connection (503).
 // The subscription engine stops, which closes its connections and ends its
 // event bus subscription; connections of direct delivery (SetDirect(true))
-// are told to close. It does not wait for the connections' goroutines: they
+// are told to close. It cancels the reads and executions of payloadFormat
+// "graphql" and waits for them. It does not wait for the connections' goroutines: they
 // end once the close is written. A write blocked on a client that stopped
 // reading is given disconnectWait, or writeWait if it began just after Close.
 // It is safe to call more than once.
 func (s *SubscriptionServer) Close() {
+	// No further message of the format is rendered, and what reads or
+	// executes is cancelled, and waited for once the lock is released.
+	s.renders.stop()
+	defer s.renders.wait()
 	s.engineMu.Lock()
 	defer s.engineMu.Unlock()
 	if s.closed {
@@ -423,7 +445,7 @@ func NewSubscriptionServer(eventBus *events.EventBus, logger *zap.Logger, enable
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
-			Subprotocols:    []string{"graphql-transport-ws", "graphql-ws"}, // Support both protocols
+			Subprotocols:    []string{"graphql-transport-ws"},
 			CheckOrigin: func(r *http.Request) bool {
 				return true // until SetCheckOrigin
 			},
@@ -477,6 +499,9 @@ func (s *SubscriptionServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// outlive the HTTP request - r.Context() would cancel when the handler returns.
 	ctx, cancel := context.WithCancel(context.Background())
 	client := &subscriptionClient{
+		// The request's values stay: the store reads of the format use the
+		// reader the API reserved for the request.
+		values:          context.WithoutCancel(r.Context()),
 		server:          s,
 		conn:            conn,
 		cork:            cw.conn,
@@ -572,6 +597,7 @@ type subscriptionClient struct {
 	logger          *zap.Logger
 	ctx             context.Context
 	cancel          context.CancelFunc
+	values          context.Context // of the upgrade request, never ended
 	enableKeepAlive bool
 	pongWait        time.Duration // silence after which a keep-alive connection is closed
 	// connID scopes client-chosen subscription ids on the shared event bus,
@@ -592,6 +618,12 @@ type subscriptionClient struct {
 	initialized bool
 	// batch is set when the connection batches its "next" messages.
 	batch atomic.Pointer[batchSettings]
+	// graphqlPayload is set by connection_init (payloadFormat "graphql")
+	// before the acknowledgement is queued.
+	graphqlPayload bool
+	// The warned flags limit the warnings about the documents of a plain
+	// connection to one each (readPump only).
+	warnedOperation, warnedRootFields, warnedUnreadable bool
 }
 
 // busID returns the event bus id for a client subscription id.
@@ -615,6 +647,11 @@ type clientSubscription struct {
 	cancelFunc context.CancelFunc
 	// replaced is closed when the id is subscribed again (direct delivery).
 	replaced chan struct{}
+	// plan is set on a connection with payloadFormat "graphql": its "next"
+	// messages are executions of the subscription's document. ctx then ends
+	// with the subscription.
+	plan *subscriptionPlan
+	ctx  context.Context
 }
 
 // GraphQL over WebSocket protocol messages
@@ -703,6 +740,10 @@ func (c *subscriptionClient) writePump() {
 		case <-c.ctx.Done():
 		}
 	}()
+	var ping <-chan time.Time // never sends without keep-alive
+	if ticker != nil {
+		ping = ticker.C
+	}
 	w := &frameWriter{}
 	b := &batcher{}
 	defer b.stopTimer()
@@ -710,12 +751,12 @@ func (c *subscriptionClient) writePump() {
 	for {
 		select {
 		case <-ready:
-			if !c.writeFrames(w, b) {
+			if !c.writeFrames(w, b, ping) {
 				return
 			}
 
 		case <-failed:
-			c.writeFrames(w, b) // writes the reason and closes
+			c.writeFrames(w, b, ping) // writes the reason and closes
 			return
 
 		case <-b.timer.expired:
@@ -739,21 +780,23 @@ func (c *subscriptionClient) writePump() {
 				return
 			}
 
-		case <-func() <-chan time.Time {
-			if c.enableKeepAlive && ticker != nil {
-				return ticker.C
-			}
-			// Return a channel that never sends if keep-alive is disabled
-			return make(<-chan time.Time)
-		}():
-			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
-				c.logger.Debug("ping failed", zap.Error(err))
+		case <-ping:
+			if !c.ping() {
 				return
 			}
-			c.logger.Debug("sent ping message")
 		}
 	}
+}
+
+// ping sends a keep-alive ping.
+func (c *subscriptionClient) ping() bool {
+	_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+	if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+		c.logger.Debug("ping failed", zap.Error(err))
+		return false
+	}
+	c.logger.Debug("sent ping message")
+	return true
 }
 
 // frameWriter builds the "next" messages of engine frames, reusing one
@@ -784,7 +827,10 @@ func (w *frameWriter) next(f stream.Frame) []byte {
 // returns false when the connection must close: a write failed, or the
 // engine disconnected it (the client is told why). A batching connection
 // holds the "next" messages until its batch is due.
-func (c *subscriptionClient) writeFrames(w *frameWriter, b *batcher) bool {
+//
+// Frames to be executed are written one by one, and what else is due is
+// written between them, so nothing waits for more than one execution.
+func (c *subscriptionClient) writeFrames(w *frameWriter, b *batcher, ping <-chan time.Time) bool {
 	frames, err := c.stream.Take()
 	if err != nil {
 		// Held frames are older than what the disconnect left undelivered:
@@ -799,14 +845,33 @@ func (c *subscriptionClient) writeFrames(w *frameWriter, b *batcher) bool {
 		return false
 	}
 	// The batch's frames go out in one write.
-	if c.cork != nil {
+	executed := slices.ContainsFunc(frames, func(f stream.Frame) bool { return f.Shared != nil })
+	corked := c.cork != nil && !executed
+	if corked {
 		c.cork.Cork()
 	}
 	_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 	ok := true
 	for _, f := range frames {
 		var data []byte
+		if f.Shared != nil {
+			if ok = c.writeDue(w, b, ping); !ok {
+				break
+			}
+			out, sub := c.renderFrame(f)
+			if out.failed {
+				// Flushed first, as for an ended subscription.
+				ok = c.flush(w, b, writeWait)
+				data = c.failedMessage(sub)
+			} else if f.Payload = out.data; f.Payload == nil {
+				continue
+			}
+			if !ok {
+				break
+			}
+		}
 		switch {
+		case f.Shared != nil && f.Payload == nil: // data says why
 		case f.Err != nil:
 			// Flushed first: endedMessage forgets the subscription, whose
 			// held frames would be dropped as completed ones.
@@ -823,15 +888,82 @@ func (c *subscriptionClient) writeFrames(w *frameWriter, b *batcher) bool {
 		if data == nil {
 			continue
 		}
+		if executed {
+			// Set here: the time an execution took is not the write's.
+			_ = c.conn.SetWriteDeadline(time.Now().Add(c.server.executedFrameWait()))
+		}
 		if err := c.conn.WriteMessage(websocket.TextMessage, data); err != nil {
 			ok = false
 			break
 		}
 	}
-	if c.cork != nil && c.cork.Uncork() != nil {
+	if corked && c.cork.Uncork() != nil {
 		return false
 	}
 	return ok
+}
+
+func (s *SubscriptionServer) executedFrameWait() time.Duration {
+	if s.frameWait > 0 {
+		return s.frameWait
+	}
+	return writeWait
+}
+
+// writeDue writes the queued messages, the batch whose interval ended and a
+// due ping, without waiting for any.
+func (c *subscriptionClient) writeDue(w *frameWriter, b *batcher, ping <-chan time.Time) bool {
+	for {
+		select {
+		case message := <-c.send:
+			if !c.writeQueued(w, b, message) {
+				return false
+			}
+		case <-b.timer.expired:
+			if !c.flush(w, b, writeWait) {
+				return false
+			}
+		case <-ping:
+			if !c.ping() {
+				return false
+			}
+		default:
+			return true
+		}
+	}
+}
+
+// renderFrame renders a frame of a shared topic for its subscription, nothing
+// once that ended.
+func (c *subscriptionClient) renderFrame(f stream.Frame) (rendered, *clientSubscription) {
+	shared, isShared := f.Shared.(*sharedEvent)
+	sub, isSub := f.Tag.(*clientSubscription)
+	if !isShared || !isSub || sub.plan == nil {
+		return rendered{}, nil
+	}
+	return sub.plan.render(sub.ctx, c.values, &c.server.renders, shared), sub
+}
+
+// failedMessage ends a subscription whose message could not be made and
+// returns the "error" message that says so, nil when it had ended.
+func (c *subscriptionClient) failedMessage(sub *clientSubscription) []byte {
+	c.mu.Lock()
+	current := c.subscriptions[sub.id] == sub
+	if current {
+		delete(c.subscriptions, sub.id)
+		sub.cancelFunc()
+		if c.stream != nil {
+			c.stream.Unsubscribe(sub.id)
+		} else if c.server.eventBus != nil {
+			c.server.eventBus.Unsubscribe(c.busID(sub.id))
+		}
+	}
+	c.mu.Unlock()
+	if !current {
+		return nil
+	}
+	data, _ := json.Marshal(plainErrorMessage(sub.id, publicerror.Internal))
+	return data
 }
 
 // endedMessage forgets the subscription the engine ended and returns the
@@ -978,26 +1110,21 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		return
 	}
 
-	// Parse the subscription query to determine type
-	subType := c.parseSubscriptionType(sub.Query)
-	c.logger.Info("parsed subscription type",
-		zap.String("id", id),
-		zap.String("type", subType),
-		zap.String("query", sub.Query),
-	)
-
-	if subType == "" {
-		c.logger.Warn("unknown subscription type",
-			zap.String("id", id),
-			zap.String("query", sub.Query),
-		)
-		c.sendError(id, "invalid subscription query")
+	request, ok := c.readSubscription(id, sub)
+	if !ok {
 		return
 	}
+	subType, variables := request.kind, request.variables
 
 	if limit := c.server.maxSubscriptions; limit > 0 && c.atLimit(id, limit) {
 		c.sendErrorCode(id, fmt.Sprintf("too many subscriptions on this connection (limit %d)", limit),
 			"TOO_MANY_SUBSCRIPTIONS", map[string]interface{}{"limit": limit})
+		return
+	}
+
+	if request.plan != nil && c.atFormatLimit(id) {
+		c.sendErrorCode(id, fmt.Sprintf("too many subscriptions with payloadFormat on this connection (limit %d)", maxFormatSubscriptions),
+			"TOO_MANY_SUBSCRIPTIONS", map[string]interface{}{"limit": maxFormatSubscriptions})
 		return
 	}
 
@@ -1021,7 +1148,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		eventType = events.EventTypeBlock
 	case "newTransaction":
 		eventType = events.EventTypeTransaction
-		filter, err = buildTransactionFilter(sub.Variables["filter"])
+		filter, err = buildTransactionFilter(variables["filter"])
 		if err != nil {
 			c.sendFailure(id, err)
 			return
@@ -1030,7 +1157,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		eventType = events.EventTypeTransaction
 	case "logs":
 		eventType = events.EventTypeLog
-		filter, err = buildLogFilter(sub.Variables["filter"])
+		filter, err = buildLogFilter(variables["filter"])
 		if err != nil {
 			c.sendFailure(id, err)
 			return
@@ -1049,7 +1176,7 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		}
 		eventType = spec.EventType
 		if spec.Filter != nil {
-			filter, err = spec.Filter(sub.Variables)
+			filter, err = spec.Filter(variables)
 			if err != nil {
 				c.sendFailure(id, err)
 				return
@@ -1058,14 +1185,14 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 	}
 
 	// Parse replayLast parameter
-	replayLast := parseReplayLast(sub.Variables["replayLast"])
+	replayLast := parseReplayLast(variables["replayLast"])
 
 	// fromSequence resumes from a change stream sequence (R3-4): the
 	// events from there that are kept, then live ones.
 	var from uint64
-	resume := sub.Variables["fromSequence"] != nil
+	resume := variables["fromSequence"] != nil
 	if resume {
-		if from, err = parseUint64Value(sub.Variables["fromSequence"]); err != nil {
+		if from, err = parseUint64Value(variables["fromSequence"]); err != nil {
 			c.sendError(id, "invalid fromSequence")
 			return
 		}
@@ -1080,7 +1207,12 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		// subscription (which never waits), so that a disconnect tells the
 		// client to resume it only when the engine counted its position, and
 		// endedMessage finds it however early its reading fails.
-		clientSub := &clientSubscription{id: id, subType: subType, cancelFunc: func() {}}
+		subCtx, subCancel := context.WithCancel(c.ctx)
+		clientSub := &clientSubscription{id: id, subType: subType, cancelFunc: subCancel, plan: request.plan, ctx: subCtx}
+		topicName := subType
+		if request.plan != nil {
+			topicName = graphqlTopic + subType
+		}
 		c.mu.Lock()
 		if _, dup := c.subscriptions[id]; dup {
 			c.mu.Unlock()
@@ -1091,9 +1223,9 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		sel.Tag = clientSub
 		c.subscriptions[id] = clientSub
 		if resume {
-			err = c.stream.SubscribeFrom(c.ctx, id, subType, sel, from)
+			err = c.stream.SubscribeFrom(c.ctx, id, topicName, sel, from)
 		} else {
-			err = c.stream.Subscribe(id, subType, sel, replayLast)
+			err = c.stream.Subscribe(id, topicName, sel, replayLast)
 		}
 		if err != nil {
 			delete(c.subscriptions, id)
@@ -1141,6 +1273,8 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		eventSub:   eventSub,
 		cancelFunc: subCancel,
 		replaced:   make(chan struct{}),
+		plan:       request.plan,
+		ctx:        subCtx,
 	}
 
 	c.mu.Lock()
@@ -1171,6 +1305,20 @@ func (c *subscriptionClient) atLimit(id string, limit int) bool {
 	return !running && len(c.subscriptions) >= limit
 }
 
+// atFormatLimit reports whether the connection runs as many subscriptions
+// with a document to execute as it may and id would be another one.
+func (c *subscriptionClient) atFormatLimit(id string) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	n := 0
+	for other, sub := range c.subscriptions {
+		if sub.plan != nil && other != id {
+			n++
+		}
+	}
+	return n >= maxFormatSubscriptions
+}
+
 // eventLoop handles events for a subscription
 func (c *subscriptionClient) eventLoop(ctx context.Context, sub *clientSubscription) {
 	defer sub.cancelFunc()
@@ -1182,7 +1330,7 @@ func (c *subscriptionClient) eventLoop(ctx context.Context, sub *clientSubscript
 			if !ok {
 				return
 			}
-			c.handleEvent(sub.id, sub.subType, event)
+			c.handleEvent(sub, event)
 		case <-sub.replaced:
 			for {
 				select {
@@ -1192,7 +1340,7 @@ func (c *subscriptionClient) eventLoop(ctx context.Context, sub *clientSubscript
 					if !ok {
 						return
 					}
-					c.handleEvent(sub.id, sub.subType, event)
+					c.handleEvent(sub, event)
 				default:
 					return
 				}
@@ -1221,17 +1369,30 @@ func (c *subscriptionClient) handleComplete(id string) {
 }
 
 // handleEvent sends an event of a direct (bus) subscription.
-func (c *subscriptionClient) handleEvent(id string, subType string, event interface{}) {
+func (c *subscriptionClient) handleEvent(sub *clientSubscription, event interface{}) {
 	c.logger.Debug("handling event",
-		zap.String("id", id),
-		zap.String("type", subType),
+		zap.String("id", sub.id),
+		zap.String("type", sub.subType),
 	)
 	ev, ok := event.(events.Event)
 	if !ok {
 		return
 	}
-	if data, ok := subscriptionEncoder(subType)(ev); ok {
-		c.sendMessage(wsMessage{ID: id, Type: "next", Payload: data})
+	var data []byte
+	if sub.plan == nil {
+		data, ok = subscriptionEncoder(sub.subType)(ev)
+	} else if shared, accepted := newSharedEvent(sub.subType, ev); accepted {
+		out := sub.plan.render(sub.ctx, c.values, &c.server.renders, shared)
+		if out.failed {
+			if message := c.failedMessage(sub); message != nil {
+				c.enqueue(message)
+			}
+			return
+		}
+		data, ok = out.data, out.data != nil
+	}
+	if ok {
+		c.sendMessage(wsMessage{ID: sub.id, Type: "next", Payload: data})
 	}
 }
 
@@ -1363,57 +1524,6 @@ func subscriptionValue(subType string, event events.Event) (interface{}, bool) {
 		}
 	}
 	return payload, payload != nil
-}
-
-// parseSubscriptionType extracts subscription type from query
-func (c *subscriptionClient) parseSubscriptionType(query string) string {
-	return SubscriptionKind(query)
-}
-
-// SubscriptionKind returns the subscription a subscription document asks
-// for as the WebSocket server reads it (by name, without validating the
-// document against the schema), "" when it serves none of them.
-func SubscriptionKind(query string) string {
-	// Simple parsing - check for subscription keywords (order matters: more specific first)
-	if name := registeredSubscriptionIn(query); name != "" {
-		return name
-	}
-	if contains(query, "newPendingTransactions") {
-		return "newPendingTransactions"
-	}
-	if contains(query, "reorg") {
-		return "reorg"
-	}
-	if contains(query, "validatorSet") {
-		return "validatorSet"
-	}
-	if contains(query, "chainConfig") {
-		return "chainConfig"
-	}
-	if contains(query, "newBlock") {
-		return "newBlock"
-	}
-	if contains(query, "newTransaction") {
-		return "newTransaction"
-	}
-	if contains(query, "logs") {
-		return "logs"
-	}
-	return ""
-}
-
-// contains checks if s contains substr (simple implementation)
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > 0 && containsHelper(s, substr))
-}
-
-func containsHelper(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }
 
 func buildTransactionFilter(raw interface{}) (*events.Filter, error) {

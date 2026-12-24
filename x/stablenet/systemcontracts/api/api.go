@@ -45,5 +45,6 @@ func init() {
 	registerMethods()
 	graphql.RegisterExtension(sc.KeyspaceOwner, func(e *graphql.Extension) {
 		addQueries(e, newSchema(e.Storage(), e.Logger()))
+		addSubscription(e)
 	})
 }

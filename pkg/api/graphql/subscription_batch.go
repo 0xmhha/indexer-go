@@ -70,7 +70,7 @@ func parseBatchSettings(payload json.RawMessage) (batchSettings, error) {
 }
 
 // handleInit answers connection_init. The first one fixes the batching
-// settings; a later one is acknowledged again and changes nothing. It is
+// settings and the payload format; a later one is acknowledged again and changes nothing. It is
 // called by readPump only.
 func (c *subscriptionClient) handleInit(payload json.RawMessage) {
 	if !c.initialized {
@@ -79,7 +79,15 @@ func (c *subscriptionClient) handleInit(payload json.RawMessage) {
 			c.refuseInit(err)
 			return
 		}
-		c.initialized = true
+		graphqlPayload, err := parsePayloadFormat(payload)
+		if err == nil && graphqlPayload && c.server.handler == nil {
+			err = errPayloadFormatUnavailable
+		}
+		if err != nil {
+			c.refuseInit(err)
+			return
+		}
+		c.initialized, c.graphqlPayload = true, graphqlPayload
 		// Direct delivery (no stream) sends message by message, so it
 		// acknowledges without batching.
 		if settings.MaxSize > 0 && c.stream != nil {
@@ -98,18 +106,28 @@ func (c *subscriptionClient) handleInit(payload json.RawMessage) {
 	c.sendMessage(c.ackMessage())
 }
 
-// ackMessage is the connection_ack, with the batching settings of a batching
-// connection.
+// ackPayload is the payload of a connection_ack: the options in effect.
+type ackPayload struct {
+	*batchSettings
+	PayloadFormat string `json:"payloadFormat,omitempty"`
+}
+
+// ackMessage is the connection_ack, with the options the connection asked
+// for and has.
 func (c *subscriptionClient) ackMessage() wsMessage {
 	ack := wsMessage{Type: "connection_ack"}
-	if settings := c.batch.Load(); settings != nil {
-		ack.Payload, _ = json.Marshal(settings) // two integers
+	options := ackPayload{batchSettings: c.batch.Load()}
+	if c.graphqlPayload {
+		options.PayloadFormat = payloadFormatGraphQL
+	}
+	if options.batchSettings != nil || options.PayloadFormat != "" {
+		ack.Payload, _ = json.Marshal(options) // integers and a constant
 	}
 	return ack
 }
 
-// refuseInit closes a connection whose connection_init asked for batching
-// values the server does not accept.
+// refuseInit closes a connection whose connection_init asked for an option
+// the server does not accept.
 func (c *subscriptionClient) refuseInit(err error) {
 	c.logger.Info("refusing connection_init", zap.String("conn", c.connID), zap.Error(err))
 	_ = c.conn.WriteControl(websocket.CloseMessage,

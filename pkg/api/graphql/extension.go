@@ -3,7 +3,6 @@ package graphql
 import (
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/graphql-go/graphql"
@@ -96,6 +95,7 @@ func (b *SchemaBuilder) applyExtensions() {
 		extMu.RUnlock()
 		fn(&Extension{b: b})
 	}
+	b.prepareSubscriptions()
 }
 
 // SubscriptionSpec describes how a subscription field registered by an
@@ -138,21 +138,6 @@ func registeredSubscriptionNames() []string {
 		names = append(names, name)
 	}
 	return names
-}
-
-// registeredSubscriptionIn returns the registered subscription named in a
-// query, preferring the longest name (so "consensusBlock" wins over a
-// shorter name it contains).
-func registeredSubscriptionIn(query string) string {
-	extMu.RLock()
-	defer extMu.RUnlock()
-	best := ""
-	for name := range subscriptions {
-		if len(name) > len(best) && strings.Contains(query, name) {
-			best = name
-		}
-	}
-	return best
 }
 
 // Shared scalar types for extensions (the schema encodes them as strings).

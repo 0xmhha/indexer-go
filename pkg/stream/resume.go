@@ -218,11 +218,12 @@ func (c *Conn) deliverStored(ctx context.Context, s *subscription, t topic, batc
 		if s.match != nil && !s.match(ev) {
 			continue
 		}
-		payload, ok := t.encode(ev)
+		f, ok := t.frame(ev)
 		if !ok {
 			continue
 		}
-		if !c.backfill(ctx, s, Frame{Sub: s.id, Seq: entry.Seq, Payload: payload}) {
+		f.Sub, f.Seq = s.id, entry.Seq
+		if !c.backfill(ctx, s, f) {
 			return 0
 		}
 	}
