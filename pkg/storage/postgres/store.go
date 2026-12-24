@@ -136,14 +136,16 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	s.ExecutionRepo = &ExecutionRepo{Pool4Coordinator: c, blocks: blocks, receipts: receipts, orphans: reorgs}
 	// The address reads take the block reads (history.Source needs
 	// GetReceiptsByBlockNumber and port.BlockReader needs GetTransaction),
-	// token descriptions and the execution balances through their consumer
-	// interfaces, so ExecutionRepo is built first.
+	// token descriptions, the execution balances and the structured list
+	// queries through their consumer interfaces, so ExecutionRepo and
+	// RelationalRepo are built first.
 	reads := blockReads{BlockRepo: blocks, TxReceiptLogRepo: receipts}
-	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: reads, tokens: tokens, execution: s.ExecutionRepo}
+	s.RelationalRepo = &RelationalRepo{Pool4Coordinator: c, catalog: opts.Catalog, gate: make(relationalGate, c.relationalSlots())}
+	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: reads, tokens: tokens, execution: s.ExecutionRepo,
+		relational: briefRelational{s.RelationalRepo}}
 	// Search reads blocks, transactions and receipts through the same
 	// port.BlockReader.
 	s.ContractRepo.blocks = reads
-	s.RelationalRepo = &RelationalRepo{Pool4Coordinator: c, catalog: opts.Catalog, gate: make(relationalGate, c.relationalSlots())}
 	return s
 }
 

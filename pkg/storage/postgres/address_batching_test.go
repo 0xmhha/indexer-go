@@ -15,6 +15,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/0xmhha/indexer-go/pkg/query"
 )
 
 // TestAddressListReadsUseBatches: a page of 50 transactions of an address
@@ -46,7 +47,9 @@ func TestAddressListReadsUseBatches(t *testing.T) {
 	}
 	require.NoError(t, seed.SetLatestHeight(ctx, 7*blocks))
 
-	opts := Options{DSN: testDSN(t), Schema: seed.schema, MaxConns: 4}
+	catalog, err := query.CoreCatalog()
+	require.NoError(t, err)
+	opts := Options{DSN: testDSN(t), Schema: seed.schema, MaxConns: 4, Catalog: catalog}
 	cfg, schema, err := poolConfig(opts)
 	require.NoError(t, err)
 	tracer := &statementTracer{}
@@ -76,8 +79,9 @@ func TestAddressListReadsUseBatches(t *testing.T) {
 	}{
 		// the address list, the transactions, the block times
 		"transactionsByAddress": {3, graphQL("transactionsByAddress", "")},
-		// and the receipts
-		"transactionsByAddressFiltered": {4, graphQL("transactionsByAddressFiltered", "filter: {fromBlock: \"0\", toBlock: \"1000\"}, ")},
+		// the receipts, and the narrowed query in a transaction of its own
+		// (begin, time limit, query, rollback) instead of the list
+		"transactionsByAddressFiltered": {7, graphQL("transactionsByAddressFiltered", "filter: {fromBlock: \"0\", toBlock: \"1000\"}, ")},
 		"port": {3, func(t *testing.T) int {
 			got, next, err := s.GetTransactionsByAddressFiltered(ctx, sender, nil, port.FirstPage(page))
 			require.NoError(t, err)

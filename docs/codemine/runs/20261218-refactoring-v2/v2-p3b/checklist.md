@@ -43,8 +43,8 @@
 
 ## P3B-B3 첫 소비자 (PG)
 
-- [ ] 방향, 높이, 성공 여부를 SQL로 거른다. 나머지 필터가 있으면 지금 경로로 답한다.
-- [ ] `TestPostgresMatchesPebble`에 필터 조합을 더한다.
+- [x] 방향, 높이, 성공 여부를 SQL로 거른다. 바꾼 점: SQL로 거를 것이 없는 필터만 지금 경로로 답한다. 나머지 필터가 섞여도 SQL은 후보를 줄이고 Go가 판정한다.
+- [x] `TestPostgresMatchesPebble`에 필터 조합을 더한다.
 
 ## P3B-C1 필터 컬럼 (PG)
 

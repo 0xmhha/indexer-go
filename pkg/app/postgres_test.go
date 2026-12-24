@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -204,6 +205,13 @@ func dumpPortsFrom(t *testing.T, s storage.Storage, from uint64) map[string]stri
 		put("addressTxs/"+k, hashes, err)
 		filtered, _, err := s.GetTransactionsByAddressFiltered(ctx, a, nil, all)
 		put("addressTxsFiltered/"+k, filtered, err)
+		for name, filter := range addressFilters(from, head) {
+			// Pages of two, so that PostgreSQL's own cursors are followed.
+			matched, err := readPortPagesOf(2, func(page port.Page) ([]*port.TransactionWithReceipt, string, error) {
+				return s.GetTransactionsByAddressFiltered(ctx, a, filter, page)
+			})
+			put("addressTxsFiltered/"+k+"/"+name, matched, err)
+		}
 		bal, err := s.GetAddressBalance(ctx, a, 0)
 		put("balance/"+k, bal, err)
 		hist, _, err := s.GetBalanceHistory(ctx, a, 0, math.MaxUint64, all)
@@ -361,11 +369,39 @@ func dumpPortsFrom(t *testing.T, s storage.Storage, from uint64) map[string]stri
 	return out
 }
 
+// addressFilters is the filters of an address's transaction list that the
+// port comparison reads: the parts PostgreSQL decides in SQL, those only Go
+// decides, and both together. from and head bound the indexed blocks.
+func addressFilters(from, head uint64) map[string]*port.TransactionFilter {
+	middle := from + (head-from)/2
+	all := func(set func(f *port.TransactionFilter)) *port.TransactionFilter {
+		f := port.DefaultTransactionFilter()
+		set(f)
+		return f
+	}
+	return map[string]*port.TransactionFilter{
+		"sent":        all(func(f *port.TransactionFilter) { f.TxType = port.TxTypeSent }),
+		"received":    all(func(f *port.TransactionFilter) { f.TxType = port.TxTypeReceived }),
+		"successful":  all(func(f *port.TransactionFilter) { f.SuccessOnly = true }),
+		"first half":  all(func(f *port.TransactionFilter) { f.ToBlock = middle }),
+		"second half": all(func(f *port.TransactionFilter) { f.FromBlock = middle }),
+		"valued":      all(func(f *port.TransactionFilter) { f.MinValue = big.NewInt(1) }),
+		"sent successfully with a value": all(func(f *port.TransactionFilter) {
+			f.TxType, f.SuccessOnly, f.MinValue, f.FromBlock = port.TxTypeSent, true, big.NewInt(1), from
+		}),
+	}
+}
+
 // readPortPages compares transfer contents across drivers with different
 // maximum page sizes. It follows each opaque cursor instead of assuming a
 // request for 1,000 items returns the whole list.
 func readPortPages[T any](read func(port.Page) ([]T, string, error)) ([]T, error) {
-	page := port.FirstPage(100)
+	return readPortPagesOf(100, read)
+}
+
+// readPortPagesOf is readPortPages with pages of limit.
+func readPortPagesOf[T any](limit int, read func(port.Page) ([]T, string, error)) ([]T, error) {
+	page := port.FirstPage(limit)
 	seen := map[string]bool{}
 	var all []T
 	for {
