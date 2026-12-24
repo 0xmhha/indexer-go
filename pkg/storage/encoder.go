@@ -11,6 +11,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rlp"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -105,12 +106,12 @@ func EncodeTxLocation(loc *port.TxLocation) ([]byte, error) {
 // DecodeTxLocation decodes a TxLocation from RLP
 func DecodeTxLocation(data []byte) (*port.TxLocation, error) {
 	if len(data) == 0 {
-		return nil, fmt.Errorf("data cannot be empty")
+		return nil, &model.DecodeError{Err: fmt.Errorf("data cannot be empty")}
 	}
 
 	var loc port.TxLocation
 	if err := rlp.DecodeBytes(data, &loc); err != nil {
-		return nil, fmt.Errorf("failed to decode location: %w", err)
+		return nil, &model.DecodeError{Err: fmt.Errorf("failed to decode location: %w", err)}
 	}
 
 	return &loc, nil

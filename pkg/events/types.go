@@ -68,7 +68,15 @@ type BlockEvent struct {
 
 	// Number of transactions in the block
 	TxCount int
+
+	// The model block of an event made from a decoded block.
+	block *model.Block
 }
+
+// ModelBlock returns the block an event made by NewBlockEvent was made from,
+// nil for any other (such as one decoded from the outbox). It is shared and
+// must not be changed.
+func (e *BlockEvent) ModelBlock() *model.Block { return e.block }
 
 // Type implements Event interface
 func (e *BlockEvent) Type() EventType {
@@ -143,6 +151,7 @@ func NewBlockEvent(b *model.Block) *BlockEvent {
 		Hash:      b.Hash,
 		CreatedAt: time.Now(),
 		TxCount:   len(b.Transactions),
+		block:     b,
 	}
 }
 
@@ -201,6 +210,13 @@ func NewBlockTransactionEvent(tx *model.Transaction, receipt *model.Receipt, blo
 		tx:          tx,
 		receipt:     receipt,
 	}
+}
+
+// Model returns the model transaction and receipt of an event made by
+// NewBlockTransactionEvent, nil and nil for any other. They are shared and
+// must not be changed.
+func (e *TransactionEvent) Model() (*model.Transaction, *model.Receipt) {
+	return e.tx, e.receipt
 }
 
 // Transaction returns the event's transaction as go-ethereum's: Tx, or a

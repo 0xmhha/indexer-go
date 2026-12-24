@@ -259,6 +259,7 @@ CreateNotificationSettingInput.eventTypes: [NotificationEventType!]!
 CreateNotificationSettingInput.filter: NotificationFilterInput
 CreateNotificationSettingInput.name: String!
 CreateNotificationSettingInput.payload: String
+CreateNotificationSettingInput.payloadVersion: String
 CreateNotificationSettingInput.type: NotificationType!
 DecodedLog.eventName(): String!
 DecodedLog.eventSignature(): String!
@@ -801,6 +802,7 @@ NotificationSetting.filter(): NotificationFilter
 NotificationSetting.id(): ID!
 NotificationSetting.name(): String!
 NotificationSetting.payload(): String
+NotificationSetting.payloadVersion(): String
 NotificationSetting.type(): NotificationType!
 NotificationSetting.updatedAt(): String!
 NotificationSettingsFilterInput.enabled: Boolean
@@ -1435,6 +1437,7 @@ UpdateNotificationSettingInput.eventTypes: [NotificationEventType!]
 UpdateNotificationSettingInput.filter: NotificationFilterInput
 UpdateNotificationSettingInput.name: String
 UpdateNotificationSettingInput.payload: String
+UpdateNotificationSettingInput.payloadVersion: String
 UserOperation.actualGasCost(): String!
 UserOperation.blockHash(): String!
 UserOperation.blockNumber(): String!

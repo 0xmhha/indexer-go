@@ -447,6 +447,9 @@ func parseNotificationSettingInput(input map[string]interface{}) (*notifications
 	if delivery, ok := input["delivery"].(string); ok {
 		setting.Delivery = notifications.Delivery(delivery)
 	}
+	if version, ok := input["payloadVersion"].(string); ok {
+		setting.PayloadVersion = notifications.PayloadVersion(version)
+	}
 	if condition, ok := input["condition"].(string); ok {
 		setting.Condition = condition
 	}
@@ -559,6 +562,9 @@ func applyNotificationSettingUpdates(setting *notifications.NotificationSetting,
 	if delivery, ok := input["delivery"].(string); ok {
 		setting.Delivery = notifications.Delivery(delivery)
 	}
+	if version, ok := input["payloadVersion"].(string); ok {
+		setting.PayloadVersion = notifications.PayloadVersion(version)
+	}
 	if condition, ok := input["condition"].(string); ok {
 		setting.Condition = condition
 	}
@@ -599,17 +605,18 @@ func applyNotificationSettingUpdates(setting *notifications.NotificationSetting,
 
 func notificationSettingToMap(setting *notifications.NotificationSetting) map[string]interface{} {
 	result := map[string]interface{}{
-		"id":          setting.ID,
-		"name":        setting.Name,
-		"type":        string(setting.Type),
-		"enabled":     setting.Enabled,
-		"delivery":    string(deliveryOf(setting)),
-		"condition":   setting.Condition,
-		"channels":    settingChannels(setting),
-		"payload":     setting.Payload,
-		"destination": notificationDestinationToMap(setting.Destination),
-		"createdAt":   setting.CreatedAt.Format(time.RFC3339),
-		"updatedAt":   setting.UpdatedAt.Format(time.RFC3339),
+		"id":             setting.ID,
+		"name":           setting.Name,
+		"type":           string(setting.Type),
+		"enabled":        setting.Enabled,
+		"delivery":       string(deliveryOf(setting)),
+		"payloadVersion": string(payloadVersionOf(setting)),
+		"condition":      setting.Condition,
+		"channels":       settingChannels(setting),
+		"payload":        setting.Payload,
+		"destination":    notificationDestinationToMap(setting.Destination),
+		"createdAt":      setting.CreatedAt.Format(time.RFC3339),
+		"updatedAt":      setting.UpdatedAt.Format(time.RFC3339),
 	}
 
 	eventTypes := make([]string, 0, len(setting.EventTypes))
@@ -826,6 +833,14 @@ func requireAPIKey(resolve graphql.FieldResolveFn) graphql.FieldResolveFn {
 func (s *Schema) notificationsFor(ctx context.Context) notifications.Service {
 	label, _ := middleware.APIKeyFromContext(ctx)
 	return notifications.ForCaller(s.notificationService, label)
+}
+
+// payloadVersionOf is a setting's payload version, v1 when unset.
+func payloadVersionOf(st *notifications.NotificationSetting) notifications.PayloadVersion {
+	if st.PayloadVersion == "" {
+		return notifications.PayloadV1
+	}
+	return st.PayloadVersion
 }
 
 // deliveryOf is a setting's delivery, durable when unset.

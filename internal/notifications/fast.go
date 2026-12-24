@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"sync/atomic"
@@ -160,6 +161,7 @@ func (s *NotificationService) notifyFast(ctx context.Context, evs []events.Event
 		return settings[i].hasChannel(NotificationTypeStream) && !settings[j].hasChannel(NotificationTypeStream)
 	})
 	kinds := make([][]EventType, len(evs))
+	bodies := map[events.Event]json.RawMessage{} // encoded once per event
 	for _, setting := range settings {
 		for i, ev := range evs {
 			key := fastKey(ev)
@@ -169,7 +171,22 @@ func (s *NotificationService) notifyFast(ctx context.Context, evs []events.Event
 			if kinds[i] == nil {
 				kinds[i] = s.eventKinds(ev)
 			}
-			if err := s.deliverMatch(ctx, setting, ev, kinds[i], key); err != nil {
+			d := s.match(setting, ev, kinds[i], key)
+			if d == nil {
+				continue
+			}
+			if s.settleExpressions(ctx, d) {
+				break // disabled
+			}
+			if d.n == nil {
+				continue
+			}
+			// The events of a block hold their bodies: nothing is read, and
+			// each notification is sent before the next is made.
+			if err := s.fillBodies(ctx, []*draft{d}, bodies); err != nil {
+				return err
+			}
+			if err := s.sendChannels(ctx, d.setting, d.n, d.dedupe); err != nil {
 				return err
 			}
 		}

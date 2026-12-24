@@ -276,9 +276,9 @@
 ## P6-23 알림 페이로드 v2 (D17)
 
 - [x] 질문 12를 정했다(D27): durable 경로의 본문은 저장소에서 읽는다.
-- [ ] RED: StableNet `0x16` 트랜잭션의 v2 알림이 fast, durable(아웃박스), `outbox: false`에서 같은 바이트이고, 타입 `0x16`과 모델 hash를 싣는다는 테스트가 실패한다.
-- [ ] v1 페이로드 바이트가 바뀌지 않는다: `go test ./pkg/app -run TestGoldenEventEncodings`(Pebble, PostgreSQL).
-- [ ] 스트림, webhook, Slack, 이메일이 같은 버전 규칙을 쓴다. `docs/CONFIG.md`의 알림 절에 v1과 v2를 함께 적는다.
+- [x] RED: StableNet `0x16` 트랜잭션의 v2 알림이 fast, durable(아웃박스), `outbox: false`에서 같은 바이트이고, 타입 `0x16`과 모델 hash를 싣는다는 테스트가 실패한다.
+- [x] v1 페이로드 바이트가 바뀌지 않는다: `go test ./pkg/app -run TestGoldenEventEncodings`(Pebble, PostgreSQL).
+- [x] 스트림, webhook, Slack, 이메일이 같은 버전 규칙을 쓴다. `docs/CONFIG.md`의 알림 절에 v1과 v2를 함께 적는다.
 
 ## P6-24 불변 변수 값의 기록과 표시 (D24)
 
