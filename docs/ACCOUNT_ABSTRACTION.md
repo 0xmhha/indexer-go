@@ -34,7 +34,8 @@ query AccountAbstractionLists {
 
 When a page has a next cursor, repeat the same query with
 `pagination: {limit: 20, after: "<endCursor>"}`. Follow [API pagination](API.md#pagination)
-for supported cursor/offset behavior. Connections also expose `totalCount`.
+for supported cursor/offset behavior. Connections also expose `totalCount`, which is the
+number of nodes in the page, not in the whole list.
 Request runtime introspection for your linked features and profile.
 The [runtime schema snapshot](../pkg/app/testdata/api/graphql-schema.txt),
 [query registration](../pkg/api/graphql/schema_userops.go) and

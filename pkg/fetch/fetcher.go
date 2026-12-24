@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
@@ -342,7 +343,7 @@ func (f *Fetcher) Run(ctx context.Context) error {
 		// Get the highest block to index under the finality policy
 		latestChainBlock, ok, err := f.targetHead(ctx)
 		if err != nil {
-			f.logger.Error("Failed to get target block number", zap.Error(err))
+			f.logger.Error("Failed to get target block number", zap.Error(urlredact.Error(err)))
 			if err := sleepCtx(ctx, f.config.RetryDelay); err != nil {
 				return err
 			}
@@ -399,7 +400,7 @@ func (f *Fetcher) Run(ctx context.Context) error {
 				f.logger.Error("Stopping: the block's receipts carry no status (pre-Byzantium); this indexer cannot store them", zap.Error(err))
 				return err
 			}
-			f.logger.Error("Failed to fetch batch", zap.Error(err))
+			f.logger.Error("Failed to fetch batch", zap.Error(urlredact.Error(err)))
 			if err := sleepCtx(ctx, f.config.RetryDelay); err != nil {
 				return err
 			}

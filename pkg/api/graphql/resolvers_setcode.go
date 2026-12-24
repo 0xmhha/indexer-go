@@ -33,11 +33,7 @@ func (s *Schema) resolveSetCodeAuthorization(p graphql.ResolveParams) (interface
 	// Get all authorizations for this tx and find the one with matching index
 	records, err := setCodeReader.GetSetCodeAuthorizationsByTx(ctx, txHash)
 	if err != nil {
-		s.logger.Error("failed to get SetCode authorization",
-			zap.String("txHash", txHashStr),
-			zap.Int("authIndex", authIndex),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get SetCode authorization", err, zap.String("txHash", txHashStr), zap.Int("authIndex", authIndex))
 	}
 
 	for _, record := range records {
@@ -64,10 +60,7 @@ func (s *Schema) resolveSetCodeAuthorizationsByTx(p graphql.ResolveParams) (inte
 
 	records, err := setCodeReader.GetSetCodeAuthorizationsByTx(ctx, txHash)
 	if err != nil {
-		s.logger.Error("failed to get SetCode authorizations by tx",
-			zap.String("txHash", txHashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get SetCode authorizations by tx", err, zap.String("txHash", txHashStr))
 	}
 
 	result := make([]interface{}, len(records))
@@ -98,10 +91,7 @@ func (s *Schema) resolveSetCodeAuthorizationsByTarget(p graphql.ResolveParams) (
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get SetCode authorizations by target",
-			zap.String("target", targetStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get SetCode authorizations by target", err, zap.String("target", targetStr))
 	}
 
 	nodes := make([]interface{}, len(records))
@@ -136,10 +126,7 @@ func (s *Schema) resolveSetCodeAuthorizationsByAuthority(p graphql.ResolveParams
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get SetCode authorizations by authority",
-			zap.String("authority", authorityStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get SetCode authorizations by authority", err, zap.String("authority", authorityStr))
 	}
 
 	nodes := make([]interface{}, len(records))
@@ -231,10 +218,7 @@ func (s *Schema) resolveSetCodeTransactionsInBlock(p graphql.ResolveParams) (int
 
 	records, err := setCodeReader.GetSetCodeAuthorizationsByBlock(ctx, blockNumber)
 	if err != nil {
-		s.logger.Error("failed to get SetCode authorizations by block",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get SetCode authorizations by block", err, zap.Uint64("blockNumber", blockNumber))
 	}
 
 	// Collect unique transaction hashes
@@ -291,9 +275,7 @@ func (s *Schema) resolveRecentSetCodeTransactions(p graphql.ResolveParams) (inte
 
 	records, err := setCodeReader.GetRecentSetCodeAuthorizations(ctx, limit*2)
 	if err != nil {
-		s.logger.Error("failed to get recent SetCode authorizations",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get recent SetCode authorizations", err)
 	}
 
 	// Collect unique transaction hashes (up to limit)
@@ -349,9 +331,7 @@ func (s *Schema) resolveSetCodeTransactionCount(p graphql.ResolveParams) (interf
 
 	count, err := setCodeReader.GetSetCodeTransactionCount(ctx)
 	if err != nil {
-		s.logger.Error("failed to get SetCode transaction count",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get SetCode transaction count", err)
 	}
 
 	return count, nil

@@ -37,8 +37,7 @@ func (s *Schema) resolveRegisteredContracts(p graphql.ResolveParams) (interface{
 
 	registrations, err := s.contractRegistrationService.ListContracts(p.Context)
 	if err != nil {
-		s.logger.Error("failed to list registered contracts", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list registered contracts", err)
 	}
 
 	result := make([]interface{}, len(registrations))

@@ -30,10 +30,7 @@ func (s *Schema) resolveAccountModules(p graphql.ResolveParams) (interface{}, er
 
 	accountModules, err := moduleReader.GetAccountModules(ctx, address)
 	if err != nil {
-		s.logger.Error("failed to get account modules",
-			zap.String("address", addressStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get account modules", err, zap.String("address", addressStr))
 	}
 
 	validators := make([]interface{}, len(accountModules.Validators))
@@ -98,9 +95,7 @@ func (s *Schema) resolveInstalledModules(p graphql.ResolveParams) (interface{}, 
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get installed modules",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get installed modules", err)
 	}
 
 	nodes := make([]interface{}, len(records))
@@ -133,10 +128,7 @@ func (s *Schema) resolveModuleStats(p graphql.ResolveParams) (interface{}, error
 
 	stats, err := moduleReader.GetModuleStats(ctx, moduleAddr)
 	if err != nil {
-		s.logger.Error("failed to get module stats",
-			zap.String("module", moduleStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get module stats", err, zap.String("module", moduleStr))
 	}
 
 	return s.moduleStatsToMap(stats), nil
@@ -159,9 +151,7 @@ func (s *Schema) resolveListModuleStats(p graphql.ResolveParams) (interface{}, e
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to list module stats",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list module stats", err)
 	}
 
 	nodes := make([]interface{}, len(statsList))
@@ -188,9 +178,7 @@ func (s *Schema) resolveModuleEventCount(p graphql.ResolveParams) (interface{}, 
 
 	count, err := moduleReader.GetModuleEventCount(ctx)
 	if err != nil {
-		s.logger.Error("failed to get module event count",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get module event count", err)
 	}
 
 	return count, nil

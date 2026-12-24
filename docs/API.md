@@ -108,6 +108,30 @@ query AddressTransactions($address: String!, $after: String) {
 }
 ```
 
+### `totalCount`의 뜻
+
+`totalCount`는 목록마다 뜻이 다르다. 페이지 개수인 목록에서 다음 쪽이 있는지는 `pageInfo`로 판단한다.
+
+| 목록(조회) | `totalCount` |
+| --- | --- |
+| `contracts` | 색인한 컨트랙트 전체 |
+| `tokens` | 지정한 `standard`의 토큰 전체(없으면 모든 토큰) |
+| `tokenHolders` | 그 토큰의 holder 전체 |
+| `epochs` | 기록한 epoch 전체 |
+| `topFeePayers` | 블록 범위의 fee payer 전체 |
+| `internalTransactionsRPC` | 그 거래의 내부 거래 전체 |
+| `blocks` | 번호 범위와 무관하게 색인한 최신 높이에 1을 더한 값(0번이 아닌 블록부터 색인했으면 실제 블록 수보다 크다). 끝을 넘은 페이지는 0. timestamp나 miner 필터를 주면 페이지 개수 |
+| `transactions` | `from`, `to`, `type` 필터가 없으면 블록 범위와 무관하게 색인한 거래 전체. 필터를 주면 찾은 일치 항목 수이고, 후보를 다 읽지 않았으면 하한 |
+| `logs` | 블록 범위를 주면 읽은 블록(`scannedThrough` 참고)의 일치 로그 수. 없으면 멈출 때까지 찾은 수(하한) |
+| `blocksByTimeRange`, `transactionsByAddress`, `transactionsByAddressFiltered`, `contractsByCreator`, `balanceHistory` | 페이지 개수 |
+| 내부 거래, ERC-20, ERC-721, NFT 소유 목록 | 페이지 개수 |
+| SetCode 위임, 모듈, UserOperation, bundler, factory, paymaster, smart account 목록 | 페이지 개수 |
+| StableNet `proposals`, `mintEvents`, `burnEvents`, 검증자 서명 통계와 활동 | 페이지 개수 |
+
+### `logs`의 `topics`
+
+`logs` 조회의 `topics`는 위치를 보지 않는다. 준 topic 가운데 하나라도 로그의 어느 위치에 있으면 일치한다. `logs` 구독은 다르다. `n`번째 항목을 로그의 `n`번째 topic과 비교하고 `null`은 아무 값이나 허용한다.
+
 넓은 범위 또는 색인이 없는 조건은 scan 상한과 `scannedThrough`로 조회한 범위를 알릴 수 있다. DEX·집계·records·AA·StableNet 전용 조회는 기능 설정과 저장된 자료가 필요하다. 프로젝트 조회는 [확장 방법](EXTENDING.md)으로 추가한다.
 
 StableNet 시스템 컨트랙트 조회에서 `fromBlock`을 생략하면 첫 블록부터, `toBlock`을 생략하면 최신 블록까지 읽는다. `toBlock: "0"`은 블록 0까지다. `proposals`와 `depositMintProposals`는 `status`를 생략하면 모든 상태를, `proposals`는 `contract`를 생략할 때만 모든 컨트랙트를 돌려준다. `""`나 zero 주소를 주면 그 주소의 것만 찾는다. `proposer` 필터는 page를 자르기 전에 적용하고, `hasNextPage`는 다음 일치 항목이 있을 때만 참이다. JSON-RPC `getMintEvents`, `getBurnEvents`의 `toBlock`과 `getProposals`의 `status`도 같다(`getProposals`의 `contract`는 필수다).

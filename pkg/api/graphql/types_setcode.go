@@ -129,7 +129,7 @@ func (r *TypeRegistry) initSetCodeTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Total count of matching authorizations",
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type:        graphql.NewNonNull(pageInfoType),

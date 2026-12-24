@@ -37,6 +37,8 @@ func (r *TypeRegistry) initConnectionTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
+				Description: "Depends on the query. blocks: the latest indexed height plus one, whatever the number range, and 0 for a page past the end; " +
+					"with a timestamp or miner filter, the number of nodes in this page. blocksByTimeRange: the number of nodes in this page.",
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
@@ -84,6 +86,9 @@ func (r *TypeRegistry) initConnectionTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
+				Description: "Depends on the query. transactions without a from, to or type filter: the number of indexed transactions, " +
+					"whatever the block range. transactions with one: the matches found, a lower bound when not every candidate was read. " +
+					"transactionsByAddress and transactionsByAddressFiltered: the number of nodes in this page.",
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
@@ -104,6 +109,8 @@ func (r *TypeRegistry) initConnectionTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
+				Description: "With a block range: the number of matching logs in the blocks read (see scannedThrough). " +
+					"Without one: the matches found before the query stopped, a lower bound.",
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),

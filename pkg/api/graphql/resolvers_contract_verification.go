@@ -74,10 +74,7 @@ func (s *Schema) resolveContractVerification(params graphql.ResolveParams) (inte
 				IsVerified: false,
 			}, nil
 		}
-		s.logger.Error("failed to get contract verification",
-			zap.String("address", address.Hex()),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get contract verification", err, zap.String("address", address.Hex()))
 	}
 
 	// Convert to GraphQL format

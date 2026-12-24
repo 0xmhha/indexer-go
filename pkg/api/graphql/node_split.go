@@ -314,6 +314,13 @@ func valueAt(data interface{}, path []interface{}) interface{} {
 	return data
 }
 
+// logDropped logs the failures of a database part that is not answered.
+func (h *Handler) logDropped(database *graphql.Result) {
+	if database != nil {
+		h.publicErrors(database)
+	}
+}
+
 // executeSplit answers a query that asks the node: the database fields from
 // one snapshot, then, with the snapshot closed, the node. The answer is that
 // of one execution, with extensions.snapshot.height for the database part.
@@ -349,17 +356,20 @@ func (h *Handler) executeSplit(ctx context.Context, split *nodeSplit, execute fu
 	}
 	// The request can end between the parts; the node is then not asked.
 	if err := ctx.Err(); err != nil {
+		h.logDropped(database)
 		return &graphql.Result{Errors: gqlerrors.FormatErrors(err)}, nil
 	}
 	var node *graphql.Result
 	if split.node != nil {
 		node = execute(ctx, split.node)
 		if node.Data == nil || database == nil {
+			h.logDropped(database)
 			return node, nil
 		}
 	}
 	reads.fill(ctx, database.Data)
 	if err := ctx.Err(); err != nil {
+		h.logDropped(database)
 		return &graphql.Result{Errors: gqlerrors.FormatErrors(err)}, nil
 	}
 	if node != nil {

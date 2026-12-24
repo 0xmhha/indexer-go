@@ -99,6 +99,8 @@ func (r *TypeRegistry) initTokenTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
+				Description: "Depends on the query. contracts: the number of indexed contracts. " +
+					"contractsByCreator: the number of nodes in this page.",
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
@@ -113,7 +115,8 @@ func (r *TypeRegistry) initTokenTypes() {
 				Type: graphql.NewList(graphql.NewNonNull(r.internalTransactionType)),
 			},
 			"totalCount": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Int),
+				Type:        graphql.NewNonNull(graphql.Int),
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
@@ -128,7 +131,8 @@ func (r *TypeRegistry) initTokenTypes() {
 				Type: graphql.NewList(graphql.NewNonNull(r.erc20TransferType)),
 			},
 			"totalCount": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Int),
+				Type:        graphql.NewNonNull(graphql.Int),
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
@@ -143,7 +147,8 @@ func (r *TypeRegistry) initTokenTypes() {
 				Type: graphql.NewList(graphql.NewNonNull(r.erc721TransferType)),
 			},
 			"totalCount": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Int),
+				Type:        graphql.NewNonNull(graphql.Int),
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
@@ -160,7 +165,8 @@ func (r *TypeRegistry) initTokenTypes() {
 				Type: graphql.NewList(graphql.NewNonNull(r.nftOwnershipType)),
 			},
 			"totalCount": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Int),
+				Type:        graphql.NewNonNull(graphql.Int),
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),

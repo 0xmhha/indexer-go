@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 )
@@ -55,7 +56,7 @@ func (f *Fetcher) recoverReorg(ctx context.Context) error {
 	onNode, err := f.nodeBlockHash(ctx, latest)
 	if err != nil {
 		f.logger.Warn("Startup reorg check skipped: node has no block at the indexed height",
-			zap.Uint64("height", latest), zap.Error(err))
+			zap.Uint64("height", latest), zap.Error(urlredact.Error(err)))
 		return nil
 	}
 	if onNode == stored {
@@ -184,7 +185,7 @@ func (f *Fetcher) startOnlineBackfill(jobs []feature.BackfillJob, backfill *feat
 					if ctx.Err() != nil {
 						return
 					}
-					f.logger.Warn("Online backfill failed; retrying", zap.String("feature", name), zap.Uint64("height", h), zap.Error(err))
+					f.logger.Warn("Online backfill failed; retrying", zap.String("feature", name), zap.Uint64("height", h), zap.Error(urlredact.Error(err)))
 					if sleepCtx(ctx, f.config.RetryDelay) != nil {
 						return
 					}

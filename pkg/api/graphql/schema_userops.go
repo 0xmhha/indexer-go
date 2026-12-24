@@ -49,7 +49,7 @@ func (b *SchemaBuilder) WithUserOpQueries() *SchemaBuilder {
 		Description: "Paginated list of UserOperations",
 		Fields: graphql.Fields{
 			"nodes":      &graphql.Field{Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(userOperationType)))},
-			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int), Description: PageCountDescription},
 			"pageInfo":   &graphql.Field{Type: graphql.NewNonNull(pageInfoType)},
 		},
 	})
@@ -70,7 +70,7 @@ func (b *SchemaBuilder) WithUserOpQueries() *SchemaBuilder {
 		Description: "Paginated list of bundler stats",
 		Fields: graphql.Fields{
 			"nodes":      &graphql.Field{Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(bundlerStatsType)))},
-			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int), Description: PageCountDescription},
 			"pageInfo":   &graphql.Field{Type: graphql.NewNonNull(pageInfoType)},
 		},
 	})
@@ -90,7 +90,7 @@ func (b *SchemaBuilder) WithUserOpQueries() *SchemaBuilder {
 		Description: "Paginated list of factory stats",
 		Fields: graphql.Fields{
 			"nodes":      &graphql.Field{Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(factoryStatsType)))},
-			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int), Description: PageCountDescription},
 			"pageInfo":   &graphql.Field{Type: graphql.NewNonNull(pageInfoType)},
 		},
 	})
@@ -110,7 +110,7 @@ func (b *SchemaBuilder) WithUserOpQueries() *SchemaBuilder {
 		Description: "Paginated list of paymaster stats",
 		Fields: graphql.Fields{
 			"nodes":      &graphql.Field{Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(paymasterStatsType)))},
-			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int), Description: PageCountDescription},
 			"pageInfo":   &graphql.Field{Type: graphql.NewNonNull(pageInfoType)},
 		},
 	})
@@ -134,7 +134,7 @@ func (b *SchemaBuilder) WithUserOpQueries() *SchemaBuilder {
 		Description: "Paginated list of smart accounts",
 		Fields: graphql.Fields{
 			"nodes":      &graphql.Field{Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(smartAccountType)))},
-			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"totalCount": &graphql.Field{Type: graphql.NewNonNull(graphql.Int), Description: PageCountDescription},
 			"pageInfo":   &graphql.Field{Type: graphql.NewNonNull(pageInfoType)},
 		},
 	})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"go.uber.org/zap"
@@ -113,26 +114,38 @@ const maxLoggedErrors = 10
 // publicErrors is where the errors of an execution become what the client
 // reads: a refused one answers publicerror.Internal and its cause is logged.
 // Path, locations and extensions stay. One request logs at most
-// maxLoggedErrors causes: the fields of a request usually fail for one reason.
+// maxLoggedErrors causes and names the rest by their resolvers' messages: the
+// fields of a request usually fail for one reason.
 func (h *Handler) publicErrors(result *graphql.Result) *graphql.Result {
 	refused := 0
+	var unlogged []string // the resolvers' messages of the causes left out
 	for i, e := range result.Errors {
 		original := e.OriginalError()
 		if original == nil || publicerror.Allowed(original) {
 			continue
 		}
 		result.Errors[i].Message = publicerror.Internal
-		if refused++; refused > maxLoggedErrors {
-			continue
-		}
+		refused++
 		// graphql-go's own wrappers hide the cause from errors.As.
 		for wrapped, ok := original.(*gqlerrors.Error); ok && wrapped.OriginalError != nil; wrapped, ok = original.(*gqlerrors.Error) {
 			original = wrapped.OriginalError
 		}
-		h.logger.Error("GraphQL request failed", zap.Any("path", e.Path), zap.Error(publicerror.Log(original)))
+		var failure *resolverFailure
+		known := errors.As(original, &failure)
+		if refused > maxLoggedErrors {
+			if known && !slices.Contains(unlogged, failure.message) {
+				unlogged = append(unlogged, failure.message)
+			}
+			continue
+		}
+		fields := []zap.Field{zap.Any("path", e.Path), zap.Error(publicerror.Log(original))}
+		if known {
+			fields = append(append(fields, zap.String("failure", failure.message)), failure.fields...)
+		}
+		h.logger.Error("GraphQL request failed", fields...)
 	}
 	if refused > maxLoggedErrors {
-		h.logger.Error("GraphQL request failed in more fields", zap.Int("fields", refused-maxLoggedErrors))
+		h.logger.Error("GraphQL request failed in more fields", zap.Int("fields", refused-maxLoggedErrors), zap.Strings("failures", unlogged))
 	}
 	return result
 }

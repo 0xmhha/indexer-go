@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -86,7 +87,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		if _, err := m.RegisterChain(m.ctx, &cfg); err != nil {
 			m.logger.Error("failed to register chain",
 				zap.String("chainId", cfg.ID),
-				zap.Error(err),
+				zap.Error(urlredact.Error(err)),
 			)
 			continue
 		}
@@ -94,7 +95,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		if err := m.StartChain(m.ctx, cfg.ID); err != nil {
 			m.logger.Error("failed to start chain",
 				zap.String("chainId", cfg.ID),
-				zap.Error(err),
+				zap.Error(urlredact.Error(err)),
 			)
 		}
 	}
@@ -140,7 +141,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 		if err := instance.Stop(ctx); err != nil {
 			m.logger.Error("error stopping chain",
 				zap.String("chainId", instance.Config.ID),
-				zap.Error(err),
+				zap.Error(urlredact.Error(err)),
 			)
 		}
 	}
@@ -339,7 +340,7 @@ func (m *Manager) checkAndRestartFailedChains() {
 		if err := instance.Start(m.ctx); err != nil {
 			m.logger.Error("failed to auto-restart chain",
 				zap.String("chainId", instance.Config.ID),
-				zap.Error(err),
+				zap.Error(urlredact.Error(err)),
 			)
 		} else {
 			m.logger.Info("chain auto-restarted successfully",

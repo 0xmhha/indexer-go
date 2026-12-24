@@ -35,7 +35,8 @@ func (r *TypeRegistry) initHistoricalDataTypes() {
 				Type: graphql.NewList(graphql.NewNonNull(r.balanceSnapshotType)),
 			},
 			"totalCount": &graphql.Field{
-				Type: graphql.NewNonNull(graphql.Int),
+				Type:        graphql.NewNonNull(graphql.Int),
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),

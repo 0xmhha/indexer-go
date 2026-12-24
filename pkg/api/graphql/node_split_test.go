@@ -20,6 +20,7 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/graphql-go/graphql"
+	"github.com/graphql-go/graphql/gqlerrors"
 	"github.com/graphql-go/graphql/language/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -563,6 +564,50 @@ func TestSplitEndedBetweenThePartsRunsNoNodePart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, executed)
 	assert.Nil(t, result.Data)
+}
+
+// TestSplitLogsTheFailuresItDoesNotAnswer: the failures of a database part
+// that is dropped are logged once.
+func TestSplitLogsTheFailuresItDoesNotAnswer(t *testing.T) {
+	failed := gqlerrors.FormatErrors(&resolverFailure{
+		err: &port.StoreError{Cause: errors.New("disk")}, message: "failed to get logs"})
+	for _, tt := range []struct {
+		name string
+		part func(cancel context.CancelFunc, database bool) *graphql.Result
+	}{
+		{"ended after the database part", func(cancel context.CancelFunc, _ bool) *graphql.Result {
+			cancel()
+			return &graphql.Result{Data: map[string]interface{}{}, Errors: failed}
+		}},
+		{"node part without data", func(_ context.CancelFunc, database bool) *graphql.Result {
+			if database {
+				return &graphql.Result{Data: map[string]interface{}{}, Errors: failed}
+			}
+			return &graphql.Result{}
+		}},
+		{"ended after the node part", func(cancel context.CancelFunc, database bool) *graphql.Result {
+			if database {
+				return &graphql.Result{Data: map[string]interface{}{}, Errors: failed}
+			}
+			cancel()
+			return &graphql.Result{Data: map[string]interface{}{}}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h, _ := splitHandler(t, newSplitNode(t, ""), true, Limits{})
+			core, logs := observer.New(zap.ErrorLevel)
+			h.logger = zap.New(core)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			split := &nodeSplit{database: &ast.Document{}, node: &ast.Document{}}
+			_, err := h.executeSplit(ctx, split, func(_ context.Context, doc *ast.Document) *graphql.Result {
+				return tt.part(cancel, doc == split.database)
+			})
+			require.NoError(t, err)
+			require.Equal(t, 1, logs.Len())
+			assert.Equal(t, "failed to get logs", logs.All()[0].ContextMap()["failure"])
+		})
+	}
 }
 
 // TestSplitEndedRequestAsksNoFurtherValue: once the request ends, the values

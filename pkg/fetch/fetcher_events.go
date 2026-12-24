@@ -8,6 +8,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
 
@@ -112,7 +113,7 @@ func (f *Fetcher) StartPendingTxSubscription(ctx context.Context) (<-chan error,
 
 			case err := <-sub.Err():
 				if err != nil {
-					f.logger.Error("pending transaction subscription error", zap.Error(err))
+					f.logger.Error("pending transaction subscription error", zap.Error(urlredact.Error(err)))
 					errCh <- err
 					return
 				}
@@ -123,7 +124,7 @@ func (f *Fetcher) StartPendingTxSubscription(ctx context.Context) (<-chan error,
 				if err != nil {
 					f.logger.Warn("failed to fetch pending transaction",
 						zap.String("hash", txHash.Hex()),
-						zap.Error(err),
+						zap.Error(urlredact.Error(err)),
 					)
 					continue
 				}
@@ -139,7 +140,7 @@ func (f *Fetcher) StartPendingTxSubscription(ctx context.Context) (<-chan error,
 				if err != nil {
 					f.logger.Warn("failed to extract sender",
 						zap.String("hash", txHash.Hex()),
-						zap.Error(err),
+						zap.Error(urlredact.Error(err)),
 					)
 					continue
 				}

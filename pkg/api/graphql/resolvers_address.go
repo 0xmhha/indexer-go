@@ -297,10 +297,7 @@ func (s *Schema) resolveContractCreation(p graphql.ResolveParams) (interface{}, 
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get contract creation",
-			zap.String("address", addressStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get contract creation", err, zap.String("address", addressStr))
 	}
 
 	return s.contractCreationToMapWithName(ctx, creation), nil
@@ -323,8 +320,7 @@ func (s *Schema) resolveContracts(p graphql.ResolveParams) (interface{}, error) 
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to list contracts", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list contracts", err)
 	}
 
 	// Get total count
@@ -370,10 +366,7 @@ func (s *Schema) resolveContractsByCreator(p graphql.ResolveParams) (interface{}
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get contracts by creator",
-			zap.String("creator", creatorStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get contracts by creator", err, zap.String("creator", creatorStr))
 	}
 
 	// Get full contract creation info for each contract
@@ -419,10 +412,7 @@ func (s *Schema) resolveInternalTransactions(p graphql.ResolveParams) (interface
 		if errors.Is(err, port.ErrNotFound) {
 			return []interface{}{}, nil
 		}
-		s.logger.Error("failed to get internal transactions",
-			zap.String("txHash", txHashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get internal transactions", err, zap.String("txHash", txHashStr))
 	}
 
 	nodes := make([]interface{}, len(internals))
@@ -461,11 +451,7 @@ func (s *Schema) resolveInternalTransactionsByAddress(p graphql.ResolveParams) (
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get internal transactions by address",
-			zap.String("address", addressStr),
-			zap.Bool("isFrom", isFrom),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get internal transactions by address", err, zap.String("address", addressStr), zap.Bool("isFrom", isFrom))
 	}
 
 	nodes := make([]interface{}, len(internals))
@@ -508,11 +494,7 @@ func (s *Schema) resolveERC20Transfer(p graphql.ResolveParams) (interface{}, err
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get ERC20 transfer",
-			zap.String("txHash", txHashStr),
-			zap.Int("logIndex", logIndex),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC20 transfer", err, zap.String("txHash", txHashStr), zap.Int("logIndex", logIndex))
 	}
 
 	return s.erc20TransferToMap(transfer), nil
@@ -541,10 +523,7 @@ func (s *Schema) resolveERC20TransfersByToken(p graphql.ResolveParams) (interfac
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get ERC20 transfers by token",
-			zap.String("token", tokenStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC20 transfers by token", err, zap.String("token", tokenStr))
 	}
 
 	nodes := make([]interface{}, len(transfers))
@@ -587,11 +566,7 @@ func (s *Schema) resolveERC20TransfersByAddress(p graphql.ResolveParams) (interf
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get ERC20 transfers by address",
-			zap.String("address", addressStr),
-			zap.Bool("isFrom", isFrom),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC20 transfers by address", err, zap.String("address", addressStr), zap.Bool("isFrom", isFrom))
 	}
 
 	nodes := make([]interface{}, len(transfers))
@@ -634,11 +609,7 @@ func (s *Schema) resolveERC721Transfer(p graphql.ResolveParams) (interface{}, er
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get ERC721 transfer",
-			zap.String("txHash", txHashStr),
-			zap.Int("logIndex", logIndex),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC721 transfer", err, zap.String("txHash", txHashStr), zap.Int("logIndex", logIndex))
 	}
 
 	return s.erc721TransferToMap(transfer), nil
@@ -667,10 +638,7 @@ func (s *Schema) resolveERC721TransfersByToken(p graphql.ResolveParams) (interfa
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get ERC721 transfers by token",
-			zap.String("token", tokenStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC721 transfers by token", err, zap.String("token", tokenStr))
 	}
 
 	nodes := make([]interface{}, len(transfers))
@@ -713,11 +681,7 @@ func (s *Schema) resolveERC721TransfersByAddress(p graphql.ResolveParams) (inter
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get ERC721 transfers by address",
-			zap.String("address", addressStr),
-			zap.Bool("isFrom", isFrom),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC721 transfers by address", err, zap.String("address", addressStr), zap.Bool("isFrom", isFrom))
 	}
 
 	nodes := make([]interface{}, len(transfers))
@@ -762,11 +726,7 @@ func (s *Schema) resolveERC721Owner(p graphql.ResolveParams) (interface{}, error
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get ERC721 owner",
-			zap.String("token", tokenStr),
-			zap.String("tokenId", tokenIdStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get ERC721 owner", err, zap.String("token", tokenStr), zap.String("tokenId", tokenIdStr))
 	}
 
 	return owner.Hex(), nil
@@ -795,10 +755,7 @@ func (s *Schema) resolveNFTsByOwner(p graphql.ResolveParams) (interface{}, error
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get NFTs by owner",
-			zap.String("owner", ownerStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get NFTs by owner", err, zap.String("owner", ownerStr))
 	}
 
 	nodes := make([]interface{}, len(nfts))

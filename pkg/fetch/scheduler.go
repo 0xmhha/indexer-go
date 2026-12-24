@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap/zapcore"
 
 	"github.com/0xmhha/indexer-go/internal/recovered"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
 )
@@ -201,7 +202,7 @@ func (f *Fetcher) fetchJob(ctx context.Context, height uint64) *jobResult {
 		f.logger.Error("Failed to fetch block",
 			zap.Uint64("height", height),
 			zap.Int("attempt", attempt),
-			zap.Error(err),
+			zap.Error(urlredact.Error(err)),
 			panicStack(err),
 		)
 		f.metrics.RecordRequest(time.Since(start), true, false)
