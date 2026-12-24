@@ -181,7 +181,7 @@ Settings that are read but not wired (`eventbus.type` other than local, the `eve
 - Integration tests: `//go:build integration` tag
 - End-to-end tests (`pkg/app`) run the real `NewApp` wiring against `pkg/testchain`:
   - `pkg/app/golden_test.go`: pins the full storage keyspace (`testdata/golden/keyspace.txt`, StableNet scenario `keyspace-stablenet.txt`); regenerate with `go test ./pkg/app -run TestGolden -update`
-  - `pkg/app/api_snapshot_test.go`: pins the served GraphQL schema and JSON-RPC methods (`testdata/api/`), including the chain extensions
+  - `pkg/app/api_snapshot_test.go`: pins the served GraphQL schema and JSON-RPC methods (`testdata/api/`), including the chain extensions; `api_v2_document_test.go` pins the version 2 OpenRPC document (`openrpc-v2.json`), which may only grow: `-update` refuses a removed method, a narrowed param, a changed access, a changed described result and a removed error code, and needs the existing snapshot
   - `pkg/app/balance_test.go`: compares indexed native balances with the test chain's state (EVM and StableNet rules)
   - `pkg/app/runtime_state_test.go`: state loss after startup aborts the whole block, leaves the cursor/outbox unchanged, and permits retry at the same height on both drivers. `balance.native` and `token.metadata` enforce `allow_pruned_state: false` at runtime as well as startup; only explicit `true` permits approximate balance or latest metadata fallbacks. A permanently pruned state is not restored by retries. Contract-call reverts still serve token detection; strict code-read errors abort.
   - `pkg/app/defects_test.go`: reproduces known data-integrity defects listed in `knownDefects`; remove an id when its fix lands
