@@ -87,7 +87,9 @@ func (s *PebbleStorage) GetLogs(ctx context.Context, filter *port.LogFilter) ([]
 		sortLogs = len(seen) > 1
 	} else {
 		// Strategy 3: Scan all logs in block range
-		for blockNum := filter.FromBlock; blockNum <= toBlock; blockNum++ {
+		// last ends the loop at toBlock, which may be the largest height.
+		for blockNum, last := filter.FromBlock, false; !last && blockNum <= toBlock; blockNum++ {
+			last = blockNum == toBlock
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}

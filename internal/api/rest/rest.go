@@ -32,12 +32,18 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/go-chi/chi/v5"
 	"github.com/graphql-go/graphql"
+	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
+
+// errExecutionFailed answers an execution that panicked; the log has the
+// cause.
+var errExecutionFailed = errors.New("internal error")
 
 // Executor runs a GraphQL document against the served schema
 // (graphql.Handler).
@@ -196,6 +202,7 @@ type Handler struct {
 	exec      Executor
 	ttl       time.Duration
 	maxOffset int
+	logger    *zap.Logger
 	group     singleflight.Group
 
 	mu     sync.Mutex
@@ -219,7 +226,13 @@ func NewHandler(exec Executor) *Handler { return NewHandlerWithCache(exec, Defau
 // responses for ttl (0: not kept; requests arriving together still share
 // an execution).
 func NewHandlerWithCache(exec Executor, ttl time.Duration) *Handler {
-	return &Handler{exec: exec, ttl: ttl, maxOffset: constants.DefaultMaxOffset, cached: map[string]response{}}
+	return &Handler{exec: exec, ttl: ttl, maxOffset: constants.DefaultMaxOffset, logger: zap.NewNop(), cached: map[string]response{}}
+}
+
+// WithLogger makes h log to logger and returns h. Call it before h serves.
+func (h *Handler) WithLogger(logger *zap.Logger) *Handler {
+	h.logger = logger
+	return h
 }
 
 // ServeHTTP implements http.Handler.
@@ -296,7 +309,7 @@ func (h *Handler) respond(ctx context.Context, path string, ep endpoint, vars ma
 		}
 		ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), executeTimeout)
 		defer cancel()
-		resp, err := execute(ectx, h.exec, ep, vars)
+		resp, err := h.executeRecovered(ectx, path, ep, vars)
 		if err == nil && resp.etag != "" {
 			h.keep(k, resp)
 		}
@@ -311,6 +324,23 @@ func (h *Handler) respond(ctx context.Context, path string, ep endpoint, vars ma
 		}
 		return r.Val.(response), nil
 	}
+}
+
+// executeRecovered is execute with a panic returned as an error: the shared
+// execution runs on a goroutine that no request's recovery covers. It logs
+// the panic, once for all the requests waiting.
+func (h *Handler) executeRecovered(ctx context.Context, path string, ep endpoint, vars map[string]interface{}) (resp response, err error) {
+	err = recovered.Call(func() (err error) {
+		resp, err = execute(ctx, h.exec, ep, vars)
+		return err
+	})
+	var cause *recovered.PanicError
+	if errors.As(err, &cause) {
+		h.logger.Error("REST execution panicked",
+			zap.String("path", path), zap.Error(cause), zap.ByteString("stack", cause.Stack))
+		return response{}, errExecutionFailed
+	}
+	return resp, err
 }
 
 // execute runs an endpoint's document. A response with errors gets no ETag:
