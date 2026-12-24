@@ -49,10 +49,10 @@
 - [ ] 지원하지 않는 타입은 등록 시 오류. 오류 경로 테스트. 반사 코드와 함께 뒤로 미뤘다.
 - [x] 문서 생성은 결정적이다. 같은 입력을 두 번 만들어 바이트 비교. 맵 순회는 정렬.
 - [x] 핸들러를 만들 때 한 번 만든다. 만든 뒤에 바뀌지 않아 `atomic.Pointer`는 쓰지 않는다. 메서드 집합은 기능 설정이 아니라 링크한 확장에 따라 달라진다.
-- [ ] `rpc.discover`, `GET /openrpc.json`, `GET /v{N}/openrpc.json`, `GET /chains/{id}/v{N}/openrpc.json`, `rpc_modules`. `rpc.discover`, `GET /openrpc.json`, `GET /chains/{id}/openrpc.json`만 했다. 버전 경로와 `rpc_modules`는 URL 형식을 정한 뒤 한다.
+- [x] `rpc.discover`, `GET /openrpc.json`, `GET /rpc/v2/openrpc.json`, 체인별 경로(`/chains/{id}` 아래), `rpc_modules`. v1의 문서는 `/openrpc.json`이다(D29).
 - [x] 전수 일치: 레지스트리의 모든 메서드가 문서에 있고, 문서의 모든 메서드를 최소 요청으로 호출하면 `-32601`이 아니다.
 - [x] 구조 검사기 테스트(질문 1, D27).
-- [ ] v2 문서의 이전 스냅샷 대비 제거, 타입 변경을 실패로 보는 호환 검사 테스트. v2가 생기는 P6-4 이후에 한다.
+- [x] v2 문서의 이전 스냅샷 대비 제거, 타입 변경을 실패로 보는 호환 검사 테스트. `pkg/app/api_v2_document_test.go`의 `TestV2DocumentOnlyGrows`다. `-update`도 추가만 기록하고, 제거와 좁히기, 접근 권한이나 설명된 결과의 변경은 거절한다. 스냅샷 파일이 없으면 새로 만들지 않는다. 스냅샷은 `pkg/app/testdata/api/openrpc-v2.json`이다.
 - [ ] 멀티체인에서 체인마다 켜진 기능이 다른 문서를 만든다. 하지 않았다. 지금은 모든 체인의 메서드 집합이 같아 문서가 같다. 체인마다 문서를 내는 것까지는 했다.
 
 ## P6-4 프로토콜 버전 경로와 협상
