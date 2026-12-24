@@ -236,7 +236,7 @@ type Service interface {
 - `port.RecordWriter`/`RecordReader`는 v1용으로 그대로 둔다(Pebble이 쓴다).
 - 새 선택 포트 `port.DeclaredTableStore`(PostgreSQL만 구현한다). 열 정의를 받아 테이블을 만들고(`EnsureDeclaredTable`), 타입 있는 행을 쓴다(`SaveDeclaredRow`), 지운다(`ResetDeclaredTable`). 읽기는 범위, 정렬, 키 조회를 지원한다(`ListDeclaredRows`).
 - 선택 포트는 타입 단언으로 얻는다(`CLAUDE.md`의 Ports 규칙). 구현하지 않는 저장소면 §5.7.6의 fail-closed다.
-- 테이블 생성은 DDL이다. `Register`가 아니라 시작 단계(`pkg/startup`)에서 한다. 마이그레이션 번호 방식과의 관계는 §6.1의 Phase 3B 의존으로 다룬다. Phase 3B의 `schema_migrations` 레지스트리가 정해지기 전에는 시작 시 `CREATE TABLE IF NOT EXISTS`를 어드바이저리 락 아래에서 실행한다. 3B가 이를 흡수한다.
+- 테이블 생성은 DDL이다. `Register`가 아니라 시작 단계(`pkg/startup`)에서 한다. 마이그레이션 번호 방식과의 관계는 §6.1의 Phase 3B 의존으로 다룬다. 형태는 [3B 계획 7장](../v2-p3b/plan.md)이 정했고(`schema_extension_migrations`) 구현은 첫 소유자가 한다(D30). 그 전에는 시작 시 `CREATE TABLE IF NOT EXISTS`를 어드바이저리 락 아래에서 실행한다.
 
 #### 5.7.5 입력 방어
 
