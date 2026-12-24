@@ -21,6 +21,19 @@ type BlockReader interface {
 	GetReceipt(ctx context.Context, hash common.Hash) (*model.Receipt, error)
 }
 
+// MaxBlockTimeHeights is the most heights one GetBlockTimes call takes.
+const MaxBlockTimeHeights = 10_000
+
+// BlockTimeReader reads the times of many blocks, consecutive or not, at
+// once. A store across a network implements it; it is optional, and callers
+// read GetBlock per height without it.
+type BlockTimeReader interface {
+	// GetBlockTimes returns the time of each stored block among heights,
+	// by height; a height with no stored block is absent. It refuses more
+	// than MaxBlockTimeHeights heights with ErrBatchTooLarge.
+	GetBlockTimes(ctx context.Context, heights []uint64) (map[uint64]uint64, error)
+}
+
 // BlockWriter stores blocks and receipts. Every key is derived from the
 // model's hashes, so a block or transaction is found under the hash its
 // chain reports.

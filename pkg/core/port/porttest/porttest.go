@@ -38,6 +38,7 @@ func implements[P any](s any) bool {
 
 var contracts = []contract{
 	{"BlockReaderWriter", true, implements[blockStore], testBlocks},
+	{"BlockTimes", false, implements[blockTimeStore], testBlockTimes},
 	{"Reader", true, implements[readerStore], testReader},
 	{"Writer", true, implements[readerStore], testWriter},
 	{"BlockTransactor", true, implements[txStore], testBlockTransactor},
@@ -84,6 +85,10 @@ type (
 	blockStore interface {
 		port.BlockReader
 		port.BlockWriter
+	}
+	blockTimeStore interface {
+		blockStore
+		port.BlockTimeReader
 	}
 	readerStore interface {
 		port.Reader

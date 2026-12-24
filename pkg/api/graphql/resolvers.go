@@ -526,37 +526,15 @@ func (s *Schema) resolveTransactionsByAddress(p graphql.ResolveParams) (interfac
 	}
 
 	// Convert transaction results to full transaction objects
+	txs, locations := s.addressTransactions(ctx, txHashes, addressStr)
+	blockTimestamps := s.blockTimestamps(ctx, locations)
 	nodes := make([]interface{}, 0, len(txHashes))
-	blockTimestamps := make(map[uint64]string) // cache block timestamps
-	for _, txHash := range txHashes {
-		tx, location, err := s.storage.GetTransaction(ctx, txHash)
-		if err != nil {
-			if !errors.Is(err, port.ErrNotFound) {
-				s.logger.Error("failed to get transaction",
-					zap.String("txHash", txHash.Hex()),
-					zap.String("address", addressStr),
-					zap.Error(err))
-			} else {
-				s.logger.Warn("transaction not found",
-					zap.String("txHash", txHash.Hex()),
-					zap.String("address", addressStr))
-			}
+	for i, tx := range txs {
+		if tx == nil {
 			continue
 		}
-
-		txMap := s.transactionToMap(tx, location)
-		if location != nil {
-			if ts, ok := blockTimestamps[location.BlockHeight]; ok {
-				txMap["blockTimestamp"] = ts
-			} else {
-				block, blockErr := s.storage.GetBlock(ctx, location.BlockHeight)
-				if blockErr == nil && block != nil {
-					ts = fmt.Sprintf("%d", block.Time)
-					blockTimestamps[location.BlockHeight] = ts
-					txMap["blockTimestamp"] = ts
-				}
-			}
-		}
+		txMap := s.transactionToMap(tx, locations[i])
+		setBlockTimestamp(txMap, locations[i], blockTimestamps)
 		nodes = append(nodes, txMap)
 	}
 

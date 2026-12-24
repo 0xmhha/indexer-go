@@ -149,16 +149,7 @@ const addressScanBatch = 256
 // read in full batches, so fn may use the store.
 func (s *AddressRepo) eachAddressTransaction(ctx context.Context, addr common.Address, afterID int64, fn func(id int64, txHash common.Hash) (bool, error)) error {
 	for {
-		rows, err := s.q(ctx).Query(ctx, "SELECT id, tx_hash FROM address_transactions WHERE address = $1 AND id > $2 ORDER BY id LIMIT $3",
-			addr.Bytes(), afterID, addressScanBatch)
-		if err != nil {
-			return err
-		}
-		type entry struct {
-			ID     int64
-			TxHash []byte
-		}
-		entries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[entry])
+		entries, err := s.addressEntries(ctx, addr, afterID, addressScanBatch)
 		if err != nil {
 			return err
 		}
@@ -173,6 +164,22 @@ func (s *AddressRepo) eachAddressTransaction(ctx context.Context, addr common.Ad
 			return nil
 		}
 	}
+}
+
+// addressEntry is one row of an address's transaction list.
+type addressEntry struct {
+	ID     int64
+	TxHash []byte
+}
+
+// addressEntries reads up to n entries of addr's list after afterID.
+func (s *AddressRepo) addressEntries(ctx context.Context, addr common.Address, afterID int64, n int) ([]addressEntry, error) {
+	rows, err := s.q(ctx).Query(ctx, "SELECT id, tx_hash FROM address_transactions WHERE address = $1 AND id > $2 ORDER BY id LIMIT $3",
+		addr.Bytes(), afterID, n)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[addressEntry])
 }
 
 // GetTransactionsByAddressFiltered implements port.HistoricalReader: the
@@ -201,29 +208,26 @@ func (s *AddressRepo) GetTransactionsByAddressFiltered(ctx context.Context, addr
 	}
 	limit := defaultPage(page).Limit
 
-	var (
-		out []*port.TransactionWithReceipt
-		ids []int64
-	)
-	err = s.eachAddressTransaction(ctx, addr, afterID, func(id int64, txHash common.Hash) (bool, error) {
-		m, ok, err := history.AddressTransaction(ctx, s.blocks, addr, filter, txHash)
-		if err != nil || !ok {
-			return true, err
-		}
-		if skip > 0 {
-			skip--
-			return true, nil
-		}
-		out, ids = append(out, m), append(ids, id)
-		return len(out) <= limit, nil // one more than the page: a next page exists
-	})
+	out, last, err := history.AddressTransactionPage(ctx, s.blocks, addr, filter, skip, limit,
+		func(ctx context.Context, n int) ([]history.AddressEntry, bool, error) {
+			rows, err := s.addressEntries(ctx, addr, afterID, n)
+			if err != nil {
+				return nil, false, err
+			}
+			entries := make([]history.AddressEntry, len(rows))
+			for i, r := range rows {
+				entries[i] = history.AddressEntry{Position: strconv.FormatInt(r.ID, 10), Hash: common.BytesToHash(r.TxHash)}
+				afterID = r.ID
+			}
+			return entries, len(rows) == n, nil
+		})
 	if err != nil {
 		return nil, "", err
 	}
-	if len(out) <= limit {
+	if last == "" {
 		return out, "", nil
 	}
-	return out[:limit], encodeCursor(list, strconv.FormatInt(ids[limit-1], 10)), nil
+	return out, encodeCursor(list, last), nil
 }
 
 // GetAddressStats implements port.HistoricalReader.

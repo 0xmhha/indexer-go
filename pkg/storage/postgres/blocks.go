@@ -130,6 +130,34 @@ func (s *BlockRepo) blockWhere(ctx context.Context, where string, arg any) (*mod
 	return model.DecodeBlock(data)
 }
 
+// GetBlockTimes implements port.BlockTimeReader.
+func (s *BlockRepo) GetBlockTimes(ctx context.Context, heights []uint64) (map[uint64]uint64, error) {
+	if len(heights) > port.MaxBlockTimeHeights {
+		return nil, port.ErrBatchTooLarge
+	}
+	out := make(map[uint64]uint64, len(heights))
+	if len(heights) == 0 {
+		return out, nil
+	}
+	// Heights are stored as i64 writes them, so they are matched the same way.
+	numbers := make([]int64, len(heights))
+	for i, h := range heights {
+		numbers[i] = i64(h)
+	}
+	rows, err := s.q(ctx).Query(ctx, "SELECT number, time FROM exec_visible_blocks WHERE number = ANY($1)", numbers)
+	if err != nil {
+		return nil, err
+	}
+	var number, time int64
+	if _, err := pgx.ForEachRow(rows, []any{&number, &time}, func() error {
+		out[uint64(number)] = uint64(time)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GetBlocks implements port.BlockReader.
 func (s *BlockRepo) GetBlocks(ctx context.Context, start, end uint64) ([]*model.Block, error) {
 	if start > end {

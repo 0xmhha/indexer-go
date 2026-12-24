@@ -3,6 +3,7 @@ package porttest
 import (
 	"bytes"
 	"context"
+	"math"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -437,4 +438,24 @@ func assertLog(t *testing.T, want, got *model.Log) {
 	assert.Equal(t, want.TxHash, got.TxHash)
 	assert.Equal(t, want.TxIndex, got.TxIndex)
 	assert.Equal(t, want.Index, got.Index)
+}
+
+// testBlockTimes checks GetBlockTimes: the stored blocks among the heights,
+// in any order and repeated, and a bounded input.
+func testBlockTimes(t *testing.T, newStore NewStore) {
+	ctx := context.Background()
+	c := newChain(6)
+	s := open[blockTimeStore](t, newStore)
+	c.write(t, s)
+
+	got, err := s.GetBlockTimes(ctx, []uint64{4, 0, 2, 4, 99, math.MaxUint64})
+	require.NoError(t, err)
+	assert.Equal(t, map[uint64]uint64{0: c.Blocks[0].Time, 2: c.Blocks[2].Time, 4: c.Blocks[4].Time}, got)
+
+	got, err = s.GetBlockTimes(ctx, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = s.GetBlockTimes(ctx, make([]uint64, port.MaxBlockTimeHeights+1))
+	assert.ErrorIs(t, err, port.ErrBatchTooLarge)
 }

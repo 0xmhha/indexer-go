@@ -436,6 +436,7 @@ type AddressRepo struct {
 // condition.
 type addressBlockSource interface {
 	history.Source
+	history.TransactionBatchReader
 	blockWhere(ctx context.Context, where string, arg any) (*model.Block, error)
 }
 

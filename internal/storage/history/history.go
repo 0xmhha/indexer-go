@@ -467,37 +467,6 @@ func addTransfers(receipt *model.Receipt, addr common.Address, balances map[comm
 
 // ========== Address transactions ==========
 
-// AddressTransaction loads the transaction txHash of addr's transaction list
-// with its receipt and location, and reports whether it matches filter
-// (port.TransactionFilter.MatchTransaction and the fee delegation filter).
-// A transaction that is no longer stored does not match.
-func AddressTransaction(ctx context.Context, s port.BlockReader, addr common.Address, filter *port.TransactionFilter, txHash common.Hash) (*port.TransactionWithReceipt, bool, error) {
-	tx, location, err := s.GetTransaction(ctx, txHash)
-	if err != nil {
-		if errors.Is(err, port.ErrNotFound) {
-			return nil, false, nil
-		}
-		return nil, false, fmt.Errorf("failed to get transaction: %w", err)
-	}
-	receipt, err := s.GetReceipt(ctx, txHash)
-	if err != nil {
-		if !errors.Is(err, port.ErrNotFound) {
-			return nil, false, fmt.Errorf("failed to get receipt: %w", err)
-		}
-		receipt = nil // the filter decides what a missing receipt means
-	}
-	if !filter.MatchTransaction(tx, receipt, location, addr) {
-		return nil, false, nil
-	}
-	if filter.IsFeeDelegated != nil {
-		// The fee payer as the chain profile decoded it.
-		if _, ok := chains.FeeDelegationOf(tx); ok != *filter.IsFeeDelegated {
-			return nil, false, nil
-		}
-	}
-	return &port.TransactionWithReceipt{Transaction: tx, Receipt: receipt, Location: location}, true, nil
-}
-
 // AddressStats implements HistoricalReader.GetAddressStats over addr's
 // transaction list, which hashes yields in order.
 func AddressStats(ctx context.Context, s port.BlockReader, addr common.Address, hashes func(yield func(common.Hash) error) error) (*port.AddressStats, error) {

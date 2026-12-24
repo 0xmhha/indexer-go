@@ -145,11 +145,37 @@ func (s *PebbleStorage) GetTransactionsByAddressFiltered(ctx context.Context, ad
 		return nil, "", fmt.Errorf("invalid filter: %w", err)
 	}
 
+	// The list is read key by key in groups, each continuing after the last;
+	// the offset counts matches, so only the first group takes the cursor.
 	prefix := AddressTransactionKeyPrefix(addr)
-	return scanLoadedPage(ctx, s, prefix, prefixUpperBound(prefix), false, page, pageLimit(page, constants.DefaultPaginationLimit),
-		func(ctx context.Context, _, value []byte) (*port.TransactionWithReceipt, bool, error) {
-			return history.AddressTransaction(ctx, s, addr, filter, common.BytesToHash(value))
+	upper := prefixUpperBound(prefix)
+	after, skip := page.After, 0
+	if after == "" {
+		skip = page.Offset
+	}
+	out, last, err := history.AddressTransactionPage(ctx, s, addr, filter, skip, pageLimit(page, constants.DefaultPaginationLimit),
+		func(ctx context.Context, n int) ([]history.AddressEntry, bool, error) {
+			rows, next, err := s.scanPage(ctx, prefix, upper, false, port.Page{After: after}, n, nil)
+			if err != nil {
+				return nil, false, err
+			}
+			after = next
+			entries := make([]history.AddressEntry, len(rows))
+			for i, r := range rows {
+				entries[i] = history.AddressEntry{Position: string(r.Key), Hash: common.BytesToHash(r.Value)}
+			}
+			return entries, next != "", nil
 		})
+	if err != nil {
+		return nil, "", err
+	}
+	if out == nil {
+		out = []*port.TransactionWithReceipt{}
+	}
+	if last == "" {
+		return out, "", nil
+	}
+	return out, encodeCursor([]byte(last)), nil
 }
 
 // GetAddressBalance returns the balance of an address at a specific block
