@@ -273,16 +273,13 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 	}
 	// Fetch blocks in range
 	blocks := make([]interface{}, 0, endNumber-startNumber+1)
-	for blockNum := startNumber; blockNum <= endNumber; blockNum++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		block, err := s.storage.GetBlock(ctx, blockNum)
+	scan := blockScan{from: startNumber, to: endNumber, first: blockReadChunk}
+	err = scanBlocks(ctx, s.storage, scan, func(height uint64, block *model.Block, err error) (bool, error) {
 		if err != nil {
 			s.logger.Warn("failed to get block in range",
-				zap.Uint64("blockNumber", blockNum),
+				zap.Uint64("blockNumber", height),
 				zap.Error(err))
-			continue // Skip missing blocks
+			return true, nil // Skip missing blocks
 		}
 
 		blockMap := s.blockToMap(block)
@@ -293,6 +290,10 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 		}
 
 		blocks = append(blocks, blockMap)
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	// Determine if there are more blocks available
@@ -359,23 +360,22 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 		return nil, refuseArgument("filter.blockNumberFrom", "invalid block range: blockNumberFrom (%d) > blockNumberTo (%d)", blockFrom, blockTo)
 	}
 
-	// Read the blocks one at a time and keep only the matches, so a long
+	// Read the blocks a chunk at a time and keep only the matches, so a long
 	// range does not hold every block of it in memory.
 	var filteredTxs []map[string]interface{}
-	// last ends the loop at blockTo, which may be the largest height.
-	for h, last := blockFrom, false; !last && h <= blockTo; h++ {
-		last = h == blockTo
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		block, err := s.storage.GetBlock(ctx, h)
+	scan := blockScan{from: blockFrom, to: blockTo, first: blockReadChunk}
+	err = scanBlocks(ctx, s.storage, scan, func(h uint64, block *model.Block, err error) (bool, error) {
 		if errors.Is(err, port.ErrNotFound) {
-			continue
+			return true, nil
 		}
 		if err != nil {
-			return nil, fmt.Errorf("failed to get block %d: %w", h, s.resolveFailure("failed to get block", err, zap.Uint64("blockNumber", h)))
+			return false, fmt.Errorf("failed to get block %d: %w", h, s.resolveFailure("failed to get block", err, zap.Uint64("blockNumber", h)))
 		}
 		filteredTxs = append(filteredTxs, s.filterTransactionsFromBlocks([]*model.Block{block}, filter)...)
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	reverseSlice(filteredTxs) // DESC order (newest first)
 
