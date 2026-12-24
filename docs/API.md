@@ -331,7 +331,7 @@ API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 k
 
 `/v1/subscriptions/stream`(멀티체인은 `/chains/{id}/v1/subscriptions/stream`)의 `?api_key=`는 이번 릴리스까지만 받는다. 다음 릴리스는 이 경로에 한해 거절한다. 다른 경로의 `?api_key=`는 바뀌지 않는다. 브라우저는 아래 티켓을 쓰고, 그 밖의 클라이언트는 `X-API-Key` 또는 `Authorization: Bearer` 헤더를 쓴다.
 
-이 경로를 질의 인자의 key로 열면 서버는 key 라벨마다 한 번 경고 로그를 남긴다. 로그에는 라벨(`key_label`)과 대체 endpoint(`replacement`)만 있고 key와 질의 문자열은 없다. 한 번은 서버 프로세스 기준이라 재시작하면 다시 남는다. `X-API-Key` 헤더가 함께 있으면 헤더의 key를 쓰므로 경고하지 않는다.
+질의 인자의 key로 이 경로를 열려고 하면 서버는 key 라벨마다 한 번 경고 로그를 남긴다. 로그에는 라벨(`key_label`)과 대체 endpoint(`replacement`)만 있고 key와 질의 문자열은 없다. 한 번은 서버 프로세스 기준이라 재시작하면 다시 남는다. `X-API-Key` 헤더가 함께 있으면 헤더의 key를 쓰므로 경고하지 않는다.
 
 ### 브라우저의 stream 연결
 
