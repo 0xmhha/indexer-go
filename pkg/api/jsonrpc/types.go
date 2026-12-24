@@ -47,6 +47,7 @@ const (
 	SnapshotUnavailable        = -32050 // The stored data cannot be read as one consistent view
 	ExecutionCallsNotCollected = -32051 // The calls of the asked range are not collected
 	ExecutionCallCursorStale   = -32052 // A call cursor no longer matches the stored data
+	AddressIndexIncomplete     = -32053 // The address index does not cover every indexed block
 )
 
 // NewError creates a new JSON-RPC error

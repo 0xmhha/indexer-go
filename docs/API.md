@@ -175,7 +175,7 @@ curl -s http://127.0.0.1:8080/rpc \
 
 경로가 버전을 정한다. 버전 헤더나 `Deprecation` 헤더는 없고 응답에 버전 정보를 더하지 않는다. `/rpc`와 `/rpc/v1`은 같은 요청에 같은 바이트로 답한다. 버전이 달라도 필터, 알림 설정, 속도 제한, 인증은 하나다.
 
-지금 v2에 있는 내장 메서드는 `rpc.discover`와 아래 "표준 메서드"다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
+지금 v2에 있는 내장 메서드는 `rpc.discover`와 아래의 "표준 메서드", `idx_*`다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
 
 v2가 요청을 읽는 방식은 v1과 다르다.
 
@@ -207,6 +207,22 @@ v2가 요청을 읽는 방식은 v1과 다르다.
 - 타입 번호와 hash는 체인의 것이다. go-ethereum의 `ethclient`는 `0x16`처럼 모르는 타입이 든 블록과 트랜잭션을 읽지 못한다.
 - uncle이 있는 블록을 `ethclient`의 `BlockByNumber`, `BlockByHash`로 읽으면 `eth_getUncleByBlockHashAndIndex`도 호출한다. 이 메서드는 없다.
 
+### `idx_*` 메서드
+
+v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션, receipt는 `pkg/core/model/jsonv2`의 형식이다. 수량은 16진 문자열이고 `limit`만 JSON 정수다. 선택 인자에 `null`을 보내면 생략한 것과 같다.
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `idx_getLatestHeight` | 없음 | 마지막으로 색인한 높이. 색인한 것이 없으면 `"0x0"` |
+| `idx_getBlock` | `number`, `hash`, `timestamp` 중 정확히 하나, `fullTransactions`(기본 `false`) | 블록 또는 `null`. `timestamp`는 그 시각 이후의 첫 블록이고, 모든 블록이 더 앞서면 마지막 블록이다 |
+| `idx_getTransaction` | `hash` | 트랜잭션 또는 `null` |
+| `idx_getReceipt` | `hash` | receipt 또는 `null` |
+| `idx_listTransactions` | `address`, `after`, `limit`(1~100, 기본 20) | `{"transactions":[...],"nextCursor":"..."}`. 마지막 페이지의 `nextCursor`는 `null`이다 |
+
+- `idx_getBlock`의 선택자가 없거나 둘 이상이면 `-32602`다. OpenRPC는 이 제약을 표현하지 못해 설명 문장에 적는다.
+- `idx_listTransactions`는 주소가 sender, recipient, fee payer인 트랜잭션을 최신순으로 준다. v1의 `getTransactionsByAddressFiltered`는 오래된 순이고 fee payer만인 트랜잭션은 주지 않는다. `limit`이 범위를 벗어나면 줄이지 않고 `-32602`다. 저장소가 받지 않는 `after`도 `-32602`다.
+- `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했으면 일부만 담은 페이지를 주지 않고 `-32053`으로 답한다.
+
 ### 오류 코드 표
 
 모든 버전이 쓰는 코드다. v2의 OpenRPC 문서는 이 표를 `components.errors`에 싣는다. `message`는 대표 문구이며 실제 응답은 더 자세할 수 있다.
@@ -227,6 +243,7 @@ v2가 요청을 읽는 방식은 v1과 다르다.
 | `-32050` | `ExecutionCallsUnavailable` | 호출을 읽지 못했거나 다 읽기 전에 요청이 끝났다 |
 | `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았다 |
 | `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
+| `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
 | `-32060` | `LimitExceeded` | 블록, 행, 필터 수가 상한을 넘는다 |
 
 ### 호출 메트릭

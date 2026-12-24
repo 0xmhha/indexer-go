@@ -27,6 +27,7 @@ func ErrorTable() []ErrorInfo {
 		{"ExecutionCallsUnavailable", SnapshotUnavailable, "execution_calls_unavailable", "the calls could not be read, or the request ended before they were"},
 		{"ExecutionCallsNotCollected", ExecutionCallsNotCollected, "execution_calls_not_collected", "the calls of the asked range are not collected"},
 		{"ExecutionCallCursorStale", ExecutionCallCursorStale, "execution_call_cursor_stale", "a call cursor no longer matches the stored data"},
+		{"AddressIndexIncomplete", AddressIndexIncomplete, "address index is not complete", "the address.index feature is off or has not processed every indexed block"},
 		{"LimitExceeded", LimitExceeded, "limit exceeded", "more blocks, rows or filters than the server allows"},
 	}
 }

@@ -99,6 +99,10 @@ func members(params []ParamDescriptor) map[string]any {
 
 // minimalParams returns the smallest params the description asks for.
 func minimalParams(spec Spec) any {
+	// "Exactly one of them" cannot be said by the description.
+	if spec.Name == methodIdxGetBlock {
+		return map[string]any{idxNumber: "0x1"}
+	}
 	switch spec.ParamStructure {
 	case ParamsByName:
 		return members(spec.Params)
@@ -116,7 +120,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 70)
+	require.Len(t, specs, 75)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -155,7 +159,12 @@ func TestSpecParamsMatchHandlers(t *testing.T) {
 			raw, marshalErr = json.Marshal(params)
 			require.NoError(t, marshalErr)
 		}
-		_, rpcErr := h.HandleMethod(ctx, method, raw)
+		// The first version that serves the method.
+		protocol := ProtocolV1
+		if h.registry[method] == nil {
+			protocol = ProtocolV2
+		}
+		_, rpcErr := h.dispatch(ctx, protocol, method, raw)
 		return rpcErr
 	}
 	// decodeLog and getContractABI answer an address or topics that are
@@ -345,6 +354,11 @@ func TestBuiltinDispatchTable(t *testing.T) {
 		"rpc_modules":                         {"rpcModules", "", false},
 		"web3_clientVersion":                  {"web3ClientVersion", "", false},
 		"deleteContractABI":                   {"", admin, false},
+		"idx_getBlock":                        {"idxGetBlock", "", true},
+		"idx_getLatestHeight":                 {"idxGetLatestHeight", "", true},
+		"idx_getReceipt":                      {"idxGetReceipt", "", true},
+		"idx_getTransaction":                  {"idxGetTransaction", "", true},
+		"idx_listTransactions":                {"idxListTransactions", "", true},
 		"eth_getFilterChanges":                {"ethGetFilterChanges", "", true},
 		"eth_getFilterLogs":                   {"ethGetFilterLogs", "", true},
 		"eth_getLogs":                         {"ethGetLogs", "", true},
