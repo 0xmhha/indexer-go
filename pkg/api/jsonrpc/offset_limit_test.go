@@ -59,6 +59,10 @@ func TestJSONRPCOffsetOverCap(t *testing.T) {
 		{"long s", `{` + base + `, "off\u017fet": 10001}`},
 		{"long s raw", "{" + base + `, "offſet": 10001}`},
 		{"escaped mixed case", `{` + base + `, "\u004fFFSET": 10001}`},
+		// A repeated name counts with each of its values: which one a method
+		// reads depends on the kind of its field.
+		{"repeated, then null", `{` + base + `, "offset": 10001, "offset": null}`},
+		{"repeated in another case", `{` + base + `, "offset": 10001, "OFFSET": null}`},
 	}
 	for _, tt := range over {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,6 +107,26 @@ func TestJSONRPCOffsetOverCapOverHTTP(t *testing.T) {
 	assert.Equal(t, InvalidParams, resp[0].Error.Code)
 	assert.Nil(t, resp[1].Error)
 	assert.EqualValues(t, 1, store.reads.Load())
+}
+
+// TestParamsOffsetInRepeatedObjects: a struct merges the objects of a repeated
+// name, so an offset counts in each of them, at any depth.
+func TestParamsOffsetInRepeatedObjects(t *testing.T) {
+	for _, params := range []string{
+		`{"pagination": {"offset": 11}, "pagination": {}}`,
+		`{"pagination": {"offset": 11}, "pagination": null}`,
+		`{"a": [{"b": {"offset": 11}}], "a": [{"b": {}}]}`,
+		`{"a": {}, "b": [[], {"c": 1}], "offset": 11}`, // after nested values end
+	} {
+		assert.NotNil(t, checkParamsOffset(json.RawMessage(params), 10), params)
+	}
+	for _, params := range []string{
+		`{"pagination": {"offset": 10}, "pagination": {}}`,
+		`{"offset": {"limit": 11}}`, `{"offset": [11]}`, `{"offset": "11"}`, `[11, "offset", 11]`,
+		`{"offset": 11`, `{"offset": 11} x`, // not readable: the method's to report
+	} {
+		assert.Nil(t, checkParamsOffset(json.RawMessage(params), 10), params)
+	}
 }
 
 // TestJSONRPCOffsetCapOff: SetMaxOffset(0) turns the check off.
