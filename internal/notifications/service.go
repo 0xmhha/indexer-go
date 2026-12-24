@@ -151,6 +151,12 @@ type NotificationService struct {
 	exprMu     sync.Mutex
 	exprErrors map[string]int
 
+	// bodies reads the bodies of version 2 payloads (SetBodyReader).
+	bodies BodyReader
+	// deliveredSeq is the last change stream sequence whose chunk was
+	// delivered; only the goroutine that handles batches uses it.
+	deliveredSeq uint64
+
 	// stream is the change stream the service consumes as group (R3-5);
 	// nil consumes the event bus instead.
 	stream      stream.Bus
@@ -472,11 +478,16 @@ func (s *NotificationService) consumeStream() {
 }
 
 // handleBatch creates the notifications of a batch of change stream
-// entries. An error leaves the batch to be delivered again; notifications
-// it created already are recognized by their ids.
+// entries, bodyChunk matching events at a time. An error leaves the batch to
+// be delivered again; the entries of the chunks delivered by then are
+// skipped. After a restart they are not: stored notifications are recognized
+// by their ids, and stream settings, which store none, get them again with
+// the same ids.
 func (s *NotificationService) handleBatch(ctx context.Context, batch []port.OutboxEntry) error {
+	var drafts []*draft
+	matched := 0 // events the drafts belong to
 	for _, entry := range batch {
-		if !streamTypes[events.EventType(entry.Type)] {
+		if entry.Seq <= s.deliveredSeq || !streamTypes[events.EventType(entry.Type)] {
 			continue
 		}
 		event, err := events.UnmarshalEvent(events.EventType(entry.Type), entry.Data)
@@ -487,17 +498,43 @@ func (s *NotificationService) handleBatch(ctx context.Context, batch []port.Outb
 		if sq, ok := event.(events.Sequenced); ok {
 			sq.SetSequence(entry.Seq)
 		}
-		if err := s.notify(ctx, event); err != nil {
-			return fmt.Errorf("notifications of sequence %d: %w", entry.Seq, err)
+		d := s.draft(event)
+		if len(d) == 0 {
+			continue
+		}
+		drafts = append(drafts, d...)
+		if matched++; matched == bodyChunk {
+			if err := s.deliver(ctx, drafts); err != nil {
+				return err
+			}
+			s.deliveredSeq = entry.Seq
+			drafts, matched = nil, 0
 		}
 	}
-	return nil
+	return s.deliver(ctx, drafts)
 }
 
-// notify creates, stores and queues the notifications of an event. A
-// notification of a sequenced event that exists already (the event was
-// delivered again) is not created again.
+// draft is what an event a setting matches has yet to do: the outcome of the
+// setting's expressions and the notification to send. A version 2 payload has
+// no data until fillBodies.
+type draft struct {
+	setting    *NotificationSetting
+	event      events.Event
+	n          *Notification // nil when the expressions notify nothing
+	expression expressionOutcome
+	// dedupe skips storing a notification whose id exists already (a
+	// sequenced event delivered again, or a fast event evaluated again).
+	dedupe bool
+}
+
+// notify creates, stores and queues the notifications of an event.
 func (s *NotificationService) notify(ctx context.Context, event events.Event) error {
+	return s.deliver(ctx, s.draft(event))
+}
+
+// draft creates the notifications of an event for the durable settings (all
+// settings for a reorganization).
+func (s *NotificationService) draft(event events.Event) []*draft {
 	s.mu.RLock()
 	settings := make([]*NotificationSetting, 0, len(s.settings))
 	for _, setting := range s.settings {
@@ -509,24 +546,48 @@ func (s *NotificationService) notify(ctx context.Context, event events.Event) er
 
 	kinds := s.eventKinds(event)
 	_, reorg := event.(*events.ReorgEvent)
+	var drafts []*draft
 	for _, setting := range settings {
 		if setting.fast() && !reorg {
 			continue // created on the fast path, before the commit
 		}
-		if err := s.deliverMatch(ctx, setting, event, kinds, ""); err != nil {
+		if d := s.match(setting, event, kinds, ""); d != nil {
+			drafts = append(drafts, d)
+		}
+	}
+	return drafts
+}
+
+// deliver reads the bodies the drafts still lack, then settles and sends them
+// in order. Nothing is counted or sent when a body cannot be read, so the
+// drafts of a batch delivered again count once. A setting its expression
+// errors disable gets none of the drafts after that.
+func (s *NotificationService) deliver(ctx context.Context, drafts []*draft) error {
+	if err := s.fillBodies(ctx, drafts, map[events.Event]json.RawMessage{}); err != nil {
+		return err
+	}
+	disabled := map[string]bool{}
+	for _, d := range drafts {
+		if disabled[d.setting.ID] {
+			continue
+		}
+		if s.settleExpressions(ctx, d) {
+			disabled[d.setting.ID] = true
+		}
+		if d.n == nil {
+			continue
+		}
+		if err := s.sendChannels(ctx, d.setting, d.n, d.dedupe); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// deliverMatch creates the notification of an event for a setting it
-// matches and sends it to the setting's channels (sendChannels): stored
-// and queued, or, for a stream, sent to its owner's connections. A
-// notification whose id exists already (a sequenced event delivered again,
-// or a fast event, keyed by fastKey, evaluated again) is not created
-// again.
-func (s *NotificationService) deliverMatch(ctx context.Context, setting *NotificationSetting, event events.Event, kinds []EventType, fastKey string) error {
+// match creates the draft of an event for a setting it matches, nil when it
+// does not. The setting's condition runs here, before any body is read. A
+// fast event's notification id comes from fastKey.
+func (s *NotificationService) match(setting *NotificationSetting, event events.Event, kinds []EventType, fastKey string) *draft {
 	kind, ok := s.shouldNotify(setting, event, kinds)
 	if !ok {
 		return nil
@@ -535,13 +596,19 @@ func (s *NotificationService) deliverMatch(ctx context.Context, setting *Notific
 	if notification == nil {
 		return nil
 	}
-	if notify, err := s.applyExpressions(ctx, setting, event, notification); err != nil || !notify {
-		return err
+	d := &draft{
+		setting: setting, event: event,
+		dedupe: fastKey != "" || events.SequenceOf(event) != 0,
+	}
+	var notify bool
+	if notify, d.expression = s.applyExpressions(setting, event, notification); !notify {
+		return d
 	}
 	if fastKey != "" {
 		notification.ID = uuid.NewSHA1(notificationIDSpace, []byte(setting.ID+"/fast/"+fastKey)).String()
 	}
-	return s.sendChannels(ctx, setting, notification, fastKey != "" || events.SequenceOf(event) != 0)
+	d.n = notification
+	return d
 }
 
 // shouldNotify checks if a setting should be notified for an event of the
@@ -712,7 +779,7 @@ func matchesTopics(filterTopics [][]common.Hash, logTopics []common.Hash) bool {
 
 // createNotification creates a notification from an event.
 func (s *NotificationService) createNotification(setting *NotificationSetting, event events.Event, kind EventType) *Notification {
-	payload, err := s.createPayload(event)
+	payload, err := s.createPayload(event, setting.PayloadVersion)
 	if err != nil {
 		s.logger.Error("failed to create notification payload", zap.Error(err))
 		return nil
@@ -743,8 +810,9 @@ func (s *NotificationService) createNotification(setting *NotificationSetting, e
 // from a setting and a change stream sequence.
 var notificationIDSpace = uuid.MustParse("6f3c1d52-9a43-4b8e-9d2a-0b7e5c1f4a10")
 
-// createPayload creates an event payload.
-func (s *NotificationService) createPayload(event events.Event) (*EventPayload, error) {
+// createPayload creates an event payload. The data of a version 2 payload is
+// left to fillBodies.
+func (s *NotificationService) createPayload(event events.Event, version PayloadVersion) (*EventPayload, error) {
 	var blockNumber uint64
 	var blockHash common.Hash
 	chainID := s.chainID.Load()
@@ -768,20 +836,23 @@ func (s *NotificationService) createPayload(event events.Event) (*EventPayload, 
 		blockHash = e.ForkHash
 	}
 
-	// Serialize the event data
-	data, err := json.Marshal(event)
-	if err != nil {
-		return nil, err
-	}
-
-	return &EventPayload{
+	payload := &EventPayload{
 		ChainID:     chainID,
 		BlockNumber: blockNumber,
 		BlockHash:   blockHash,
 		Timestamp:   event.Timestamp(),
 		EventType:   s.convertEventType(event.Type()),
-		Data:        data,
-	}, nil
+	}
+	if version == PayloadV2 {
+		payload.PayloadVersion = PayloadV2
+		return payload, nil
+	}
+	data, err := json.Marshal(event)
+	if err != nil {
+		return nil, err
+	}
+	payload.Data = data
+	return payload, nil
 }
 
 // enqueueNotification queues a stored notification for delivery unless it
@@ -1242,6 +1313,10 @@ func (s *NotificationService) TestSetting(ctx context.Context, id string) (*Deli
 
 // testNotification is the sample notification TestSetting sends.
 func (s *NotificationService) testNotification(setting *NotificationSetting, channel NotificationType) *Notification {
+	var version PayloadVersion
+	if setting.PayloadVersion == PayloadV2 {
+		version = PayloadV2
+	}
 	return &Notification{
 		ID:        uuid.New().String(),
 		SettingID: setting.ID,
@@ -1254,6 +1329,8 @@ func (s *NotificationService) testNotification(setting *NotificationSetting, cha
 			Timestamp:   time.Now(),
 			EventType:   EventTypeBlock,
 			Data:        json.RawMessage(`{"test": true, "message": "This is a test notification"}`),
+
+			PayloadVersion: version,
 		},
 		Status:    DeliveryStatusPending,
 		CreatedAt: time.Now(),

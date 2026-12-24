@@ -40,36 +40,56 @@ var (
 // (payload.chain_id) and expressions read it (chain.id).
 func (s *NotificationService) SetChainID(id uint64) { s.chainID.Store(id) }
 
+// expressionOutcome is how a setting's expressions ended on one event.
+type expressionOutcome struct {
+	evaluated bool   // false for a setting without expressions
+	block     uint64 // the event's
+	err       error
+}
+
 // applyExpressions evaluates a setting's condition and payload for an
 // event: whether to notify, with the payload's value set on n. An
-// evaluation error notifies nothing and is reported (expressionFailed);
-// it is not returned, so one setting's expression never stops the others
-// or holds back the change stream.
-func (s *NotificationService) applyExpressions(ctx context.Context, setting *NotificationSetting, event events.Event, n *Notification) (bool, error) {
+// evaluation error notifies nothing and never stops other settings or holds
+// back the change stream; settleExpressions counts and reports it.
+func (s *NotificationService) applyExpressions(setting *NotificationSetting, event events.Event, n *Notification) (bool, expressionOutcome) {
 	if setting.Condition == "" && setting.Payload == "" {
-		return true, nil
+		return true, expressionOutcome{}
 	}
 	if _, reorg := event.(*events.ReorgEvent); reorg {
-		return true, nil // a reorganization is notified as it is
+		return true, expressionOutcome{} // a reorganization is notified as it is
 	}
+	outcome := expressionOutcome{evaluated: true, block: n.Payload.BlockNumber}
 	start := time.Now()
 	notify, result, err := s.evaluateExpressions(setting, event, n)
 	expressionSeconds.Observe(time.Since(start).Seconds())
 	if err != nil {
 		expressionEvaluations.WithLabelValues("error").Inc()
-		s.expressionFailed(ctx, setting, n.Payload.BlockNumber, err)
-		return false, nil
+		outcome.err = err
+		return false, outcome
 	}
-	s.exprMu.Lock()
-	delete(s.exprErrors, setting.ID)
-	s.exprMu.Unlock()
 	if !notify {
 		expressionEvaluations.WithLabelValues("skip").Inc()
-		return false, nil
+		return false, outcome
 	}
 	expressionEvaluations.WithLabelValues("notify").Inc()
 	n.Payload.Result = result
-	return true, nil
+	return true, outcome
+}
+
+// settleExpressions counts and reports the outcome of a draft's expressions
+// and reports whether it disabled the setting. Call it once per event and
+// setting, in the order of the events: only consecutive errors disable.
+func (s *NotificationService) settleExpressions(ctx context.Context, d *draft) bool {
+	if !d.expression.evaluated {
+		return false
+	}
+	if d.expression.err != nil {
+		return s.expressionFailed(ctx, d.setting, d.expression.block, d.expression.err)
+	}
+	s.exprMu.Lock()
+	delete(s.exprErrors, d.setting.ID)
+	s.exprMu.Unlock()
+	return false
 }
 
 func (s *NotificationService) evaluateExpressions(setting *NotificationSetting, event events.Event, n *Notification) (bool, []byte, error) {
@@ -82,8 +102,8 @@ func (s *NotificationService) evaluateExpressions(setting *NotificationSetting, 
 
 // expressionFailed counts a setting's evaluation error, tells its owner
 // over the stream, and disables the setting after maxExpressionErrors
-// consecutive errors.
-func (s *NotificationService) expressionFailed(ctx context.Context, setting *NotificationSetting, block uint64, evalErr error) {
+// consecutive errors. It reports whether it did.
+func (s *NotificationService) expressionFailed(ctx context.Context, setting *NotificationSetting, block uint64, evalErr error) bool {
 	s.exprMu.Lock()
 	s.exprErrors[setting.ID]++
 	count := s.exprErrors[setting.ID]
@@ -109,6 +129,7 @@ func (s *NotificationService) expressionFailed(ctx context.Context, setting *Not
 		_, _ = s.streams.sendJSON(setting.Owner, &StreamMessage{Type: StreamError, SettingID: setting.ID, Block: block,
 			Error: evalErr.Error(), Disabled: disable})
 	}
+	return disable
 }
 
 // disableSetting stores a setting as disabled.

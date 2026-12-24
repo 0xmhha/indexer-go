@@ -242,6 +242,17 @@ P6-4에서 정한 것이며 위 표와 다르면 아래를 따른다.
 - 스트림(`/v1/subscriptions/stream`), webhook, Slack, 이메일이 같은 버전 규칙을 쓴다. CEL 변수(`tx.*`)는 바뀌지 않는다.
 - 블록 알림 v1 JSON에는 go-ethereum 블록 타입의 공개 필드가 `"Block":{"ReceivedAt":…,"ReceivedFrom":null}`로 나간다. 의미 없는 필드다. v2에서는 내보내지 않는다.
 - RED: StableNet `0x16` 트랜잭션의 v2 알림이 fast, durable(아웃박스), `outbox: false` 세 경로에서 같은 바이트다. 타입은 `0x16`, hash는 모델 hash다.
+- 구현하며 정한 것([progress-23](progress-23.md)):
+  - 설정의 `payloadVersion`은 `""`, `v1`, `v2`만 받는다. 봉투에는 v2일 때만 `payload_version`을 더한다.
+  - `data`의 모양은 이벤트의 Go 타입이 정한다. 트랜잭션은 `{transactionHash, transaction, receipt}`, 로그는 로그 객체, 블록은 `{block}`, reorg는 camelCase 객체다.
+  - fast path와 아웃박스를 끈 경로는 이벤트가 든 모델 값을 쓴다. 블록 이벤트도 모델 블록을 들고 있게 했다(인코딩하지 않는다).
+  - durable 경로는 batch를 알림이 있는 이벤트 64개씩 나눈다. 묶음의 알림을 모두 만든 뒤 본문을 한 번에 읽고 그다음에 보낸다. 읽기가 실패하면 그 묶음부터는 아무것도 보내지 않은 채 batch를 다시 처리한다. 보낸 묶음은 sequence를 기억해 건너뛴다.
+  - 저장된 값이 디코드되지 않는 실패(`model.DecodeError`이고 `port.StoreError`가 아님)는 다시 해도 같다. hash와 함께 로그를 남기고 그 본문만 `null`로 보낸다. 그 밖의 실패는 모르는 것까지 모두 오류로 돌려 batch를 다시 처리한다.
+  - 디코드 실패 뒤에는 빠진 항목을 하나씩 다시 읽는다. 여기서 일시적 실패가 나오면 그 실패가 우선한다.
+  - Pebble의 트랜잭션 위치와 고아 블록 record에도 `model.DecodeError`를 붙였다. 오류 문구는 그대로다.
+  - 위치와 receipt의 블록 hash가 이벤트와 다르면 고아 저장소에서 읽는다. 어디에도 없으면 `null`로 보낸다.
+  - 값을 JSON으로 쓸 수 없으면 다시 해도 같으므로 로그를 남기고 그 값을 `null`로 보낸다.
+  - 스트림 연결의 대기열에 16 MiB 상한을 더했다. 대기열이 비어 있으면 더 큰 메시지 하나는 받는다.
 
 ### 6.5 GraphQL 분해와 `TypeRegistry` (P6-8)
 

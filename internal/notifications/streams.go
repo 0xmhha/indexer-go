@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
@@ -44,9 +45,13 @@ type StreamMessage struct {
 // when the configuration does not say.
 const DefaultMaxStreamsPerOwner = 4
 
-// streamBuffer is how many messages wait for a connection; a connection
-// that falls further behind is closed (Stream.Overflowed).
-const streamBuffer = 1024
+// A connection that falls more than streamBuffer messages or
+// streamBufferBytes of messages behind is closed (Stream.Overflowed). One
+// message larger than the byte bound is still taken when nothing waits.
+const (
+	streamBuffer      = 1024
+	streamBufferBytes = 16 << 20
+)
 
 // ErrTooManyStreams is returned by Streams.Open when the owner holds the
 // most connections it may.
@@ -72,6 +77,7 @@ func NewStreams(maxPerOwner int) *Streams {
 type Stream struct {
 	owner      string
 	messages   chan []byte
+	queued     atomic.Int64 // bytes of the messages waiting
 	done       chan struct{}
 	once       sync.Once
 	overflowed bool // set before done is closed by an overflow
@@ -79,6 +85,33 @@ type Stream struct {
 
 // Messages are the connection's encoded messages (JSON), in order.
 func (c *Stream) Messages() <-chan []byte { return c.messages }
+
+// Dequeued tells the connection that msg was taken from Messages, so its
+// bytes no longer count against the queue's bound. Call it once for every
+// message received.
+func (c *Stream) Dequeued(msg []byte) { c.queued.Add(-int64(len(msg))) }
+
+// offer queues msg without waiting; false when the connection has no room.
+func (c *Stream) offer(msg []byte) bool {
+	n := int64(len(msg))
+	// Reserve before sending: several goroutines send to one connection.
+	for {
+		queued := c.queued.Load()
+		if queued > 0 && queued+n > streamBufferBytes {
+			return false
+		}
+		if c.queued.CompareAndSwap(queued, queued+n) {
+			break
+		}
+	}
+	select {
+	case c.messages <- msg:
+		return true
+	default:
+		c.queued.Add(-n)
+		return false
+	}
+}
 
 // Done is closed when the connection must end: it was closed, or it fell
 // more than its buffer behind (Overflowed).
@@ -145,10 +178,9 @@ func (s *Streams) send(owner string, msg []byte) int {
 	var sent int
 	var full []*Stream
 	for c := range s.byOwner[owner] {
-		select {
-		case c.messages <- msg:
+		if c.offer(msg) {
 			sent++
-		default:
+		} else {
 			full = append(full, c)
 		}
 	}

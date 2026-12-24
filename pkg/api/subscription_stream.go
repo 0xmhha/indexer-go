@@ -156,6 +156,7 @@ func (h *subscriptionStreams) serve(conn *gws.Conn, st *notifications.Stream) {
 	for {
 		select {
 		case msg := <-st.Messages():
+			st.Dequeued(msg)
 			_ = conn.SetWriteDeadline(time.Now().Add(streamWriteWait))
 			if err := conn.WriteMessage(gws.TextMessage, msg); err != nil {
 				return

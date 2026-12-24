@@ -60,6 +60,9 @@ func (s *NotificationService) validateSetting(setting *NotificationSetting) erro
 	if err := validateDelivery(setting.Delivery); err != nil {
 		return fmt.Errorf("invalid setting: %w", err)
 	}
+	if err := validatePayloadVersion(setting.PayloadVersion); err != nil {
+		return fmt.Errorf("invalid setting: %w", err)
+	}
 	if err := validateExpressions(setting); err != nil {
 		return fmt.Errorf("invalid setting: %w", err)
 	}

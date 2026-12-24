@@ -289,7 +289,7 @@ func (s *PebbleStorage) GetOrphanedBlock(ctx context.Context, hash common.Hash) 
 	}
 	var rec orphanBlockRecord
 	if err := rlp.DecodeBytes(v, &rec); err != nil {
-		return nil, fmt.Errorf("decode orphaned block %s: %w", hash.Hex(), err)
+		return nil, &model.DecodeError{Err: fmt.Errorf("decode orphaned block %s: %w", hash.Hex(), err)}
 	}
 	b, err := model.DecodeBlock(rec.Block)
 	if err != nil {

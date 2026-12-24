@@ -276,6 +276,10 @@ func (h *EmailHandler) buildBody(notification *Notification, setting *Notificati
 	return h.buildDefaultBody(notification)
 }
 
+// emailDataPreview is how much of a version 2 payload's data the default
+// body prints.
+const emailDataPreview = 64 << 10
+
 // buildDefaultBody builds the default email body.
 func (h *EmailHandler) buildDefaultBody(notification *Notification) (string, error) {
 	var buf bytes.Buffer
@@ -304,14 +308,21 @@ func (h *EmailHandler) buildDefaultBody(notification *Notification) (string, err
 
 	// Pretty print JSON data
 	var prettyJSON bytes.Buffer
+	data := string(notification.Payload.Data)
 	if err := json.Indent(&prettyJSON, notification.Payload.Data, "", "  "); err == nil {
-		buf.WriteString("<pre>")
-		buf.WriteString(template.HTMLEscapeString(prettyJSON.String()))
-		buf.WriteString("</pre>\n")
-	} else {
-		buf.WriteString("<pre>")
-		buf.WriteString(template.HTMLEscapeString(string(notification.Payload.Data)))
-		buf.WriteString("</pre>\n")
+		data = prettyJSON.String()
+	}
+	cut := false
+	if notification.Payload.PayloadVersion == PayloadV2 && len(data) > emailDataPreview {
+		// A version 2 body can be a whole block or receipt. ToValidUTF8
+		// drops a character the cut split.
+		data, cut = strings.ToValidUTF8(data[:emailDataPreview], ""), true
+	}
+	buf.WriteString("<pre>")
+	buf.WriteString(template.HTMLEscapeString(data))
+	buf.WriteString("</pre>\n")
+	if cut {
+		fmt.Fprintf(&buf, "<p>Event data cut after %d KiB.</p>\n", emailDataPreview>>10)
 	}
 
 	buf.WriteString("</div>\n")

@@ -101,6 +101,7 @@ func (h *Handler) createNotificationSetting(ctx context.Context, params json.Raw
 		Type        string                   `json:"type"`
 		Enabled     *bool                    `json:"enabled,omitempty"`
 		Delivery    string                   `json:"delivery,omitempty"`
+		PayloadForm string                   `json:"payloadVersion,omitempty"`
 		Condition   string                   `json:"condition,omitempty"`
 		Payload     string                   `json:"payload,omitempty"`
 		Channels    []string                 `json:"channels,omitempty"`
@@ -135,6 +136,7 @@ func (h *Handler) createNotificationSetting(ctx context.Context, params json.Raw
 		setting.Enabled = *input.Enabled
 	}
 	setting.Delivery = notifications.Delivery(input.Delivery)
+	setting.PayloadVersion = notifications.PayloadVersion(input.PayloadForm)
 	setting.Condition, setting.Payload = input.Condition, input.Payload
 	for _, c := range input.Channels {
 		setting.Channels = append(setting.Channels, notifications.NotificationType(c))
@@ -173,6 +175,7 @@ func (h *Handler) updateNotificationSetting(ctx context.Context, params json.Raw
 		Name        *string                  `json:"name,omitempty"`
 		Enabled     *bool                    `json:"enabled,omitempty"`
 		Delivery    *string                  `json:"delivery,omitempty"`
+		PayloadForm *string                  `json:"payloadVersion,omitempty"`
 		Condition   *string                  `json:"condition,omitempty"`
 		Payload     *string                  `json:"payload,omitempty"`
 		Channels    *[]string                `json:"channels,omitempty"`
@@ -206,6 +209,9 @@ func (h *Handler) updateNotificationSetting(ctx context.Context, params json.Raw
 	}
 	if input.Delivery != nil {
 		existing.Delivery = notifications.Delivery(*input.Delivery)
+	}
+	if input.PayloadForm != nil {
+		existing.PayloadVersion = notifications.PayloadVersion(*input.PayloadForm)
 	}
 	if input.Condition != nil {
 		existing.Condition = *input.Condition
@@ -570,6 +576,7 @@ func notificationSpecs() []Spec {
 	settingFields := []ParamDescriptor{
 		optional("enabled", ParamBoolean),
 		optional("delivery", ParamString),
+		optional("payloadVersion", ParamString),
 		optional("condition", ParamString),
 		optional("payload", ParamString),
 		strs(optional("channels", ParamArray)),
