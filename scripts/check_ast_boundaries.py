@@ -37,13 +37,15 @@ CONTEXTS = {
     "kernel": [
         "pkg/core/model", "pkg/core/value", "pkg/core/port",
         "internal/publicerror", "internal/urlredact", "internal/recovered",
+        # The query structure port.RelationalReader takes: standard library only.
+        "pkg/query",
     ],
     "capabilities": ["pkg/chains", "x/*"],
     "ingestion": [
         "pkg/syncnet", "pkg/source", "pkg/window", "pkg/capture", "pkg/fetch",
         "pkg/execution", "execwire",
     ],
-    "persistence": ["pkg/storage", "pkg/query"],
+    "persistence": ["pkg/storage"],
     "derived": [
         "pkg/feature", "pkg/declared", "pkg/projection", "pkg/anomaly",
         "internal/notifications", "internal/verification",

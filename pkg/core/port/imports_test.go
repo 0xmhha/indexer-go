@@ -11,12 +11,38 @@ import (
 )
 
 // allowedInternal lists the packages of this module the ports may use:
-// the chain-neutral model, ERC-4337 value types and the dependency-free
-// execution protocol contracts shared with the isolated node module.
+// the chain-neutral model, ERC-4337 value types, the dependency-free
+// execution protocol contracts shared with the isolated node module and the
+// query structure RelationalReader takes.
 var allowedInternal = map[string]bool{
 	"github.com/0xmhha/indexer-go/execwire":        true,
 	"github.com/0xmhha/indexer-go/pkg/core/model":  true,
 	"github.com/0xmhha/indexer-go/internal/userop": true,
+	"github.com/0xmhha/indexer-go/pkg/query":       true,
+}
+
+// Allowing the query structure into the ports must never admit a driver: the
+// package may import the standard library only.
+func TestQueryPackageUsesOnlyStandardLibrary(t *testing.T) {
+	files, err := filepath.Glob("../../query/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no sources of pkg/query: %v", err)
+	}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, imp := range f.Imports {
+			p, _ := strconv.Unquote(imp.Path.Value)
+			if strings.Contains(strings.SplitN(p, "/", 2)[0], ".") {
+				t.Errorf("%s imports %s", path, p)
+			}
+		}
+	}
 }
 
 // Allowing the wire contract must never admit the isolated node implementation

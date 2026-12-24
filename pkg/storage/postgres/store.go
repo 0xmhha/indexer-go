@@ -33,6 +33,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/0xmhha/indexer-go/pkg/query"
 )
 
 // Options configure a Store.
@@ -50,6 +51,8 @@ type Options struct {
 	// WritablePrefixes, with ReadOnly, are key-value prefixes the store
 	// still writes: the notification settings an API process manages.
 	WritablePrefixes []string
+	// Catalog names what QueryRows may read; nil is query.CoreCatalog.
+	Catalog *query.Catalog
 }
 
 // Store implements the storage ports on PostgreSQL. It is the facade over
@@ -69,6 +72,7 @@ type Store struct {
 	*ReorgRepo
 	*OutboxRepo
 	*ExecutionRepo
+	*RelationalRepo
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -139,6 +143,7 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	// Search reads blocks, transactions and receipts through the same
 	// port.BlockReader.
 	s.ContractRepo.blocks = reads
+	s.RelationalRepo = &RelationalRepo{Pool4Coordinator: c, catalog: opts.Catalog, gate: make(relationalGate, c.relationalSlots())}
 	return s
 }
 
@@ -148,6 +153,11 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 	cfg, schema, err := poolConfig(opts)
 	if err != nil {
 		return nil, err
+	}
+	if opts.Catalog == nil {
+		if opts.Catalog, err = query.CoreCatalog(); err != nil {
+			return nil, fmt.Errorf("postgres: %w", err)
+		}
 	}
 	if !opts.ReadOnly {
 		// Create the schema before the pool's connections use it.
