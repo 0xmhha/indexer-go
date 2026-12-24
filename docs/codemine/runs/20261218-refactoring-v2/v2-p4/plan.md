@@ -329,7 +329,7 @@ type ProtocolProfile struct {
 4. **`BlobSidecar`.** KZG 증명과 `kzg_commitment_inclusion_proof`(본문 Merkle 분기)를 검증한다. 증명 깊이 같은 상수는 사양에서 읽어 골든으로 고정한다.
    KZG 검증은 이미 쓰는 `go-ethereum/crypto/kzg4844`를 우선한다(`pkg/chainfeed/evmblob/proof/blob.go:16`).
 5. **PeerDAS(Fulu).** `DataColumnSidecar`의 셀 증명과 포함 증명을 검증한다. 취득 방식과 범위는 사양 확정 뒤에 정한다(Q6).
-6. **저장.** `cl_*` 테이블과 EL-CL JOIN은 Phase 3B 네임스페이스 마이그레이션 위에 만든다. Pebble에는 구현하지 않는다.
+6. **저장.** `cl_*` 테이블은 코어 번호 마이그레이션이나 확장 마이그레이션으로 만든다. 확장 마이그레이션은 형태만 정해졌고 첫 소유자가 구현한다(D30, [3B 계획 7장](../v2-p3b/plan.md)). EL-CL JOIN은 `pkg/query`를 쓴다. Pebble에는 구현하지 않는다.
    선택 포트가 없으면 CL 기능은 명확한 오류로 시작을 거부한다. CL reorg는 되돌릴 수 있는 구간을 되감는다.
 
 libp2p GossipSub, discv5는 범위 밖이다(Q4). `ConsensusSource` 포트 뒤에 자리만 남긴다.

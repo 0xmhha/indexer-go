@@ -1,126 +1,78 @@
-# V2-P3B checklist (다음 차수 구현용)
+# V2-P3B checklist
 
-이번 차수에는 구현하지 않는다. 사용자가 [plan.md 13장](plan.md#13-사용자에게-받을-결정)에 답한 뒤 시작한다. 항목 하나가 커밋 하나 크기다. PG 표시는 `scripts/test-postgres.sh`가 필요하다는 뜻이다.
+기준 계획은 [plan.md](plan.md)다. 사용자 승인 전에는 구현 항목을 시작하지 않는다. 첫 번째 계획의 항목은 [deferred-designs.md](deferred-designs.md)와 git 이력에 있다. PG 표시는 `scripts/test-postgres.sh`가 필요하다는 뜻이다. 기능과 결함 수정은 RED를 먼저 만든다.
 
-## 착수 전 게이트
+## 착수 전
 
-- [ ] 13장 질문 1~12에 사용자 결정이 기록됐다. 결정 기록 위치를 `progress.md`에 둔다.
-- [x] V2-P3A가 DONE이다(저장소 분해가 먼저다). 2026-12-22에 main `9b0b1223`에서 확인했다.
-- [ ] 로컬 일회용 DB만 쓴다. 운영 DB 적용과 사본 측정은 질문 12의 답이 없으면 하지 않는다.
+- [x] V2-P3A와 V2-P6이 끝났다.
+- [x] 첫 번째 계획의 "확인하지 않았다" 항목을 닫았다(facts-a~d).
+- [ ] 13장의 결정이 [작업 보드](../README.md)에 기록됐다.
+- [ ] 사용자가 구현을 승인했다.
 
-## P3B-0 스파이크 (코드는 버린다)
+## P3B-A1 범위 조회
 
-- [ ] 4.4: `model.Log`의 모든 필드가 `logs` 컬럼으로 복원되는지 필드 단위로 대조한다. 못 담는 필드를 표로 남긴다.
-- [ ] 4.4: 실행 모드의 `blocks.data` 불변 비교(`blocks.go:50-53`)와 실행 파트 digest가 `data` 바이트에 묶여 있는지 `execwire`와 `exec_*.go`에서 확인한다.
-- [ ] 4.5: `data`에 JSON을 담는 표마다 `big.Int`, 키 순서, 중복 키 때문에 `jsonb` 왕복이 값을 바꾸는 필드가 있는지 대조한다.
-- [ ] 4.6: `undo_by_height` 후보 표마다 "다른 블록의 행을 갱신하거나 지우는가"를 코드로 확인한다.
-- [ ] 6장: 이전 바이너리 호환 테스트를 어떻게 구성할지 정한다.
-- [ ] 4.9: 예약 연결에서 읽기 전용 트랜잭션과 `SET LOCAL statement_timeout`이 되는지 확인한다.
-- [ ] 4.7: `balance_history`, `erc20_transfers`, `address_transactions`의 PK와 파티션 키 포함 여부를 확인한다.
-- [ ] 스파이크 결과에 따라 `plan.md`를 고치고 사용자에게 다시 확인받는다.
+- [ ] RED: `blocksRange`, `transactions` 범위의 문장 수 상한(PG).
+- [ ] 64블록 구간으로 `GetBlocks`를 호출한다. 두 드라이버에 같은 코드다.
+- [ ] 읽지 못한 블록만 건너뛴다. 저장소 장애에서는 다시 시도하지 않는다.
 
-## P3B-1 원장과 러너 (PG)
+## P3B-A2 주소별 거래
 
-- [ ] RED: `TestLedgerUpgradeFromSchemaMigrations`, `TestLedgerChecksumDriftRefusesStart`, `TestLedgerNamespaceOrderAndGaps`.
-- [ ] `schema_ledger` 표와 25행 이관(기준선 체크섬은 "가정"으로 표시).
-- [ ] 네임스페이스 등록 API(의존 선언, 위상 정렬, 번호 연속 검사).
-- [ ] 시작 때 체크섬 비교와 거부. 읽기 전용은 DDL 없이 거부.
-- [ ] `checkVersion`을 원장 기준으로 바꾼다. `store_test.go:44, 84`를 원장 기준으로 다시 쓴다.
-- [ ] `schema_migrations`는 갱신하지 않는다(M2일 때). 동결을 테스트로 고정한다.
-- [ ] `TestEveryTableIsUndoTracked`가 모든 네임스페이스에서 통과한다.
+- [ ] RED: `transactionsByAddress`와 필터 있는 조회의 문장 수 상한(PG).
+- [ ] 후보를 묶어 거래와 receipt를 읽는다. 커서, 순서, 개수는 그대로다.
 
-## P3B-2 마이그레이션 트랜잭션 분리와 백필 러너 (PG)
+## P3B-A3 통계
 
-- [ ] 파일 하나가 트랜잭션 하나. `CREATE INDEX CONCURRENTLY`는 트랜잭션 밖 단계로 선언한다.
-- [ ] `schema_backfills` 표와 재개 가능한 백필 러너. 높이 구간 크기와 동시 1개 제한.
-- [ ] `TestBackfillResumable`(중단, 재개, 멱등).
-- [ ] 백필이 `pool4`의 API 예약 1과 수집을 굶기지 않는지 `TestPool4NonStarvationUnderQueryEngine`의 변형으로 확인한다.
+- [ ] RED: 주소, 가스, 순위 통계의 문장 수 상한(PG).
+- [ ] 묶음 읽기로 바꾼다. 계산 코드와 결과는 그대로다.
+- [ ] 작업량 상한과 컨텍스트 종료를 테스트한다.
 
-## P3B-3 코어 컬럼 expand (PG)
+## P3B-B1 질의 구조와 컴파일러
 
-- [ ] RED: `TestViewsExposePromotedColumns`(뷰에 컬럼 없음).
-- [ ] `blocks`, `transactions`, `receipts`에 NULL 허용 컬럼 추가 마이그레이션. 인덱스는 CONCURRENTLY.
-- [ ] `exec_visible_*` 네 뷰를 `CREATE OR REPLACE VIEW`로 재생성(컬럼은 끝에만 추가).
-- [ ] 쓰기 경로(`writeBlockRow`, `writeBlockTransactions`, `SetReceipt`)가 승격 컬럼을 채운다. 계산 함수는 저장소 쪽에 둔다.
-- [ ] 범위 초과 정책(질문 7)을 구현하고 테스트한다.
-- [ ] `TestExpandStageOldBinaryCompatible` 통과.
-- [ ] `porttest.Run`, `TestPostgresMatchesPebble`, 골든 3종 무변경.
+- [ ] RED: SEC-09 (a), (b).
+- [ ] `Catalog`, `Spec`, 연산자 상수, 컴파일러. 전역 등록과 원시 SQL 필드가 없다.
+- [ ] 조인 세 표, 유일한 정렬 키, 커서. 퍼즈 테스트.
 
-## P3B-4 코어 컬럼 backfill (PG)
+## P3B-B2 실행기 (PG)
 
-- [ ] 높이 구간 단위로 `data`를 디코딩해 컬럼을 채운다.
-- [ ] `TestPromotedColumnsMatchData`(컬럼 대 디코딩 값, `tx_count`, `logs_count`).
-- [ ] 검증 도구: 불일치 행 수를 출력한다. 0이 아니면 contract 금지.
+- [ ] `port.RelationalReader`(선택 포트)와 읽기 전용 트랜잭션.
+- [ ] 스냅샷 안에서는 savepoint를 쓴다. 트랜잭션을 겹쳐 열지 않는다.
+- [ ] `set_config`로 시간 제한. 57014 분류. 만료 뒤 연결 재사용.
+- [ ] 세마포어(색인하는 프로세스 1, `api` 역할 최대 4). 기다리다 컨텍스트가 끝나는 경우. race 200회(`GOMAXPROCS=1`, 기본값).
+- [ ] `TestPool4NonStarvationUnderQueryEngine`, `TestQueryVisibleHeight`.
+- [ ] `api` 역할처럼 예약 연결이 없는 경우.
 
-## P3B-5 JSON-in-bytea (PG)
+## P3B-B3 첫 소비자 (PG)
 
-- [ ] 대상 표 목록에서 `exec_*`, `state_*`를 제외했음을 테스트로 고정한다.
-- [ ] `data_jsonb` 컬럼 추가, 쓰기 이중 기록, SQL 백필(`convert_from`).
-- [ ] 변환 실패 행을 건너뛰고 기록한다. `TestJSONBBackfillZeroFailures`.
-- [ ] `exec_call_range.go:139`의 런타임 변환을 표현식 인덱스 또는 생성 컬럼으로 대체한다. `data`와 `row_digest`는 바꾸지 않는다.
+- [ ] 방향, 높이, 성공 여부를 SQL로 거른다. 나머지 필터가 있으면 지금 경로로 답한다.
+- [ ] `TestPostgresMatchesPebble`에 필터 조합을 더한다.
 
-## P3B-6 undo_by_height 확대 (PG)
+## P3B-C1 필터 컬럼 (PG)
 
-- [ ] 질문 6에서 받은 표 목록만 전환한다.
-- [ ] `TestUndoByHeightExpansion`: 확대 직후 128블록 롤백이 모든 표를 복원한다.
-- [ ] `TestRollbackRestoresEveryTable`에 확대 직후 변형을 추가한다.
+- [ ] 마이그레이션 26: NULL 허용 컬럼 네 개, 뷰 두 개 재생성.
+- [ ] 일반 쓰기와 실행 모드 writer가 같은 함수로 채운다. `ON CONFLICT DO UPDATE`도 갱신한다. `MaxUint64`, 4바이트보다 짧은 입력.
+- [ ] 기존 실행 모드 테스트와 골든이 그대로다.
 
-## P3B-7 Capability 포트와 확장 표 (PG)
+## P3B-C2 백필 (PG)
 
-- [ ] 새 포트(`FeeDelegationStore`, `WBFTStore` 등)와 `porttest` 계약을 추가한다.
-- [ ] Pebble 어댑터(기존 `kv` 키 그대로). 골든 `keyspace-stablenet.txt` 무변경.
-- [ ] `cap.<name>` 네임스페이스 마이그레이션(처음부터 `undo_by_height_track`).
-- [ ] PostgreSQL 구현은 `x/stablenet` 안에 둔다(INV-7). `coupling_test.go` 통과.
-- [ ] `x/stablenet`이 `port.KV` 대신 새 포트에 의존한다.
-- [ ] kv backfill과 `TestKVBackfillToCapabilityTables`. 파싱 불가 키 수를 기록한다.
-- [ ] `TestCapabilityStoreContract`가 Pebble과 PostgreSQL에서 통과한다.
+- [ ] `Fetcher.Exec`로 높이 구간마다 채운다. 진행 높이를 같은 트랜잭션의 `meta`에 적는다. 끝 높이를 고정한다.
+- [ ] 재개, 멱등, 도중 롤백, 도중 수집, 실행 모드 DB에서 하지 않음.
+- [ ] 되돌리는 SQL을 `docs`에 두고 테스트한다.
 
-## P3B-8 `pkg/query` 정의 (PG 불필요한 부분 있음)
+## P3B-C3 남은 필터 (PG)
 
-- [ ] `SchemaCatalog`, `EntityDef`, `JoinEdge`, `QuerySpec` AST, `SQLCompiler`(인스턴스 주입, 전역 등록 금지).
-- [ ] RED: `TestQueryCompilerRejectsInjection`(SEC-09 a). 컴파일 단위 테스트는 PG 없이 돈다.
-- [ ] `TestQueryStaticSecurity`(SEC-09 b)와 `sql_static_security_test.go`. PG 없이 돈다.
-- [ ] 식별자는 `pgx.Identifier.Sanitize()`, 값은 100% 바인딩. 문자열 결합 0건.
-- [ ] `pkg/query`에서 RPC 호출 0건을 AST로 확인한다.
+- [ ] 금액, 메서드, 가스 필터와 GraphQL `transactions` 범위 조회의 `type`을 옮긴다.
+- [ ] 백필이 끝난 DB에서만 SQL로 거른다. 끝나기 전과 후의 응답이 같다.
 
-## P3B-9 `pkg/query` 실행 (PG)
+## P3B-D1 확장 마이그레이션
 
-- [ ] 예약 연결에서 실행, `SET LOCAL statement_timeout`, `LIMIT` 상한, 동시성 1.
-- [ ] 실행 모드 가시성(질문 11의 결정대로). 일반 모드에서는 조건을 넣지 않는다.
-- [ ] `TestQueryJoinRoundTrips`(검증서 4.3의 5개 조인이 SQL 1회).
-- [ ] `TestQueryVisibleHeightExecutionOnly`.
-- [ ] `TestPool4NonStarvationUnderQueryEngine`. 신규 동시성 케이스만 `-run`으로 지정한 `GOMAXPROCS=1 -race -count=200` 한 번.
+- [ ] 형태를 v2-p4와 v2-p5 계획에 반영한다. 코드는 만들지 않는다.
 
-## P3B-10 푸시다운 (PG)
+## P3B-E1 blob 요금
 
-- [ ] `AddressRepo`의 `GetGasStatsByBlockRange`, `GetTopMiners`, `GetTopAddressesByGasUsed`, `GetTopAddressesByTxCount`, `GetAddressStats`, `GetTokenBalances`를 집계 SQL로 바꾼다. `internal/storage/history`는 건드리지 않는다.
-- [ ] `TestHistoryPushdownMatchesGoImplementation`(동률 정렬 포함).
-- [ ] `unbounded_queries.go`가 PostgreSQL일 때만 엔진을 쓴다. `scannedThrough` 응답 계약 무변경.
-- [ ] `TestPostgresMatchesPebble` 무변경.
-
-## P3B-11 Pebble 거부 (PG 불필요)
-
-- [ ] `pkg/app/store.go:47-49` 패턴으로 시작 때 설정 오류를 낸다. 메시지에 기능과 이유를 쓴다.
-- [ ] `TestQueryUnavailableOnPebbleFailsAtStartup`.
-- [ ] Pebble 골든, `porttest.Run`(Pebble), `TestPortContractsCatchBrokenStores` 무변경.
-
-## P3B-12 파티셔닝 (별도 승인)
-
-- [ ] 질문 4의 범위만. `logs`부터.
-- [ ] 새 파티션 표, 행 이동, 이름 교체, 뷰 재생성. 이동 중 쓰기 정책을 정한다.
-- [ ] 파티션 선행 생성 작업(쓰기 경로에서 DDL 금지).
-- [ ] `undo_height_guard` 트리거가 파티션 표에서 동작하는지 PostgreSQL 최소 버전(질문 8)에서 확인한다.
-- [ ] 파티션 정의와 인덱스 존재를 구조 테스트로 고정한다. `EXPLAIN` 결과는 목표치(비게이트)로만 기록한다.
-
-## P3B-13 contract (명시 승인, 별도 릴리스)
-
-- [ ] 승격 컬럼 `NOT NULL`(`NOT VALID` 후 `VALIDATE`), 내장 배열 제거(새 인코딩 버전 바이트 2), 옛 컬럼과 인덱스 삭제.
-- [ ] `schema_migrations` 방벽 행.
-- [ ] 명시 플래그 없이는 실행되지 않음을 테스트한다.
-- [ ] 실행 모드 DB의 4.4 허용 여부는 질문 3의 결정을 따른다.
-- [ ] 업그레이드 전 백업이 있음을 러너가 확인할 수 있는지(없으면 경고만)는 질문으로 올린다.
+- [ ] RED: 가격이 없는 blob receipt에서 잔액이 노드와 다르다. 재현되지 않으면 이 항목을 닫고 이유를 적는다.
+- [ ] 가스를 낸 계정만 `resync`로 맞춘다. 상태가 없을 때 실패, `allow_pruned_state: true`일 때 경고를 테스트한다.
 
 ## 마무리
 
-- [ ] `progress.md`, `review.md`, `validation.md`에 [검증서 7.1](../../../../analysis/refactoring-v2-verification.md)의 5요소를 쓴다.
-- [ ] 증명하지 않는 범위를 쓴다: 운영 DB 적용, 대용량 소요 시간, `EXPLAIN` 성능.
+- [ ] 게이트마다 근거를 적은 마감 검증. 구현에 참여하지 않은 쪽이 한다.
+- [ ] 증명하지 않은 것을 적는다: 운영 DB, 대용량 백필 시간, 인덱스 효과.
