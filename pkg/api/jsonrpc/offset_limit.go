@@ -34,13 +34,12 @@ func checkParamsOffset(params json.RawMessage, max int) *Error {
 	if !mayNameOffset(params) {
 		return nil
 	}
-	dec := json.NewDecoder(bytes.NewReader(params))
-	dec.UseNumber()
-	var v interface{}
-	if err := dec.Decode(&v); err != nil {
+	if !json.Valid(params) {
 		return nil // malformed params are the method's to report
 	}
-	if err := scanOffsets(v, max); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(params))
+	dec.UseNumber()
+	if err := scanOffsets(dec, false, max); err != nil {
 		var tooLarge *port.OffsetTooLargeError
 		if errors.As(err, &tooLarge) {
 			return NewError(InvalidParams, tooLarge.Error(), map[string]interface{}{
@@ -51,32 +50,44 @@ func checkParamsOffset(params json.RawMessage, max int) *Error {
 	return nil
 }
 
-func scanOffsets(v interface{}, max int) error {
-	switch x := v.(type) {
-	case map[string]interface{}:
-		for k, e := range x {
-			if strings.EqualFold(k, offsetParam) {
-				if err := checkOffsetValue(e, max); err != nil {
-					return err
-				}
-			}
-			if err := scanOffsets(e, max); err != nil {
-				return err
-			}
+// scanOffsets reads the next value of dec, which holds valid JSON; named says
+// that the value's name is offset. It reads the text and not a decoded map: a
+// map keeps the last value of a repeated name only, while a struct keeps an
+// earlier number when the last value is null and merges repeated objects. So
+// one value over the limit refuses the call, whatever the others are.
+func scanOffsets(dec *json.Decoder, named bool, max int) error {
+	token, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	open, nested := token.(json.Delim)
+	if !nested {
+		if named {
+			return checkOffsetValue(token, max)
 		}
-	case []interface{}:
-		for _, e := range x {
-			if err := scanOffsets(e, max); err != nil {
+		return nil
+	}
+	for dec.More() {
+		offset := false
+		if open == '{' {
+			key, err := dec.Token()
+			if err != nil {
 				return err
 			}
+			name, _ := key.(string)
+			offset = strings.EqualFold(name, offsetParam)
+		}
+		if err := scanOffsets(dec, offset, max); err != nil {
+			return err
 		}
 	}
-	return nil
+	_, err = dec.Token() // the closing delimiter
+	return err
 }
 
 // checkOffsetValue checks a JSON number; other kinds are left to the method.
 // A number that does not fit an int64 is checked as a float.
-func checkOffsetValue(v interface{}, max int) error {
+func checkOffsetValue(v json.Token, max int) error {
 	n, ok := v.(json.Number)
 	if !ok {
 		return nil
