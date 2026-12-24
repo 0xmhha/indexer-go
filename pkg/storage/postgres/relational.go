@@ -29,6 +29,9 @@ const (
 	// relationalMaxSlots is the most connections relational reads take at once
 	// in a process that does not index.
 	relationalMaxSlots = 4
+	// relationalBriefWait is how long a brief read waits for a slot and a
+	// connection together (briefRelational).
+	relationalBriefWait = 100 * time.Millisecond
 	// relationalCleanupTimeout bounds the statements that give a transaction
 	// back after the caller's context may have ended.
 	relationalCleanupTimeout = 5 * time.Second
@@ -68,6 +71,26 @@ func (s *Pool4Coordinator) relationalConn(ctx context.Context) (*pgxpool.Conn, e
 // own. A block transaction is refused: its writes are queued until they are
 // read, and a slow list would hold the writer up.
 func (s *RelationalRepo) QueryRows(ctx context.Context, spec query.Spec) ([]port.RelationalRow, string, error) {
+	return s.queryRows(ctx, spec, false)
+}
+
+// errRelationalBusy is the answer of a brief read that found no slot or no
+// connection in time.
+var errRelationalBusy = errors.New("the relational reads are busy")
+
+// briefRelational is the relational reads of a caller that has another way to
+// read and needs time for it. QueryRows waits at most relationalBriefWait for
+// a slot and a connection, then fails with errRelationalBusy, and its
+// statement runs for at most half of the time ctx has left.
+type briefRelational struct{ repo *RelationalRepo }
+
+// QueryRows implements port.RelationalReader.
+func (b briefRelational) QueryRows(ctx context.Context, spec query.Spec) ([]port.RelationalRow, string, error) {
+	return b.repo.queryRows(ctx, spec, true)
+}
+
+// queryRows is QueryRows, or that of briefRelational when brief.
+func (s *RelationalRepo) queryRows(ctx context.Context, spec query.Spec, brief bool) ([]port.RelationalRow, string, error) {
 	q, err := s.catalog.Compile(spec)
 	if errors.Is(err, query.ErrInvalidCursor) {
 		return nil, "", fmt.Errorf("%w: %w", port.ErrInvalidCursor, err)
@@ -81,9 +104,9 @@ func (s *RelationalRepo) QueryRows(ctx context.Context, spec query.Spec) ([]port
 	var rows []port.RelationalRow
 	var next string
 	if view, ok := ctx.Value(executionReadKey{}).(*executionReadView); ok && view.owner == s.Pool4Coordinator {
-		rows, next, err = s.readInSnapshot(ctx, view, q)
+		rows, next, err = s.readInSnapshot(ctx, view, q, brief)
 	} else {
-		rows, next, err = s.readAlone(ctx, q)
+		rows, next, err = s.readAlone(ctx, q, brief)
 	}
 	if err != nil {
 		// Whatever failed, a caller that is gone reads its context's error.
@@ -95,20 +118,40 @@ func (s *RelationalRepo) QueryRows(ctx context.Context, spec query.Spec) ([]port
 	return rows, next, nil
 }
 
-// readAlone reads in a transaction of its own: a slot, then a connection.
-func (s *RelationalRepo) readAlone(ctx context.Context, q query.Query) ([]port.RelationalRow, string, error) {
-	leave, err := s.gate.enter(ctx)
-	if err != nil {
-		return nil, "", err
+// take takes a slot and then a connection. A brief read, which has another
+// way to read, gives up with errRelationalBusy.
+func (s *RelationalRepo) take(ctx context.Context, brief bool) (conn *pgxpool.Conn, release func(), err error) {
+	wait := ctx
+	if brief {
+		var cancel context.CancelFunc
+		wait, cancel = context.WithTimeout(ctx, relationalBriefWait)
+		defer cancel()
+		defer func() {
+			if err != nil && wait.Err() != nil && ctx.Err() == nil {
+				err = errRelationalBusy
+			}
+		}()
 	}
-	defer leave()
-	conn, err := s.relationalConn(ctx)
+	leave, err := s.gate.enter(wait)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
-	defer conn.Release()
+	if conn, err = s.relationalConn(wait); err != nil {
+		leave()
+		return nil, nil, err
+	}
+	return conn, func() { conn.Release(); leave() }, nil
+}
 
-	if _, err := statementLimit(ctx); err != nil {
+// readAlone reads in a transaction of its own.
+func (s *RelationalRepo) readAlone(ctx context.Context, q query.Query, brief bool) ([]port.RelationalRow, string, error) {
+	conn, release, err := s.take(ctx, brief)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
+
+	if _, err := statementLimit(ctx, brief); err != nil {
 		return nil, "", err // before a statement is sent
 	}
 	execution := s.executionMode.Load()
@@ -130,7 +173,7 @@ func (s *RelationalRepo) readAlone(ctx context.Context, q query.Query) ([]port.R
 			return nil, "", err
 		}
 	}
-	return readRelational(ctx, transactionQuery{tx}, q)
+	return readRelational(ctx, transactionQuery{tx}, q, brief)
 }
 
 // readInSnapshot reads in the snapshot's transaction, whose connection it uses,
@@ -139,14 +182,14 @@ func (s *RelationalRepo) readAlone(ctx context.Context, q query.Query) ([]port.R
 // statement timeout the transaction had is given back. It does not help when
 // ctx ends while a statement runs: as for every read of a snapshot, pgx then
 // closes the connection, and the snapshot with it.
-func (s *RelationalRepo) readInSnapshot(ctx context.Context, view *executionReadView, q query.Query) (rows []port.RelationalRow, next string, err error) {
+func (s *RelationalRepo) readInSnapshot(ctx context.Context, view *executionReadView, q query.Query, brief bool) (rows []port.RelationalRow, next string, err error) {
 	release, err := view.admit(ctx)
 	if err != nil {
 		return nil, "", err
 	}
 	defer release()
 
-	if _, err := statementLimit(ctx); err != nil {
+	if _, err := statementLimit(ctx, brief); err != nil {
 		return nil, "", err // before a statement is sent
 	}
 	run := transactionQuery{view.tx}
@@ -170,19 +213,24 @@ func (s *RelationalRepo) readInSnapshot(ctx context.Context, view *executionRead
 		}
 		_, _ = run.Exec(cleanup, "RELEASE SAVEPOINT relational_read")
 	}()
-	return readRelational(ctx, run, q)
+	return readRelational(ctx, run, q, brief)
 }
 
 // statementLimit is the time a statement started now may run: the smaller of
 // relationalStatementTimeout and what is left of the caller's deadline less a
-// margin. It returns the context's error when nothing useful is left.
-func statementLimit(ctx context.Context) (time.Duration, error) {
+// margin, or half of that for a brief read. It returns the context's error
+// when nothing useful is left.
+func statementLimit(ctx context.Context, brief bool) (time.Duration, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	limit := relationalStatementTimeout
 	if deadline, ok := ctx.Deadline(); ok {
-		limit = min(limit, time.Until(deadline)-relationalDeadlineMargin)
+		left := time.Until(deadline) - relationalDeadlineMargin
+		if brief {
+			left /= 2
+		}
+		limit = min(limit, left)
 	}
 	if limit < relationalMinTimeout {
 		return 0, context.DeadlineExceeded
@@ -193,8 +241,8 @@ func statementLimit(ctx context.Context) (time.Duration, error) {
 // limitStatement sets the statement timeout of the transaction to the limit
 // of a statement started now and returns it. A shorter timeout that is
 // already set, such as the operator's, stays; 0 means none is set.
-func limitStatement(ctx context.Context, run transactionQuery) (time.Duration, error) {
-	limit, err := statementLimit(ctx)
+func limitStatement(ctx context.Context, run transactionQuery, brief bool) (time.Duration, error) {
+	limit, err := statementLimit(ctx, brief)
 	if err != nil {
 		return 0, err
 	}
@@ -209,8 +257,8 @@ func limitStatement(ctx context.Context, run transactionQuery) (time.Duration, e
 // readRelational runs the compiled query under its time limit. A statement the server ended after
 // its limit is port.ErrQueryTimeout and carries no driver error: the storage
 // did not fail.
-func readRelational(ctx context.Context, run transactionQuery, q query.Query) ([]port.RelationalRow, string, error) {
-	limit, err := limitStatement(ctx, run)
+func readRelational(ctx context.Context, run transactionQuery, q query.Query, brief bool) ([]port.RelationalRow, string, error) {
+	limit, err := limitStatement(ctx, run, brief)
 	if err != nil {
 		return nil, "", err
 	}

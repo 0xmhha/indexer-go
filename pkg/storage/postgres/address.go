@@ -424,11 +424,12 @@ func (s *AddressRepo) GetNFTsByOwner(ctx context.Context, owner common.Address, 
 // the historical reads.
 type AddressRepo struct {
 	*Pool4Coordinator
-	// blocks, tokens and execution are the other repositories' methods the
-	// address reads call; newStore supplies them.
-	blocks    addressBlockSource
-	tokens    tokenDescriber
-	execution executionBalances
+	// blocks, tokens, execution and relational are the other repositories'
+	// methods the address reads call; newStore supplies them.
+	blocks     addressBlockSource
+	tokens     tokenDescriber
+	execution  executionBalances
+	relational port.RelationalReader
 }
 
 // addressBlockSource is the block reads the statistics and time queries
