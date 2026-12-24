@@ -38,6 +38,7 @@ pkg/
     port/                       Storage ports: interfaces and their value types (imports no implementation)
     gethconv/                   go-ethereum type conversions
   storage/                      PebbleDB implementation of the ports; the Storage union is for assembly only
+  query/                        Structured list queries over a table catalog, compiled to SQL text and bound arguments (no driver, nothing executed; SEC-09 checks in sql_static_security_test.go)
 internal/                       Engine-only packages an extension module cannot import (the extension points above stay in pkg/)
   config/                       YAML/env/flag configuration
   constants/                    Global constants
