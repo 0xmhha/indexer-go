@@ -297,6 +297,7 @@ func (m *managedFeed) project(ctx context.Context) error {
 		run, cancel := context.WithCancel(ctx)
 		result := make(chan error, 1)
 		go func() { result <- f.Run(run) }()
+		stopFill := f.StartColumnFill(run)
 		ticker := time.NewTicker(50 * time.Millisecond)
 		changed := false
 		var err error
@@ -321,6 +322,7 @@ func (m *managedFeed) project(ctx context.Context) error {
 		}
 		ticker.Stop()
 		cancel()
+		stopFill()
 		f.Close() // joins online backfill, writer and relay before any replacement
 		if !changed || ctx.Err() != nil || (err != nil && !errors.Is(err, context.Canceled)) {
 			return err

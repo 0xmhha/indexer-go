@@ -120,6 +120,8 @@ func (r *ingestRuntime) Run(ctx context.Context) error {
 	// Single-chain mode (legacy)
 	// Deliver the events committed before this start first.
 	r.fetcher.StartRelay()
+	// Rows an older build stored are filled beside either loop.
+	defer r.fetcher.StartColumnFill(ctx)()
 	if r.gapRecovery {
 		if r.config.DeclaredMode() {
 			return errors.New("--gap-recovery reads whole blocks: it does not apply to indexer.mode declared")

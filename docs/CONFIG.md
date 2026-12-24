@@ -765,6 +765,10 @@ schema/table 식별자는 값 placeholder로 바인딩할 수 없으므로 schem
 
 - 새로 쓰는 행은 모두 채운다. 표를 다시 쓰지 않고 인덱스를 만들지 않는다. 조회는 아직 이 컬럼을 읽지 않는다.
 - 이 migration 전에 저장한 행은 NULL이다. 그런 행이 있는 DB에는 `meta`의 `filter_columns_pending`에 그 행들의 가장 높은 블록 높이가 남는다. 항목이 없으면 모든 행이 채워져 있다.
+- 색인 프로세스가 그 행들을 수집과 함께 채운다. 설정은 없다. 한 단계는 표마다 약 500행이고(그보다 큰 블록은 통째로), 블록 쓰기와 같은 writer에서 실행하며, 단계 사이에 쉰다. 진행은 `filter_columns_filled`에 남아 다시 시작해도 이어진다. 끝나면 두 항목을 지우고 `Filter columns filled` 로그를 한 번 남긴다. 실패한 단계는 로그를 남기고 10초 뒤에 다시 한다.
+- declared 모드, 실행 모드 DB, `node.role: api` 프로세스는 채우지 않는다.
+- 디코딩할 수 없는 행은 NULL로 두고, 단계마다 표별로 `warn` 로그 한 줄(행 수, 첫 행의 높이와 해시)을 남긴다. 이때는 `filter_columns_pending`이 남는다. 색인과 조회는 그대로다. 그 행을 고친 뒤 다시 채우려면 `DELETE FROM meta WHERE name = 'filter_columns_filled';`를 실행하고 색인 프로세스를 다시 시작한다.
+- migration 12보다 이전 빌드가 남긴 거래, 영수증의 갱신·삭제 undo 기록이 있으면 그 기록이 되돌리기 구간(128블록)을 벗어난 뒤에 채운다.
 - 올리기 전에 이 DB에 쓰는 이전 빌드의 색인 프로세스를 멈춘다. migration 뒤에도 이전 빌드가 쓰면 그 행은 NULL인데 위 항목으로 알 수 없다. 조회만 하는 API 프로세스도 멈추는 것이 좋다. migration은 표의 잠금을 얻을 때까지 진행 중인 조회를 기다린다.
 
 #### 이전 빌드로 되돌리기
@@ -785,7 +789,7 @@ CREATE VIEW exec_visible_transactions AS
 CREATE VIEW exec_visible_receipts AS
  SELECT r.* FROM receipts r WHERE r.block_number <= COALESCE(
   (SELECT visible_height FROM exec_control WHERE id),9223372036854775807);
-DELETE FROM meta WHERE name = 'filter_columns_pending';
+DELETE FROM meta WHERE name IN ('filter_columns_pending', 'filter_columns_filled');
 DELETE FROM schema_migrations WHERE version = 26;
 COMMIT;
 ```
