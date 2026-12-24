@@ -28,7 +28,7 @@
 | V2-P3B | PostgreSQL 정규화, `pkg/query` (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
-| V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | IMPL. 남은 작업과 순서는 [plan §8.1](v2-p6/plan.md)에 있다 |
+| V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | DONE(미룬 항목 제외). 1 (#345), 2 (#352, #354), 3 (#361), 4 (#390), 6 (#386), 7 핵심 (#385, #394, #395, #397, #398), 8 (#349, #357), 9 (#362), 10 (#366), 11 (#381), 12 (#364), 13 (#344, #351), 14 (#348), 15 (#355), 16 (#374), 17 (#371), 18 (#387), 19 (#359, #388), 20 (#383), 21 (#358, #360, #368), 23 (#396), 24 (#367). 미룬 것: 5(v1 번역기), 7의 나머지 이름, 22. 3B 뒤에 다시 정한다. [마감 검증](v2-p6/closing-validation.md) |
 | V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
 | V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`), Pebble 열기 실패 때 디스크 검사 고루틴 정리(DONE #305, `82c256f`), `ChainInstance.Stop` 시간 초과 뒤 인덱서 닫기(DONE #307, `5d99d30`) | 이 README의 후속 목록 | DONE |
 | V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | 아직 없음 | HOLD (리팩토링 뒤 사용자 방향으로 설계) |

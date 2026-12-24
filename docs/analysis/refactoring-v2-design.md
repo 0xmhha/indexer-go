@@ -142,10 +142,10 @@ flowchart TD
 | **규격화 API · 버전 호환 · OpenRPC** | OpenRPC 0건, 표준 `eth_*` 7/77개, 파라미터 규약 3종 혼재, 버전 협상 부재, `GET /version` `"1.0.0"` 하드코딩 | **높음** | 메타데이터 기반 `MethodSpec[Req,Res]` 레지스트리, 자동 생성 OpenRPC 1.3.2(`rpc.discover`), v1 호환 어댑터 + v2 표준 프로토콜 |
 | **블록 외 확장 가공(Derived)** | 3개 비통합 파이프라인(`feature`, `declared` EAV, `projection` 50ms 폴링), `agg`의 mid-tx DB 재조회, `BytecodeSize=20` 버그, `token_holders` 미연결 | **높음** | 3-Tier 통합(인메모리 `ArtifactBag` + 실테이블 `declared` v2 + Outbox 커밋 신호/opt-in `LISTEN` 비동기 프로젝션) |
 | **AI Agent · 이상 감지 · MCP** | 0% 구현 (`mcp`/`llm`/`agent` 0건). `internal/notifications`는 단건 무상태 CEL만 지원 | **높음** | 읽기 전용 AI/분석 플레인(`pkg/anomaly`, `pkg/ai`, `pkg/mcp`), 스트림/윈도우 이상 감지기, MCP HTTP/SSE·stdio 서버, 프롬프트 인젝션 격리 |
-| **Frontend WebSocket · GraphQL** | WS 3중 분열(좀비 `/ws`, 문자열 검색 `/graphql/ws`, readLimit 누락 `/v1/subscriptions/stream`), O(N) 선형 매칭, GraphQL DataLoader 부재, `Transaction.receipt` null, 27/137 프론트 불일치 | **높음** | `/ws` 폐기, 역색인·마이크로배칭·커밋 신호(인메모리/폴링/opt-in `LISTEN`)·AST 구독 통합 WS, 요청 스코프 DataLoader, DB 스냅샷 밖 RPC 분리, 27건 호환 해소 |
+| **Frontend WebSocket · GraphQL** | WS 3중 분열(좀비 `/ws`, 문자열 검색 `/graphql/ws`, readLimit 누락 `/v1/subscriptions/stream`), O(N) 선형 매칭, GraphQL DataLoader 부재, `Transaction.receipt` null, 26/137 프론트 불일치 | **높음** | `/ws` 폐기, 역색인·마이크로배칭·커밋 신호(인메모리/폴링/opt-in `LISTEN`)·AST 구독 통합 WS, 요청 스코프 DataLoader, DB 스냅샷 밖 RPC 분리, 27건 호환 해소 |
 | **시큐어 코딩 & 데이터 오염 방어** | 93% 퍼지 검증, 무해시 `solc` 다운로드, 미인증 ABI/검증 쓰기, SMTP CRLF, GraphQL $2^{30}$ Fragment Bomb, `eth_getLogs` OOM, RPC 영수증/로그 commitment 미검증 등 13건 | **치명** | P0 보안 핫픽스 + RBAC 스코프 + 전 수집 경로 암호학적 commitment 검증 + 정적 SQLi AST 가드 + 웹소켓 티켓 인증 |
 | **원자적 모듈화 & 동시성 안전** | `App`(1,570L), `Config`(1,827L), `postgres.Store`(306메서드/62파일), `graphql/types.go`(1,704L), `eventbus`(4,878L dead), `start.go` 종료 레이스, `multichain` 데이터 레이스 | **높음** | God Object 해체, 4.9k+ 데드코드 제거, 블로킹 전송 중 락 보유·데이터 레이스 제거, 전 패키지 `goleak` + `astgraph` CI 게이트 |
-| **Frontend 개발자 가이드** | 한/영 혼재, Go 소스 직접 열람 강요, REST/RPC/WS 스키마 누락, 27건 중 4건만 안내, WS `?api_key=` 모순 | **중간** | Diátaxis 4분면 가이드 + OpenRPC/GraphQL SDL/OpenAPI/AsyncAPI 자동 산출 + TypeScript 재동기화/Reorg 레시피 |
+| **Frontend 개발자 가이드** | 한/영 혼재, Go 소스 직접 열람 강요, REST/RPC/WS 스키마 누락, 26건 중 4건만 안내, WS `?api_key=` 모순 | **중간** | Diátaxis 4분면 가이드 + OpenRPC/GraphQL SDL/OpenAPI/AsyncAPI 자동 산출 + TypeScript 재동기화/Reorg 레시피 |
 
 ### 2.3 감사 중 발견된 즉시 수정 대상 실버그 (Phase 0 대상)
 
@@ -186,7 +186,7 @@ flowchart TD
 | **Duplicated Code** | `x/arc/nativestore`(1,622L) vs `x/stablenet/executor/nodestore`(1,183L); WBFT RLP 4중 복제; RLP list splitter 3중 복제; `systemcontracts/codec.go`(676L); `methods_logs.go` vs `methods_filter.go`; GraphQL vs JSON-RPC 매퍼·ABI 로더 | **Pull Up Method / Extract Module**, **Slide Statements**, **Parameterize Function**, **Form Template Method** | `execwire/cowstore`, `pkg/chains/capabilities/{wbft,feedelegation,governance}`, 공용 `pkg/api/dto` 매퍼 및 단일 `ABIRegistry` |
 | **Divergent Change** | `postgres/store.go`·`historical.go`가 `executionMode` 분기로 오염; `pkg/app/app.go`가 5개 실행 모드를 한 구조체에서 분기 | **Split Phase**, **Move Function**, **Replace Conditional with Polymorphism** | 실행 모드별 `ModeStrategy` / `StateAuthority` 전략 분리, 공통 `App`은 수명주기 오케스트레이터 역할만 유지 |
 | **Shotgun Surgery** | 도메인 추가 시 8~10개 파일 동시 수정(`port`→`schema`→`pebble`→`migrations`→`postgres`→`feature`→`graphql`→`jsonrpc`→`server`/`chains.go`) | **Move Function / Move Field**, **Combine Functions into Class**, **Inline Class** | 수직 슬라이스 도메인 모듈(스키마 마이그레이션 + 리포지토리 + QueryCatalog + API/OpenRPC 디스크립터 자가 등록) |
-| **Switch Statements** | `jsonrpc/methods.go:120-253`(62+ 분기), `graphql/subscription.go:610-649,802-917`, `projection/summary.go:24-48` | **Replace Conditional with Polymorphism**, **Introduce Strategy Registry** | 메타데이터 내장 `MethodSpec` 레지스트리, 토픽 코덱 레지스트리, 확장 가능한 `ProjectionRegistry` |
+| **Switch Statements** | `jsonrpc/methods.go:120-253`(60 분기), `graphql/subscription.go:610-649,802-917`, `projection/summary.go:24-48` | **Replace Conditional with Polymorphism**, **Introduce Strategy Registry** | 메타데이터 내장 `MethodSpec` 레지스트리, 토픽 코덱 레지스트리, 확장 가능한 `ProjectionRegistry` |
 | **Feature Envy & Insider Trading** | `x/stablenet/consensus/store.go:100`(`BlockHashIndexKey` 직접 참조), `postgres/records.go:55`(`s.saveDex`), `graphql/unbounded_queries.go:102`(feature state 직접 검사), `records.go:188`(`attached sync.Map`) | **Move Function**, **Hide Delegate**, **Remove Middle Man**, **Encapsulate Variable** | 포트 메서드로 캡슐화, QueryPlanner를 저장 계층으로 이동, 명시적 생성자 DI(전역 `sync.Map` 제거) |
 | **Primitive Obsession** | 18개 테이블의 JSON-in-`bytea`, `meta` 8바이트 big-endian 카운터, 초/나노초 혼재 `bigint` 타임스탬프, GraphQL 스칼라 4종=`String`, `subscription.go` `containsHelper` 문자열 검색, `string`/`uint64`/`*big.Int` 혼용 `ChainID` | **Replace Primitive with Object**, **Replace Type Code with Subclasses** | 정규화 컬럼+`jsonb`, 통일된 `timestamptz`, 값 객체(`ChainID`, `BlockHeight`, `Slot`, `Cursor`, `HexQuantity`), 실제 GraphQL AST 파싱 |
 | **Refused Bequest** | `postgres.Store.Compact`(빈 no-op), `postgres.Store.SetBlockTimestamp`(no-op), `dex.orderbook`(핸들러 없는 `Feature`), `CommitWorker`의 블랙리스트 | **Push Down Method**, **Replace Subclass with Delegate**, **Interface Segregation** | Pebble 전용 `Compactor` 분리, `Feature`와 `APIService` 계약 분리 |
@@ -461,7 +461,19 @@ erDiagram
 
 #### 1. 단일 진실 원천(SSOT) 기반 `MethodSpec` & OpenRPC 1.3.2 자동 생성
 
-현행 `pkg/api/jsonrpc/methods.go:120-253`의 62+ 분기 `switch`와 비타입 `MethodFunc`를 제거하고, 모든 JSON-RPC 메서드(표준 `eth_*` + 인덱서 `idx_*` + 체인 확장 `wbft_*`/`wemix_*`/`stablenet_*`/`beacon_*` + `notify_*`)를 **단일 `MethodSpec[Req, Res]` 레지스트리**로 통합한다.
+> **구현하며 바뀐 것 (Phase 6).** 아래와 다르면 [V2-P6 계획](../codemine/runs/20261218-refactoring-v2/v2-p6/plan.md)의 §4, §11과 `docs/API.md`를 따른다.
+>
+> - 프로토콜 버전은 경로로만 정한다. `/rpc`와 `/rpc/v1`이 v1이고 `/rpc/v2`가 v2다. `/v1/rpc`와 버전 헤더는 없다.
+> - v1은 이름 있는 객체만 받는다. `[obj]`는 받지 않는다. v1 번역기와 `Deprecation`, `Sunset` 헤더는 만들지 않았고 Phase 3B 뒤에 다시 정한다.
+> - WS `eth_subscribe`와 `eth_getBalance`는 넣지 않았다. 표준 메서드는 색인한 데이터로 답하는 읽기 일부다.
+> - 구독 문서는 이미 쓰는 `graphql/language/parser`로 읽는다. `gqlparser`는 의존성이 아니다.
+> - 현행 GraphQL 스키마의 입력은 `String` 그대로 두고 인자를 해석기 경계에서 검증한다. 이름 있는 입력 스칼라는 계약 변경이다.
+> - `Transaction.feeDelegation`, `Block.wbft`, `Block.beaconSlot`, `ERC20Transfer.token`은 새 필드라서 넣지 않았다. 로더는 `Transaction.receipt`가 쓰는 하나뿐이다. `AnomaliesByTx`는 Phase 7의 것이다.
+> - 스냅샷이 노드 호출 동안 열려 있던 문제는 실행 모드에만 있었다.
+> - `graphqlSchemaHash`는 스키마 텍스트의 해시이고 핸들러를 만들 때 한 번 계산한다.
+> - 플레이그라운드는 체인마다 자기 엔드포인트를 쓴다.
+
+현행 `pkg/api/jsonrpc/methods.go:120-253`의 60 분기 `switch`와 비타입 `MethodFunc`를 제거하고, 모든 JSON-RPC 메서드(표준 `eth_*` + 인덱서 `idx_*` + 체인 확장 `wbft_*`/`wemix_*`/`stablenet_*`/`beacon_*` + `notify_*`)를 **단일 `MethodSpec[Req, Res]` 레지스트리**로 통합한다.
 
 ```go
 type MethodSpec[Req any, Res any] struct {
@@ -528,11 +540,11 @@ type MethodSpec[Req any, Res any] struct {
 2. **Selection-Set 인지형 지연 집계 & DB 스냅샷 분리**:
    - `resolveAddressOverview`(219L, 16+ 순차 I/O)를 분해해 `Address` 객체의 각 필드(`balance`, `txCount`, `recentTransactions`, `tokenBalances`, `verification`, `eip7702`, `riskSummary`)가 **클라이언트가 실제로 요청한 필드만** 평가하도록 전환한다.
    - **핵심 경합 해소 (DB Snapshot vs External RPC 분리)**: `executeParsed`가 모든 GraphQL 쿼리에 무조건 DB 스냅샷을 점유한 채 `rpcProxy`(`eth_call`, `debug_traceTransaction`)를 호출하던 치명적 병목을 해결한다. 쿼리 실행 전 AST를 분류하여 **순수 DB 필드는 짧은 `WithQuerySnapshot`에서 일괄 로드**하고, **외부 노드 RPC 필드는 DB 트랜잭션 반환 후** 별도 `RPC5` 예산 내에서 실행한다.
-3. **스키마 단일 진실 원천화 & 프론트엔드 27건 불일치 해소**:
+3. **스키마 단일 진실 원천화 & 프론트엔드 26건 불일치 해소**:
    - 미사용 `gqlgen`(`go.mod:8`)과 3,772라인 드리프트 파일 `pkg/api/graphql/schema.graphql`을 제거한다.
    - `types.go`(1,704L)를 도메인별 파일(`types_core.go`, `types_tx.go`, `types_token.go`, `types_aa.go`, `types_stats.go` 등)로 분해하고, 전역 가변 `*graphql.Object` 대신 `TypeRegistry` 인스턴스 빌더를 사용한다.
    - `Address`, `Hash`, `BigInt`, `Bytes` 커스텀 스칼라에 실제 형식 검증(`ParseValue`/`ParseLiteral`)을 적용한다.
-   - `known-invalid.txt`의 27개 프론트엔드 쿼리 중 AA/모듈/주소/RPCProxy 필드는 **v1 `@deprecated` 호환 별칭** 또는 `docs/FRONTEND_MIGRATION.md`의 27/27 완전 마이그레이션 가이드로 해소하고, `ContractVerifier`를 `HandlerOptions`에 정식 연결해 `verifyContract` mutation 불능 버그를 수정한다.
+   - `known-invalid.txt`의 26개 프론트엔드 쿼리 중 AA/모듈/주소/RPCProxy 필드는 **v1 `@deprecated` 호환 별칭** 또는 `docs/FRONTEND_MIGRATION.md`의 26/26 완전 마이그레이션 가이드로 해소하고, `ContractVerifier`를 `HandlerOptions`에 정식 연결해 `verifyContract` mutation 불능 버그를 수정한다.
    - `pkg/api/server.go`(단일 체인)와 `pkg/api/chains.go`(멀티체인)의 중복 라우트/미들웨어 조립을 단일 `ChainRouterBuilder`로 통합하여 멀티체인에서 `Playground` 경로(`/chains/{id}/graphql`), `RPCProxy`, `REST` 일관성을 확보한다.
 
 ---
@@ -654,7 +666,7 @@ flowchart LR
    - `docs/frontend/GRAPHQL_AGGREGATION.md`: 다중 RPC를 단일 GraphQL 쿼리로 집계하는 탐색기 실전 쿼리 패턴(블록 상세, 주소 오버뷰, 토큰+잔액+전송, WBFT/FeeDelegation/Beacon 확장 프래그먼트, 복잡도 예산 계산).
    - `docs/frontend/WEBSOCKET_STREAMING.md`: 대량 스트림 수신 패턴(스냅샷 `streamSequence` → `fromSequence` 무손실 재개 상태 머신, `SLOW_SUBSCRIBER`/`SEQUENCE_TOO_OLD` 복구 UX, 마이크로 배칭 설정, Reorg 시 UI 롤백/배지 표시 패턴, 브라우저 WS 티켓 인증).
    - `docs/frontend/JSONRPC_AND_OPENRPC.md`: `rpc.discover` 활용, v1→v2 프로토콜 버전 전환 가이드, 표준 `eth_*` 및 체인 확장 메서드 레퍼런스.
-   - `docs/frontend/MIGRATION_27.md`: `pkg/app/testdata/frontend/known-invalid.txt`의 **27개 깨진 쿼리 전수**에 대한 Before/After 1:1 마이그레이션 표(기존 4/27 누락 완전 해소).
+   - `docs/frontend/MIGRATION.md`: `pkg/app/testdata/frontend/known-invalid.txt`의 **26개 깨진 쿼리 전수**에 대한 Before/After 1:1 마이그레이션 표(기존 4/26 누락 완전 해소).
 
 ---
 

@@ -11,6 +11,7 @@ Git/PR/CI와 이 스냅샷을 대조한다. 이 파일은 runtime 상태나 운�
 | 구현 범위 | E1~E6 수용 범위·Arc N0~N6·MON-01~03 오프라인 구현 완료. 운영 입력/실행과 선택 확장은 남음 |
 | 활성 작업 | DOCS-01 / READY / REVIEW. 사용자 요청: 남은 작업 정본·문서 용도별 색인·최신 코드 기준 개발자 README. 과거 진행 기록을 현재 가이드에 쌓지 않음 |
 | 작업 기준·수용 조건 | base main `1ce1476f7e8380fb414dd2841d5617d60cfac0b6`, branch `docs/current-developer-guides`. root README는 제품 소개/시작/확장만, docs 색인은 목적별 전체 안내, backlog는 미완료만. 오래된 task/proposal·재개 안내를 정리하고 E1/first-import·최근 세 기능 정본은 보존 |
+| 리팩토링 v2 | 2026-12-24 기준 Phase 0, 1, 2, 3A, 6 완료(Phase 6은 미룬 항목 제외). 상태와 결정의 정본은 [작업 보드](codemine/runs/20261218-refactoring-v2/README.md)다. 다음은 Phase 3B이며 구현 승인 전이다 |
 | 현재 릴리스 기준 | MON-03 #267 / exact-head CI343 success / squash·clean main 확인. 현재 문서를 포함한 실제 후속 HEAD/CI는 Git/PR 정본 |
 | 다음 행동 | 현재 코드/스키마 대조·235 Markdown/1179링크 오류0·CI policy24·문서 전용 분류 확인. secret staged0/history15 reviewed/unreviewed0 확인. docs-only PR/CI·squash/main. runtime/SDK/DB/200/성능 검사 없음. 완료 뒤 OPS-01 입력 대기 |
 | 외부 입력 | 마지막 관측은 [운영 준비 현황](OPERATIONS_READINESS.md). 이후 APFS/enode/checkpoint/private 배포·백업 값의 새 제공/검증 없음 |
