@@ -140,14 +140,8 @@ func readAddressGroup(ctx context.Context, s TransactionBatchReader, entries []A
 // A transaction that is no longer stored does not match.
 func (g *addressGroup) match(ctx context.Context, i int, addr common.Address, filter *port.TransactionFilter) (*port.TransactionWithReceipt, bool, error) {
 	hash := g.entries[i].Hash
-	var (
-		tx       *model.Transaction
-		location *port.TxLocation
-		err      error
-	)
-	if i < len(g.txs) && i < len(g.locations) && g.txs[i] != nil {
-		tx, location = g.txs[i], g.locations[i]
-	} else if tx, location, err = g.s.GetTransaction(ctx, hash); err != nil {
+	tx, location, err := g.readTransaction(ctx, i, hash)
+	if err != nil {
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, false, nil
 		}
@@ -167,6 +161,22 @@ func (g *addressGroup) match(ctx context.Context, i int, addr common.Address, fi
 		}
 	}
 	return &port.TransactionWithReceipt{Transaction: tx, Receipt: receipt, Location: location}, true, nil
+}
+
+// readTransaction returns the transaction of entry i and its location: the
+// batch's, or read alone when the batch left it out.
+func (g *addressGroup) readTransaction(ctx context.Context, i int, hash common.Hash) (*model.Transaction, *port.TxLocation, error) {
+	if i < len(g.txs) && i < len(g.locations) && g.txs[i] != nil {
+		return g.txs[i], g.locations[i], nil
+	}
+	return g.s.GetTransaction(ctx, hash)
+}
+
+// transaction is readTransaction for a caller that leaves out what cannot be
+// read, whatever the reason.
+func (g *addressGroup) transaction(ctx context.Context, i int, hash common.Hash) (*model.Transaction, *port.TxLocation, bool) {
+	tx, location, err := g.readTransaction(ctx, i, hash)
+	return tx, location, err == nil
 }
 
 // receipt returns the receipt of entry i, or nil when none is stored: the

@@ -64,22 +64,15 @@ func checkRange(fromBlock, toBlock uint64) error {
 // receipts; blocks or receipts that cannot be read are skipped. It returns the
 // context's error once ctx ended, as what fn saw is then incomplete.
 func eachBlock(ctx context.Context, s Source, fromBlock, toBlock uint64, fn func(height uint64, block *model.Block, receipts []*model.Receipt)) error {
-	for height := fromBlock; height <= toBlock; height++ {
-		if err := ctx.Err(); err != nil {
-			return err
+	return eachHeight(ctx, s, fromBlock, toBlock, true, func(g *heightGroup, height uint64) {
+		block, err := g.block(ctx, height)
+		if err != nil {
+			return
 		}
-		block, err := s.GetBlock(ctx, height)
-		if err == nil {
-			receipts, err := s.GetReceiptsByBlockNumber(ctx, height)
-			if err == nil {
-				fn(height, block, receipts)
-			}
+		if receipts, err := g.receiptsOf(ctx, height); err == nil {
+			fn(height, block, receipts)
 		}
-		if height == toBlock {
-			break // toBlock may be the largest height
-		}
-	}
-	return ctx.Err()
+	})
 }
 
 // ========== Gas statistics ==========
@@ -94,34 +87,32 @@ func GasStatsByBlockRange(ctx context.Context, s Source, fromBlock, toBlock uint
 	totalGasPrice := big.NewInt(0)
 	gasPriceCount := uint64(0)
 
-	for height := fromBlock; height <= toBlock; height++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	err := eachHeight(ctx, s, fromBlock, toBlock, true, func(g *heightGroup, height uint64) {
+		block, err := g.block(ctx, height)
+		if err != nil {
+			return
 		}
-		block, err := s.GetBlock(ctx, height)
-		if err == nil {
-			stats.BlockCount++
-			stats.TotalGasLimit += block.GasLimit
-			stats.TotalGasUsed += block.GasUsed
+		stats.BlockCount++
+		stats.TotalGasLimit += block.GasLimit
+		stats.TotalGasUsed += block.GasUsed
 
-			if receipts, err := s.GetReceiptsByBlockNumber(ctx, height); err == nil {
-				stats.TransactionCount += uint64(len(receipts))
-				for i, tx := range block.Transactions {
-					if i < len(receipts) {
-						if gasPrice := TxGasPrice(tx); gasPrice != nil && gasPrice.Sign() > 0 {
-							totalGasPrice.Add(totalGasPrice, gasPrice)
-							gasPriceCount++
-						}
-					}
+		// A block without readable receipts still counts.
+		receipts, err := g.receiptsOf(ctx, height)
+		if err != nil {
+			return
+		}
+		stats.TransactionCount += uint64(len(receipts))
+		for i, tx := range block.Transactions {
+			if i < len(receipts) {
+				if gasPrice := TxGasPrice(tx); gasPrice != nil && gasPrice.Sign() > 0 {
+					totalGasPrice.Add(totalGasPrice, gasPrice)
+					gasPriceCount++
 				}
 			}
 		}
-		if height == toBlock {
-			break
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err // the last block may be missing
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	if stats.BlockCount > 0 {
@@ -275,31 +266,26 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 
 	byMiner := make(map[common.Address]*port.MinerStats)
 	totalBlocks := uint64(0)
-	for height := fromBlock; height <= end; height++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	err = eachHeight(ctx, s, fromBlock, end, true, func(g *heightGroup, height uint64) {
+		block, err := g.block(ctx, height)
+		if err != nil {
+			return
 		}
-		block, err := s.GetBlock(ctx, height)
-		if err == nil {
-			totalBlocks++
-			stats, ok := byMiner[block.Miner]
-			if !ok {
-				stats = &port.MinerStats{Address: block.Miner, TotalRewards: big.NewInt(0)}
-				byMiner[block.Miner] = stats
-			}
-			stats.BlockCount++
-			if height > stats.LastBlockNumber {
-				stats.LastBlockNumber = height
-				stats.LastBlockTime = block.Time
-			}
-			addBlockFees(ctx, s, block, stats)
+		totalBlocks++
+		stats, ok := byMiner[block.Miner]
+		if !ok {
+			stats = &port.MinerStats{Address: block.Miner, TotalRewards: big.NewInt(0)}
+			byMiner[block.Miner] = stats
 		}
-		if height == end {
-			break
+		stats.BlockCount++
+		if height > stats.LastBlockNumber {
+			stats.LastBlockNumber = height
+			stats.LastBlockTime = block.Time
 		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err // the last block may be missing
+		addBlockFees(ctx, g, block, stats)
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	if limit <= 0 {
@@ -319,7 +305,7 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 
 // addBlockFees adds the fees of a block's transactions (gas used * gas
 // price) to the miner's rewards.
-func addBlockFees(ctx context.Context, s Source, block *model.Block, stats *port.MinerStats) {
+func addBlockFees(ctx context.Context, g *heightGroup, block *model.Block, stats *port.MinerStats) {
 	// The receipts carry the hashes the chain reports, as the model does.
 	prices := make(map[common.Hash]*big.Int, len(block.Transactions))
 	for _, tx := range block.Transactions {
@@ -327,7 +313,7 @@ func addBlockFees(ctx context.Context, s Source, block *model.Block, stats *port
 			prices[tx.Hash] = tx.GasPrice
 		}
 	}
-	receipts, err := s.GetReceiptsByBlockNumber(ctx, block.Number)
+	receipts, err := g.receiptsOf(ctx, block.Number)
 	if err != nil {
 		return
 	}
@@ -401,22 +387,16 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 	}
 
 	balances := make(map[common.Address]*big.Int)
-	for height := uint64(0); height <= latest; height++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		receipts, err := s.GetReceiptsByBlockNumber(ctx, height)
+	err = eachHeight(ctx, s, 0, latest, false, func(g *heightGroup, height uint64) {
+		receipts, err := g.receiptsOf(ctx, height)
 		if err == nil {
 			for _, receipt := range receipts {
 				addTransfers(receipt, addr, balances)
 			}
 		}
-		if height == latest {
-			break
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err // the last block may be missing
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	result := make([]port.TokenBalance, 0, len(balances))
@@ -468,8 +448,9 @@ func addTransfers(receipt *model.Receipt, addr common.Address, balances map[comm
 // ========== Address transactions ==========
 
 // AddressStats implements HistoricalReader.GetAddressStats over addr's
-// transaction list, which hashes yields in order.
-func AddressStats(ctx context.Context, s port.BlockReader, addr common.Address, hashes func(yield func(common.Hash) error) error) (*port.AddressStats, error) {
+// transaction list, which hashes yields in order. The list is read in groups
+// of maxAddressGroup, so it costs a read per group rather than per entry.
+func AddressStats(ctx context.Context, s TransactionBatchReader, addr common.Address, hashes func(yield func(common.Hash) error) error) (*port.AddressStats, error) {
 	stats := &port.AddressStats{
 		Address:            addr,
 		TotalGasCost:       big.NewInt(0),
@@ -478,80 +459,124 @@ func AddressStats(ctx context.Context, s port.BlockReader, addr common.Address, 
 	}
 	counterparties := make(map[common.Address]bool)
 
+	pending := make([]AddressEntry, 0, maxAddressGroup)
+	addPending := func() error {
+		err := addAddressGroup(ctx, s, addr, pending, stats, counterparties)
+		pending = pending[:0]
+		return err
+	}
 	err := hashes(func(txHash common.Hash) error {
-		// The model keeps the sender and hash the chain reports, and the
-		// fee payer of fee delegation transactions.
-		tx, location, err := s.GetTransaction(ctx, txHash)
-		if err != nil {
+		pending = append(pending, AddressEntry{Hash: txHash})
+		if len(pending) < maxAddressGroup {
 			return nil
 		}
-		receipt, _ := s.GetReceipt(ctx, txHash)
-		value := tx.Value
-		if value == nil {
-			value = new(big.Int)
-		}
-		succeeded := receipt != nil && receipt.Status == model.ReceiptStatusSuccessful
-
-		stats.TotalTransactions++
-
-		// Sent vs received. A failed transaction moves no value.
-		if tx.From == addr {
-			stats.SentCount++
-			if succeeded {
-				stats.TotalValueSent.Add(stats.TotalValueSent, value)
-			}
-			if tx.To != nil {
-				counterparties[*tx.To] = true
-			}
-		}
-		if tx.To != nil && *tx.To == addr {
-			stats.ReceivedCount++
-			if succeeded {
-				stats.TotalValueReceived.Add(stats.TotalValueReceived, value)
-			}
-			counterparties[tx.From] = true
-		}
-
-		if receipt != nil {
-			if succeeded {
-				stats.SuccessCount++
-			} else {
-				stats.FailedCount++
-			}
-			// Gas is counted for the account that paid it: the sender, or
-			// the fee payer of a fee delegation transaction.
-			if chains.GasPayer(tx) == addr {
-				stats.TotalGasUsed += receipt.GasUsed
-				if receipt.EffectiveGasPrice != nil {
-					cost := new(big.Int).Mul(new(big.Int).SetUint64(receipt.GasUsed), receipt.EffectiveGasPrice)
-					stats.TotalGasCost.Add(stats.TotalGasCost, cost)
-				}
-			}
-		}
-
-		// Contract interaction: input data and a target address.
-		if tx.To != nil && len(tx.Input) > 0 {
-			stats.ContractInteractionCount++
-		}
-
-		if location != nil {
-			if block, err := s.GetBlock(ctx, location.BlockHeight); err == nil && block != nil {
-				ts := block.Time
-				if stats.FirstTransactionTimestamp == 0 || ts < stats.FirstTransactionTimestamp {
-					stats.FirstTransactionTimestamp = ts
-				}
-				if ts > stats.LastTransactionTimestamp {
-					stats.LastTransactionTimestamp = ts
-				}
-			}
-		}
-		return nil
+		return addPending()
 	})
+	if err == nil {
+		err = addPending()
+	}
 	if err != nil {
 		return nil, err
 	}
 	stats.UniqueAddressCount = uint64(len(counterparties))
 	return stats, nil
+}
+
+// addAddressGroup adds the transactions of entries to addr's statistics. A
+// transaction, receipt or block time that cannot be read is left out. It
+// returns the context's error once ctx ended.
+func addAddressGroup(ctx context.Context, s TransactionBatchReader, addr common.Address, entries []AddressEntry,
+	stats *port.AddressStats, counterparties map[common.Address]bool) error {
+	group, err := readAddressGroup(ctx, s, entries)
+	if err != nil {
+		return err
+	}
+	times := blockTimes(ctx, s, group.locations)
+	for i, e := range entries {
+		// The model keeps the sender and hash the chain reports, and the
+		// fee payer of fee delegation transactions.
+		tx, location, ok := group.transaction(ctx, i, e.Hash)
+		if !ok {
+			continue
+		}
+		receipt, err := group.receipt(ctx, i, e.Hash)
+		if err != nil {
+			receipt = nil
+		}
+		addTransaction(stats, counterparties, addr, tx, receipt)
+
+		if location == nil {
+			continue
+		}
+		ts, ok := times[location.BlockHeight]
+		if !ok {
+			block, err := s.GetBlock(ctx, location.BlockHeight)
+			if err != nil || block == nil {
+				continue
+			}
+			ts = block.Time
+		}
+		if stats.FirstTransactionTimestamp == 0 || ts < stats.FirstTransactionTimestamp {
+			stats.FirstTransactionTimestamp = ts
+		}
+		if ts > stats.LastTransactionTimestamp {
+			stats.LastTransactionTimestamp = ts
+		}
+	}
+	return ctx.Err()
+}
+
+// addTransaction adds one of addr's transactions and its receipt (nil when
+// none could be read) to the statistics.
+func addTransaction(stats *port.AddressStats, counterparties map[common.Address]bool, addr common.Address,
+	tx *model.Transaction, receipt *model.Receipt) {
+	value := tx.Value
+	if value == nil {
+		value = new(big.Int)
+	}
+	succeeded := receipt != nil && receipt.Status == model.ReceiptStatusSuccessful
+
+	stats.TotalTransactions++
+
+	// Sent vs received. A failed transaction moves no value.
+	if tx.From == addr {
+		stats.SentCount++
+		if succeeded {
+			stats.TotalValueSent.Add(stats.TotalValueSent, value)
+		}
+		if tx.To != nil {
+			counterparties[*tx.To] = true
+		}
+	}
+	if tx.To != nil && *tx.To == addr {
+		stats.ReceivedCount++
+		if succeeded {
+			stats.TotalValueReceived.Add(stats.TotalValueReceived, value)
+		}
+		counterparties[tx.From] = true
+	}
+
+	if receipt != nil {
+		if succeeded {
+			stats.SuccessCount++
+		} else {
+			stats.FailedCount++
+		}
+		// Gas is counted for the account that paid it: the sender, or
+		// the fee payer of a fee delegation transaction.
+		if chains.GasPayer(tx) == addr {
+			stats.TotalGasUsed += receipt.GasUsed
+			if receipt.EffectiveGasPrice != nil {
+				cost := new(big.Int).Mul(new(big.Int).SetUint64(receipt.GasUsed), receipt.EffectiveGasPrice)
+				stats.TotalGasCost.Add(stats.TotalGasCost, cost)
+			}
+		}
+	}
+
+	// Contract interaction: input data and a target address.
+	if tx.To != nil && len(tx.Input) > 0 {
+		stats.ContractInteractionCount++
+	}
 }
 
 // TokenMetadataStore is the token metadata a store keeps.
