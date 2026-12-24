@@ -57,7 +57,8 @@ func ExcludedContract(profile chains.Profile) *common.Address {
 }
 
 // Transfer is a token Transfer(address,address,uint256) log. The standard is
-// told apart by the number of topics: three for ERC-20 (value in data), four
+// told apart by the number of topics: three for ERC-20 (value in the first
+// word of the data, as ABI decoders read it; what follows is ignored), four
 // for ERC-721 (token id as a topic).
 type Transfer struct {
 	Token    common.Address
@@ -86,7 +87,7 @@ func ReadTransfer(log *model.Log, excluded *common.Address) (Transfer, bool) {
 		if len(log.Data) < 32 {
 			return Transfer{}, false
 		}
-		t.To, t.Value = common.BytesToAddress(log.Topics[2].Bytes()), new(big.Int).SetBytes(log.Data)
+		t.To, t.Value = common.BytesToAddress(log.Topics[2].Bytes()), new(big.Int).SetBytes(log.Data[:32])
 	case 4:
 		t.To, t.ERC721, t.TokenID = common.BytesToAddress(log.Topics[2].Bytes()), true, new(big.Int).SetBytes(log.Topics[3].Bytes())
 	}

@@ -229,7 +229,8 @@ func (f *MetadataFetcher) callUint256Method(ctx context.Context, address common.
 		return nil, fmt.Errorf("invalid result length: %d", len(result))
 	}
 
-	return new(big.Int).SetBytes(result), nil
+	// The first word is the value; a contract may return more after it.
+	return new(big.Int).SetBytes(result[:32]), nil
 }
 
 // callTokenURI calls tokenURI(uint256) for ERC721
@@ -318,8 +319,8 @@ func (f *MetadataFetcher) tryFetchERC1155URI(ctx context.Context, address common
 func (f *MetadataFetcher) decodeString(data []byte) (string, error) {
 	if len(data) < 64 {
 		// Might be a non-standard implementation returning raw string
-		// Try to decode as raw bytes (remove null bytes)
-		return strings.TrimRight(string(data), "\x00"), nil
+		// Try to decode as raw bytes
+		return cleanText(data), nil
 	}
 
 	// Standard ABI encoding: offset (32 bytes) + length (32 bytes) + data
@@ -339,7 +340,15 @@ func (f *MetadataFetcher) decodeString(data []byte) (string, error) {
 	start := offset + 32
 	length = min(length, uint64(len(data))-start)
 
-	return string(data[start : start+length]), nil
+	return cleanText(data[start : start+length]), nil
+}
+
+// cleanText is the text of bytes a contract gave as a string. A contract may
+// return any bytes, while a store may hold only valid UTF-8 without zero
+// bytes (PostgreSQL text), so zero bytes are left out and each run of bytes
+// that is not UTF-8 becomes one U+FFFD.
+func cleanText(b []byte) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(string(b), "\x00", ""), "\uFFFD")
 }
 
 // extractBaseURI extracts base URI from a full token URI
