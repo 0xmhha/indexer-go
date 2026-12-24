@@ -227,7 +227,9 @@ func (s *PebbleStorage) GetBlocks(ctx context.Context, start, end uint64) ([]*mo
 		return nil, nil
 	}
 	blocks := make([]*model.Block, 0, end-start+1)
-	for h := start; h <= end; h++ {
+	// last ends the loop at end, which may be the largest height.
+	for h, last := start, false; !last && h <= end; h++ {
+		last = h == end
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

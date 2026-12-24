@@ -177,7 +177,7 @@ func (spec chainSpec) newREST(gql *graphql.Handler, decoder *abi.Decoder) http.H
 			return nil
 		}
 	}
-	h := rest.NewHandler(gql)
+	h := rest.NewHandler(gql).WithLogger(spec.logger)
 	h.SetMaxOffset(spec.limits.MaxOffset)
 	return h
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func successHandler(_ context.Context, req *Request) *Response {
@@ -437,4 +438,46 @@ func TestProxy_AllowIP_RateLimited(t *testing.T) {
 
 	// Immediate second request should be rate limited (rate=1/s, burst=1)
 	assert.False(t, p.AllowIP("192.168.1.1"))
+}
+
+// TestWorkerPool_HandlerPanicIsAnErrorOfTheRequest: the request gets an
+// error without being retried, the stack is logged once and the pool goes on.
+func TestWorkerPool_HandlerPanicIsAnErrorOfTheRequest(t *testing.T) {
+	config := testWorkerConfig()
+	config.NumWorkers, config.MaxRetries = 1, 2
+	core, logs := observer.New(zap.ErrorLevel)
+	var calls atomic.Int64
+	wp := NewWorkerPool(config, func(ctx context.Context, req *Request) *Response {
+		calls.Add(1)
+		if req.ID == "broken" {
+			panic("cause")
+		}
+		return successHandler(ctx, req)
+	}, zap.New(core))
+	wp.Start()
+	defer wp.Stop()
+
+	resp, err := wp.SubmitAndWait(t.Context(), &Request{ID: "broken", Timeout: time.Second})
+	require.NoError(t, err)
+	assert.False(t, resp.Success)
+	require.ErrorIs(t, resp.Error, errHandlerFailed)
+	assert.Equal(t, int64(1), calls.Load())
+	require.Equal(t, 1, logs.Len())
+	assert.Contains(t, logs.All()[0].ContextMap(), "stack")
+
+	resp, err = wp.SubmitAndWait(t.Context(), &Request{ID: "next", Timeout: time.Second})
+	require.NoError(t, err)
+	assert.True(t, resp.Success)
+}
+
+// TestResponseBlockPanicIsAnUnknownBlock: a panic of the shared latest block
+// read leaves the number unknown, as a failed read does.
+func TestResponseBlockPanicIsAnUnknownBlock(t *testing.T) {
+	p := newTestProxy(t, &fakeNode{}, nil)
+	core, logs := observer.New(zap.ErrorLevel)
+	p.logger = zap.New(core)
+	p.ethClient = nil
+
+	assert.Zero(t, p.responseBlock(t.Context(), nil))
+	assert.Equal(t, 1, logs.Len())
 }

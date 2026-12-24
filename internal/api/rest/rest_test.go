@@ -16,6 +16,8 @@ import (
 	"github.com/graphql-go/graphql/gqlerrors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // fakeExecutor records the last document and variables and answers with
@@ -288,4 +290,55 @@ func TestOffsetMessageNamesWhatThePathSupports(t *testing.T) {
 
 	body = serve(h, "GET", "/v1/addresses/"+addr+"/transactions?offset=10001", nil).Body.String()
 	assert.Contains(t, body, "after")
+}
+
+// brokenExecutor panics once released, until repaired.
+type brokenExecutor struct {
+	release  chan struct{}
+	runs     atomic.Int64
+	repaired atomic.Bool
+}
+
+func (e *brokenExecutor) Execute(context.Context, string, map[string]interface{}) *graphql.Result {
+	e.runs.Add(1)
+	<-e.release
+	if !e.repaired.Load() {
+		panic("cause")
+	}
+	return &graphql.Result{Data: map[string]interface{}{"blocks": 1}}
+}
+
+// TestPanicIsAnErrorOfTheRequests: a panic of a shared execution answers
+// every request waiting for it with a fixed error, is logged once with its
+// stack and is not kept.
+func TestPanicIsAnErrorOfTheRequests(t *testing.T) {
+	exec := &brokenExecutor{release: make(chan struct{})}
+	core, logs := observer.New(zap.ErrorLevel)
+	h := NewHandler(exec).WithLogger(zap.New(core))
+
+	const clients = 8
+	var wg sync.WaitGroup
+	responses := make(chan *httptest.ResponseRecorder, clients)
+	for range clients {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			responses <- serve(h, "GET", "/v1/blocks", nil)
+		}()
+	}
+	require.Eventually(t, func() bool { return exec.runs.Load() == 1 }, 5*time.Second, time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // let the others join
+	close(exec.release)
+	wg.Wait()
+	close(responses)
+	for rec := range responses {
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.JSONEq(t, `{"error":"internal error"}`, rec.Body.String())
+	}
+	// A request that joined after the shared execution ended runs and logs its own.
+	assert.Equal(t, int(exec.runs.Load()), logs.Len())
+	assert.Contains(t, logs.All()[0].ContextMap(), "stack")
+
+	exec.repaired.Store(true)
+	assert.Equal(t, http.StatusOK, serve(h, "GET", "/v1/blocks", nil).Code)
 }

@@ -234,7 +234,8 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 
 	// Limit range to 100 blocks for performance
 	const maxRange = 100
-	if endNumber-startNumber+1 > maxRange {
+	// Compare the distance: the size of the widest range does not fit uint64.
+	if endNumber-startNumber >= maxRange {
 		endNumber = startNumber + maxRange - 1
 		s.logger.Warn("blocksRange request limited to 100 blocks",
 			zap.Uint64("requestedStart", startNumber),
@@ -361,7 +362,9 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 	// Read the blocks one at a time and keep only the matches, so a long
 	// range does not hold every block of it in memory.
 	var filteredTxs []map[string]interface{}
-	for h := blockFrom; h <= blockTo; h++ {
+	// last ends the loop at blockTo, which may be the largest height.
+	for h, last := blockFrom, false; !last && h <= blockTo; h++ {
+		last = h == blockTo
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -667,7 +670,9 @@ func (s *Schema) getDecodeParam(p graphql.ResolveParams) bool {
 func (s *Schema) collectLogsFromBlockRange(ctx context.Context, blockFrom, blockTo uint64, filter LogFilter, decode bool) ([]map[string]interface{}, error) {
 	var filteredLogs []map[string]interface{}
 
-	for blockNum := blockFrom; blockNum <= blockTo; blockNum++ {
+	// last ends the loop at blockTo, which may be the largest height.
+	for blockNum, last := blockFrom, false; !last && blockNum <= blockTo; blockNum++ {
+		last = blockNum == blockTo
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
