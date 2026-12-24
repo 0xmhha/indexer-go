@@ -1,17 +1,18 @@
 # V2-P6 체크리스트
 
 [plan.md](plan.md)를 따른다. 항목 하나가 커밋 하나 크기다. 구현 서브에이전트는 끝낸 항목을 `progress.md`에 옮겨 적는다.
+끝나지 않은 항목은 `(미룸)`으로, 하지 않기로 한 항목은 체크하고 `(하지 않음)`으로 적는다.
 기능과 결함 수정 항목은 RED 테스트를 먼저 쓰고 실패를 확인한 뒤 고친다. 리팩토링 항목은 Golden/Snapshot/PortTest 기댓값을 바꾸지 않는다.
 
 ## 착수 전 (모든 하위 작업 공통)
 
 - [x] [plan.md](plan.md)의 열린 질문을 모두 정했다(D27, D29).
-- [ ] 설계서 정정 12건(plan.md §4)이 설계서와 검증서에 반영됐다(`switch` 60개, 프런트엔드 26건 포함).
+- [x] 설계서 정정 12건(plan.md §4)이 설계서와 검증서에 반영됐다(`switch` 60개, 프런트엔드 26건 포함).
 - [x] plan.md §3의 겹침 표를 main `9b0b1223`의 상태로 갱신했다.
-- [ ] plan.md §3.1의 "맡은 하위 작업이 아직 없다" 항목을 어디서 할지 정했다.
+- [x] plan.md §3.1의 모든 항목에 맡은 하위 작업이 있다.
 - [x] 선행 Phase(plan.md §7.1)는 머지됐다(0, 1, 2, 3A).
-- [ ] 새 외부 의존성은 사용자 승인 뒤에만 `go.mod`에 들어간다. 후보와 검토 항목은 plan.md §7.2다.
-- [ ] 스키마 스냅샷(`pkg/app/testdata/api/*`)을 바꾸는 PR은 `-update`를 쓰고 사유를 `progress.md`에 쓴다.
+- [x] (하지 않음) 새 외부 의존성을 더하지 않았다. 새 외부 의존성은 사용자 승인 뒤에만 `go.mod`에 들어간다. 후보와 검토 항목은 plan.md §7.2다.
+- [x] 스키마 스냅샷(`pkg/app/testdata/api/*`)을 바꾸는 PR은 `-update`를 쓰고 사유를 `progress.md`에 쓴다.
 
 ## P6-1 JSON-RPC 2.0 적합성 (선행 없음)
 
@@ -45,15 +46,15 @@
 
 - [x] 질문 1이 정해졌다(D27). 의존성을 쓰지 않고 직접 쓴 구조 검사기를 쓴다.
 - [x] RED: `rpc.discover`가 `-32601`, `GET /openrpc.json`이 404.
-- [ ] 타입에서 JSON Schema를 뽑는 작은 반사 코드. 지원 타입 table-driven 테스트(구조체, 슬라이스, 맵, 포인터, 기본형, `json.RawMessage`, 주소, 해시, `*big.Int`). 하지 않았다. 결과가 타입 없는 map이라 타입 있는 메서드가 생길 때 한다. 지금 결과 스키마는 `{}`다.
-- [ ] 지원하지 않는 타입은 등록 시 오류. 오류 경로 테스트. 반사 코드와 함께 뒤로 미뤘다.
+- [ ] (미룸) 타입에서 JSON Schema를 뽑는 작은 반사 코드. 지원 타입 table-driven 테스트(구조체, 슬라이스, 맵, 포인터, 기본형, `json.RawMessage`, 주소, 해시, `*big.Int`). 하지 않았다. 결과가 타입 없는 map이라 타입 있는 메서드가 생길 때 한다. 지금 결과 스키마는 `{}`다.
+- [ ] (미룸) 지원하지 않는 타입은 등록 시 오류. 오류 경로 테스트. 반사 코드와 함께 뒤로 미뤘다.
 - [x] 문서 생성은 결정적이다. 같은 입력을 두 번 만들어 바이트 비교. 맵 순회는 정렬.
 - [x] 핸들러를 만들 때 한 번 만든다. 만든 뒤에 바뀌지 않아 `atomic.Pointer`는 쓰지 않는다. 메서드 집합은 기능 설정이 아니라 링크한 확장에 따라 달라진다.
 - [x] `rpc.discover`, `GET /openrpc.json`, `GET /rpc/v2/openrpc.json`, 체인별 경로(`/chains/{id}` 아래), `rpc_modules`. v1의 문서는 `/openrpc.json`이다(D29).
 - [x] 전수 일치: 레지스트리의 모든 메서드가 문서에 있고, 문서의 모든 메서드를 최소 요청으로 호출하면 `-32601`이 아니다.
 - [x] 구조 검사기 테스트(질문 1, D27).
 - [x] v2 문서의 이전 스냅샷 대비 제거, 타입 변경을 실패로 보는 호환 검사 테스트. `pkg/app/api_v2_document_test.go`의 `TestV2DocumentOnlyGrows`다. `-update`도 추가만 기록하고, 제거와 좁히기, 접근 권한이나 설명된 결과의 변경은 거절한다. 스냅샷 파일이 없으면 새로 만들지 않는다. 스냅샷은 `pkg/app/testdata/api/openrpc-v2.json`이다.
-- [ ] 멀티체인에서 체인마다 켜진 기능이 다른 문서를 만든다. 하지 않았다. 지금은 모든 체인의 메서드 집합이 같아 문서가 같다. 체인마다 문서를 내는 것까지는 했다.
+- [ ] (미룸) 멀티체인에서 체인마다 켜진 기능이 다른 문서를 만든다. 하지 않았다. 지금은 모든 체인의 메서드 집합이 같아 문서가 같다. 체인마다 문서를 내는 것까지는 했다.
 
 ## P6-4 프로토콜 버전 경로와 협상
 
@@ -63,20 +64,20 @@
 - [x] 메서드별 호출 메트릭. v1만이 아니라 `protocol` 레이블을 둔 `api_jsonrpc_calls_total`이다. 레이블은 등록된 이름으로 한정하고 모르는 이름은 `unknown`이다.
 - [x] 단일 체인과 멀티체인(`/chains/{id}/...`) 모두 같은 코드로 만든다.
 - [x] 오류 코드 표. `ErrorDescriptor`(메서드별 문서용)를 재사용하지 않고 `jsonrpc.ErrorTable`을 더했다. 코드의 상수와 리터럴이 표에 있는지 테스트가 확인한다.
-- [ ] v2 응답에 `schemaVersion`, `protocolVersion`. 하지 않는다. 응답에 프로토콜 메타를 두지 않기로 정했다.
+- [x] (하지 않음) v2 응답에 `schemaVersion`, `protocolVersion`. 응답에 프로토콜 메타를 두지 않기로 정했다.
 - [x] REST `/v1/*` 라우트와 충돌이 없다는 테스트(`RESTPath`를 바꿔도). `Config.Validate`가 충돌하는 설정을 거절한다.
 
 ## P6-5 v1 번역기
 
 3B 뒤로 미뤘다(D29). `Sunset`은 날짜를 정하기 전에는 내지 않는다.
 
-- [ ] RED: v1 호출에 `Deprecation` 헤더가 없다.
-- [ ] v1 이름(`getBlock` 등)을 v2 `Spec`에 이어 준다. 응답 바이트가 번역기 도입 전과 같다(Phase 0 이후 기준).
-- [ ] v1은 이름 있는 객체만 받는다. 배열은 `-32602`.
-- [ ] `Deprecation: true`, `Sunset`(`Spec`의 날짜가 있을 때만), 메트릭 `api_deprecated_method_calls_total{method}`.
-- [ ] 같은 데이터에 대한 v1과 v2의 의미 동치 매트릭스 테스트.
-- [ ] 없는 블록이 v1에서는 오류(`block not found`), v2에서는 `null`임을 고정한다.
-- [ ] 메트릭 레이블 카디널리티는 등록된 메서드 이름으로 한정한다(모르는 이름은 `unknown`).
+- [ ] (미룸) RED: v1 호출에 `Deprecation` 헤더가 없다.
+- [ ] (미룸) v1 이름(`getBlock` 등)을 v2 `Spec`에 이어 준다. 응답 바이트가 번역기 도입 전과 같다(Phase 0 이후 기준).
+- [ ] (미룸) v1은 이름 있는 객체만 받는다. 배열은 `-32602`.
+- [ ] (미룸) `Deprecation: true`, `Sunset`(`Spec`의 날짜가 있을 때만), 메트릭 `api_deprecated_method_calls_total{method}`.
+- [ ] (미룸) 같은 데이터에 대한 v1과 v2의 의미 동치 매트릭스 테스트.
+- [ ] (미룸) 없는 블록이 v1에서는 오류(`block not found`), v2에서는 `null`임을 고정한다.
+- [ ] (미룸) 메트릭 레이블 카디널리티는 등록된 메서드 이름으로 한정한다(모르는 이름은 `unknown`).
 
 ## P6-6 `GET /version`
 
@@ -92,18 +93,18 @@
 - [x] 선행: 질문 2, 4가 정해졌다(D27, D29).
 - [x] RED: `eth_chainId` 등이 `-32601`.
 - [x] 이름표를 정했다([method-names-v2.md](method-names-v2.md)).
-- [x] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다. (패키지 `pkg/core/model/jsonv2`와 시험만 만들었다. `internal/notifications`와 `pkg/api/jsonrpc`는 아직 쓰지 않는다. `progress-7a.md`)
+- [x] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다. (패키지 `pkg/core/model/jsonv2`와 시험만 만들었다. `progress-7a.md`. JSON-RPC는 P6-7이, 알림은 P6-23이 이어 썼다.)
 - [x] 핵심 메서드: `idx_getLatestHeight`, `idx_getBlock`, `idx_getTransaction`, `idx_getReceipt`, `idx_listTransactions`(`after`, `nextCursor`). (v2에만 있다. v1과 동치 테스트는 `pkg/app/rpc_idx_test.go`다. `progress-7c.md`)
 - [x] `rpc_modules`. (`progress-7b.md`)
 - [x] `eth_getLogs`와 필터 메서드 6개를 v2에 올리고 배치 응답 크기를 32 MiB로 제한한다(`progress-7d.md`).
 - [x] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다. (`progress-7b.md`)
-- [ ] 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).
+- [ ] (미룸, 이름표의 나머지 메서드와 함께) 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).
 - [x] `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`.
 - [x] 블록 태그 처리. 못 받는 태그는 `-32602`와 이유.
 - [x] 16진 수량과 해시 형식 검증(앞의 0, 길이). 오류 경로 table-driven.
-- [ ] `eth_getBalance`는 `balance.native`가 켜진 경우만. 없으면 0이 아니라 오류.
+- [ ] (미룸, 이름표의 나머지 메서드와 함께) `eth_getBalance`는 `balance.native`가 켜진 경우만. 없으면 0이 아니라 오류.
 - [x] 기존 `eth_*` 7개의 동작이 바뀌지 않는다.
-- [ ] 메서드 이전마다 v1과 v2 동치 테스트.
+- [ ] (미룸) 메서드 이전마다 v1과 v2 동치 테스트. `idx_*` 5개는 `pkg/app/rpc_idx_test.go`에 있다. 나머지는 이름을 옮길 때 더한다.
 
 ## P6-8 GraphQL 분해와 `TypeRegistry`
 
@@ -122,7 +123,7 @@
 - [x] RED: 잘못된 주소, 해시, 정수 인자의 거절에 `extensions`가 없다. 해석기마다 다른 메시지는 호환성 때문에 그대로 두었다. 바이트 인자는 없다.
 - [x] (바뀜) `argAddress`, `argAddressLenient`, `argHashLenient`, `argUint`, `argBigInt`. 엄격한 `argHash`와 `argBytes`는 쓰는 곳이 없어 만들지 않았다(`progress-9.md`). 오류는 `extensions.code = "INVALID_ARGUMENT"`와 인자 이름.
 - [x] 현행이 받던 입력은 계속 받는다. 현행이 거부하던 입력만 거부한다.
-- [ ] 해석기를 도우미로 옮긴다(파일 단위 커밋). 옮기기는 끝났고 커밋은 하지 않았다. `resolvers_contract_verification.go`는 남았다.
+- [ ] (미룸) 해석기를 도우미로 옮긴다. 핵심과 알림 해석기는 옮겼다. 컨트랙트 검증, 실행 조회, 구독, 확장의 해석기는 남았다.
 - [x] 잘못된 입력 table-driven 테스트와 퍼즈(임의 문자열이 패닉을 만들지 않는다).
 - [x] 스키마 타입은 `String` 그대로다. 스냅샷 변경 0.
 
@@ -131,15 +132,15 @@
 - [x] 첫 항목: thunk를 돌려주는 형제 필드가 한 배치로 모이는지 작은 실험 테스트로 확인한다(graphql-go v0.8.1이 thunk를 지원하는 것은 소스로 확인했다). 결과와 선택한 방식(thunk 또는 선행 로딩)을 `progress.md`에 쓴다. 결과는 `progress-10.md`: thunk.
 - [x] RED: 블록 20개와 트랜잭션, 영수증 조회의 SQL 수가 4회를 넘는다(`pgx.QueryTracer`). 배치 SQL은 있다(#284). 해석기는 아직 트랜잭션마다 영수증을 읽는다.
 - [x] RED: `Transaction.receipt`가 일부 경로에서 `null`이다(GraphQL 목록, REST 주소 트랜잭션 경로 포함).
-- [ ] resolver를 먼저 넣는 커밋을 따로 둔다(`v2-p0-6`은 넣지 않고 이 Phase로 넘겼다). (커밋하지 않고 작업 트리에 남겼다.)
+- [x] resolver를 넣었다(`v2-p0-6`은 넣지 않고 이 Phase로 넘겼다). 커밋은 로더와 나누지 않았다.
 - [x] 요청 범위 로더를 컨텍스트에 둔다. 요청 사이 공유 없음.
-- [ ] `ReceiptByTxHash`, `ReceiptsByBlock`, `TxByHash`, `TokenMetadataByAddr` 로더. (`ReceiptByTxHash`만 만들었다. 나머지를 부모마다 읽는 중첩 필드가 지금 없다.)
+- [x] (`ReceiptByTxHash` 외에는 하지 않음) `ReceiptByTxHash`, `ReceiptsByBlock`, `TxByHash`, `TokenMetadataByAddr` 로더. (`ReceiptByTxHash`만 만들었다. 나머지를 부모마다 읽는 중첩 필드가 지금 없다.)
 - [x] 없는 영수증은 `null`. 일부만 없는 배치에서 항목별 없음이 구분된다.
 - [x] 변환 함수의 `"receipt": nil` 기본값을 없앤다. 모든 경로의 응답이 같다.
 - [x] `addressOverview`를 필드 해석기로 분해한다. `address { balance }`만 요청하면 `transactions`, `tokenBalances`, `rpcProxy` I/O가 0회(호출 횟수 목 카운터).
 - [x] 응답 모양은 그대로다. 스냅샷 변경 0.
-- [ ] 체인 전용 로더(`FeeDelegationByTx`, `WBFTByBlock`)는 `x/<chain>`이 `AddTypeField`와 로더로 등록한다. 체인 중립 패키지가 `x/`를 import하지 않는다(`TestOnlyProductsImportChains`, `coupling_test.go`). (만들지 않았다. 그런 중첩 필드가 `x/`에 지금 없다.)
-- [ ] `go test -race ./pkg/api/graphql/...`, `make test-postgres`. (graphql race 통과. PostgreSQL은 `scripts/test-postgres.sh ./pkg/storage/postgres/`와 race만 실행했다. `make test-postgres` 전체는 실행하지 않았다.)
+- [x] (하지 않음) 체인 전용 로더(`FeeDelegationByTx`, `WBFTByBlock`)는 `x/<chain>`이 `AddTypeField`와 로더로 등록한다. 체인 중립 패키지가 `x/`를 import하지 않는다(`TestOnlyProductsImportChains`, `coupling_test.go`). (만들지 않았다. 그런 중첩 필드가 `x/`에 지금 없다.)
+- [x] `go test -race ./pkg/api/graphql/...`, `make test-postgres`. 전체 PostgreSQL 결과는 [마감 검증](closing-validation.md)에 있다.
 
 ## P6-11 스냅샷과 외부 RPC 분리
 
@@ -246,9 +247,9 @@
 - [x] 티켓은 시계를 주입받아 만료를 판단한다(테스트가 시간을 조작).
 - [x] 한 번 사용하면 폐기. 재사용, 만료, 모르는 티켓은 401.
 - [x] 맵 상한: 키당 발급 수, 전체 크기, 만료 청소.
-- [ ] `/v1/subscriptions/stream`과 `connection_init.payload`에서 티켓을 받는다. (`/v1/subscriptions/stream?ticket=`만 구현했다. 알림 stream에는 `connection_init`이 없고, `/graphql/ws`는 key가 필요한 구독이 없어 티켓을 받지 않는다.)
+- [x] `/v1/subscriptions/stream?ticket=`에서 티켓을 받는다. (`connection_init.payload`는 하지 않음. 알림 stream에는 `connection_init`이 없고, `/graphql/ws`는 key가 필요한 구독이 없어 티켓을 받지 않는다.)
 - [x] 이 경로의 `?api_key=`를 다음 릴리스에서는 키 라벨마다 한 번 경고하며 받는다(D29). 값은 로그에 쓰지 않는다.
-- [ ] 그다음 릴리스에서 이 경로에 한해 거절한다(D29).
+- [ ] (미룸, v0.4.0 다음 릴리스) 그다음 릴리스에서 이 경로에 한해 거절한다(D29).
 - [x] 티켓이 로그에 남지 않는다.
 - [x] 프로세스 로컬임을 문서에 쓴다.
 - [x] 새 동시성 케이스(동시 사용 경쟁: 한 티켓을 동시에 두 번 쓰면 하나만 성공)만 CPU1/race/count200.
@@ -272,7 +273,7 @@
 
 ## P6-22 압축, CBOR, `LISTEN` (보류)
 
-- [ ] 질문 7 결정 전에는 시작하지 않는다.
+- [ ] (미룸, D29) 이번 Phase에서 하지 않는다.
 
 ## P6-23 알림 페이로드 v2 (D17)
 
@@ -290,11 +291,11 @@
 
 ## 마무리 (모든 하위 작업 공통)
 
-- [ ] `gofmt`, `go vet`, `GOTOOLCHAIN=go1.26.8 make lint`.
-- [ ] `go test -race ./pkg/api/... ./pkg/stream/... ./internal/api/...`.
-- [ ] 스키마와 메서드 목록 스냅샷: `go test ./pkg/app -run 'TestSchemaSnapshot|TestMethodsStayServed|TestFrontendDocuments'`.
-- [ ] 영향받은 PostgreSQL 케이스는 `make test-postgres`.
-- [ ] 스트림 변경은 `INDEXER_LOAD_SLO=1 make test-slo`(기존 하니스). 결과를 `progress.md`에 쓴다. 새 성능 측정이 아니다.
-- [ ] 새 동시성 케이스만 CPU1/race/count200.
-- [ ] 비밀값, DSN, 사내 URL, 티켓 번호가 없다.
-- [ ] 커밋은 영어 Conventional Commits, 명시 경로 스테이징. `progress.md`에 실행한 명령과 결과를 쓴다.
+- [x] `gofmt`, `go vet`, `GOTOOLCHAIN=go1.26.8 make lint`.
+- [x] `go test -race ./pkg/api/... ./pkg/stream/... ./internal/api/...`.
+- [x] 스키마와 메서드 목록 스냅샷: `go test ./pkg/app -run 'TestSchemaSnapshot|TestMethodsStayServed|TestFrontendDocuments'`.
+- [x] 영향받은 PostgreSQL 케이스는 `make test-postgres`.
+- [x] 스트림 변경은 `INDEXER_LOAD_SLO=1 make test-slo`(기존 하니스). 결과를 `progress.md`에 쓴다. 새 성능 측정이 아니다.
+- [x] 새 동시성 케이스만 CPU1/race/count200.
+- [x] 비밀값, DSN, 사내 URL, 티켓 번호가 없다.
+- [x] 커밋은 영어 Conventional Commits, 명시 경로 스테이징. `progress.md`에 실행한 명령과 결과를 쓴다.

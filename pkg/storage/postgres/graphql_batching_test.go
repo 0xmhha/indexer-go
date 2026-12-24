@@ -36,6 +36,7 @@ func (c *statementTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQue
 // transactions and receipts reads the receipts with one statement.
 func TestGraphQLReadsReceiptsInOneStatement(t *testing.T) {
 	const blocks, perBlock = 50, 4
+	const maxStatements = 4 // however many blocks and transactions are answered
 	ctx := context.Background()
 	seed := newTestStore(t)
 	for h := uint64(1); h <= blocks; h++ {
@@ -90,6 +91,7 @@ func TestGraphQLReadsReceiptsInOneStatement(t *testing.T) {
 	t.Logf("statements: %d, of them reading receipts: %d; receipts answered: %d",
 		tracer.all.Load()-all, tracer.receipts.Load()-receipts, found)
 	assert.Equal(t, blocks*perBlock, found)
+	assert.LessOrEqual(t, tracer.all.Load()-all, int64(maxStatements))
 	assert.Equal(t, int64(1), tracer.receipts.Load()-receipts)
 
 	// blocksRange with includeReceipts read the receipts one by one.
