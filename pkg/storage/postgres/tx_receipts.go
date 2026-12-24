@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/jackc/pgx/v5"
@@ -324,6 +325,9 @@ func itoa(v int) string { return strconv.Itoa(v) }
 type TxReceiptLogRepo struct {
 	*Pool4Coordinator
 	blocks blockReader
+	// filterComplete remembers that every row holds the filter columns
+	// (FilterColumnsComplete).
+	filterComplete atomic.Bool
 }
 
 // blockReader is the block read GetLogs uses to bound a range by the indexed

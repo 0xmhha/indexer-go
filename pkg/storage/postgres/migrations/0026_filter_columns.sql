@@ -29,6 +29,8 @@ CREATE OR REPLACE VIEW exec_visible_receipts AS
 -- height of those rows (8 bytes, big endian): a filter may not read the
 -- columns while it exists. Every later write fills them, so a database
 -- without rows here gets no entry, and a cleared one loses it with meta.
+-- Progress of an earlier filling (filter_columns_filled) no longer holds.
+DELETE FROM meta WHERE name = 'filter_columns_filled';
 INSERT INTO meta (name, value)
 SELECT 'filter_columns_pending', int8send(h)
 FROM (SELECT GREATEST(

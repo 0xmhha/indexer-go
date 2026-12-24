@@ -388,6 +388,9 @@ func TestFilterColumnsDownScript(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.Close())
 		require.NotEqual(t, before, describeSchema(t, conn, schema))
+		// The progress of the filling goes too, or an upgrade would skip rows.
+		_, err = conn.Exec(t.Context(), "INSERT INTO meta (name, value) VALUES ('filter_columns_filled', '\\x00')")
+		require.NoError(t, err)
 		_, err = conn.Exec(t.Context(), filterDownSQL(t))
 		require.NoError(t, err)
 		require.Equal(t, before, describeSchema(t, conn, schema))
