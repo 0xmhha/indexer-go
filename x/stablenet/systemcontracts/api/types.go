@@ -589,7 +589,8 @@ func initTypes() {
 				Type: gql.NewList(gql.NewNonNull(mintEventType)),
 			},
 			"totalCount": &gql.Field{
-				Type: gql.NewNonNull(gql.Int),
+				Type:        gql.NewNonNull(gql.Int),
+				Description: graphql.PageCountDescription,
 			},
 			"pageInfo": &gql.Field{
 				Type: gql.NewNonNull(graphql.PageInfoType()),
@@ -605,7 +606,8 @@ func initTypes() {
 				Type: gql.NewList(gql.NewNonNull(burnEventType)),
 			},
 			"totalCount": &gql.Field{
-				Type: gql.NewNonNull(gql.Int),
+				Type:        gql.NewNonNull(gql.Int),
+				Description: graphql.PageCountDescription,
 			},
 			"pageInfo": &gql.Field{
 				Type: gql.NewNonNull(graphql.PageInfoType()),
@@ -621,7 +623,8 @@ func initTypes() {
 				Type: gql.NewList(gql.NewNonNull(proposalType)),
 			},
 			"totalCount": &gql.Field{
-				Type: gql.NewNonNull(gql.Int),
+				Type:        gql.NewNonNull(gql.Int),
+				Description: graphql.PageCountDescription,
 			},
 			"pageInfo": &gql.Field{
 				Type: gql.NewNonNull(graphql.PageInfoType()),

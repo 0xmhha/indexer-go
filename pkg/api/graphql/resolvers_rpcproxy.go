@@ -63,11 +63,7 @@ func (s *Schema) resolveContractCall(p graphql.ResolveParams) (interface{}, erro
 	// Execute contract call
 	resp, err := s.rpcProxy.ContractCall(ctx, req)
 	if err != nil {
-		s.logger.Error("contract call failed",
-			zap.Any("address", p.Args["address"]),
-			zap.String("method", methodName),
-			zap.Error(rpcproxy.LogError(err)))
-		return nil, err
+		return nil, s.resolveFailure("contract call failed", err, zap.Any("address", p.Args["address"]), zap.String("method", methodName))
 	}
 
 	// Format result for JSON
@@ -106,10 +102,7 @@ func (s *Schema) resolveTransactionStatus(p graphql.ResolveParams) (interface{},
 	// Get transaction status
 	resp, err := s.rpcProxy.GetTransactionStatus(ctx, txHash)
 	if err != nil {
-		s.logger.Error("get transaction status failed",
-			zap.String("txHash", txHashStr),
-			zap.Error(rpcproxy.LogError(err)))
-		return nil, err
+		return nil, s.resolveFailure("get transaction status failed", err, zap.String("txHash", txHashStr))
 	}
 
 	result := map[string]interface{}{
@@ -154,10 +147,7 @@ func (s *Schema) resolveInternalTransactionsRPC(p graphql.ResolveParams) (interf
 	// Get internal transactions
 	resp, err := s.rpcProxy.GetInternalTransactions(ctx, txHash)
 	if err != nil {
-		s.logger.Error("get internal transactions failed",
-			zap.String("txHash", txHashStr),
-			zap.Error(rpcproxy.LogError(err)))
-		return nil, err
+		return nil, s.resolveFailure("get internal transactions failed", err, zap.String("txHash", txHashStr))
 	}
 
 	// Convert to GraphQL format
@@ -240,10 +230,7 @@ func (s *Schema) resolveLiveBalance(p graphql.ResolveParams) (interface{}, error
 	// Get balance from RPC proxy
 	resp, err := s.rpcProxy.GetBalance(p.Context, req)
 	if err != nil {
-		s.logger.Error("get live balance failed",
-			zap.String("address", addressStr),
-			zap.Error(rpcproxy.LogError(err)))
-		return nil, fmt.Errorf("failed to get live balance: %w", err)
+		return nil, fmt.Errorf("failed to get live balance: %w", s.resolveFailure("get live balance failed", err, zap.String("address", addressStr)))
 	}
 
 	return map[string]interface{}{
@@ -379,7 +366,7 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 			},
 			"totalCount": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Total count of internal transactions",
+				Description: "Number of internal transactions of the transaction.",
 			},
 		},
 	})

@@ -8,6 +8,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 )
@@ -235,7 +236,7 @@ func (f *Fetcher) recoverGaps(ctx context.Context) error {
 		if errors.Is(err, ErrGapBelowIndexed) || ctx.Err() != nil || round == gapRecoveryRounds {
 			return fmt.Errorf("gap recovery between blocks %d and %d: %w", f.config.StartHeight, latestHeight, err)
 		}
-		f.logger.Warn("Gap recovery failed; retrying", zap.Int("round", round), zap.Error(err))
+		f.logger.Warn("Gap recovery failed; retrying", zap.Int("round", round), zap.Error(urlredact.Error(err)))
 		if err := sleepCtx(ctx, f.config.RetryDelay); err != nil {
 			return err
 		}

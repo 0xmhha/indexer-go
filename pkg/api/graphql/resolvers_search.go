@@ -40,12 +40,7 @@ func (s *Schema) resolveSearch(params graphql.ResolveParams) (interface{}, error
 	// Perform search
 	results, err := searchReader.Search(ctx, query, resultTypes, limit)
 	if err != nil {
-		s.logger.Error("failed to perform search",
-			zap.String("query", query),
-			zap.Strings("types", resultTypes),
-			zap.Int("limit", limit),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to perform search", err, zap.String("query", query), zap.Strings("types", resultTypes), zap.Int("limit", limit))
 	}
 
 	// Convert port.SearchResult to GraphQL format

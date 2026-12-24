@@ -63,7 +63,7 @@ func (r *TypeRegistry) initModuleTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Total count of matching modules",
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type:        graphql.NewNonNull(pageInfoType),
@@ -107,7 +107,7 @@ func (r *TypeRegistry) initModuleTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Total count",
+				Description: PageCountDescription,
 			},
 			"pageInfo": &graphql.Field{
 				Type:        graphql.NewNonNull(pageInfoType),

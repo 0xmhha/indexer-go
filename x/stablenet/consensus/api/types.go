@@ -243,7 +243,8 @@ func initTypes() {
 				Type: gql.NewList(gql.NewNonNull(validatorSigningStatsType)),
 			},
 			"totalCount": &gql.Field{
-				Type: gql.NewNonNull(gql.Int),
+				Type:        gql.NewNonNull(gql.Int),
+				Description: graphql.PageCountDescription,
 			},
 			"pageInfo": &gql.Field{
 				Type: gql.NewNonNull(graphql.PageInfoType()),
@@ -259,7 +260,8 @@ func initTypes() {
 				Type: gql.NewList(gql.NewNonNull(validatorSigningActivityType)),
 			},
 			"totalCount": &gql.Field{
-				Type: gql.NewNonNull(gql.Int),
+				Type:        gql.NewNonNull(gql.Int),
+				Description: graphql.PageCountDescription,
 			},
 			"pageInfo": &gql.Field{
 				Type: gql.NewNonNull(graphql.PageInfoType()),
@@ -297,7 +299,8 @@ func initTypes() {
 				Type: gql.NewNonNull(gql.NewList(gql.NewNonNull(epochSummaryType))),
 			},
 			"totalCount": &gql.Field{
-				Type: gql.NewNonNull(gql.Int),
+				Type:        gql.NewNonNull(gql.Int),
+				Description: "Number of recorded epochs, not only those in this page.",
 			},
 			"pageInfo": &gql.Field{
 				Type: gql.NewNonNull(graphql.PageInfoType()),

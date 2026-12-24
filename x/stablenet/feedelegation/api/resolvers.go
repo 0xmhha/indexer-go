@@ -310,7 +310,7 @@ func addQueries(e *graphql.Extension, s *Schema) {
 			},
 			"totalCount": &gql.Field{
 				Type:        gql.NewNonNull(graphql.BigIntType),
-				Description: "Total count of unique fee payers",
+				Description: "Number of unique fee payers in the block range, not only those returned.",
 			},
 		},
 	})

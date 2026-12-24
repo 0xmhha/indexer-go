@@ -107,7 +107,7 @@ func (ci *ChainInstance) Start(ctx context.Context) error {
 			// the failure belongs to a start nobody waits for. Same rule as
 			// for a factory that succeeds late. The error is only logged, so a
 			// real factory failure that coincides with a cancel is not lost.
-			ci.logger.Warn("chain start failed after it was cancelled", zap.Error(err))
+			ci.logger.Warn("chain start failed after it was cancelled", zap.Error(urlredact.Error(err)))
 			if ci.status == StatusStarting && ci.starting == starting {
 				ci.setStatusLocked(StatusStopped)
 			}
@@ -319,7 +319,7 @@ func (ci *ChainInstance) healthCheck(ctx context.Context, maxAge time.Duration) 
 
 		if err != nil {
 			status.IsHealthy = false
-			status.LastError = err.Error()
+			status.LastError = urlredact.Error(err).Error()
 			now := time.Now()
 			status.LastErrorTime = &now
 		} else {
@@ -340,7 +340,7 @@ func (ci *ChainInstance) healthCheck(ctx context.Context, maxAge time.Duration) 
 	// Capture last error
 	ci.statusMu.RLock()
 	if ci.lastError != nil {
-		status.LastError = ci.lastError.Error()
+		status.LastError = urlredact.Error(ci.lastError).Error()
 		status.LastErrorTime = ci.lastErrorAt
 	}
 	status.RestartSuppressed = ci.restartSuppressed
@@ -384,7 +384,7 @@ func (ci *ChainInstance) run(ctx context.Context, idx Indexer) {
 	}
 
 	if err := idx.Run(ctx); err != nil && ctx.Err() == nil {
-		ci.logger.Error("indexer error", zap.Error(err))
+		ci.logger.Error("indexer error", zap.Error(urlredact.Error(err)))
 		ci.fail(ctx, err)
 	}
 	ci.logger.Info("indexer stopped")
@@ -466,7 +466,7 @@ func (ci *ChainInstance) notifyFailure(err error) {
 	ci.statusMu.Lock()
 	ci.restartSuppressed = true
 	ci.statusMu.Unlock()
-	ci.logger.Error("automatic restart suppressed", zap.Error(err))
+	ci.logger.Error("automatic restart suppressed", zap.Error(urlredact.Error(err)))
 }
 
 // RestartSuppressed reports whether the last failure forbids an automatic restart.

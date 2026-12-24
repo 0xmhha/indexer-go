@@ -129,7 +129,12 @@ func (h *Handler) publicErrors(result *graphql.Result) *graphql.Result {
 		for wrapped, ok := original.(*gqlerrors.Error); ok && wrapped.OriginalError != nil; wrapped, ok = original.(*gqlerrors.Error) {
 			original = wrapped.OriginalError
 		}
-		h.logger.Error("GraphQL request failed", zap.Any("path", e.Path), zap.Error(publicerror.Log(original)))
+		fields := []zap.Field{zap.Any("path", e.Path), zap.Error(publicerror.Log(original))}
+		var failure *resolverFailure
+		if errors.As(original, &failure) {
+			fields = append(append(fields, zap.String("failure", failure.message)), failure.fields...)
+		}
+		h.logger.Error("GraphQL request failed", fields...)
 	}
 	if refused > maxLoggedErrors {
 		h.logger.Error("GraphQL request failed in more fields", zap.Int("fields", refused-maxLoggedErrors))

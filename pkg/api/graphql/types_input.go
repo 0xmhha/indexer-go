@@ -68,6 +68,8 @@ func initInputTypes() {
 			},
 			"topics": &graphql.InputObjectFieldConfig{
 				Type: graphql.NewList(hashType),
+				Description: "logs query: a log matches when any of these topics is at any of its positions. " +
+					"logs subscription: the n-th entry is compared with the n-th topic of the log, and null matches any.",
 			},
 			"blockNumberFrom": &graphql.InputObjectFieldConfig{
 				Type: bigIntType,

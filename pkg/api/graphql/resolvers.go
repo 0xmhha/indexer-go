@@ -35,9 +35,7 @@ func (s *Schema) resolveLatestHeight(p graphql.ResolveParams) (interface{}, erro
 		if errors.Is(err, port.ErrNotFound) {
 			return "0", nil
 		}
-		s.logger.Error("failed to get latest height",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get latest height", err)
 	}
 
 	return fmt.Sprintf("%d", height), nil
@@ -58,10 +56,7 @@ func (s *Schema) resolveBlock(p graphql.ResolveParams) (interface{}, error) {
 
 	block, err := s.storage.GetBlock(ctx, number)
 	if err != nil {
-		s.logger.Error("failed to get block",
-			zap.Uint64("number", number),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get block", err, zap.Uint64("number", number))
 	}
 
 	return s.blockToMap(block), nil
@@ -78,10 +73,7 @@ func (s *Schema) resolveBlockByHash(p graphql.ResolveParams) (interface{}, error
 	hash := argHashLenient(hashStr)
 	block, err := s.storage.GetBlockByHash(ctx, hash)
 	if err != nil {
-		s.logger.Error("failed to get block by hash",
-			zap.String("hash", hashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get block by hash", err, zap.String("hash", hashStr))
 	}
 
 	return s.blockToMap(block), nil
@@ -110,8 +102,7 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 		if errors.Is(err, port.ErrNotFound) {
 			return emptyConnection(false), nil
 		}
-		s.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, fmt.Errorf("failed to get latest height: %w", err)
+		return nil, fmt.Errorf("failed to get latest height: %w", s.resolveFailure("failed to get latest height", err))
 	}
 
 	// Set default range if not specified
@@ -138,11 +129,7 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 	if !windowRead {
 		blocks, err = s.storage.GetBlocks(ctx, blockRange.StartBlock, blockRange.EndBlock)
 		if err != nil {
-			s.logger.Error("failed to get blocks",
-				zap.Uint64("startBlock", blockRange.StartBlock),
-				zap.Uint64("endBlock", blockRange.EndBlock),
-				zap.Error(err))
-			return nil, fmt.Errorf("failed to get blocks: %w", err)
+			return nil, fmt.Errorf("failed to get blocks: %w", s.resolveFailure("failed to get blocks", err, zap.Uint64("startBlock", blockRange.StartBlock), zap.Uint64("endBlock", blockRange.EndBlock)))
 		}
 	}
 
@@ -257,8 +244,7 @@ func (s *Schema) resolveBlocksRange(p graphql.ResolveParams) (interface{}, error
 	// Get latest height for sync status
 	latestHeight, err := s.storage.GetLatestHeight(ctx)
 	if err != nil {
-		s.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, fmt.Errorf("failed to get latest height: %w", err)
+		return nil, fmt.Errorf("failed to get latest height: %w", s.resolveFailure("failed to get latest height", err))
 	}
 
 	// Adjust endNumber if it exceeds latest height
@@ -332,10 +318,7 @@ func (s *Schema) resolveTransaction(p graphql.ResolveParams) (interface{}, error
 	hash := argHashLenient(hashStr)
 	tx, location, err := s.storage.GetTransaction(ctx, hash)
 	if err != nil {
-		s.logger.Error("failed to get transaction",
-			zap.String("hash", hashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get transaction", err, zap.String("hash", hashStr))
 	}
 
 	result := s.transactionToMap(tx, location)
@@ -360,8 +343,7 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 		if errors.Is(err, port.ErrNotFound) {
 			return emptyConnection(false), nil
 		}
-		s.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, fmt.Errorf("failed to get latest height: %w", err)
+		return nil, fmt.Errorf("failed to get latest height: %w", s.resolveFailure("failed to get latest height", err))
 	}
 
 	// Without a block range, read only as many recent blocks as the page
@@ -388,8 +370,7 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 			continue
 		}
 		if err != nil {
-			s.logger.Error("failed to get block", zap.Uint64("blockNumber", h), zap.Error(err))
-			return nil, fmt.Errorf("failed to get block %d: %w", h, err)
+			return nil, fmt.Errorf("failed to get block %d: %w", h, s.resolveFailure("failed to get block", err, zap.Uint64("blockNumber", h)))
 		}
 		filteredTxs = append(filteredTxs, s.filterTransactionsFromBlocks([]*model.Block{block}, filter)...)
 	}
@@ -538,10 +519,7 @@ func (s *Schema) resolveTransactionsByAddress(p graphql.ResolveParams) (interfac
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get transactions by address",
-			zap.String("address", addressStr),
-			zap.Error(err))
-		return nil, fmt.Errorf("failed to get transactions by address: %w", err)
+		return nil, fmt.Errorf("failed to get transactions by address: %w", s.resolveFailure("failed to get transactions by address", err, zap.String("address", addressStr)))
 	}
 
 	// Convert transaction results to full transaction objects
@@ -598,10 +576,7 @@ func (s *Schema) resolveReceipt(p graphql.ResolveParams) (interface{}, error) {
 	hash := argHashLenient(hashStr)
 	receipt, err := s.storage.GetReceipt(ctx, hash)
 	if err != nil {
-		s.logger.Error("failed to get receipt",
-			zap.String("hash", hashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get receipt", err, zap.String("hash", hashStr))
 	}
 
 	return s.receiptToMap(gethconv.ReceiptToGeth(receipt)), nil
@@ -622,10 +597,7 @@ func (s *Schema) resolveReceiptsByBlock(p graphql.ResolveParams) (interface{}, e
 
 	receipts, err := s.storage.GetReceiptsByBlockNumber(ctx, number)
 	if err != nil {
-		s.logger.Error("failed to get receipts by block",
-			zap.Uint64("number", number),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get receipts by block", err, zap.Uint64("number", number))
 	}
 
 	result := make([]interface{}, len(receipts))
@@ -653,8 +625,7 @@ func (s *Schema) resolveLogs(p graphql.ResolveParams) (interface{}, error) {
 		if errors.Is(err, port.ErrNotFound) {
 			return emptyConnection(false), nil
 		}
-		s.logger.Error("failed to get latest height", zap.Error(err))
-		return nil, fmt.Errorf("failed to get latest height: %w", err)
+		return nil, fmt.Errorf("failed to get latest height: %w", s.resolveFailure("failed to get latest height", err))
 	}
 
 	// Without a block range, read only as many blocks as the page needs.

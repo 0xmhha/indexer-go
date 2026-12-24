@@ -31,10 +31,7 @@ func (s *Schema) resolveUserOperation(p graphql.ResolveParams) (interface{}, err
 		if err == port.ErrNotFound {
 			return nil, nil
 		}
-		s.logger.Error("failed to get UserOperation",
-			zap.String("hash", hashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get UserOperation", err, zap.String("hash", hashStr))
 	}
 
 	return s.userOpToMap(op), nil
@@ -56,10 +53,7 @@ func (s *Schema) resolveUserOperations(p graphql.ResolveParams) (interface{}, er
 			if errors.Is(err, port.ErrInvalidCursor) {
 				return nil, fmt.Errorf("invalid pagination cursor")
 			}
-			s.logger.Error("failed to get UserOperations by sender",
-				zap.String("sender", senderStr),
-				zap.Error(err))
-			return nil, err
+			return nil, s.resolveFailure("failed to get UserOperations by sender", err, zap.String("sender", senderStr))
 		}
 		return s.userOpConnectionResult(ops, cursorPageInfo(pagination, next)), nil
 	}
@@ -70,9 +64,7 @@ func (s *Schema) resolveUserOperations(p graphql.ResolveParams) (interface{}, er
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get recent UserOperations",
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get recent UserOperations", err)
 	}
 
 	return s.userOpConnectionResult(ops, cursorPageInfo(pagination, next)), nil
@@ -98,10 +90,7 @@ func (s *Schema) resolveUserOperationsByAddress(p graphql.ResolveParams) (interf
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get UserOperations by sender",
-			zap.String("sender", senderStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get UserOperations by sender", err, zap.String("sender", senderStr))
 	}
 
 	return s.userOpConnectionResult(ops, cursorPageInfo(pagination, next)), nil
@@ -120,8 +109,7 @@ func (s *Schema) resolveBundlers(p graphql.ResolveParams) (interface{}, error) {
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to list bundlers", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list bundlers", err)
 	}
 
 	nodes := make([]interface{}, len(bundlers))
@@ -153,8 +141,7 @@ func (s *Schema) resolveBundler(p graphql.ResolveParams) (interface{}, error) {
 
 	stats, err := userOpReader.GetBundlerStats(ctx, argAddressLenient(addressStr))
 	if err != nil {
-		s.logger.Error("failed to get bundler stats", zap.String("address", addressStr), zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get bundler stats", err, zap.String("address", addressStr))
 	}
 
 	return map[string]interface{}{
@@ -177,8 +164,7 @@ func (s *Schema) resolveFactories(p graphql.ResolveParams) (interface{}, error) 
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to list factories", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list factories", err)
 	}
 
 	nodes := make([]interface{}, len(factories))
@@ -209,8 +195,7 @@ func (s *Schema) resolveFactory(p graphql.ResolveParams) (interface{}, error) {
 
 	stats, err := userOpReader.GetFactoryStats(ctx, argAddressLenient(addressStr))
 	if err != nil {
-		s.logger.Error("failed to get factory stats", zap.String("address", addressStr), zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get factory stats", err, zap.String("address", addressStr))
 	}
 
 	return map[string]interface{}{
@@ -232,8 +217,7 @@ func (s *Schema) resolvePaymasters(p graphql.ResolveParams) (interface{}, error)
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to list paymasters", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list paymasters", err)
 	}
 
 	nodes := make([]interface{}, len(paymasters))
@@ -264,8 +248,7 @@ func (s *Schema) resolvePaymaster(p graphql.ResolveParams) (interface{}, error) 
 
 	stats, err := userOpReader.GetPaymasterStats(ctx, argAddressLenient(addressStr))
 	if err != nil {
-		s.logger.Error("failed to get paymaster stats", zap.String("address", addressStr), zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get paymaster stats", err, zap.String("address", addressStr))
 	}
 
 	return map[string]interface{}{
@@ -287,8 +270,7 @@ func (s *Schema) resolveSmartAccounts(p graphql.ResolveParams) (interface{}, err
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to list smart accounts", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to list smart accounts", err)
 	}
 
 	nodes := make([]interface{}, len(accounts))
@@ -319,8 +301,7 @@ func (s *Schema) resolveSmartAccount(p graphql.ResolveParams) (interface{}, erro
 		if err == port.ErrNotFound {
 			return nil, nil
 		}
-		s.logger.Error("failed to get smart account", zap.String("address", addressStr), zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get smart account", err, zap.String("address", addressStr))
 	}
 
 	return s.smartAccountToMap(account), nil
@@ -334,8 +315,7 @@ func (s *Schema) resolveUserOpCount(p graphql.ResolveParams) (interface{}, error
 
 	count, err := userOpReader.GetUserOpCount(ctx)
 	if err != nil {
-		s.logger.Error("failed to get UserOperation count", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get UserOperation count", err)
 	}
 
 	return count, nil

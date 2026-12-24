@@ -45,11 +45,7 @@ func (s *Schema) resolveBlocksByTimeRange(p graphql.ResolveParams) (interface{},
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get blocks by time range",
-			zap.Uint64("fromTime", fromTime),
-			zap.Uint64("toTime", toTime),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get blocks by time range", err, zap.Uint64("fromTime", fromTime), zap.Uint64("toTime", toTime))
 	}
 
 	// Convert blocks to maps, read as the model for the chain's hashes
@@ -88,10 +84,7 @@ func (s *Schema) resolveBlockByTimestamp(p graphql.ResolveParams) (interface{}, 
 
 	block, err := histStorage.GetBlockByTimestamp(ctx, timestamp)
 	if err != nil {
-		s.logger.Error("failed to get block by timestamp",
-			zap.Uint64("timestamp", timestamp),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get block by timestamp", err, zap.Uint64("timestamp", timestamp))
 	}
 
 	return s.blockToMap(block), nil
@@ -146,10 +139,7 @@ func (s *Schema) resolveTransactionsByAddressFiltered(p graphql.ResolveParams) (
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get filtered transactions",
-			zap.String("address", addressStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get filtered transactions", err, zap.String("address", addressStr))
 	}
 
 	// Convert to maps
@@ -207,11 +197,7 @@ func (s *Schema) resolveAddressBalance(p graphql.ResolveParams) (interface{}, er
 
 	balance, err := histStorage.GetAddressBalance(ctx, address, blockNumber)
 	if err != nil {
-		s.logger.Error("failed to get address balance",
-			zap.String("address", addressStr),
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get address balance", err, zap.String("address", addressStr), zap.Uint64("blockNumber", blockNumber))
 	}
 
 	return balance.String(), nil
@@ -257,12 +243,7 @@ func (s *Schema) resolveBalanceHistory(p graphql.ResolveParams) (interface{}, er
 		if errors.Is(err, port.ErrInvalidCursor) {
 			return nil, fmt.Errorf("invalid pagination cursor")
 		}
-		s.logger.Error("failed to get balance history",
-			zap.String("address", addressStr),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get balance history", err, zap.String("address", addressStr), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert snapshots to maps
@@ -296,8 +277,7 @@ func (s *Schema) resolveBlockCount(p graphql.ResolveParams) (interface{}, error)
 
 	count, err := histStorage.GetBlockCount(ctx)
 	if err != nil {
-		s.logger.Error("failed to get block count", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get block count", err)
 	}
 
 	return fmt.Sprintf("%d", count), nil
@@ -311,8 +291,7 @@ func (s *Schema) resolveTransactionCount(p graphql.ResolveParams) (interface{}, 
 
 	count, err := histStorage.GetTransactionCount(ctx)
 	if err != nil {
-		s.logger.Error("failed to get transaction count", zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get transaction count", err)
 	}
 
 	return fmt.Sprintf("%d", count), nil
@@ -348,12 +327,7 @@ func (s *Schema) resolveTopMiners(p graphql.ResolveParams) (interface{}, error) 
 
 	stats, err := histStorage.GetTopMiners(ctx, limit, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get top miners",
-			zap.Int("limit", limit),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get top miners", err, zap.Int("limit", limit), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to response format
@@ -392,11 +366,7 @@ func (s *Schema) resolveTokenBalances(p graphql.ResolveParams) (interface{}, err
 
 	balances, err := histStorage.GetTokenBalances(ctx, addr, tokenType)
 	if err != nil {
-		s.logger.Error("failed to get token balances",
-			zap.Any("address", p.Args["address"]),
-			zap.String("tokenType", tokenType),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get token balances", err, zap.Any("address", p.Args["address"]), zap.String("tokenType", tokenType))
 	}
 
 	// Convert to response format
@@ -563,11 +533,7 @@ func (s *Schema) resolveGasStats(p graphql.ResolveParams) (interface{}, error) {
 
 	stats, err := histStorage.GetGasStatsByBlockRange(ctx, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get gas stats",
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get gas stats", err, zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	return map[string]interface{}{
@@ -615,12 +581,7 @@ func (s *Schema) resolveAddressGasStats(p graphql.ResolveParams) (interface{}, e
 
 	stats, err := histStorage.GetGasStatsByAddress(ctx, address, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get address gas stats",
-			zap.String("address", address.Hex()),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get address gas stats", err, zap.String("address", address.Hex()), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	return map[string]interface{}{
@@ -669,12 +630,7 @@ func (s *Schema) resolveTopAddressesByGasUsed(p graphql.ResolveParams) (interfac
 
 	statsList, err := histStorage.GetTopAddressesByGasUsed(ctx, limit, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get top addresses by gas used",
-			zap.Int("limit", limit),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get top addresses by gas used", err, zap.Int("limit", limit), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to response format
@@ -729,12 +685,7 @@ func (s *Schema) resolveTopAddressesByTxCount(p graphql.ResolveParams) (interfac
 
 	statsList, err := histStorage.GetTopAddressesByTxCount(ctx, limit, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get top addresses by tx count",
-			zap.Int("limit", limit),
-			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get top addresses by tx count", err, zap.Int("limit", limit), zap.Uint64("fromBlock", fromBlock), zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to response format
@@ -780,11 +731,7 @@ func (s *Schema) resolveNetworkMetrics(p graphql.ResolveParams) (interface{}, er
 
 	metrics, err := histStorage.GetNetworkMetrics(ctx, fromTime, toTime)
 	if err != nil {
-		s.logger.Error("failed to get network metrics",
-			zap.Uint64("fromTime", fromTime),
-			zap.Uint64("toTime", toTime),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get network metrics", err, zap.Uint64("fromTime", fromTime), zap.Uint64("toTime", toTime))
 	}
 
 	return map[string]interface{}{
@@ -811,10 +758,7 @@ func (s *Schema) resolveAddressStats(p graphql.ResolveParams) (interface{}, erro
 
 	stats, err := histStorage.GetAddressStats(ctx, address)
 	if err != nil {
-		s.logger.Error("failed to get address stats",
-			zap.String("address", addressStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.resolveFailure("failed to get address stats", err, zap.String("address", addressStr))
 	}
 
 	result := map[string]interface{}{

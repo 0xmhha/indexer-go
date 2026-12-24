@@ -101,7 +101,7 @@ func (r *TypeRegistry) initTokenMetadataTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Total count",
+				Description: "Number of tokens of the requested standard (of all tokens without one), not only those in this page.",
 			},
 			"pageInfo": &graphql.Field{
 				Type:        graphql.NewNonNull(pageInfoType),
@@ -147,7 +147,7 @@ func (r *TypeRegistry) initTokenMetadataTypes() {
 			},
 			"totalCount": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Total count of holders",
+				Description: "Number of holders of the token, not only those in this page.",
 			},
 			"pageInfo": &graphql.Field{
 				Type:        graphql.NewNonNull(pageInfoType),
