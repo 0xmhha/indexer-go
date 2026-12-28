@@ -9,6 +9,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -267,6 +268,11 @@ func (r *executionReadRows) FieldDescriptions() []pgconn.FieldDescription {
 	return r.Rows.FieldDescriptions()
 }
 func (r *executionReadRows) Conn() *pgx.Conn { r.mu.Lock(); defer r.mu.Unlock(); return r.Rows.Conn() }
+func (r *executionReadRows) TypeMap() *pgtype.Map {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Rows.TypeMap()
+}
 
 var _ port.QuerySnapshotter = (*Store)(nil)
 

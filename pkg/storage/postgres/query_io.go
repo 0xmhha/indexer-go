@@ -10,8 +10,9 @@ import (
 )
 
 // queryIO owns cancellation until the rows close, before the connection is
-// returned. pgx 5.7's watcher starts a goroutine and rendezvous on every query,
-// including successful short reads. AfterFunc runs only on cancellation.
+// returned, and then puts the connection's deadline back. It was written for
+// pgx 5.7, whose watcher started a goroutine for every query; later versions
+// use AfterFunc as well.
 // The caller must own the connection until finish, including row consumption.
 // This also permits transaction-local queries to avoid the rendezvous without
 // changing transaction ownership, commit contexts, or the caller's fresh check.

@@ -30,16 +30,16 @@ func TestMeasureReservedReaderWake(t *testing.T) {
 	s.pool.Close()
 	var armed atomic.Bool
 	entered := make(chan struct{}, 1)
-	cfg.BeforeAcquire = func(ctx context.Context, _ *pgx.Conn) bool {
+	cfg.PrepareConn = func(ctx context.Context, _ *pgx.Conn) (bool, error) {
 		if !armed.Load() {
-			return true
+			return true, nil
 		}
 		select {
 		case entered <- struct{}{}:
 		default:
 		}
 		<-ctx.Done()
-		return false
+		return false, nil
 	}
 	var err error
 	s.pool.Pool, err = pgxpool.NewWithConfig(ctx, cfg)
