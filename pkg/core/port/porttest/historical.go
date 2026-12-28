@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -28,6 +29,7 @@ func testHistorical(t *testing.T, newStore NewStore) {
 	t.Run("Counts", func(t *testing.T) { testHistCounts(t, newStore) })
 	t.Run("Miners", func(t *testing.T) { testHistMiners(t, newStore) })
 	t.Run("TokenBalances", func(t *testing.T) { testHistTokenBalances(t, newStore) })
+	t.Run("NativeCoinBalance", func(t *testing.T) { testHistNativeCoinBalance(t, newStore) })
 	t.Run("GasStats", func(t *testing.T) { testHistGasStats(t, newStore) })
 	t.Run("AddressStats", func(t *testing.T) { testHistAddressStats(t, newStore) })
 }
@@ -559,6 +561,75 @@ func testHistTokenBalances(t *testing.T, newStore NewStore) {
 	got, err = s.GetTokenBalances(ctx, unknown, "")
 	require.NoError(t, err)
 	assert.Empty(t, got)
+}
+
+// nativeCoinStore is a historicalStore told of its chain's native coin, as
+// the application tells both drivers.
+type nativeCoinStore interface {
+	historicalStore
+	port.FeatureStateStore
+	SetKnownTokens(known map[common.Address]chains.KnownToken)
+	SetNativeCoinContract(contract common.Address)
+}
+
+// testHistNativeCoinBalance checks GetTokenBalances of a chain with a native
+// coin contract: its Transfer logs are never added up, and a chain that
+// defines it as a token lists the native balance while balance.native covers
+// every indexed block.
+func testHistNativeCoinBalance(t *testing.T, newStore NewStore) {
+	ctx := context.Background()
+	coin := addrC // the chain fixture's Transfer logs are of addrC
+	known := map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18}}
+	amounts := func(t *testing.T, s nativeCoinStore, addr common.Address, tokenType string) map[common.Address]string {
+		t.Helper()
+		got, err := s.GetTokenBalances(ctx, addr, tokenType)
+		require.NoError(t, err)
+		out := map[common.Address]string{}
+		for _, b := range got {
+			out[b.ContractAddress] = b.Balance.String()
+		}
+		return out
+	}
+	complete := port.FeatureState{Active: true}
+
+	t.Run("NotAToken", func(t *testing.T) {
+		s := open[nativeCoinStore](t, newStore)
+		newChain(5).write(t, s)
+		s.SetNativeCoinContract(coin)
+		require.NoError(t, s.SetFeatureState(ctx, "balance.native", complete))
+		require.NoError(t, s.SetBalance(ctx, addrA, 4, big.NewInt(1000)))
+		assert.Empty(t, amounts(t, s, addrA, ""), "the logs add up to 8, the balance is 1000")
+	})
+
+	t.Run("Token", func(t *testing.T) {
+		s := open[nativeCoinStore](t, newStore)
+		newChain(5).write(t, s)
+		s.SetNativeCoinContract(coin)
+		s.SetKnownTokens(known)
+		require.NoError(t, s.SetBalance(ctx, addrA, 4, big.NewInt(1000)))
+		require.NoError(t, s.SetBalance(ctx, addrB, 4, big.NewInt(500)))
+		assert.Empty(t, amounts(t, s, addrA, ""), "balance.native has no record")
+		require.NoError(t, s.SetFeatureState(ctx, "balance.native", port.FeatureState{Through: 4}))
+		assert.Empty(t, amounts(t, s, addrA, ""), "balance.native is off")
+		require.NoError(t, s.SetFeatureState(ctx, "balance.native", port.FeatureState{Active: true, Gap: &port.BlockRange{To: 2}}))
+		assert.Empty(t, amounts(t, s, addrA, ""), "balance.native has a gap")
+
+		require.NoError(t, s.SetFeatureState(ctx, "balance.native", complete))
+		assert.Equal(t, map[common.Address]string{coin: "1000"}, amounts(t, s, addrA, ""))
+		assert.Equal(t, map[common.Address]string{coin: "1000"}, amounts(t, s, addrA, "ERC20"))
+		assert.Empty(t, amounts(t, s, addrA, "ERC721"))
+		assert.Equal(t, map[common.Address]string{coin: "500"}, amounts(t, s, addrB, ""), "B only sent the contract's tokens")
+		assert.Empty(t, amounts(t, s, unknown, ""), "no balance, no entry")
+
+		got, err := s.GetTokenBalances(ctx, addrA, "")
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Equal(t, "Coin", got[0].Name)
+		assert.Equal(t, "CN", got[0].Symbol)
+		require.NotNil(t, got[0].Decimals)
+		assert.Equal(t, 18, *got[0].Decimals)
+		assert.Equal(t, string(port.TokenStandardERC20), got[0].TokenType)
+	})
 }
 
 // testHistGasStats checks GetGasStatsByBlockRange, GetGasStatsByAddress,

@@ -143,7 +143,7 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	s.RelationalRepo = &RelationalRepo{Pool4Coordinator: c, catalog: opts.Catalog, gate: make(relationalGate, c.relationalSlots())}
 	receipts.relational = briefRelational{s.RelationalRepo}
 	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: reads, tokens: tokens, execution: s.ExecutionRepo,
-		relational: briefRelational{s.RelationalRepo}, columns: receipts}
+		relational: briefRelational{s.RelationalRepo}, features: s.KVRepo, columns: receipts}
 	// Search reads blocks, transactions and receipts through the same
 	// port.BlockReader.
 	s.ContractRepo.blocks = reads

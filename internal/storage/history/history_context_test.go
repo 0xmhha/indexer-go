@@ -75,7 +75,7 @@ func TestStatisticsOfAnEndedContext(t *testing.T) {
 			return err
 		},
 		"token balances": func(ctx context.Context, s Source) error {
-			_, err := TokenBalances(ctx, s, common.Address{}, "", nil)
+			_, err := TokenBalances(ctx, s, common.Address{}, "", NativeCoin{}, nil)
 			return err
 		},
 	} {

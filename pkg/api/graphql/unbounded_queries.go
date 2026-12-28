@@ -135,8 +135,7 @@ func (s *Schema) addressIndexFor(ctx context.Context, filter TransactionFilter) 
 	if err != nil {
 		return addr, nil, false
 	}
-	st, ok := all[addressIndexFeature]
-	if !ok || !st.Active || st.Gap != nil {
+	if !all[addressIndexFeature].Complete() {
 		return addr, nil, false // the index misses blocks
 	}
 	return addr, reader, true

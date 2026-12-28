@@ -109,9 +109,9 @@ func TestTokenMetadataWithUnansweredCallsIsNotKept(t *testing.T) {
 }
 
 // TestStableNetNativeCoinTokenMetadata pins the metadata StableNet defines
-// for its NativeCoinAdapter: GetTokenBalances counts the adapter's native
-// Transfer logs as a token balance and describes it with the chain's name,
-// symbol and decimals, without stored or fetched metadata.
+// for its NativeCoinAdapter: GetTokenBalances lists the native balance under
+// the adapter and describes it with the chain's name, symbol and decimals,
+// without stored or fetched metadata.
 func TestStableNetNativeCoinTokenMetadata(t *testing.T) {
 	sc := testchain.BuildStableNet()
 	app := indexAll(t, sc.Chain)
@@ -156,7 +156,7 @@ func requireNativeCoinMetadata(t *testing.T, store port.HistoricalReader, holder
 			got = &balances[i]
 		}
 	}
-	require.NotNil(t, got, "the native coin adapter's Transfer logs give a token balance")
+	require.NotNil(t, got, "the native balance is listed under the adapter")
 	assert.Equal(t, "WKRC", got.Name)
 	assert.Equal(t, "WKRC", got.Symbol)
 	require.NotNil(t, got.Decimals)

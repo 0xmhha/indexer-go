@@ -300,6 +300,12 @@ PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot �
 
 `tokenBalances`는 예외다. 저장소에 없는 token의 metadata는 지금도 snapshot 안에서 노드에 물을 수 있다.
 
+### 토큰 잔액의 native coin
+
+`tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 그 컨트랙트를 토큰으로 정의하면(StableNet) 항목의 잔액은 `addressBalance`와 같은 값이다. 잔액이 0이거나 색인이 잔액을 알 수 없으면 항목이 없다.
+
+`balance.native`가 꺼져 있거나 backfill이 끝나지 않은 색인이 알 수 없는 경우다. 실행 모드에서는 account journal이 다루지 않는 주소가 그렇다. 토큰으로 정의하지 않는 체인(Arc)은 항목이 항상 없다.
+
 ### 요청 상한과 오류 코드
 
 GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), GraphQL 구독 연결 수와 연결당 구독 수(`api.graphql.max_subscription_connections`, `max_subscriptions_per_connection`), 구독 재개 읽기 수와 클라이언트별 구독 연결 수, `connection_init` 대기 시간(`api.subscription_max_catch_up_reads`, `max_subscription_connections_per_client`, `subscription_init_timeout`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.

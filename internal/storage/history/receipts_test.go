@@ -181,7 +181,7 @@ func TestTokenBalancesCountERC20Transfers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := &blockSource{receipts: append(c.before, &model.Receipt{Logs: c.logs})}
 			bothSources(t, s, func(t *testing.T, s Source) {
-				got, err := TokenBalances(t.Context(), s, self, "", nil)
+				got, err := TokenBalances(t.Context(), s, self, "", NativeCoin{}, nil)
 				require.NoError(t, err)
 				if c.want == 0 {
 					require.Empty(t, got)

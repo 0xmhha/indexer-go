@@ -231,12 +231,19 @@ func (a *App) configureNotificationsForChain() {
 	}
 }
 
-// configureKnownTokens gives the store the token metadata the chain
-// profile defines on the node's chain (chains.KnownTokenProfile), which
-// GetTokenBalances uses before stored or fetched metadata. It runs after the
-// profile is selected and the chain id read, before the API serves reads.
+// configureKnownTokens gives the store the chain profile's native coin
+// contract and the token metadata the profile defines on the node's chain
+// (chains.KnownTokenProfile), which GetTokenBalances uses before stored or
+// fetched metadata. It runs after the profile is selected and the chain id
+// read, before the API serves reads.
 func (a *App) configureKnownTokens() error {
-	if a.profile == nil || a.chainID == nil {
+	if a.profile == nil {
+		return nil
+	}
+	if err := injectNativeCoin(a.storage, a.profile); err != nil {
+		return err
+	}
+	if a.chainID == nil {
 		return nil
 	}
 	return injectKnownTokens(a.storage, a.profile, a.chainID)
@@ -262,6 +269,22 @@ func injectKnownTokens(store storage.Storage, profile chains.Profile, chainID *b
 		return fmt.Errorf("chain profile %s defines token metadata the %T store cannot take", profile.ID(), store)
 	}
 	s.SetKnownTokens(known)
+	return nil
+}
+
+// injectNativeCoin gives store profile's native coin contract. A store that
+// cannot take it would add up the contract's Transfer logs as a token
+// balance, so that is an error.
+func injectNativeCoin(store storage.Storage, profile chains.Profile) error {
+	contract, ok := chains.NativeCoinContract(profile)
+	if !ok {
+		return nil
+	}
+	s, ok := store.(storage.KnownTokensConfigurer)
+	if !ok {
+		return fmt.Errorf("chain profile %s has a native coin contract the %T store cannot take", profile.ID(), store)
+	}
+	s.SetNativeCoinContract(contract)
 	return nil
 }
 

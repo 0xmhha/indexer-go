@@ -13,7 +13,7 @@
 | binary 거래, archive receipt의 gas price | `chains.BinaryProfile`, `evm.WithBinaryTxDecoder`, `evm.WithEffectiveGasPrice` | JSON과 같은 거래·receipt 의미를 복원 |
 | 헤더 해시 | `evm.WithHeaderHasher` 또는 자체 profile | 체인의 실제 해시 규칙으로 계산하고 노드 값과 대조 |
 | native balance 변화 | `chains.AccountingProfile`, `evm.WithNativeAccounting` | gas payer·수수료 분배·value·내부 이동·mint/burn·보상 등 지원 범위의 변화량 계산 |
-| native coin의 토큰형 이벤트 | `chains.NativeCoinProfile`, `evm.WithNativeCoinContract` | native emitter를 ERC-20 색인과 토큰 알림에서 제외 |
+| native coin의 토큰형 이벤트 | `chains.NativeCoinProfile`, `evm.WithNativeCoinContract` | native emitter를 ERC-20 색인, 토큰 알림, `tokenBalances`의 로그 합산에서 제외. `evm.WithKnownTokens`에도 정의한 emitter는 `tokenBalances`에 native 잔액으로 나온다 |
 | 모델의 체인 고유 필드 | `model.ExtKey`, `model.RegisterExtCodec` | typed accessor, 저장 codec과 round trip 제공 |
 | 고유 이벤트·통계·설정·API | feature·API registry ([확장 방법](EXTENDING.md)) | 블록 트랜잭션 안에 저장하고 조회·구독을 별도 등록 |
 

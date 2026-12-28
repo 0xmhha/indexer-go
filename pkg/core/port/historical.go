@@ -238,7 +238,10 @@ type HistoricalReader interface {
 	// If fromBlock and toBlock are both 0, returns all-time statistics
 	GetTopMiners(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]MinerStats, error)
 
-	// GetTokenBalances returns token balances for an address by scanning Transfer events
+	// GetTokenBalances returns token balances for an address: the sum of each
+	// token's Transfer events. The logs of the chain's native coin contract
+	// are not added up; a chain that defines that contract as a token lists
+	// it with the native balance.
 	// If tokenType is not empty, filters by token type ("ERC20", "ERC721", "ERC1155")
 	GetTokenBalances(ctx context.Context, addr common.Address, tokenType string) ([]TokenBalance, error)
 
