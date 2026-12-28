@@ -143,3 +143,12 @@ func (b markedBatch) Exec() (pgconn.CommandTag, error) {
 func (b markedBatch) Query() (pgx.Rows, error) { return markRows(b.BatchResults.Query()) }
 func (b markedBatch) QueryRow() pgx.Row        { return markedRow{b.BatchResults.QueryRow()} }
 func (b markedBatch) Close() error             { return failed(b.BatchResults.Close()) }
+
+// Tx is the transaction a batch began, nil when it began none.
+func (b markedBatch) Tx() pgx.Tx {
+	tx := b.BatchResults.Tx()
+	if tx == nil {
+		return nil
+	}
+	return markedTx{tx}
+}
