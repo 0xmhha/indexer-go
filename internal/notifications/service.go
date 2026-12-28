@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/stream"
 
 	"github.com/0xmhha/indexer-go/internal/publicerror"
+	"github.com/0xmhha/indexer-go/internal/recovered"
 )
 
 // Service defines the notification service interface.
@@ -406,6 +408,13 @@ func (s *NotificationService) loadSettings(ctx context.Context) error {
 // storage, where an API process may have changed them.
 var settingsReload = 5 * time.Second
 
+// historyCleanup is how often a running service removes old delivery history.
+var historyCleanup = time.Hour
+
+// consumeRetry is the wait before the change stream is consumed again after an
+// error.
+var consumeRetry = time.Second
+
 // subscribeToEvents subscribes to blockchain events.
 func (s *NotificationService) subscribeToEvents() error {
 	eventTypes := []events.EventType{
@@ -443,8 +452,20 @@ func (s *NotificationService) processEvents() {
 			if !ok {
 				return
 			}
-			s.handleEvent(event)
+			s.guard("notifications of an event", func() { s.handleEvent(event) },
+				zap.String("type", string(event.Type())))
 		}
+	}
+}
+
+// guard runs one round of a background goroutine and logs a panic in it, so
+// that the goroutine goes on with the next one.
+func (s *NotificationService) guard(what string, fn func(), fields ...zap.Field) {
+	if err := recovered.Call(func() error {
+		fn()
+		return nil
+	}); err != nil {
+		s.logger.Error(what+" panicked", append(fields, zap.Error(publicerror.Log(err)), recovered.Stack(err))...)
 	}
 }
 
@@ -468,15 +489,18 @@ var streamTypes = map[events.EventType]bool{
 func (s *NotificationService) consumeStream() {
 	defer s.wg.Done()
 	for {
-		err := s.stream.Consume(s.ctx, s.streamGroup, s.handleBatch)
+		// A panic on a batch is that batch's error, so it is handled again.
+		err := s.stream.Consume(s.ctx, s.streamGroup, func(ctx context.Context, batch []port.OutboxEntry) error {
+			return recovered.Call(func() error { return s.handleBatch(ctx, batch) })
+		})
 		if s.ctx.Err() != nil {
 			return
 		}
-		s.logger.Error("change stream consumption stopped; retrying", zap.Error(err))
+		s.logger.Error("change stream consumption stopped; retrying", zap.Error(publicerror.Log(err)), recovered.Stack(err))
 		select {
 		case <-s.ctx.Done():
 			return
-		case <-time.After(time.Second):
+		case <-time.After(consumeRetry):
 		}
 	}
 }
@@ -965,7 +989,7 @@ func (s *NotificationService) processNotification(notification *Notification) {
 
 	// Deliver notification
 	start := time.Now()
-	result, err := handler.Deliver(s.workCtx, notification, setting)
+	result, err := s.attemptDelivery(handler, notification, setting)
 	metricDeliverySeconds.WithLabelValues(string(notification.Type)).Observe(time.Since(start).Seconds())
 	duration := time.Since(start).Milliseconds()
 
@@ -988,6 +1012,27 @@ func (s *NotificationService) processNotification(notification *Notification) {
 	} else {
 		s.handleDeliverySuccess(notification, result, duration)
 	}
+}
+
+// msgDeliveryPanicked is the error of an attempt that panicked. The setting's
+// owner reads it, so it does not carry the panic value.
+const msgDeliveryPanicked = publicerror.Internal
+
+// attemptDelivery runs the handler. A panic there is a failed attempt, so the
+// notification is retried within the limits and then given up.
+func (s *NotificationService) attemptDelivery(handler Handler, notification *Notification, setting *NotificationSetting) (result *DeliveryResult, err error) {
+	err = recovered.Call(func() (err error) {
+		result, err = handler.Deliver(s.workCtx, notification, setting)
+		return err
+	})
+	var panicked *recovered.PanicError
+	if errors.As(err, &panicked) {
+		s.logger.Error("notification delivery panicked",
+			zap.String("notification_id", notification.ID),
+			zap.Error(publicerror.Log(err)), recovered.Stack(err))
+		return &DeliveryResult{Error: msgDeliveryPanicked}, nil
+	}
+	return result, err
 }
 
 // giveUp marks a notification that cannot be delivered as failed, so it
@@ -1102,12 +1147,17 @@ func (s *NotificationService) retryProcessor() {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
-			s.processRetries()
+			s.guard("notification retry round", s.processRetries)
 		case <-reload.C:
-			if err := s.loadSettings(s.ctx); err != nil && s.ctx.Err() == nil {
-				s.logger.Warn("failed to reload notification settings", zap.Error(err))
-			}
+			s.guard("notification settings reload", s.reloadSettings)
 		}
+	}
+}
+
+// reloadSettings reloads the settings of a running service.
+func (s *NotificationService) reloadSettings() {
+	if err := s.loadSettings(s.ctx); err != nil && s.ctx.Err() == nil {
+		s.logger.Warn("failed to reload notification settings", zap.Error(err))
 	}
 }
 
@@ -1131,7 +1181,7 @@ func (s *NotificationService) processRetries() {
 func (s *NotificationService) cleanupProcessor() {
 	defer s.wg.Done()
 
-	ticker := time.NewTicker(1 * time.Hour)
+	ticker := time.NewTicker(historyCleanup)
 	defer ticker.Stop()
 
 	for {
@@ -1139,14 +1189,19 @@ func (s *NotificationService) cleanupProcessor() {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
-			before := time.Now().Add(-s.config.Storage.HistoryRetention)
-			count, err := s.storage.CleanupOldHistory(s.ctx, before)
-			if err != nil {
-				s.logger.Error("failed to cleanup old history", zap.Error(err))
-			} else if count > 0 {
-				s.logger.Info("cleaned up old notification history", zap.Int64("count", count))
-			}
+			s.guard("notification history cleanup", s.cleanupHistory)
 		}
+	}
+}
+
+// cleanupHistory removes delivery history past its retention.
+func (s *NotificationService) cleanupHistory() {
+	before := time.Now().Add(-s.config.Storage.HistoryRetention)
+	count, err := s.storage.CleanupOldHistory(s.ctx, before)
+	if err != nil {
+		s.logger.Error("failed to cleanup old history", zap.Error(err))
+	} else if count > 0 {
+		s.logger.Info("cleaned up old notification history", zap.Int64("count", count))
 	}
 }
 

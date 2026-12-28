@@ -19,6 +19,7 @@ import (
 
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/stream"
 	"github.com/ethereum/go-ethereum/common"
@@ -311,6 +312,7 @@ func (s *SubscriptionServer) subscriptionEngine() *stream.Engine {
 		Buffer:          bus.SubscriberBufferSize(),
 		MaxCatchUpReads: s.catchUpReads,
 		ReadWait:        s.readWait,
+		Logger:          s.logger,
 	})
 	e.SetOutbox(s.outbox)
 	for name, eventType := range builtinSubscriptions {
@@ -614,6 +616,8 @@ type subscriptionClient struct {
 	// initTimer closes the connection unless connection_init arrives first;
 	// nil without a timeout.
 	initTimer *time.Timer
+	// panicked is set before a connection is closed for a panic.
+	panicked atomic.Bool
 	// initialized is set by the first connection_init (readPump only).
 	initialized bool
 	// batch is set when the connection batches its "next" messages.
@@ -692,7 +696,10 @@ func (c *subscriptionClient) readPump() {
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
+			// After a panic the client's answer to the close frame is no
+			// further failure.
+			if !c.panicked.Load() &&
+				websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				c.logger.Error("websocket read error", zap.Error(err))
 			} else {
 				c.logger.Info("websocket connection closed", zap.Error(err))
@@ -701,8 +708,36 @@ func (c *subscriptionClient) readPump() {
 		}
 
 		c.logger.Debug("received message", zap.String("message", string(message)))
-		c.handleMessage(message)
+		if err := recovered.Call(func() error {
+			c.handleMessage(message)
+			return nil
+		}); err != nil {
+			c.closeOnPanic("handling a message panicked", err)
+			break
+		}
 	}
+}
+
+// panicCloseReason is the reason of the close frame of a connection one of
+// whose goroutines panicked.
+const panicCloseReason = "internal error"
+
+// closeOnPanic logs a panic of one of the connection's goroutines and closes
+// the connection with code 1011. readPump then fails to read and cleans up.
+// No request's recovery covers these goroutines.
+func (c *subscriptionClient) closeOnPanic(message string, err error) {
+	c.panicked.Store(true)
+	c.logger.Error(message, zap.String("conn", c.connID), zap.Error(publicerror.Log(err)), recovered.Stack(err))
+	// Neither a write blocked on a client that stopped reading nor frames a
+	// cork holds may keep the close frame back.
+	_ = c.conn.UnderlyingConn().SetWriteDeadline(time.Now().Add(disconnectWait))
+	if c.cork != nil {
+		_ = c.cork.Uncork()
+	}
+	_ = c.conn.WriteControl(websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.CloseInternalServerErr, panicCloseReason),
+		time.Now().Add(disconnectWait))
+	_ = c.conn.Close()
 }
 
 // writePump writes messages to the WebSocket connection
@@ -722,6 +757,17 @@ func (c *subscriptionClient) writePump() {
 		_ = c.conn.Close()
 	}()
 
+	if err := recovered.Call(func() error {
+		c.writeMessages(ticker)
+		return nil
+	}); err != nil {
+		c.closeOnPanic("writing to a connection panicked", err)
+	}
+}
+
+// writeMessages writes what is due until the connection ends. ticker is nil
+// without keep-alive.
+func (c *subscriptionClient) writeMessages(ticker *time.Ticker) {
 	var ready, failed <-chan struct{}
 	if c.stream != nil {
 		ready, failed = c.stream.Ready(), c.stream.Done()
@@ -1213,24 +1259,18 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 		if request.plan != nil {
 			topicName = graphqlTopic + subType
 		}
-		c.mu.Lock()
-		if _, dup := c.subscriptions[id]; dup {
-			c.mu.Unlock()
+		sel := subscriptionSelector(eventType, filter)
+		sel.Tag = clientSub
+		added, err := c.addSubscription(clientSub, func() error {
+			if resume {
+				return c.stream.SubscribeFrom(c.ctx, id, topicName, sel, from)
+			}
+			return c.stream.Subscribe(id, topicName, sel, replayLast)
+		})
+		if !added {
 			c.sendError(id, fmt.Sprintf("subscriber for %s already exists", id))
 			return
 		}
-		sel := subscriptionSelector(eventType, filter)
-		sel.Tag = clientSub
-		c.subscriptions[id] = clientSub
-		if resume {
-			err = c.stream.SubscribeFrom(c.ctx, id, topicName, sel, from)
-		} else {
-			err = c.stream.Subscribe(id, topicName, sel, replayLast)
-		}
-		if err != nil {
-			delete(c.subscriptions, id)
-		}
-		c.mu.Unlock()
 		if err != nil {
 			if errors.Is(err, stream.ErrNoOutbox) {
 				c.sendErrorCode(id, "resuming from a sequence is not supported: events are not kept (eventbus.outbox)", "RESUME_UNSUPPORTED", nil)
@@ -1296,6 +1336,23 @@ func (c *subscriptionClient) handleSubscribe(id string, payload json.RawMessage)
 	)
 }
 
+// addSubscription records sub and runs subscribe under the connection's lock;
+// added is false when the id is in use. A replay filters and encodes events
+// inside subscribe, so the lock is released by defer: the cleanup of a
+// connection that panicked takes it.
+func (c *subscriptionClient) addSubscription(sub *clientSubscription, subscribe func() error) (added bool, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, dup := c.subscriptions[sub.id]; dup {
+		return false, nil
+	}
+	c.subscriptions[sub.id] = sub
+	if err = subscribe(); err != nil {
+		delete(c.subscriptions, sub.id)
+	}
+	return true, err
+}
+
 // atLimit reports whether the connection runs limit subscriptions and id
 // would be another one.
 func (c *subscriptionClient) atLimit(id string, limit int) bool {
@@ -1319,9 +1376,20 @@ func (c *subscriptionClient) atFormatLimit(id string) bool {
 	return n >= maxFormatSubscriptions
 }
 
-// eventLoop handles events for a subscription
+// eventLoop handles events for a subscription. A panic while handling one
+// closes the connection.
 func (c *subscriptionClient) eventLoop(ctx context.Context, sub *clientSubscription) {
 	defer sub.cancelFunc()
+	if err := recovered.Call(func() error {
+		c.handleEvents(ctx, sub)
+		return nil
+	}); err != nil {
+		c.closeOnPanic("handling an event panicked", err)
+	}
+}
+
+// handleEvents handles a subscription's events until it ends.
+func (c *subscriptionClient) handleEvents(ctx context.Context, sub *clientSubscription) {
 	for {
 		select {
 		case <-ctx.Done():
