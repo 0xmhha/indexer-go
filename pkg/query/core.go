@@ -9,6 +9,9 @@ func CoreCatalog() (*Catalog, error) {
 	integer := func(name string) Column { return Column{Name: name, Kind: KindInteger} }
 	bytea := func(name string) Column { return Column{Name: name, Kind: KindBytes} }
 	optional := func(name string) Column { return Column{Name: name, Kind: KindBytes, Nullable: true} }
+	// The filter columns are empty in rows stored before migration 26 until
+	// they are filled.
+	added := func(name string, kind Kind) Column { return Column{Name: name, Kind: kind, Nullable: true} }
 	encoded := func(name string) Column { return Column{Name: name, Kind: KindBytes, Opaque: true} }
 	numeric := func(name string) Column { return Column{Name: name, Kind: KindNumeric} }
 	transfers := func(name string, amount Column) Table {
@@ -24,11 +27,12 @@ func CoreCatalog() (*Catalog, error) {
 			UniqueKeys: [][]string{{"number"}}},
 		{Name: "transactions", View: "exec_visible_transactions",
 			Columns: []Column{bytea("hash"), bigint("block_number"), integer("tx_index"), bytea("block_hash"),
-				bytea("from_addr"), optional("to_addr"), encoded("data")},
+				bytea("from_addr"), optional("to_addr"), encoded("data"), added("tx_type", KindInteger),
+				added("value", KindNumeric), optional("method_selector")},
 			UniqueKeys: [][]string{{"hash"}}},
 		{Name: "receipts", View: "exec_visible_receipts",
 			Columns: []Column{bytea("tx_hash"), bigint("block_number"), integer("tx_index"), bytea("block_hash"),
-				bigint("status"), optional("contract_address"), encoded("data")},
+				bigint("status"), optional("contract_address"), encoded("data"), added("gas_used", KindNumeric)},
 			UniqueKeys: [][]string{{"tx_hash"}}},
 		{Name: "logs", View: "exec_visible_logs",
 			Columns: []Column{bigint("block_number"), integer("tx_index"), integer("log_index"), bytea("block_hash"),

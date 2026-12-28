@@ -88,13 +88,13 @@ func TestAddressFilterStatements(t *testing.T) {
 			from, to = to, from
 		}
 		b.Transactions = append(b.Transactions, &model.Transaction{Hash: common.Hash{9, byte(i)}, From: from, To: &to,
-			Value: big.NewInt(int64(i)), BlockHash: b.Hash, BlockNumber: 5, Index: uint(i),
+			Value: big.NewInt(int64(i)), Input: []byte{0, 0, 0, 0}, BlockHash: b.Hash, BlockNumber: 5, Index: uint(i),
 			Signature: model.Signature{V: big.NewInt(27), R: big.NewInt(1), S: big.NewInt(1)}})
 	}
 	require.NoError(t, seed.SetBlock(ctx, b))
 	for i, tx := range b.Transactions {
 		require.NoError(t, seed.SetReceipt(ctx, &model.Receipt{TxHash: tx.Hash, TxIndex: uint(i), BlockHash: b.Hash,
-			BlockNumber: 5, Status: 1, Logs: []*model.Log{}}))
+			BlockNumber: 5, Status: 1, GasUsed: 1, CumulativeGasUsed: 4, Logs: []*model.Log{}}))
 		require.NoError(t, seed.AddTransactionToAddressIndex(ctx, addr, tx.Hash))
 	}
 
@@ -111,6 +111,23 @@ func TestAddressFilterStatements(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 	require.NoError(t, s.loadExecutionMode(ctx))
 
+	// The first request that filters on a column asks once whether the
+	// columns are filled.
+	valued := port.DefaultTransactionFilter()
+	valued.MinValue = big.NewInt(1)
+	for _, want := range []int{1, 0} {
+		recorder.take()
+		_, _, err := s.GetTransactionsByAddressFiltered(ctx, addr, valued, port.FirstPage(10))
+		require.NoError(t, err)
+		asked := 0
+		for _, sql := range recorder.take() {
+			if strings.Contains(sql, "FROM meta") {
+				asked++
+			}
+		}
+		assert.Equal(t, want, asked)
+	}
+
 	whole := []string{"list", "transactions", "receipts"}
 	narrowed := []string{"begin", "limit", "narrowed", "rollback", "transactions", "receipts"}
 	success := []string{"begin", "limit", "narrowed+receipts", "rollback", "transactions", "receipts"}
@@ -120,10 +137,13 @@ func TestAddressFilterStatements(t *testing.T) {
 		want []string
 	}{
 		"default":            {func(*port.TransactionFilter) {}, whole},
-		"minimum value":      {func(f *port.TransactionFilter) { f.MinValue = big.NewInt(1) }, whole},
-		"maximum value":      {func(f *port.TransactionFilter) { f.MaxValue = big.NewInt(9) }, whole},
-		"method":             {func(f *port.TransactionFilter) { f.MethodID = "0x00000000" }, []string{"list", "transactions", "receipts"}},
-		"gas":                {func(f *port.TransactionFilter) { f.MaxGasUsed = &gas }, whole},
+		"minimum value":      {func(f *port.TransactionFilter) { f.MinValue = big.NewInt(1) }, narrowed},
+		"maximum value":      {func(f *port.TransactionFilter) { f.MaxValue = big.NewInt(9) }, narrowed},
+		"oversized value":    {func(f *port.TransactionFilter) { f.MaxValue = new(big.Int).Lsh(big.NewInt(1), 256) }, whole},
+		"method":             {func(f *port.TransactionFilter) { f.MethodID = "0x00000000" }, narrowed},
+		"no such method":     {func(f *port.TransactionFilter) { f.MethodID = "0x0000" }, whole},
+		"minimum gas":        {func(f *port.TransactionFilter) { f.MinGasUsed = &gas }, success},
+		"maximum gas":        {func(f *port.TransactionFilter) { f.MaxGasUsed = &gas }, success},
 		"fee delegation":     {func(f *port.TransactionFilter) { f.IsFeeDelegated = &no }, whole},
 		"unbounded to block": {func(f *port.TransactionFilter) { f.ToBlock = 1<<64 - 2 }, whole},
 		"sent":               {func(f *port.TransactionFilter) { f.TxType = port.TxTypeSent }, narrowed},

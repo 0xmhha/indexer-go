@@ -133,6 +133,8 @@ query AddressTransactions($address: String!, $after: String) {
 
 `logs` 조회의 `topics`는 위치를 보지 않는다. 준 topic 가운데 하나라도 로그의 어느 위치에 있으면 일치한다. `logs` 구독은 다르다. `n`번째 항목을 로그의 `n`번째 topic과 비교하고 `null`은 아무 값이나 허용한다.
 
+PostgreSQL은 필터 컬럼이 모두 채워졌고 저장소가 높이를 읽을 수 있을 때, 블록 범위를 준 `transactions`의 `type` 조건에서 그 타입이 있는 블록만 읽는다. 저장소가 답한 구간까지만 이렇게 읽고, 나머지 구간이나 높이를 읽지 못한 경우에는 전처럼 블록을 차례로 읽는다. 응답은 같고 한 가지만 다르다. 저장소가 답한 구간 안에서는 저장된 블록이 디코딩되지 않아도 그 타입의 거래가 없는 블록이면 조회가 실패하지 않는다. 그 타입의 거래가 있는 블록이면 전처럼 실패한다.
+
 넓은 범위 또는 색인이 없는 조건은 scan 상한과 `scannedThrough`로 조회한 범위를 알릴 수 있다. DEX·집계·records·AA·StableNet 전용 조회는 기능 설정과 저장된 자료가 필요하다. 프로젝트 조회는 [확장 방법](EXTENDING.md)으로 추가한다.
 
 StableNet 시스템 컨트랙트 조회에서 `fromBlock`을 생략하면 첫 블록부터, `toBlock`을 생략하면 최신 블록까지 읽는다. `toBlock: "0"`은 블록 0까지다. `proposals`와 `depositMintProposals`는 `status`를 생략하면 모든 상태를, `proposals`는 `contract`를 생략할 때만 모든 컨트랙트를 돌려준다. `""`나 zero 주소를 주면 그 주소의 것만 찾는다. `proposer` 필터는 page를 자르기 전에 적용하고, `hasNextPage`는 다음 일치 항목이 있을 때만 참이다. JSON-RPC `getMintEvents`, `getBurnEvents`의 `toBlock`과 `getProposals`의 `status`도 같다(`getProposals`의 `contract`는 필수다).

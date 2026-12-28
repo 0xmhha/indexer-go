@@ -763,7 +763,7 @@ schema/table 식별자는 값 placeholder로 바인딩할 수 없으므로 schem
 
 목록 필터가 비교하는 값을 `data` 옆의 컬럼에도 저장한다. `transactions`의 `tx_type`, `value`, `method_selector`와 `receipts`의 `gas_used`다. `method_selector`는 입력의 앞 4바이트이고 입력이 그보다 짧으면 NULL이다.
 
-- 새로 쓰는 행은 모두 채운다. 표를 다시 쓰지 않고 인덱스를 만들지 않는다. 조회는 아직 이 컬럼을 읽지 않는다.
+- 새로 쓰는 행은 모두 채운다. 표를 다시 쓰지 않고 인덱스를 만들지 않는다. 모든 행이 채워진 DB에서만 조회가 이 컬럼으로 후보를 좁힌다. 주소 거래 목록의 금액, 메서드, 가스 조건과 GraphQL `transactions`의 블록 범위 `type` 조건이 대상이다. 채우기 전이나 채울 수 없는 DB는 전처럼 Go로 거르며 응답은 같다.
 - 이 migration 전에 저장한 행은 NULL이다. 그런 행이 있는 DB에는 `meta`의 `filter_columns_pending`에 그 행들의 가장 높은 블록 높이가 남는다. 항목이 없으면 모든 행이 채워져 있다.
 - 색인 프로세스가 그 행들을 수집과 함께 채운다. 설정은 없다. 한 단계는 표마다 약 500행이고(그보다 큰 블록은 통째로), 블록 쓰기와 같은 writer에서 실행하며, 단계 사이에 쉰다. 진행은 `filter_columns_filled`에 남아 다시 시작해도 이어진다. 끝나면 두 항목을 지우고 `Filter columns filled` 로그를 한 번 남긴다. 실패한 단계는 로그를 남기고 10초 뒤에 다시 한다.
 - declared 모드, 실행 모드 DB, `node.role: api` 프로세스는 채우지 않는다.

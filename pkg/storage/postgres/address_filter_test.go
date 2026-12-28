@@ -318,6 +318,8 @@ func TestAddressFilterFallsBack(t *testing.T) {
 				run := func(ctx context.Context) error {
 					calls := 0
 					repo := *store.AddressRepo
+					// The value is left to Go, so that the page takes two queries.
+					repo.columns = unfilledState{}
 					repo.relational = reader(func(ctx context.Context, spec query.Spec) ([]port.RelationalRow, string, error) {
 						if calls++; calls == 2 {
 							return nil, "", fail(t, store, ctx, spec)
@@ -383,7 +385,7 @@ func TestAddressFilterFallsBack(t *testing.T) {
 		defer unlock()
 		ctx, cancel := context.WithTimeout(t.Context(), 800*time.Millisecond)
 		defer cancel()
-		_, _, err := plain.relational.QueryRows(ctx, query.Spec{Root: "logs", Select: []query.Ref{ref("logs", "block_number")},
+		_, _, err := plain.AddressRepo.relational.QueryRows(ctx, query.Spec{Root: "logs", Select: []query.Ref{ref("logs", "block_number")},
 			OrderBy: []query.Order{{Column: ref("logs", "block_number")}, {Column: ref("logs", "tx_index")},
 				{Column: ref("logs", "log_index")}}, Limit: 1})
 		require.ErrorIs(t, err, port.ErrQueryTimeout)
@@ -419,8 +421,10 @@ func insertList(t *testing.T, s *Store, b *model.Block, listed []common.Hash) {
 		if tx.To != nil {
 			to = tx.To.Bytes()
 		}
-		_, err = s.pool.Exec(t.Context(), `INSERT INTO transactions (hash, block_number, tx_index, block_hash, from_addr, to_addr, data)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, tx.Hash.Bytes(), int64(b.Number), i, b.Hash.Bytes(), tx.From.Bytes(), to, data)
+		kind, value, selector := transactionFilterColumns(tx)
+		_, err = s.pool.Exec(t.Context(), `INSERT INTO transactions (hash, block_number, tx_index, block_hash, from_addr, to_addr, data, tx_type, value, method_selector)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, tx.Hash.Bytes(), int64(b.Number), i, b.Hash.Bytes(), tx.From.Bytes(), to, data,
+			kind, value, selector)
 		require.NoError(t, err)
 	}
 	for _, h := range listed {

@@ -2,9 +2,13 @@ package postgres
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
@@ -22,7 +26,15 @@ const (
 	tableReceipts    = "receipts"
 	joinAddressTx    = "address_transaction"
 	joinTxReceipt    = "transaction_receipt"
+	// maxValueBits is the longest amount query.Numeric takes.
+	maxValueBits = 256
 )
+
+// filterColumnState says whether every row holds the filter columns
+// (TxReceiptLogRepo).
+type filterColumnState interface {
+	FilterColumnsComplete(ctx context.Context) (bool, error)
+}
 
 // addressNarrowing is the part of a transaction filter that SQL decides for an
 // address's list. It only narrows the candidates that are read:
@@ -38,7 +50,12 @@ type addressNarrowing struct {
 // part is added here and nowhere else. ok is false when they would leave out
 // nothing worth a different read: a default filter, or one whose other parts
 // only Go decides.
-func narrowAddressFilter(addr common.Address, filter *port.TransactionFilter) (n addressNarrowing, ok bool) {
+//
+// Parts that compare the filter columns (migration 26) are translated only
+// when columns says every row holds them, since an empty column would leave a
+// match out. It is asked at most once, and only for a filter with such a
+// part.
+func narrowAddressFilter(addr common.Address, filter *port.TransactionFilter, columns func() bool) (n addressNarrowing, ok bool) {
 	where := func(table, column string, op query.Operator, v query.Value) query.Filter {
 		return query.Filter{Column: query.Ref{Table: table, Column: column}, Op: op, Values: []query.Value{v}}
 	}
@@ -62,14 +79,53 @@ func narrowAddressFilter(addr common.Address, filter *port.TransactionFilter) (n
 	if filter.ToBlock <= math.MaxInt64 {
 		n.filters, ok = append(n.filters, where(tableTxs, "block_number", query.OpAtMost, query.Uint(filter.ToBlock))), true
 	}
+	// The receipt join is an inner one, so it is taken only when a missing
+	// receipt cannot match.
+	receipt := func(column string, op query.Operator, v query.Value) {
+		if !slices.Contains(n.joins, joinTxReceipt) {
+			n.joins = append(n.joins, joinTxReceipt)
+		}
+		n.filters, ok = append(n.filters, where(tableReceipts, column, op, v)), true
+	}
 	if filter.SuccessOnly {
-		// The join is an inner one, so it is taken only when a missing
-		// receipt cannot match.
-		n.joins = append(n.joins, joinTxReceipt)
-		n.filters, ok = append(n.filters, where(tableReceipts, "status", query.OpEqual,
-			query.Int(int64(model.ReceiptStatusSuccessful)))), true
+		receipt("status", query.OpEqual, query.Int(int64(model.ReceiptStatusSuccessful)))
+	}
+
+	filled := sync.OnceValue(columns)
+	column := func(name string, op query.Operator, v query.Value) {
+		if filled() {
+			n.filters, ok = append(n.filters, where(tableTxs, name, op, v)), true
+		}
+	}
+	// A bound of more bits than query.Numeric takes is left to Go.
+	if v := filter.MinValue; v != nil && v.BitLen() <= maxValueBits {
+		column("value", query.OpAtLeast, query.Numeric(v))
+	}
+	if v := filter.MaxValue; v != nil && v.BitLen() <= maxValueBits {
+		column("value", query.OpAtMost, query.Numeric(v))
+	}
+	// A method that is no selector matches no transaction, which Go finds.
+	if selector, valid := methodSelector(filter.MethodID); valid {
+		column("method_selector", query.OpEqual, query.Bytes(selector))
+	}
+	if filter.MinGasUsed != nil && filled() {
+		receipt("gas_used", query.OpAtLeast, query.Uint(*filter.MinGasUsed))
+	}
+	if filter.MaxGasUsed != nil && filled() {
+		receipt("gas_used", query.OpAtMost, query.Uint(*filter.MaxGasUsed))
 	}
 	return n, ok
+}
+
+// methodSelector returns the bytes of a method written as 0x and the eight hex
+// digits of a selector, in any case, the only form
+// port.TransactionFilter.MatchTransaction matches.
+func methodSelector(method string) ([]byte, bool) {
+	if len(method) != 2+2*methodSelectorLength || !strings.EqualFold(method[:2], "0x") {
+		return nil, false
+	}
+	selector, err := hex.DecodeString(method[2:])
+	return selector, err == nil
 }
 
 // spec is the query of up to limit candidates of addr's list after entry
@@ -97,13 +153,18 @@ func (n addressNarrowing) spec(addr common.Address, afterID int64, limit int) qu
 // a connection included, the request continues from the same position with the whole list, so that no
 // answer depends on how fast the query ran.
 func (s *AddressRepo) addressCandidates(addr common.Address, filter *port.TransactionFilter, afterID int64) history.AddressEntries {
-	narrowing, narrow := narrowAddressFilter(addr, filter)
+	var narrowing addressNarrowing
+	var narrow, prepared bool
 	return func(ctx context.Context, n int) ([]history.AddressEntry, bool, error) {
 		var (
 			rows []addressEntry
 			more bool
 			err  error
 		)
+		if !prepared {
+			prepared = true
+			narrowing, narrow = narrowAddressFilter(addr, filter, func() bool { return s.columnsFilled(ctx) })
+		}
 		if narrow && afterID < math.MaxInt64 {
 			rows, more, err = s.narrowedEntries(ctx, narrowing.spec(addr, afterID, n))
 			if err != nil {
@@ -129,6 +190,16 @@ func (s *AddressRepo) addressCandidates(addr common.Address, filter *port.Transa
 		}
 		return entries, more, nil
 	}
+}
+
+// columnsFilled reports whether a query may compare the filter columns. A
+// question that fails answers no, which changes no result.
+func (s *AddressRepo) columnsFilled(ctx context.Context) bool {
+	filled, err := s.columns.FilterColumnsComplete(ctx)
+	if err != nil && ctx.Err() == nil {
+		s.logger.Warn("reading an address list without the column filters", zap.Error(err))
+	}
+	return err == nil && filled
 }
 
 // narrowedEntries reads one page of spec, which selects the id and the
