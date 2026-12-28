@@ -374,18 +374,24 @@ func dumpPortsFrom(t *testing.T, s storage.Storage, from uint64) map[string]stri
 // decides, and both together. from and head bound the indexed blocks.
 func addressFilters(from, head uint64) map[string]*port.TransactionFilter {
 	middle := from + (head-from)/2
+	// The gas of a plain transfer, and the method of an ERC-20 transfer.
+	gas, method := uint64(21_000), "0xA9059CBB"
 	all := func(set func(f *port.TransactionFilter)) *port.TransactionFilter {
 		f := port.DefaultTransactionFilter()
 		set(f)
 		return f
 	}
 	return map[string]*port.TransactionFilter{
-		"sent":        all(func(f *port.TransactionFilter) { f.TxType = port.TxTypeSent }),
-		"received":    all(func(f *port.TransactionFilter) { f.TxType = port.TxTypeReceived }),
-		"successful":  all(func(f *port.TransactionFilter) { f.SuccessOnly = true }),
-		"first half":  all(func(f *port.TransactionFilter) { f.ToBlock = middle }),
-		"second half": all(func(f *port.TransactionFilter) { f.FromBlock = middle }),
-		"valued":      all(func(f *port.TransactionFilter) { f.MinValue = big.NewInt(1) }),
+		"sent":                all(func(f *port.TransactionFilter) { f.TxType = port.TxTypeSent }),
+		"received":            all(func(f *port.TransactionFilter) { f.TxType = port.TxTypeReceived }),
+		"successful":          all(func(f *port.TransactionFilter) { f.SuccessOnly = true }),
+		"first half":          all(func(f *port.TransactionFilter) { f.ToBlock = middle }),
+		"second half":         all(func(f *port.TransactionFilter) { f.FromBlock = middle }),
+		"valued":              all(func(f *port.TransactionFilter) { f.MinValue = big.NewInt(1) }),
+		"no value":            all(func(f *port.TransactionFilter) { f.MaxValue = new(big.Int) }),
+		"method":              all(func(f *port.TransactionFilter) { f.MethodID = method }),
+		"at least a transfer": all(func(f *port.TransactionFilter) { f.MinGasUsed = &gas }),
+		"at most a transfer":  all(func(f *port.TransactionFilter) { f.MaxGasUsed = &gas }),
 		"sent successfully with a value": all(func(f *port.TransactionFilter) {
 			f.TxType, f.SuccessOnly, f.MinValue, f.FromBlock = port.TxTypeSent, true, big.NewInt(1), from
 		}),

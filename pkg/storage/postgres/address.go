@@ -430,6 +430,8 @@ type AddressRepo struct {
 	tokens     tokenDescriber
 	execution  executionBalances
 	relational port.RelationalReader
+	// columns says whether filters may read the filter columns.
+	columns filterColumnState
 }
 
 // addressBlockSource is the block reads the statistics and time queries

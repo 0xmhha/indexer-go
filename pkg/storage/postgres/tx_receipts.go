@@ -325,6 +325,8 @@ func itoa(v int) string { return strconv.Itoa(v) }
 type TxReceiptLogRepo struct {
 	*Pool4Coordinator
 	blocks blockReader
+	// relational reads the heights that hold a transaction type.
+	relational port.RelationalReader
 	// filterComplete remembers that every row holds the filter columns
 	// (FilterColumnsComplete).
 	filterComplete atomic.Bool

@@ -363,19 +363,21 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 	// Read the blocks a chunk at a time and keep only the matches, so a long
 	// range does not hold every block of it in memory.
 	var filteredTxs []map[string]interface{}
-	scan := blockScan{from: blockFrom, to: blockTo, first: blockReadChunk}
-	err = scanBlocks(ctx, s.storage, scan, func(h uint64, block *model.Block, err error) (bool, error) {
-		if errors.Is(err, port.ErrNotFound) {
+	plan := s.transactionScans(ctx, filter, blockFrom, blockTo)
+	for _, scan := range plan.scans {
+		err = scanBlocks(ctx, s.storage, scan, func(h uint64, block *model.Block, err error) (bool, error) {
+			if errors.Is(err, port.ErrNotFound) || (err != nil && plan.skips(h)) {
+				return true, nil
+			}
+			if err != nil {
+				return false, fmt.Errorf("failed to get block %d: %w", h, s.resolveFailure("failed to get block", err, zap.Uint64("blockNumber", h)))
+			}
+			filteredTxs = append(filteredTxs, s.filterTransactionsFromBlocks([]*model.Block{block}, filter)...)
 			return true, nil
-		}
+		})
 		if err != nil {
-			return false, fmt.Errorf("failed to get block %d: %w", h, s.resolveFailure("failed to get block", err, zap.Uint64("blockNumber", h)))
+			return nil, err
 		}
-		filteredTxs = append(filteredTxs, s.filterTransactionsFromBlocks([]*model.Block{block}, filter)...)
-		return true, nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	reverseSlice(filteredTxs) // DESC order (newest first)
 
