@@ -35,8 +35,8 @@ lock 문제는 고치기 전에도 있었다. 다시 보내기에서 panic이 �
 아래 구간은 `defer` 없이 lock을 잡는다. 그 안에서 클라이언트 데이터를 해석하거나 encoder와 filter를 실행하지 않아 바꾸지 않았다.
 
 - 구독 연결의 `mu`: `failedMessage`, `endedMessage`, `writeDisconnect`, batch `flush`, `handleComplete`, 직접 전달의 구독 등록.
-- `stream.Conn.mu`: `backfill`, `goLive`, `deliver`, `push`, `fail`, `Subscribe`, `SubscribeFrom`, `Unsubscribe`, `register`.
-- 그 밖에 `outboxSource.mu`(`sharedRead`, `fly`), `sharedEvent.mu`(`render`), `engineMu`, 알림의 `mu`, `exprMu`, `Streams.send`.
+- `stream.Conn.mu`: `backfill`, `goLive`, `deliver`, `push`, `fail`, `failSubscription`, `Subscribe`, `SubscribeFrom`, `Unsubscribe`, `register`.
+- 그 밖에 `outboxSource.mu`(`sharedRead`, `fly`), `sharedEvent.mu`(`render`, `execution`, 자료 읽기), `engineMu`, 알림의 `mu`, `exprMu`, `inflightMu`, `Streams.send`.
 
 ## 빼 둔 고루틴
 

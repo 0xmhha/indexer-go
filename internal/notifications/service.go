@@ -496,7 +496,7 @@ func (s *NotificationService) consumeStream() {
 		if s.ctx.Err() != nil {
 			return
 		}
-		s.logger.Error("change stream consumption stopped; retrying", zap.Error(err), recovered.Stack(err))
+		s.logger.Error("change stream consumption stopped; retrying", zap.Error(publicerror.Log(err)), recovered.Stack(err))
 		select {
 		case <-s.ctx.Done():
 			return

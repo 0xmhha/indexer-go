@@ -138,14 +138,15 @@ func (e *Engine) fly(ctx context.Context, src *outboxSource, after uint64, f *fl
 		return
 	}
 	// The waiters are other goroutines: a panic is the read's error for them.
-	f.err = recovered.Call(func() (err error) {
+	err := recovered.Call(func() (err error) {
 		f.entries, err = src.ReadOutbox(ctx, after, resumeBatch)
 		return err
 	})
+	f.err = err
 	var panicked *recovered.PanicError
-	if errors.As(f.err, &panicked) {
-		e.logPanic("outbox read panicked", f.err)
+	if errors.As(err, &panicked) {
 		f.entries, f.err = nil, errStoredPanic
+		e.logPanic("outbox read panicked", err)
 	}
 }
 
