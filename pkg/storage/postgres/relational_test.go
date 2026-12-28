@@ -214,7 +214,8 @@ func lockTable(t *testing.T, s *Store, table string) (unlock func()) {
 	return unlock
 }
 
-// waitingReads waits until n statements of the store wait for a lock.
+// waitingReads waits until at least n statements of the store wait for a lock.
+// More may: readers that run on their own can pass n between two polls.
 func waitingReads(t *testing.T, s *Store, n int) {
 	t.Helper()
 	conn, err := pgx.Connect(context.Background(), testDSN(t))
@@ -223,13 +224,13 @@ func waitingReads(t *testing.T, s *Store, n int) {
 	// Polled here, not with Eventually: its condition may still use the
 	// connection when it gives up.
 	got := -1
-	for deadline := time.Now().Add(5 * time.Second); got != n && time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); got < n && time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
 		require.NoError(t, conn.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
 			WHERE wait_event_type = 'Lock' AND query LIKE '%FROM %' AND pid IN (
 				SELECT l.pid FROM pg_locks l JOIN pg_class c ON c.oid = l.relation JOIN pg_namespace n ON n.oid = c.relnamespace
 				WHERE n.nspname = $1 AND NOT l.granted)`, s.schema).Scan(&got))
 	}
-	require.Equal(t, n, got, "reads waiting for a lock")
+	require.GreaterOrEqual(t, got, n, "reads waiting for a lock")
 }
 
 // assertQueryTimeout checks that err is a query timeout and nothing that would
