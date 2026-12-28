@@ -175,9 +175,9 @@
 
 ## V2-P4-21 `cl_*` 저장과 JOIN (Phase 3B 이후)
 
-- [ ] 네임스페이스 마이그레이션으로 `cl_beacon_blocks`, `cl_blob_sidecars`, `cl_finality_checkpoints`
+- [ ] 다음 코어 번호의 마이그레이션으로 `cl_beacon_blocks`, `cl_blob_sidecars`, `cl_finality_checkpoints`
 - [ ] 되돌림 추적에 새 테이블을 등록한다(`TestEveryTableIsUndoTracked` 통과)
-- [ ] `cl_beacon_blocks JOIN blocks JOIN cl_blob_sidecars` 질의와 `SchemaCatalog` 엣지
+- [ ] `cl_beacon_blocks JOIN blocks JOIN cl_blob_sidecars` 질의. 카탈로그에 표와 조인을 더한다
 - [ ] `execution_block_hash`와 `parent_beacon_root` JOIN 키를 구분해 테스트한다
 - [ ] 선택 포트가 없는 저장소(Pebble)에서 CL 기능은 명확한 오류로 시작을 거부한다
 - [ ] `TestPostgresMatchesPebble`은 CL 포트를 비교에서 뺀다

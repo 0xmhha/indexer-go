@@ -59,7 +59,7 @@
 | 되돌리기 | `records`와 `record_keys`는 `undo_track`(트리거 기반)이다. 행 단위로 `undo_log`가 쌓인다. | `0011_records.sql` 끝줄 |
 | 높이별 되돌리기 | `undo_by_height_track(t)`가 `undo_height` 열, 부분 인덱스, 가드 트리거를 단다. 가드는 다른 높이의 행을 고치거나 지우는 블록 트랜잭션을 거부한다. | `pkg/storage/postgres/migrations/0012_undo_by_height.sql:21-46` |
 | 백필의 되돌리기 | 백필 블록은 `SetHeight`를 부르지 않고 끝에 `DropUndo`를 부른다. 백필된 데이터는 재편성으로 되돌아가지 않고, 재편성이 그 블록에 닿으면 멈춘다. | `pkg/fetch/writer.go:332-360`, `pkg/fetch/writer.go:198` |
-| 마이그레이션 번호 | 현재 마지막 번호는 `0025`다. | `pkg/storage/postgres/migrations/` |
+| 마이그레이션 번호 | 현재 마지막 번호는 `0026`이다. | `pkg/storage/postgres/migrations/` |
 
 ### 2.3 Tier 3
 
@@ -106,7 +106,7 @@
 
 ### 4.2 범위 밖
 
-- PostgreSQL 정규화, `pkg/query`, `SchemaCatalog` 본체(Phase 3B). Tier 2는 3B가 정할 등록 훅에 연결만 한다.
+- PostgreSQL 정규화, `pkg/query`, `SchemaCatalog` 본체(Phase 3B). Tier 2는 저장소를 열 때 넘기는 `query.Catalog`에 표를 더하기만 한다.
 - 별도 `projection` 역할, `NOTIFY` 발행, `LISTEN` 수신(열린 질문 4, 5). 설계는 §7.4에 둔다. 구현 하위 작업은 보류로 표시했다.
 - `x/stablenet/systemcontracts`를 `capabilities/governance`로 줄이는 일. Phase 2가 capability 경계를 정한 뒤 별도 계획을 쓴다(열린 질문 7).
 - 이상 감지 워커(Phase 7). 이 문서의 프로젝션 실행기를 쓴다.
@@ -234,9 +234,9 @@ type Service interface {
 #### 5.7.4 저장소 포트
 
 - `port.RecordWriter`/`RecordReader`는 v1용으로 그대로 둔다(Pebble이 쓴다).
-- 새 선택 포트 `port.DeclaredTableStore`(PostgreSQL만 구현한다). 열 정의를 받아 테이블을 만들고(`EnsureDeclaredTable`), 타입 있는 행을 쓴다(`SaveDeclaredRow`), 지운다(`ResetDeclaredTable`). 읽기는 범위, 정렬, 키 조회를 지원한다(`ListDeclaredRows`).
+- 새 선택 포트 `port.DeclaredTableStore`(PostgreSQL만 구현한다). 타입 있는 행을 쓰고(`SaveDeclaredRow`) 지운다(`ResetDeclaredTable`). 테이블은 이 포트가 만들지 않는다. 읽기는 범위, 정렬, 키 조회를 지원한다(`ListDeclaredRows`).
 - 선택 포트는 타입 단언으로 얻는다(`CLAUDE.md`의 Ports 규칙). 구현하지 않는 저장소면 §5.7.6의 fail-closed다.
-- 테이블 생성은 DDL이다. `Register`가 아니라 시작 단계(`pkg/startup`)에서 한다. 마이그레이션 번호 방식과의 관계는 §6.1의 Phase 3B 의존으로 다룬다. 형태는 [3B 계획 7장](../v2-p3b/plan.md)이 정했고(`schema_extension_migrations`) 구현은 첫 소유자가 한다(D30). 그 전에는 시작 시 `CREATE TABLE IF NOT EXISTS`를 어드바이저리 락 아래에서 실행한다.
+- 테이블 생성은 DDL이다. `Register`나 시작 단계(`pkg/startup`)가 아니라 저장소를 열 때 한다. 설정에서 DDL을 계산해 확장 마이그레이션으로 `postgres.Options`에 넘긴다. 마이그레이션 번호 방식과의 관계는 §6.1의 Phase 3B 의존으로 다룬다. 형태는 [3B 계획 7장](../v2-p3b/plan.md)이 정했고(`schema_extension_migrations`) 원장과 러너는 첫 소유자인 P5-10이 만든다(D30). 원장 없이 `CREATE TABLE IF NOT EXISTS`로 만드는 방법은 쓰지 않는다. 정의가 바뀐 표를 알아낼 수 없기 때문이다.
 
 #### 5.7.5 입력 방어
 
@@ -253,7 +253,7 @@ type Service interface {
 #### 5.7.7 DI
 
 - `records.attached`(`records.go:188`)와 `Attach/Lookup/Detach`를 없앤다. GraphQL 확장이 계획(`Plan`)을 얻는 길을 `Extension`에 명시 주입으로 바꾼다. `pkg/app/records.go`가 지금 이를 붙인다.
-- `SchemaCatalog` 노출은 Phase 3B가 만드는 카탈로그에 `declared_<name>` 테이블을 등록하는 훅 하나다. 3B 전에는 훅 인터페이스만 정의하고 연결하지 않는다.
+- `SchemaCatalog` 노출은 저장소를 열 때 코어 표에 `declared_<name>` 표를 더한 `query.Catalog`를 만들어 `postgres.Options.Catalog`로 넘기는 것이다. 전역 등록 훅은 만들지 않는다.
 
 ### 5.8 `ProjectionRegistry` (Tier 3)
 
@@ -307,7 +307,7 @@ func (r *Registry) Tasks(names []string, d Deps) ([]Task, error)
 | Phase 1 (끝남) | `orderbook.go`, `records.go`는 그대로다. 프로젝션 task 배선은 `managed_feed_assembler.go`로 옮겨졌다. | P5-8, P5-12, P5-14 |
 | Phase 2 | `capabilities/wbft` 추출, StableNet 골든 고정. `Block.Geth` 제거까지 끝났다(5.3). | 없음 |
 | Phase 3A (끝남) | `GetReceipts` 등 배치 조회. 이 Phase의 하위 작업은 직접 쓰지 않는다. | 없음 |
-| Phase 3B | `schema_migrations`, `SchemaCatalog`, `pkg/query`. | P5-10(DDL 방식), P5-12(카탈로그 훅) |
+| Phase 3B | 확장 원장의 형태, `pkg/query`의 `Catalog`(저장소를 열 때 넘기는 인스턴스). | P5-10(DDL 방식), P5-12(카탈로그) |
 | Phase 4 | 설계서의 흐름도는 P4를 P5의 선행으로 둔다. Go CL 어댑터는 이 문서의 어떤 하위 작업에도 필요하지 않다. 코드로 확인한 이유가 없어서 선행으로 두지 않는다. | 없음 |
 
 설계서 흐름도(`P4 --> P5`)의 근거를 찾지 못했다. 사용자 판단이 필요하면 열린 질문 9다.
@@ -337,7 +337,7 @@ PR 하나는 한 묶음만 다룬다. 리팩토링과 기능을 섞지 않는다
 | P5-9 | `declared` v2 컴파일러: `TableSchema`, 타입 매핑, 식별자 검증(DB 없음) | 기능 | 없음 | 중 |
 | P5-10 | PostgreSQL `declared_<name>` 생성, 타입 있는 쓰기, `undo_by_height`, 포트 계약 | 기능 | P5-9, 3B(DDL 방식) | 대 |
 | P5-11 | v2 진화와 재빌드(`PartEvolver`, `PartRebuilder` 동치) | 기능 | P5-10 | 중 |
-| P5-12 | `records.attached` 제거(DI), 카탈로그 등록 훅 | 리팩토링 | P5-10, Phase 1 | 소 |
+| P5-12 | `records.attached` 제거(DI), 저장소를 열 때 넘기는 카탈로그 | 리팩토링 | P5-10, Phase 1 | 소 |
 | P5-13 | Pebble fail-closed, v2 명시 설정 | 기능 | P5-10 | 소 |
 | P5-14 | `pkg/projection` 레지스트리, 기존 세 워커 이전 | 리팩토링 | Phase 1 | 중 |
 | P5-15 | 깨움 신호(`Waker`), 50ms 폴링 세 곳 대체 | 기능 | P5-14 | 중 |

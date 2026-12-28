@@ -106,7 +106,8 @@
 
 ## P5-10 PostgreSQL `declared_<name>`
 
-- [ ] 선행: Phase 3B의 마이그레이션 방식 결정을 확인했다. 없으면 어드바이저리 락 아래 `CREATE TABLE IF NOT EXISTS`로 한다.
+- [ ] 선행: 확장 원장(`schema_extension_migrations`)이 있다. 없으면 이 작업이 [3B 계획 7장](../v2-p3b/plan.md)의 표대로 만든다.
+- [ ] 원장: 체크섬이 다르면 거절, 모르는 네임스페이스는 쓰기만 거절, 중복 등록 거절, reindex와 부트스트랩이 원장을 데이터로 보지 않음, 되돌리는 SQL 테스트.
 - [ ] RED: 범위 조회와 코어 테이블 JOIN이 불가능하다.
 - [ ] `port.DeclaredTableStore`(선택 포트)와 PostgreSQL 구현. 값은 모두 바인딩.
 - [ ] 테이블 생성 직후 `undo_by_height_track`을 호출한다.
@@ -129,13 +130,14 @@
 - [ ] 재빌드가 첫 블록 뒤에 중단돼도 다시 지우지 않고 재개한다(`recover.go:105-135`와 같은 동작).
 - [ ] 재빌드 중 읽기 쪽이 `TRUNCATE` 락으로 오래 막히지 않는다(오프라인 구간에서만 실행).
 - [ ] 이벤트 인자 변경은 비호환이다.
+- [ ] 재빌드로 DDL이 바뀌면 원장의 체크섬도 달라진다. 표와 원장 행을 한 트랜잭션에서 바꾸는 절차를 정하고 테스트한다.
 - [ ] `records` v1의 진화, 재빌드 테스트가 그대로 통과한다.
 
-## P5-12 DI와 카탈로그 훅
+## P5-12 DI와 카탈로그
 
 - [ ] `records.attached`, `Attach`, `Lookup`, `Detach` 제거. 확장이 계획을 주입받는다.
 - [ ] `pkg/app/records.go`의 부착 코드를 주입으로 바꾼다.
-- [ ] 카탈로그 등록 훅 인터페이스를 정의한다(3B가 구현).
+- [ ] 코어 표에 `declared_<name>`을 더한 `query.Catalog`를 만들어 `postgres.Options.Catalog`로 넘긴다. 전역 등록 훅은 만들지 않는다.
 - [ ] 스냅샷(`testdata/api/*`)이 바뀌지 않는다.
 
 ## P5-13 Pebble fail-closed
