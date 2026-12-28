@@ -676,7 +676,8 @@ func testHistGasStats(t *testing.T, newStore NewStore) {
 		require.NoError(t, err)
 		require.Len(t, top, 2)
 		histAssertGasStats(t, port.AddressGasStats{Address: addrB, TotalGasUsed: 60_000, TransactionCount: 1, AverageGasPerTx: 60_000, TotalFeesPaid: histGwei(120_000)}, top[0])
-		// The miner earns what the two transactions paid, both at 2 gwei.
+		// The fees of the miner's block are what its two transactions paid,
+		// both at 2 gwei.
 		miners, err := s.GetTopMiners(ctx, 10, 1, 1)
 		require.NoError(t, err)
 		require.Len(t, miners, 1)

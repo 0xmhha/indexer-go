@@ -2,8 +2,8 @@
 
 ## 배경
 
-저장소는 갖고 있지 않은 receipt를 목록에서 빼고 돌려준다. 통계는 `receipts[i]`를 `Transactions[i]`의 것으로 읽었다.
-그래서 receipt 하나가 없으면 그 뒤의 거래가 모두 옆 거래의 gas를 받았다. 대상은 `internal/storage/history`다.
+저장소는 갖고 있지 않은 receipt를 목록에서 빼고 돌려준다. gas 통계와 상위 주소 목록은 `receipts[i]`를 `Transactions[i]`의 것으로 읽었다.
+그래서 receipt 하나가 없으면 그 뒤의 거래가 모두 옆 거래의 gas를 받았다. `TopMiners`는 전부터 해시로 짝지었고 가격 규칙만 달랐다. 대상은 `internal/storage/history`다.
 
 ## 바꾼 것
 

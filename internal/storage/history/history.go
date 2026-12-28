@@ -263,8 +263,9 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 
 // TopMiners implements HistoricalReader.GetTopMiners: blocks per miner in
 // the range (all blocks when both bounds are 0; the range stops at the
-// head), their share, the last block, and the fees earned (gas used * price
-// paid), most blocks first.
+// head), their share, the last block, and the fees paid in their blocks (gas
+// used * price paid; how a chain shares them out is not considered), most
+// blocks first.
 func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint64) ([]port.MinerStats, error) {
 	latest, err := s.GetLatestHeight(ctx)
 	if err != nil {

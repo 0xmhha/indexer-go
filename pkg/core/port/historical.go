@@ -118,7 +118,8 @@ type GasStats struct {
 	AverageGasPrice *big.Int
 	// BlockCount is the number of blocks in the range
 	BlockCount uint64
-	// TransactionCount is the number of transactions in the range
+	// TransactionCount is the number of transactions in the range whose
+	// receipts are stored
 	TransactionCount uint64
 }
 

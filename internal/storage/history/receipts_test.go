@@ -126,8 +126,8 @@ func TestStatisticsPairReceiptsByHash(t *testing.T) {
 	}
 }
 
-// TestMinerFeesUsePaidPrice: a miner earns the price each transaction paid,
-// as the address statistics count it.
+// TestMinerFeesUsePaidPrice: the fees of a miner's blocks are counted at the
+// price each transaction paid, as in the address statistics.
 func TestMinerFeesUsePaidPrice(t *testing.T) {
 	for name, c := range map[string]struct {
 		tx        model.Transaction
@@ -165,9 +165,12 @@ func TestTokenBalancesCountERC20Transfers(t *testing.T) {
 	received := transfer(other, self, amount(10))
 	for name, c := range map[string]struct {
 		logs []*model.Log
-		want int64
+		// before is what the block's receipts hold before the logs' receipt.
+		before []*model.Receipt
+		want   int64
 	}{
 		"received":              {logs: []*model.Log{received}, want: 10},
+		"nil receipt":           {logs: []*model.Log{received}, before: []*model.Receipt{nil}, want: 10},
 		"sent":                  {logs: []*model.Log{received, transfer(self, other, amount(4))}, want: 6},
 		"to oneself":            {logs: []*model.Log{received, transfer(self, self, amount(4))}, want: 10},
 		"only to oneself":       {logs: []*model.Log{transfer(self, self, amount(4))}},
@@ -176,7 +179,7 @@ func TestTokenBalancesCountERC20Transfers(t *testing.T) {
 		"longer data":           {logs: []*model.Log{transfer(other, self, append(amount(8), amount(9)...))}, want: 8},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &blockSource{receipts: []*model.Receipt{nil, {Logs: c.logs}}}
+			s := &blockSource{receipts: append(c.before, &model.Receipt{Logs: c.logs})}
 			bothSources(t, s, func(t *testing.T, s Source) {
 				got, err := TokenBalances(t.Context(), s, self, "", nil)
 				require.NoError(t, err)
