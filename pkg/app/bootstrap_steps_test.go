@@ -165,6 +165,21 @@ func TestBootstrapStepsAPIRole(t *testing.T) {
 		require.ErrorContains(t, err, "failed to create Ethereum client")
 		require.Nil(t, a)
 		require.Equal(t, stepsThrough(t, wantAPISteps, "client"), steps)
+
+		// Without a chain profile it could not tell the chain's native coin
+		// contract from a token, nor check that the binary serves the chain.
+		unknown := testchain.NewServer(sc.Chain)
+		t.Cleanup(unknown.Close)
+		unknown.DisableMethod("web3_clientVersion")
+		steps, a, err = newTracedApp(t, roleConfig(t, unknown.URL(), dir, config.RoleAPI, "api-no-profile"), StartOptions{})
+		require.ErrorContains(t, err, "detect chain profile")
+		require.Nil(t, a)
+		require.Equal(t, stepsThrough(t, wantAPISteps, "known_tokens"), steps)
+
+		cfg = roleConfig(t, unknown.URL(), dir, config.RoleAPI, "api-named-profile")
+		named, err := NewApp(cfg, zap.NewNop(), false, "evm")
+		require.NoError(t, err, "a named profile needs no detection; the binaries check the node's chain besides (StartOptions.CheckChain)")
+		named.Shutdown()
 	})
 }
 

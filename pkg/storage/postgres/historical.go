@@ -435,10 +435,13 @@ func (s *AddressRepo) GetTopMiners(ctx context.Context, limit int, fromBlock, to
 	return history.TopMiners(ctx, s.blocks, limit, fromBlock, toBlock)
 }
 
-// GetTokenBalances implements port.HistoricalReader (history.DescribeToken
-// names the tokens).
+// GetTokenBalances implements port.HistoricalReader (history.TokenBalances;
+// history.DescribeToken names the tokens).
 func (s *AddressRepo) GetTokenBalances(ctx context.Context, addr common.Address, tokenType string) ([]port.TokenBalance, error) {
-	return history.TokenBalances(ctx, s.blocks, addr, tokenType, s.tokens.describeToken)
+	native := s.tokens.nativeCoin()
+	native.Journal = s.executionMode.Load()
+	native.FeatureStates, native.Balance = s.features.FeatureStates, s.GetAddressBalance
+	return history.TokenBalances(ctx, s.blocks, addr, tokenType, native, s.tokens.describeToken)
 }
 
 // GetGasStatsByBlockRange implements port.HistoricalReader.

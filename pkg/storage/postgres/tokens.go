@@ -362,7 +362,7 @@ func (s *TokenRepo) SearchTokens(ctx context.Context, query string, limit int) (
 type TokenRepo struct {
 	*Pool4Coordinator
 
-	// mu guards the two sources below, which the application sets after the
+	// mu guards the three sources below, which the application sets after the
 	// store is open. It is never held across a database or node call, so a
 	// slow node cannot stall a setter or, through it, other readers.
 	mu sync.RWMutex
@@ -372,6 +372,9 @@ type TokenRepo struct {
 	// known is the token metadata the chain profile defines
 	// (SetKnownTokens); nil for none. The map is replaced, never changed.
 	known map[common.Address]chains.KnownToken
+	// native is the chain's native coin contract (SetNativeCoinContract);
+	// the zero address for none.
+	native common.Address
 }
 
 // SetTokenMetadataFetcher sets where GetTokenBalances reads the metadata of
@@ -390,6 +393,22 @@ func (s *TokenRepo) SetKnownTokens(known map[common.Address]chains.KnownToken) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.known = known
+}
+
+// SetNativeCoinContract sets the chain's native coin contract, whose Transfer
+// logs GetTokenBalances does not add up (storage.KnownTokensConfigurer).
+func (s *TokenRepo) SetNativeCoinContract(contract common.Address) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.native = contract
+}
+
+// nativeCoin returns what GetTokenBalances needs to know of the native coin,
+// without the store reads.
+func (s *TokenRepo) nativeCoin() history.NativeCoin {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return history.NewNativeCoin(s.native, s.known)
 }
 
 // tokenSources returns the current sources of token metadata.

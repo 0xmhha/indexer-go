@@ -23,6 +23,11 @@ type FeatureState struct {
 	Definition string `json:"definition,omitempty"`
 }
 
+// Complete reports that the feature's data covers every indexed block: it is
+// active with no gap left to fill. The zero value, a feature with no record,
+// is not complete.
+func (st FeatureState) Complete() bool { return st.Active && st.Gap == nil }
+
 // BlockRange is an inclusive range of block heights.
 type BlockRange struct {
 	From uint64 `json:"from"`

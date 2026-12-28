@@ -424,12 +424,13 @@ func (s *AddressRepo) GetNFTsByOwner(ctx context.Context, owner common.Address, 
 // the historical reads.
 type AddressRepo struct {
 	*Pool4Coordinator
-	// blocks, tokens, execution and relational are the other repositories'
-	// methods the address reads call; newStore supplies them.
+	// blocks, tokens, execution, relational and features are the other
+	// repositories' methods the address reads call; newStore supplies them.
 	blocks     addressBlockSource
 	tokens     tokenDescriber
 	execution  executionBalances
 	relational port.RelationalReader
+	features   featureStateReader
 	// columns says whether filters may read the filter columns.
 	columns filterColumnState
 }
@@ -443,9 +444,16 @@ type addressBlockSource interface {
 	blockWhere(ctx context.Context, where string, arg any) (*model.Block, error)
 }
 
-// tokenDescriber fills in a token balance's metadata (TokenRepo).
+// tokenDescriber fills in a token balance's metadata and tells which contract
+// is the chain's native coin (TokenRepo).
 type tokenDescriber interface {
 	describeToken(ctx context.Context, tb *port.TokenBalance)
+	nativeCoin() history.NativeCoin
+}
+
+// featureStateReader reads which blocks the features have processed (KVRepo).
+type featureStateReader interface {
+	FeatureStates(ctx context.Context) (map[string]port.FeatureState, error)
 }
 
 // executionBalances reads balances in execution mode, where the execution

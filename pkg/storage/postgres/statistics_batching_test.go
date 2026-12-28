@@ -279,7 +279,7 @@ func statistics(t *testing.T, s statisticsStore, single bool) map[string]any {
 			stats    *port.AddressStats
 		)
 		if single {
-			balances, err = history.TokenBalances(ctx, base, addr, "", nil)
+			balances, err = history.TokenBalances(ctx, base, addr, "", history.NativeCoin{}, nil)
 		} else {
 			balances, err = s.GetTokenBalances(ctx, addr, "")
 		}

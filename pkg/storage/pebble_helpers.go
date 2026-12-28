@@ -9,13 +9,15 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// KnownTokensConfigurer is implemented by stores that describe the token
-// contracts their chain profile defines with that definition
-// (chains.KnownTokenProfile). The application calls SetKnownTokens once,
-// before the store serves reads; the store keeps the map and does not
-// change it.
+// KnownTokensConfigurer is implemented by stores that are told what their
+// chain profile says about token contracts: the metadata it defines
+// (chains.KnownTokenProfile) and the native coin contract
+// (chains.NativeCoinProfile), whose Transfer logs token balances do not add
+// up. The application calls the setters once, before the store serves reads;
+// the store keeps the map and does not change it.
 type KnownTokensConfigurer interface {
 	SetKnownTokens(known map[common.Address]chains.KnownToken)
+	SetNativeCoinContract(contract common.Address)
 }
 
 var _ KnownTokensConfigurer = (*PebbleStorage)(nil)
@@ -23,6 +25,11 @@ var _ KnownTokensConfigurer = (*PebbleStorage)(nil)
 // SetKnownTokens implements KnownTokensConfigurer.
 func (s *PebbleStorage) SetKnownTokens(known map[common.Address]chains.KnownToken) {
 	s.knownTokens = known
+}
+
+// SetNativeCoinContract implements KnownTokensConfigurer.
+func (s *PebbleStorage) SetNativeCoinContract(contract common.Address) {
+	s.nativeCoin = contract
 }
 
 // ============================================================================

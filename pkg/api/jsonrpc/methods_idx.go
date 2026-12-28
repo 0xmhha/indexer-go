@@ -364,7 +364,7 @@ func (h *Handler) completeAddressIndex(ctx context.Context) (port.AddressTransac
 	if err != nil {
 		return nil, InternalFailure(ctx, h.logger, "failed to read the feature states", err)
 	}
-	if state, ok := all[addressIndexFeature]; !ok || !state.Active || state.Gap != nil {
+	if !all[addressIndexFeature].Complete() {
 		return nil, incomplete
 	}
 	return index, nil

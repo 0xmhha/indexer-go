@@ -385,10 +385,13 @@ var transferTopic = common.HexToHash(port.ERC20TransferTopic)
 
 // TokenBalances implements HistoricalReader.GetTokenBalances: the net amount
 // of the ERC-20 Transfer logs to and from addr per contract over every stored
-// block, positive balances only. describe fills in the token's name,
-// symbol, decimals, type and metadata as the store knows them; the type
-// filter applies after it (ERC20 by default).
-func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType string, describe func(context.Context, *port.TokenBalance)) ([]port.TokenBalance, error) {
+// block, positive balances only. The logs of native's contract are not added
+// up, since they miss gas, fee income, genesis allocations, mints and burns;
+// a chain that defines that contract as a token lists it last with the native
+// balance (NativeCoin). describe fills in the token's name, symbol, decimals,
+// type and metadata as the store knows them; the type filter applies after
+// it (ERC20 by default).
+func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType string, native NativeCoin, describe func(context.Context, *port.TokenBalance)) ([]port.TokenBalance, error) {
 	latest, err := s.GetLatestHeight(ctx)
 	if err != nil {
 		if errors.Is(err, port.ErrNotFound) {
@@ -410,10 +413,14 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		return nil, err
 	}
 
+	if native.Contract != (common.Address{}) {
+		delete(balances, native.Contract)
+	}
+
 	result := make([]port.TokenBalance, 0, len(balances))
-	for contract, balance := range balances {
+	add := func(contract common.Address, balance *big.Int) {
 		if balance.Sign() <= 0 {
-			continue
+			return
 		}
 		tb := port.TokenBalance{
 			ContractAddress: contract,
@@ -425,6 +432,19 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		}
 		if tokenType == "" || tokenType == tb.TokenType {
 			result = append(result, tb)
+		}
+	}
+	for contract, balance := range balances {
+		add(contract, balance)
+	}
+	// The native entry has type ERC20, so another filter needs no read.
+	if native.Token && (tokenType == "" || tokenType == string(port.TokenStandardERC20)) {
+		balance, err := native.balance(ctx, addr)
+		if err != nil {
+			return nil, err
+		}
+		if balance != nil {
+			add(native.Contract, balance)
 		}
 	}
 	return result, nil

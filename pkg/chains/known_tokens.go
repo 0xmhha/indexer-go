@@ -14,6 +14,8 @@ type KnownToken struct {
 // some token contracts themselves. The application asks the selected
 // profile once it knows the node's chain id and gives the answer to its
 // store, so each chain's store sees only its own profile's definitions.
+// Defining the native coin contract (NativeCoinProfile) lists the native
+// balance under it in token balances.
 type KnownTokenProfile interface {
 	// KnownTokens returns the token metadata the profile defines on the
 	// chain chainID, keyed by token contract. The caller owns the map; nil

@@ -64,6 +64,10 @@ type PebbleStorage struct {
 	// knownTokens is the token metadata the chain profile defines
 	// (SetKnownTokens); nil for none.
 	knownTokens map[common.Address]chains.KnownToken
+
+	// nativeCoin is the chain's native coin contract
+	// (SetNativeCoinContract); the zero address for none.
+	nativeCoin common.Address
 }
 
 // NewPebbleStorage creates a new PebbleDB storage

@@ -141,11 +141,14 @@ func TestMultiChainKnownTokensStayWithTheirChain(t *testing.T) {
 // embedded interface hides any SetKnownTokens of the value inside.
 type storeWithoutKnownTokens struct{ storage.Storage }
 
-// storeTakingKnownTokens records what SetKnownTokens gave it.
+// storeTakingKnownTokens records what the setters gave it.
 type storeTakingKnownTokens struct {
 	storage.Storage
-	got map[common.Address]chains.KnownToken
+	got    map[common.Address]chains.KnownToken
+	native common.Address
 }
+
+func (s *storeTakingKnownTokens) SetNativeCoinContract(contract common.Address) { s.native = contract }
 
 func (s *storeTakingKnownTokens) SetKnownTokens(known map[common.Address]chains.KnownToken) {
 	s.got = known
@@ -174,4 +177,19 @@ func TestInjectKnownTokens(t *testing.T) {
 	for _, chainID := range []*big.Int{id, over64} {
 		require.NoError(t, injectKnownTokens(storeWithoutKnownTokens{}, generic, chainID), "chain %s", chainID)
 	}
+}
+
+// TestInjectNativeCoin: the native coin contract reaches a store that takes
+// it; a store that cannot take it stops the startup of a chain that has one.
+func TestInjectNativeCoin(t *testing.T) {
+	stablenet, ok := chains.Lookup("stablenet")
+	require.True(t, ok)
+	generic, ok := chains.Lookup(evm.ID)
+	require.True(t, ok)
+
+	taking := &storeTakingKnownTokens{}
+	require.NoError(t, injectNativeCoin(taking, stablenet))
+	require.Equal(t, testchain.NativeCoinAdapterAddress, taking.native)
+	require.ErrorContains(t, injectNativeCoin(storeWithoutKnownTokens{}, stablenet), "cannot take")
+	require.NoError(t, injectNativeCoin(storeWithoutKnownTokens{}, generic))
 }

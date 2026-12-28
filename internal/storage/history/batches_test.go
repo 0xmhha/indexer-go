@@ -233,7 +233,7 @@ func TestStatisticsEndBetweenGroups(t *testing.T) {
 
 	ctx, cancel = context.WithCancel(t.Context())
 	s = &chainSource{latest: 300, end: cancel, endAt: 2}
-	_, err = TokenBalances(ctx, rangeSource{s}, common.Address{}, "", nil)
+	_, err = TokenBalances(ctx, rangeSource{s}, common.Address{}, "", NativeCoin{}, nil)
 	require.ErrorIs(t, err, context.Canceled)
 	require.Equal(t, 2, s.ranges)
 	require.Zero(t, s.singles)
