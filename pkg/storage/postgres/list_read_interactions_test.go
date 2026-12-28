@@ -44,7 +44,7 @@ func TestFilteredAddressListUnderBusyPool(t *testing.T) {
 					return
 				default:
 				}
-				c, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+				c, cancel := context.WithTimeout(t.Context(), time.Second)
 				_, _, _ = s.QueryRows(c, slow)
 				cancel()
 			}

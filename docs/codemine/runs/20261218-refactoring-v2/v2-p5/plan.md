@@ -106,7 +106,7 @@
 
 ### 4.2 범위 밖
 
-- PostgreSQL 정규화, `pkg/query`, `SchemaCatalog` 본체(Phase 3B). Tier 2는 3B가 정할 등록 훅에 연결만 한다.
+- PostgreSQL 정규화, `pkg/query`, `SchemaCatalog` 본체(Phase 3B). Tier 2는 저장소를 열 때 넘기는 `query.Catalog`에 표를 더하기만 한다.
 - 별도 `projection` 역할, `NOTIFY` 발행, `LISTEN` 수신(열린 질문 4, 5). 설계는 §7.4에 둔다. 구현 하위 작업은 보류로 표시했다.
 - `x/stablenet/systemcontracts`를 `capabilities/governance`로 줄이는 일. Phase 2가 capability 경계를 정한 뒤 별도 계획을 쓴다(열린 질문 7).
 - 이상 감지 워커(Phase 7). 이 문서의 프로젝션 실행기를 쓴다.
