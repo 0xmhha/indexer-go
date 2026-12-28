@@ -676,6 +676,33 @@ func testHistGasStats(t *testing.T, newStore NewStore) {
 		require.NoError(t, err)
 		require.Len(t, top, 2)
 		histAssertGasStats(t, port.AddressGasStats{Address: addrB, TotalGasUsed: 60_000, TransactionCount: 1, AverageGasPerTx: 60_000, TotalFeesPaid: histGwei(120_000)}, top[0])
+		// The miner earns what the two transactions paid, both at 2 gwei.
+		miners, err := s.GetTopMiners(ctx, 10, 1, 1)
+		require.NoError(t, err)
+		require.Len(t, miners, 1)
+		histAssertBig(t, histGwei(162_000), miners[0].TotalRewards)
+	})
+
+	t.Run("MissingReceipt", func(t *testing.T) {
+		s := open[historicalStore](t, newStore)
+		c := newChain(2)
+		c.Receipts = c.Receipts[1:] // A's transfer in block 1 has none
+		c.write(t, s)
+		g, err := s.GetGasStatsByAddress(ctx, addrA, 1, 1)
+		require.NoError(t, err)
+		histAssertGasStats(t, port.AddressGasStats{Address: addrA, TotalFeesPaid: new(big.Int)}, *g)
+		g, err = s.GetGasStatsByAddress(ctx, addrB, 1, 1)
+		require.NoError(t, err)
+		histAssertGasStats(t, port.AddressGasStats{Address: addrB, TotalGasUsed: 60_000, TransactionCount: 1, AverageGasPerTx: 60_000, TotalFeesPaid: histGwei(180_000)}, *g)
+		top, err := s.GetTopAddressesByTxCount(ctx, 10, 1, 1)
+		require.NoError(t, err)
+		assert.Equal(t, []port.AddressActivityStats{
+			{Address: addrB, TransactionCount: 1, TotalGasUsed: 60_000, FirstActivityBlock: 1, LastActivityBlock: 1},
+		}, top)
+		byRange, err := s.GetGasStatsByBlockRange(ctx, 1, 1)
+		require.NoError(t, err)
+		assert.Equal(t, uint64(1), byRange.TransactionCount)
+		histAssertBig(t, histGwei(3), byRange.AverageGasPrice)
 	})
 }
 

@@ -75,6 +75,31 @@ func eachBlock(ctx context.Context, s Source, fromBlock, toBlock uint64, fn func
 	})
 }
 
+// eachPaid calls fn with every transaction of txs that has its receipt, the
+// one carrying its hash, among receipts. A store leaves out a receipt it does
+// not have, so the positions of the two lists need not agree.
+func eachPaid(txs []*model.Transaction, receipts []*model.Receipt, fn func(*model.Transaction, *model.Receipt)) {
+	// Built at the first transaction whose receipt is not at its position.
+	var byHash map[common.Hash]*model.Receipt
+	for i, tx := range txs {
+		if byHash == nil {
+			if i < len(receipts) && receipts[i] != nil && receipts[i].TxHash == tx.Hash {
+				fn(tx, receipts[i])
+				continue
+			}
+			byHash = make(map[common.Hash]*model.Receipt, len(receipts))
+			for _, r := range receipts {
+				if r != nil {
+					byHash[r.TxHash] = r
+				}
+			}
+		}
+		if r, ok := byHash[tx.Hash]; ok {
+			fn(tx, r)
+		}
+	}
+}
+
 // ========== Gas statistics ==========
 
 // GasStatsByBlockRange implements HistoricalReader.GetGasStatsByBlockRange.
@@ -102,14 +127,12 @@ func GasStatsByBlockRange(ctx context.Context, s Source, fromBlock, toBlock uint
 			return
 		}
 		stats.TransactionCount += uint64(len(receipts))
-		for i, tx := range block.Transactions {
-			if i < len(receipts) {
-				if gasPrice := TxGasPrice(tx); gasPrice != nil && gasPrice.Sign() > 0 {
-					totalGasPrice.Add(totalGasPrice, gasPrice)
-					gasPriceCount++
-				}
+		eachPaid(block.Transactions, receipts, func(tx *model.Transaction, _ *model.Receipt) {
+			if gasPrice := TxGasPrice(tx); gasPrice != nil && gasPrice.Sign() > 0 {
+				totalGasPrice.Add(totalGasPrice, gasPrice)
+				gasPriceCount++
 			}
-		}
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -143,11 +166,11 @@ func GasStatsByAddress(ctx context.Context, s Source, addr common.Address, fromB
 	}
 	stats := &port.AddressGasStats{Address: addr, TotalFeesPaid: big.NewInt(0)}
 	err := eachBlock(ctx, s, fromBlock, toBlock, func(_ uint64, block *model.Block, receipts []*model.Receipt) {
-		for i, tx := range block.Transactions {
-			if tx.From == addr && i < len(receipts) {
-				addGas(stats, tx, receipts[i])
+		eachPaid(block.Transactions, receipts, func(tx *model.Transaction, receipt *model.Receipt) {
+			if tx.From == addr {
+				addGas(stats, tx, receipt)
 			}
-		}
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -170,17 +193,14 @@ func TopAddressesByGasUsed(ctx context.Context, s Source, limit int, fromBlock, 
 
 	bySender := make(map[common.Address]*port.AddressGasStats)
 	err := eachBlock(ctx, s, fromBlock, toBlock, func(_ uint64, block *model.Block, receipts []*model.Receipt) {
-		for i, tx := range block.Transactions {
-			if i >= len(receipts) {
-				continue
-			}
+		eachPaid(block.Transactions, receipts, func(tx *model.Transaction, receipt *model.Receipt) {
 			stats, ok := bySender[tx.From]
 			if !ok {
 				stats = &port.AddressGasStats{Address: tx.From, TotalFeesPaid: big.NewInt(0)}
 				bySender[tx.From] = stats
 			}
-			addGas(stats, tx, receipts[i])
-		}
+			addGas(stats, tx, receipt)
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -212,20 +232,17 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 
 	bySender := make(map[common.Address]*port.AddressActivityStats)
 	err := eachBlock(ctx, s, fromBlock, toBlock, func(height uint64, block *model.Block, receipts []*model.Receipt) {
-		for i, tx := range block.Transactions {
-			if i >= len(receipts) {
-				continue
-			}
+		eachPaid(block.Transactions, receipts, func(tx *model.Transaction, receipt *model.Receipt) {
 			stats, ok := bySender[tx.From]
 			if !ok {
 				stats = &port.AddressActivityStats{Address: tx.From, FirstActivityBlock: height}
 				bySender[tx.From] = stats
 			}
 			stats.TransactionCount++
-			stats.TotalGasUsed += receipts[i].GasUsed
+			stats.TotalGasUsed += receipt.GasUsed
 			stats.LastActivityBlock = max(stats.LastActivityBlock, height)
 			stats.FirstActivityBlock = min(stats.FirstActivityBlock, height)
-		}
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -246,8 +263,8 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 
 // TopMiners implements HistoricalReader.GetTopMiners: blocks per miner in
 // the range (all blocks when both bounds are 0; the range stops at the
-// head), their share, the last block, and the fees earned (gas used * gas
-// price), most blocks first.
+// head), their share, the last block, and the fees earned (gas used * price
+// paid), most blocks first.
 func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint64) ([]port.MinerStats, error) {
 	latest, err := s.GetLatestHeight(ctx)
 	if err != nil {
@@ -303,26 +320,19 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 	return result, nil
 }
 
-// addBlockFees adds the fees of a block's transactions (gas used * gas
-// price) to the miner's rewards.
+// addBlockFees adds the fees of a block's transactions (gas used * price
+// paid, ReceiptGasPrice) to the miner's rewards.
 func addBlockFees(ctx context.Context, g *heightGroup, block *model.Block, stats *port.MinerStats) {
-	// The receipts carry the hashes the chain reports, as the model does.
-	prices := make(map[common.Hash]*big.Int, len(block.Transactions))
-	for _, tx := range block.Transactions {
-		if tx.GasPrice != nil {
-			prices[tx.Hash] = tx.GasPrice
-		}
-	}
 	receipts, err := g.receiptsOf(ctx, block.Number)
 	if err != nil {
 		return
 	}
-	for _, receipt := range receipts {
-		if gasPrice, ok := prices[receipt.TxHash]; ok && receipt.GasUsed > 0 {
+	eachPaid(block.Transactions, receipts, func(tx *model.Transaction, receipt *model.Receipt) {
+		if gasPrice := ReceiptGasPrice(receipt, tx); gasPrice != nil && receipt.GasUsed > 0 {
 			fee := new(big.Int).Mul(gasPrice, new(big.Int).SetUint64(receipt.GasUsed))
 			stats.TotalRewards.Add(stats.TotalRewards, fee)
 		}
-	}
+	})
 }
 
 // ========== Network metrics ==========
@@ -373,7 +383,7 @@ func NetworkMetrics(ctx context.Context, fromTime, toTime uint64, blocks func(yi
 var transferTopic = common.HexToHash(port.ERC20TransferTopic)
 
 // TokenBalances implements HistoricalReader.GetTokenBalances: the net amount
-// of the Transfer logs to and from addr per contract over every stored
+// of the ERC-20 Transfer logs to and from addr per contract over every stored
 // block, positive balances only. describe fills in the token's name,
 // symbol, decimals, type and metadata as the store knows them; the type
 // filter applies after it (ERC20 by default).
@@ -419,11 +429,15 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 	return result, nil
 }
 
-// addTransfers applies a receipt's Transfer logs to and from addr to the
-// balances per contract.
+// addTransfers applies a receipt's ERC-20 Transfer logs to and from addr to
+// the balances per contract. An ERC-20 transfer has three topics; ERC-721
+// adds the token id as a fourth.
 func addTransfers(receipt *model.Receipt, addr common.Address, balances map[common.Address]*big.Int) {
+	if receipt == nil {
+		return
+	}
 	for _, log := range receipt.Logs {
-		if len(log.Topics) < 3 || log.Topics[0] != transferTopic || len(log.Data) < 32 {
+		if len(log.Topics) != 3 || log.Topics[0] != transferTopic || len(log.Data) < 32 {
 			continue
 		}
 		from := common.BytesToAddress(log.Topics[1].Bytes())
@@ -437,9 +451,11 @@ func addTransfers(receipt *model.Receipt, addr common.Address, balances map[comm
 			balance = big.NewInt(0)
 			balances[log.Address] = balance
 		}
+		// Both apply to a transfer to oneself, which nets to nothing.
 		if to == addr {
 			balance.Add(balance, value)
-		} else {
+		}
+		if from == addr {
 			balance.Sub(balance, value)
 		}
 	}
