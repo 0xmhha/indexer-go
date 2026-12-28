@@ -2,12 +2,14 @@ package stream
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -135,7 +137,16 @@ func (e *Engine) fly(ctx context.Context, src *outboxSource, after uint64, f *fl
 	if f.err = ctx.Err(); f.err != nil {
 		return
 	}
-	f.entries, f.err = src.ReadOutbox(ctx, after, resumeBatch)
+	// The waiters are other goroutines: a panic is the read's error for them.
+	f.err = recovered.Call(func() (err error) {
+		f.entries, err = src.ReadOutbox(ctx, after, resumeBatch)
+		return err
+	})
+	var panicked *recovered.PanicError
+	if errors.As(f.err, &panicked) {
+		e.logPanic("outbox read panicked", f.err)
+		f.entries, f.err = nil, errStoredPanic
+	}
 }
 
 // leave ends a caller's wait; the last one cancels the read.

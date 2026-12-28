@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"slices"
 
+	"go.uber.org/zap"
+
+	"github.com/0xmhha/indexer-go/internal/recovered"
+	"github.com/0xmhha/indexer-go/internal/urlredact"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
@@ -53,6 +57,15 @@ type TooOldError struct {
 
 func (e *TooOldError) Error() string {
 	return fmt.Sprintf("stream: events from sequence %d are no longer kept (oldest kept: %d)", e.From, e.Oldest)
+}
+
+// errStoredPanic is what a subscription gets when reading, filtering or
+// encoding a stored event panicked. The panic value is only logged.
+var errStoredPanic = errors.New("stream: reading stored events failed")
+
+// logPanic logs a recovered panic with its stack.
+func (e *Engine) logPanic(message string, err error) {
+	e.cfg.Logger.Error(message, zap.Error(urlredact.Error(err)), recovered.Stack(err))
 }
 
 // resumeBatch is how many outbox entries a resuming subscription reads at
@@ -140,11 +153,23 @@ func (e *Engine) checkKept(ctx context.Context, src *outboxSource, from uint64) 
 	return b, nil
 }
 
-// catchUp checks that the events from from are kept, delivers the outbox
-// entries from there, then the live events that waited, and switches s to
-// live delivery.
+// catchUp runs replayStored for s. A panic there, in the store, a filter or
+// an encoder, fails s alone.
 func (c *Conn) catchUp(ctx context.Context, src *outboxSource, s *subscription, t topic, from uint64) {
 	defer s.cancel()
+	if err := recovered.Call(func() error {
+		c.replayStored(ctx, src, s, t, from)
+		return nil
+	}); err != nil {
+		c.engine.logPanic("resuming subscription panicked", err)
+		c.failSubscription(s, errStoredPanic)
+	}
+}
+
+// replayStored checks that the events from from are kept, delivers the outbox
+// entries from there, then the live events that waited, and switches s to
+// live delivery.
+func (c *Conn) replayStored(ctx context.Context, src *outboxSource, s *subscription, t topic, from uint64) {
 	batch, err := c.engine.checkKept(ctx, src, from)
 	if err != nil {
 		if ctx.Err() == nil {

@@ -123,9 +123,11 @@ func (s *NotificationService) fastProcessor() {
 		case <-s.ctx.Done():
 			return
 		case b := <-s.fastPath.queue:
-			if err := s.notifyFast(s.ctx, b.events); err != nil && s.ctx.Err() == nil {
-				s.logger.Error("fast notifications of a block failed", zap.Uint64("block", b.height), zap.Error(err))
-			}
+			s.guard("fast notifications of a block", func() {
+				if err := s.notifyFast(s.ctx, b.events); err != nil && s.ctx.Err() == nil {
+					s.logger.Error("fast notifications of a block failed", zap.Uint64("block", b.height), zap.Error(err))
+				}
+			}, zap.Uint64("block", b.height))
 		}
 	}
 }

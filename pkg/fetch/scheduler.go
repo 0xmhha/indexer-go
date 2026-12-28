@@ -203,27 +203,17 @@ func (f *Fetcher) fetchJob(ctx context.Context, height uint64) *jobResult {
 			zap.Uint64("height", height),
 			zap.Int("attempt", attempt),
 			zap.Error(urlredact.Error(err)),
-			panicStack(err),
+			recovered.Stack(err),
 		)
 		f.metrics.RecordRequest(time.Since(start), true, false)
 	}
 	return &jobResult{height: height, err: fmt.Errorf("failed after %d attempts: %w", f.config.MaxRetries+1, lastErr)}
 }
 
-// panicStack is the log field with the stack of a recovered panic, and no
-// field for any other error.
-func panicStack(err error) zap.Field {
-	var panicked *recovered.PanicError
-	if errors.As(err, &panicked) {
-		return zap.ByteString("stack", panicked.Stack)
-	}
-	return zap.Skip()
-}
-
 // logPanic logs err with its stack if it is a recovered panic. It is for the
 // paths that return the error without logging it.
 func (f *Fetcher) logPanic(height uint64, err error) {
-	if stack := panicStack(err); stack.Type != zapcore.SkipType {
+	if stack := recovered.Stack(err); stack.Type != zapcore.SkipType {
 		f.logger.Error("Block pipeline panicked", zap.Uint64("height", height), zap.Error(err), stack)
 	}
 }

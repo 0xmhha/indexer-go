@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
 
@@ -47,6 +49,9 @@ type EngineConfig struct {
 	// turn included, before it fails with *RetryLaterError (0:
 	// DefaultReadWait).
 	ReadWait time.Duration
+	// Logger logs what the engine's own goroutines cannot return to a
+	// caller (nil: nothing is logged).
+	Logger *zap.Logger
 }
 
 // Encoder encodes an event for a topic; false skips the event.
@@ -198,6 +203,9 @@ func NewEngine(cfg EngineConfig) *Engine {
 	}
 	if cfg.ReadWait <= 0 {
 		cfg.ReadWait = DefaultReadWait
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = zap.NewNop()
 	}
 	e := &Engine{cfg: cfg, readWait: cfg.ReadWait, topics: make(map[string]topic), history: make([]events.Event, cfg.History)}
 	empty := make(map[events.EventType]*typeIndex)

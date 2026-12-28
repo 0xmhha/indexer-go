@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/compiler"
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/internal/verifier"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -35,6 +36,8 @@ const (
 	msgCancelled = "Verification cancelled: service shutting down"
 	// msgShuttingDown is the error returned after Close.
 	msgShuttingDown = "service shutting down"
+	// msgPanicked is the job message of a verification that panicked.
+	msgPanicked = "Verification failed: internal error"
 
 	// jobStatusPending, jobStatusPass and jobStatusFail are the job states.
 	jobStatusPending = "Pending"
@@ -268,7 +271,16 @@ func (h *Handler) handleVerifySourceCode(w http.ResponseWriter, r *http.Request)
 			h.updateJobStatus(job, jobStatusFail, msgCancelled)
 			return
 		}
-		h.processVerification(job, address, sourceCode, contractName, compilerVersion, evmVersion, optimizationUsed, optimizationRuns, constructorArgs, licenseType)
+		// No request's recovery covers this goroutine: a panic fails the job.
+		if err := recovered.Call(func() error {
+			h.processVerification(job, address, sourceCode, contractName, compilerVersion, evmVersion, optimizationUsed, optimizationRuns, constructorArgs, licenseType)
+			return nil
+		}); err != nil {
+			h.logger.Error("verification panicked",
+				zap.String("address", address.Hex()),
+				zap.Error(verification.LogError(err)), recovered.Stack(err))
+			h.updateJobStatus(job, jobStatusFail, msgPanicked)
+		}
 	}()
 
 	// Return GUID immediately (Etherscan behavior)
