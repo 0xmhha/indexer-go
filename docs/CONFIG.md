@@ -779,6 +779,8 @@ DSN은 libpq와 같은 규칙으로 읽는다. v0.3.2까지의 빌드와 다른 
 
 - `sslmode=verify-ca`인데 루트 인증서(`sslrootcert`, `PGSSLROOTCERT`, `~/.postgresql/root.crt`)가 없으면 호스트 이름도 확인한다. 이름이 서버 인증서와 다르면 연결이 실패한다. 루트 인증서가 있으면 전과 같다.
 - `sslcert`, `sslkey` 파일은 연결할 때마다 다시 읽는다. 시작한 뒤에도 읽을 수 있어야 한다.
+- `~/.postgresql/`의 인증서, `~/.pgpass`, `~/.pg_service.conf`는 `$HOME`에서 찾는다. 전에는 계정에 등록된 홈에서 찾았다. `sslmode=require`는 루트 인증서를 찾았을 때만 서버 인증서를 검증하고, 찾지 못하면 오류 없이 검증하지 않는다. 검증이 필요하면 `sslrootcert`에 경로를 직접 쓴다.
+- 호스트를 빈 값으로 쓰면(`?host=`, `host=''`) 기본 호스트를 쓴다. `/var/run/postgresql`, `/private/tmp`, `/tmp` 가운데 먼저 있는 디렉터리의 소켓이고, 모두 없으면 `localhost`다. 전에는 이 컴퓨터의 TCP 포트에 연결했다. `PGHOST`는 보지 않는다.
 
 SQL 값은 `$1`, `$2` 등의 placeholder와 별도 인자로 전달한다. 검색어·record table/key 이름·cursor 값·LIMIT/OFFSET도 SQL 문자열에 붙이지 않는다. pgx의 기본 prepared statement cache를 사용하며 명시적 `Prepare`를 쿼리마다 반복할 필요는 없다. DSN의 `default_query_exec_mode=simple_protocol`은 서버 파라미터 바인딩을 사용하는 `exec`로 전환한다. transaction pooler에서 statement cache를 사용할 수 없으면 `default_query_exec_mode=exec`를 지정할 수 있다.
 
