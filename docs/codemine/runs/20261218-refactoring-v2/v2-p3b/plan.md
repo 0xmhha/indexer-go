@@ -120,7 +120,7 @@
 - 이 표는 reindex, bootstrap, undo 검사의 제외 목록에 들어가야 한다.
 - 체인 패키지가 블록 트랜잭션 안에서 자기 표에 쓰려면 SQL 포트가 필요하다. 지금은 없다.
 
-3B에서는 이 형태를 정하는 데서 멈춘다. 구현은 첫 소유자인 P5-10 또는 P4-21이 한다. 쓰는 곳 없이 만든 러너는 검증할 수 없다.
+3B에서는 이 형태를 정하는 데서 멈춘다. 구현은 첫 소유자인 P5-10이 한다. 자기 표를 소유하는 체인 패키지가 먼저 생기면 그 작업이 한다. `cl_*`(P4-21)는 코어 번호를 쓰므로 소유자가 아니다. 쓰는 곳 없이 만든 러너는 검증할 수 없다.
 
 ### 첫 소유자가 만들 것
 
@@ -129,12 +129,12 @@
 | 누가 쓰나 | 표의 모양이 코어 릴리스와 따로 바뀌는 쪽만 쓴다. 선언형 표(`declared_<name>`)와 체인 패키지가 소유한 표다. 코어가 함께 배포하는 표(P7-4의 이상 탐지 표, 코어 번호로 만드는 `cl_*`)는 코어 번호를 쓴다. | `pkg/storage/postgres/migrations/` |
 | 원장 | 코어 migration이 `schema_extension_migrations`를 만든다. 기본 키는 `(namespace, version)`이다. | 다음 코어 번호 |
 | 네임스페이스 | 등록하는 쪽이 정한 소문자 식별자다. 만드는 표의 이름은 그 네임스페이스로 시작한다. 코어 표나 다른 네임스페이스의 표를 고치는 문장은 넣지 않는다. | `pkg/query`의 식별자 규칙과 같은 패턴 |
-| 등록 | 저장소를 열 때 값으로 받는다. 전역 등록은 쓰지 않는다. 같은 네임스페이스나 같은 번호가 둘이면 여는 단계에서 거절한다. | `postgres.Options`(`Catalog`와 같은 방식) |
-| 적용 | 코어 migration이 끝난 뒤 같은 어드바이저리 락 아래에서 네임스페이스, 번호 순서로 적용한다. 하나가 트랜잭션 하나다. | `migrate.go` |
-| 검사 | 적용한 항목의 체크섬이 다르면 쓰기 프로세스와 읽기 전용 프로세스 모두 거절한다. 모르는 네임스페이스는 쓰기 프로세스만 거절한다. 읽기 전용 프로세스는 경고한다. | `checkVersion` |
-| undo | 새 표마다 `undo_track` 또는 `undo_by_height_track`을 부른다. | `TestEveryTableIsUndoTracked`를 확장을 등록한 저장소로도 실행한다 |
+| 등록 | 저장소를 열 때 값으로 받는다. 선언형 표의 DDL은 설정에서 계산해 저장소를 열기 전에 만든다. 전역 등록은 쓰지 않는다. 같은 네임스페이스나 같은 번호가 둘이면 여는 단계에서 거절한다. | `postgres.Options`(`Catalog`와 같은 방식) |
+| 적용 | 코어 migration이 커밋된 뒤 네임스페이스, 번호 순서로 적용한다. 하나가 트랜잭션 하나다. 지금의 락은 트랜잭션이 끝나면 풀린다. 그래서 트랜잭션마다 `migrateLock`을 다시 잡고, 잡은 뒤에 원장을 다시 읽어 이미 적용됐는지 본다. | `migrate.go`의 `Migrate`(`pg_advisory_xact_lock`) |
+| 검사 | 적용한 항목의 체크섬이 다르면 쓰기 프로세스와 읽기 전용 프로세스 모두 거절한다. 모르는 네임스페이스는 쓰기 프로세스만 거절한다. 읽기 전용 프로세스는 경고한다. | 쓰기는 `Migrate`, 읽기 전용은 `checkVersion`. `Open`이 도는 동안에는 로거가 없다(`SetLogger`가 뒤에 온다). 경고를 남기려면 `Options`로 로거를 받는다 |
+| undo | 새 표마다 `undo_track` 또는 `undo_by_height_track`을 부른다. | `TestEveryTableIsUndoTracked`를 확장을 등록한 저장소로도 실행한다. 원장은 `undo_test.go`의 `untracked`에 더한다 |
 | 지우기와 부트스트랩 | 원장은 데이터가 아니다. reindex가 지우지 않고, 빈 스키마 검사가 세지 않는다. 확장 표의 행은 체인 데이터라 reindex가 지운다. | `assembly.go`의 `schemaTables`, `exec_bootstrap.go`의 `emptyExecutionBootstrap` |
-| 질의 | 확장 표를 조인하려면 코어 표와 확장 표로 카탈로그를 만들어 `Options.Catalog`로 넘긴다. | `query.NewCatalog`, `query.CoreCatalog` |
+| 질의 | 확장 표를 조인하려면 코어 표와 확장 표로 카탈로그를 만들어 `Options.Catalog`로 넘긴다. | `query.NewCatalog`. `query.CoreCatalog`는 완성된 카탈로그를 주고 `Catalog`는 `Tables()`만 공개한다. 코어의 조인을 다시 쓰려면 조인을 읽는 메서드를 더한다 |
 | 되돌리기 | 확장을 끈 바이너리는 쓰기로 열 수 없다. 확장마다 표와 원장 행을 지우는 SQL을 문서에 두고 테스트한다. | migration 26의 되돌리기 SQL과 같은 방식 |
 
 블록 트랜잭션 안에서 확장 표에 쓰는 SQL 포트는 이 표에 넣지 않았다. 선언형 표는 PostgreSQL 어댑터 안의 구현(`port.DeclaredTableStore`)이 쓰므로 필요 없다. 체인 패키지가 자기 표에 직접 써야 할 때 그 작업에서 정한다.

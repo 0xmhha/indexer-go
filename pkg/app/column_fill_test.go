@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"math/big"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,23 +65,39 @@ func (a *columnFillApp) count(t *testing.T, query string) (n int) {
 	return n
 }
 
-// runUntilFilled runs the App, calls during once it runs, and stops it when
-// the chain's head is indexed and the columns are filled.
-func (a *columnFillApp) runUntilFilled(t *testing.T, during func()) {
+// waitFilled waits until the chain's head is indexed and the columns are
+// filled. It polls here, not with Eventually, whose condition may still use
+// the connection when it gives up.
+func (a *columnFillApp) waitFilled(t *testing.T) {
+	t.Helper()
+	head := a.chain.Head()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		latest, err := a.storage.GetLatestHeight(context.Background())
+		require.NoError(t, err)
+		block, err := a.storage.GetBlock(context.Background(), head)
+		if latest == head && err == nil && block.Hash == a.chain.Block(head).Block.Hash() &&
+			a.count(t, "SELECT count(*) FROM meta WHERE name LIKE 'filter_columns_%'") == 0 {
+			return
+		}
+		require.True(t, time.Now().Before(deadline), "height %d of %d, or the columns are not filled", latest, head)
+	}
+}
+
+// start runs the App until the test ends or stop is called.
+func (a *columnFillApp) start(t *testing.T) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	done := make(chan error, 1)
 	go func() { done <- a.Run(ctx) }()
-	during()
-	head := a.chain.Head()
-	assert.Eventually(t, func() bool {
-		latest, err := a.storage.GetLatestHeight(ctx)
-		return err == nil && latest == head && a.count(t, "SELECT count(*) FROM meta WHERE name LIKE 'filter_columns_%'") == 0
-	}, 20*time.Second, 50*time.Millisecond)
-	cancel()
-	require.ErrorIs(t, <-done, context.Canceled)
+	return func() {
+		cancel()
+		require.ErrorIs(t, <-done, context.Canceled)
+	}
+}
 
+func (a *columnFillApp) assertFilled(t *testing.T) {
+	t.Helper()
 	assert.Positive(t, a.count(t, "SELECT count(*) FROM transactions"))
 	assert.Zero(t, a.count(t, "SELECT count(*) FROM transactions WHERE tx_type IS NULL OR value IS NULL"))
 	assert.Zero(t, a.count(t, "SELECT count(*) FROM receipts WHERE gas_used IS NULL"))
@@ -89,24 +107,53 @@ func (a *columnFillApp) runUntilFilled(t *testing.T, during func()) {
 // database holding rows without the filter columns fills them while the live
 // loop indexes on.
 func TestColumnFillRunsBesideIngest(t *testing.T) {
-	newColumnFillApp(t).runUntilFilled(t, func() {})
+	app := newColumnFillApp(t)
+	stop := app.start(t)
+	app.waitFilled(t)
+	stop()
+	app.assertFilled(t)
 }
 
-// TestColumnFillRunsBesideReorg: the chain reorganizes below the rows that
-// are being filled. Every row that is left holds its columns and is undone
-// with its own block.
-func TestColumnFillRunsBesideReorg(t *testing.T) {
-	app := newColumnFillApp(t)
-	app.runUntilFilled(t, func() {
+// TestColumnFillAndReorg: the chain reorganizes below rows that lack the
+// filter columns, or that were just filled. The fill and the rollback are
+// commands of one writer, so these are the two orders. Rows below the fork
+// keep their columns, rows above it are gone, and the fork's rows are
+// complete.
+func TestColumnFillAndReorg(t *testing.T) {
+	const keep = 2
+	fork := func(app *columnFillApp) {
 		head := app.chain.Head()
-		app.chain.Reorg(2)
+		app.chain.Reorg(keep)
+		from, to := testchain.NewAccount(0), testchain.NewAccount(1).Address
 		for range head {
-			app.chain.AddBlockWithExtra([]byte("fork"))
+			app.chain.AddBlockWithExtra([]byte("fork"), testchain.TxSpec{From: from,
+				Tx: &types.LegacyTx{To: &to, Value: big.NewInt(1), Gas: 21000, GasPrice: big.NewInt(2_000_000_000)}})
 		}
-	})
-	stored, err := app.storage.GetBlock(context.Background(), 3)
-	require.NoError(t, err)
-	assert.Equal(t, app.chain.Block(3).Block.Hash(), stored.Hash, "the fork is stored")
-	assert.Zero(t, app.count(t, "SELECT count(*) FROM transactions WHERE undo_height IS DISTINCT FROM block_number"))
-	assert.Zero(t, app.count(t, "SELECT count(*) FROM receipts WHERE undo_height IS DISTINCT FROM block_number"))
+	}
+	for name, run := range map[string]func(t *testing.T, app *columnFillApp){
+		"before the fill": func(t *testing.T, app *columnFillApp) {
+			fork(app)
+			stop := app.start(t)
+			app.waitFilled(t)
+			stop()
+		},
+		"after the fill": func(t *testing.T, app *columnFillApp) {
+			stop := app.start(t)
+			app.waitFilled(t)
+			fork(app)
+			app.waitFilled(t)
+			stop()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := newColumnFillApp(t)
+			run(t, app)
+			app.assertFilled(t)
+			assert.Positive(t, app.count(t, "SELECT count(*) FROM transactions WHERE block_number BETWEEN 1 AND 2"), "rows below the fork")
+			assert.Equal(t, app.chain.TxCount(), app.count(t, "SELECT count(*) FROM transactions"))
+			assert.Equal(t, app.chain.TxCount(), app.count(t, "SELECT count(*) FROM receipts"))
+			assert.Zero(t, app.count(t, "SELECT count(*) FROM transactions WHERE undo_height IS DISTINCT FROM block_number"))
+			assert.Zero(t, app.count(t, "SELECT count(*) FROM receipts WHERE undo_height IS DISTINCT FROM block_number"))
+		})
+	}
 }

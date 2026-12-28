@@ -79,8 +79,8 @@ func TestFilteredAddressListUnderBusyPool(t *testing.T) {
 	}
 	wg.Wait()
 	close(stop)
-	bg.Wait()
 	unlock()
+	bg.Wait()
 	assert.Empty(t, s.gate)
 }
 
@@ -195,55 +195,76 @@ func TestBatchedReadsInExecutionSnapshot(t *testing.T) {
 	}))
 }
 
-// A read-only store (node.role api) answers lists and statistics as the
-// writer does, fills nothing itself and sees the writer finish the fill.
+// A read-only store (node.role api) answers lists and statistics the same at
+// every step of the writer's fill of the filter columns. It fills nothing
+// itself, and sees that the writer is done.
 func TestReadOnlyStoreDuringColumnFill(t *testing.T) {
+	const blocks = 30
 	schema := newTestSchema(t)
-	writer := oldStore(t, schema, 3)
-	seedAddressList(t, 5, 10, writer)
-
-	apiStore, err := Open(t.Context(), Options{DSN: testDSN(t), Schema: schema, MaxConns: 6, ReadOnly: true})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = apiStore.Close() })
-	assert.Equal(t, 3, cap(apiStore.gate), "api role gets max_conns/2 up to 4")
-	lease, err := apiStore.ReserveQueryReader(t.Context())
-	require.NoError(t, err)
-	assert.Nil(t, lease, "api role reserves no connection")
-
-	complete, err := apiStore.FilterColumnsComplete(t.Context())
-	require.NoError(t, err)
-	assert.False(t, complete)
-	step, err := apiStore.FillFilterColumns(t.Context(), 100)
-	require.NoError(t, err)
-	assert.Equal(t, port.ColumnFillStep{}, step)
-
-	filter := &port.TransactionFilter{TxType: port.TxTypeSent, FromBlock: 1, ToBlock: math.MaxUint64, SuccessOnly: true}
-	wantHashes, _ := listPage(t, writer, filter, port.FirstPage(100))
+	writer := openTestStore(t, schema, false)
+	seedAddressList(t, 5, blocks, writer)
+	gas := uint64(21000)
+	filters := []*port.TransactionFilter{
+		{TxType: port.TxTypeSent, FromBlock: 1, ToBlock: math.MaxUint64, SuccessOnly: true},
+		{TxType: port.TxTypeSent, ToBlock: math.MaxUint64, MinValue: big.NewInt(1)},
+		{TxType: port.TxTypeAll, ToBlock: math.MaxUint64, MethodID: "0x01020304"},
+		{TxType: port.TxTypeAll, ToBlock: math.MaxUint64, MaxGasUsed: &gas},
+	}
+	var want [][]common.Hash
+	for _, f := range filters {
+		hashes, _ := listPage(t, writer, f, port.FirstPage(100))
+		require.NotEmpty(t, hashes)
+		want = append(want, hashes)
+	}
 	wantStats, err := writer.GetAddressStats(t.Context(), listAddress)
 	require.NoError(t, err)
-	wantGas, err := writer.GetGasStatsByBlockRange(t.Context(), 1, 10)
+	wantGas, err := writer.GetGasStatsByBlockRange(t.Context(), 1, blocks)
 	require.NoError(t, err)
+	forgetColumns(t, writer, blocks)
+	writer.filterComplete.Store(false) // the store saw them filled above
 
-	var wg sync.WaitGroup
-	for range 6 {
-		wg.Go(func() {
-			got, _ := listPage(t, apiStore, filter, port.FirstPage(100))
-			assert.Equal(t, wantHashes, got)
-			gs, err := apiStore.GetGasStatsByBlockRange(t.Context(), 1, 10)
-			if assert.NoError(t, err) {
-				assert.Equal(t, wantGas, gs)
+	api, err := Open(t.Context(), Options{DSN: testDSN(t), Schema: schema, MaxConns: 6, ReadOnly: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = api.Close() })
+	assert.Equal(t, 3, cap(api.gate), "half of the connections, up to 4")
+	step, err := api.FillFilterColumns(t.Context(), 100)
+	require.NoError(t, err)
+	assert.Equal(t, port.ColumnFillStep{}, step)
+	requireComplete(t, api, false)
+
+	// One round of reads per step runs while the step does, one after it.
+	read := func() {
+		for i, f := range filters {
+			items, _, err := api.GetTransactionsByAddressFiltered(t.Context(), listAddress, f, port.FirstPage(100))
+			if !assert.NoError(t, err) {
+				return
 			}
-			as, err := apiStore.GetAddressStats(t.Context(), listAddress)
-			if assert.NoError(t, err) {
-				assert.Equal(t, wantStats, as)
+			got := []common.Hash{}
+			for _, item := range items {
+				got = append(got, item.Transaction.Hash)
 			}
-		})
+			assert.Equal(t, want[i], got, "filter %d", i)
+		}
+		stats, err := api.GetAddressStats(t.Context(), listAddress)
+		assert.NoError(t, err)
+		assert.Equal(t, wantStats, stats)
+		gasStats, err := api.GetGasStatsByBlockRange(t.Context(), 1, blocks)
+		assert.NoError(t, err)
+		assert.Equal(t, wantGas, gasStats)
 	}
-	wg.Wait()
-
-	last, _ := fillAll(t, writer, 100)
-	require.Equal(t, port.ColumnFillDone, last.State)
-	complete, err = apiStore.FilterColumnsComplete(t.Context())
-	require.NoError(t, err)
-	assert.True(t, complete)
+	steps := 0
+	for state := port.ColumnFillMore; state == port.ColumnFillMore; steps++ {
+		var wg sync.WaitGroup
+		for range 3 {
+			wg.Go(read)
+		}
+		state = fillStep(t, writer, 5).State
+		wg.Wait()
+		read()
+		if state != port.ColumnFillMore {
+			require.Equal(t, port.ColumnFillDone, state)
+		}
+	}
+	assert.Greater(t, steps, 3, "the reads ran between steps")
+	requireComplete(t, api, true)
 }

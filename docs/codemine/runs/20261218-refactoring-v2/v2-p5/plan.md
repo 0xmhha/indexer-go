@@ -234,9 +234,9 @@ type Service interface {
 #### 5.7.4 저장소 포트
 
 - `port.RecordWriter`/`RecordReader`는 v1용으로 그대로 둔다(Pebble이 쓴다).
-- 새 선택 포트 `port.DeclaredTableStore`(PostgreSQL만 구현한다). 열 정의를 받아 테이블을 만들고(`EnsureDeclaredTable`), 타입 있는 행을 쓴다(`SaveDeclaredRow`), 지운다(`ResetDeclaredTable`). 읽기는 범위, 정렬, 키 조회를 지원한다(`ListDeclaredRows`).
+- 새 선택 포트 `port.DeclaredTableStore`(PostgreSQL만 구현한다). 타입 있는 행을 쓰고(`SaveDeclaredRow`) 지운다(`ResetDeclaredTable`). 테이블은 이 포트가 만들지 않는다. 읽기는 범위, 정렬, 키 조회를 지원한다(`ListDeclaredRows`).
 - 선택 포트는 타입 단언으로 얻는다(`CLAUDE.md`의 Ports 규칙). 구현하지 않는 저장소면 §5.7.6의 fail-closed다.
-- 테이블 생성은 DDL이다. `Register`가 아니라 시작 단계(`pkg/startup`)에서 한다. 마이그레이션 번호 방식과의 관계는 §6.1의 Phase 3B 의존으로 다룬다. 형태는 [3B 계획 7장](../v2-p3b/plan.md)이 정했고(`schema_extension_migrations`) 구현은 첫 소유자가 한다(D30). P5-10이 P4-21보다 먼저면 P5-10이 원장과 러너를 만든다. 원장 없이 `CREATE TABLE IF NOT EXISTS`로 만드는 방법은 쓰지 않는다. 정의가 바뀐 표를 알아낼 수 없기 때문이다.
+- 테이블 생성은 DDL이다. `Register`나 시작 단계(`pkg/startup`)가 아니라 저장소를 열 때 한다. 설정에서 DDL을 계산해 확장 마이그레이션으로 `postgres.Options`에 넘긴다. 마이그레이션 번호 방식과의 관계는 §6.1의 Phase 3B 의존으로 다룬다. 형태는 [3B 계획 7장](../v2-p3b/plan.md)이 정했고(`schema_extension_migrations`) 원장과 러너는 첫 소유자인 P5-10이 만든다(D30). 원장 없이 `CREATE TABLE IF NOT EXISTS`로 만드는 방법은 쓰지 않는다. 정의가 바뀐 표를 알아낼 수 없기 때문이다.
 
 #### 5.7.5 입력 방어
 
@@ -307,7 +307,7 @@ func (r *Registry) Tasks(names []string, d Deps) ([]Task, error)
 | Phase 1 (끝남) | `orderbook.go`, `records.go`는 그대로다. 프로젝션 task 배선은 `managed_feed_assembler.go`로 옮겨졌다. | P5-8, P5-12, P5-14 |
 | Phase 2 | `capabilities/wbft` 추출, StableNet 골든 고정. `Block.Geth` 제거까지 끝났다(5.3). | 없음 |
 | Phase 3A (끝남) | `GetReceipts` 등 배치 조회. 이 Phase의 하위 작업은 직접 쓰지 않는다. | 없음 |
-| Phase 3B | 확장 원장의 형태, `pkg/query`의 `Catalog`(저장소를 열 때 넘기는 인스턴스). | P5-10(DDL 방식), P5-12(카탈로그 훅) |
+| Phase 3B | 확장 원장의 형태, `pkg/query`의 `Catalog`(저장소를 열 때 넘기는 인스턴스). | P5-10(DDL 방식), P5-12(카탈로그) |
 | Phase 4 | 설계서의 흐름도는 P4를 P5의 선행으로 둔다. Go CL 어댑터는 이 문서의 어떤 하위 작업에도 필요하지 않다. 코드로 확인한 이유가 없어서 선행으로 두지 않는다. | 없음 |
 
 설계서 흐름도(`P4 --> P5`)의 근거를 찾지 못했다. 사용자 판단이 필요하면 열린 질문 9다.
@@ -337,7 +337,7 @@ PR 하나는 한 묶음만 다룬다. 리팩토링과 기능을 섞지 않는다
 | P5-9 | `declared` v2 컴파일러: `TableSchema`, 타입 매핑, 식별자 검증(DB 없음) | 기능 | 없음 | 중 |
 | P5-10 | PostgreSQL `declared_<name>` 생성, 타입 있는 쓰기, `undo_by_height`, 포트 계약 | 기능 | P5-9, 3B(DDL 방식) | 대 |
 | P5-11 | v2 진화와 재빌드(`PartEvolver`, `PartRebuilder` 동치) | 기능 | P5-10 | 중 |
-| P5-12 | `records.attached` 제거(DI), 카탈로그 등록 훅 | 리팩토링 | P5-10, Phase 1 | 소 |
+| P5-12 | `records.attached` 제거(DI), 저장소를 열 때 넘기는 카탈로그 | 리팩토링 | P5-10, Phase 1 | 소 |
 | P5-13 | Pebble fail-closed, v2 명시 설정 | 기능 | P5-10 | 소 |
 | P5-14 | `pkg/projection` 레지스트리, 기존 세 워커 이전 | 리팩토링 | Phase 1 | 중 |
 | P5-15 | 깨움 신호(`Waker`), 50ms 폴링 세 곳 대체 | 기능 | P5-14 | 중 |

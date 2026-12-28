@@ -35,7 +35,9 @@
 | D1 확장 마이그레이션 | 충족 | 문서만이다. [plan.md](plan.md) 7장의 표와 v2-p4, v2-p5 계획 |
 | E1 blob 요금 | 충족 | `internal/features/balance/balance.go`. `TestUnpricedBlobGas*`, `TestNativeBalancesWithUnpricedBlobGas*`(두 드라이버) |
 | INV-1 pool4 | 충족 | `TestPool4NonStarvationUnderQueryEngine` race 200회(`GOMAXPROCS=1`, 기본값, 조정 담당). `TestRepositoriesDoNotTouchPool`, `TestStoreIsFacadeOnly` |
-| INV-2, 4, 5, 7, 8 | 충족 | `TestOnlyWriter*`, `TestEveryTableIsUndoTracked`, `TestExecutionPublication*`, `TestPortsImportNoImplementation`, `TestOnlyProductsImportChains`, `make check-ast` |
+| INV-2 RPC5 | 충족(코드 읽기) | 3B가 더한 RPC는 E1의 잔액 재동기화뿐이고 기존 클라이언트와 상한을 쓴다. `pkg/query`는 표준 라이브러리만 쓴다(`TestQueryPackageUsesOnlyStandardLibrary`) |
+| INV-8 HOLD | 충족 | 운영 DB, 노드, 성능 측정을 쓰지 않았다. 일회용 DB의 기능 테스트만 했다 |
+| INV-4, 5, 7 | 충족 | `TestOnlyWriter*`, `TestEveryTableIsUndoTracked`, `TestExecutionPublication*`, `TestPortsImportNoImplementation`, `TestOnlyProductsImportChains`, `make check-ast` |
 
 조정 담당이 이 기록의 트리에서 실행한 결과다.
 
@@ -73,7 +75,7 @@
 | 지적 | 처리 |
 | --- | --- |
 | `TestPool4NonStarvationUnderQueryEngine`의 race 200회 기록이 없다 | 조정 담당이 두 설정으로 실행했다. 통과했다. 이 테스트의 대기 확인 오류는 #413이 고쳤다 |
-| 작업끼리 겹치는 경우의 테스트가 없다 | 네 개를 더했다. `TestColumnFillRunsBesideReorg`, `TestFilteredAddressListUnderBusyPool`, `TestBatchedReadsInExecutionSnapshot`, `TestReadOnlyStoreDuringColumnFill` |
+| 작업끼리 겹치는 경우의 테스트가 없다 | 네 개를 더했다. `TestColumnFillAndReorg`(백필 앞과 뒤의 재구성), `TestFilteredAddressListUnderBusyPool`, `TestBatchedReadsInExecutionSnapshot`, `TestReadOnlyStoreDuringColumnFill`(백필 단계마다 읽기). 백필과 롤백은 한 writer의 명령이라 동시에 돌지 않는다 |
 | `CLAUDE.md`가 blob 테스트를 다른 파일 항목에 적었다 | 파일 이름을 바로잡았다 |
 | `GetBlocks`의 끝 높이가 `MaxInt64`를 넘으면 빈 결과가 된다 | 그대로 둔다. 그 근처 높이는 `bigint` 열에 저장할 수 없거나 실제 체인에 없다. 코드만 읽고 내린 판단이다 |
 
