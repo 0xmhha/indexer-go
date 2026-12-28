@@ -178,7 +178,7 @@ func TestBootstrapStepsAPIRole(t *testing.T) {
 
 		cfg = roleConfig(t, unknown.URL(), dir, config.RoleAPI, "api-named-profile")
 		named, err := NewApp(cfg, zap.NewNop(), false, "evm")
-		require.NoError(t, err, "--adapter needs no detection")
+		require.NoError(t, err, "a named profile needs no detection; the binaries check the node's chain besides (StartOptions.CheckChain)")
 		named.Shutdown()
 	})
 }

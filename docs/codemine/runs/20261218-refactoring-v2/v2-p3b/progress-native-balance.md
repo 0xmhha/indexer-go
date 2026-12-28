@@ -18,7 +18,6 @@
 - 규칙은 `internal/storage/history/native_coin.go`에 두고 두 driver가 함께 쓴다.
 - `KnownTokensConfigurer`에 `SetNativeCoinContract`를 더했다. 앱이 known token과 같은 단계에서 넣는다.
 - `port.FeatureState.Complete`를 더해 주소 색인과 같은 판정을 한곳에 두었다.
-
 - `node.role: api` 프로세스는 체인 profile을 정하지 못하면 시작하지 않는다. 전에는 profile 없이 시작했다. 그러면 저장소가 native coin 컨트랙트를 몰라 로그를 다시 더하고, 바이너리와 체인이 맞는지도 확인하지 못한다. 색인 프로세스는 전부터 시작을 거절했다.
 
 ## 클라이언트가 보는 차이
