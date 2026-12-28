@@ -47,7 +47,7 @@
 | `make test-postgres`의 `pkg/app` | 실패한 테스트 0건. 누수 검사가 고루틴 1개를 보고해 `FAIL`로 끝났다 |
 | `go test -short` 전체 패키지, `golangci-lint run`, `make check-ast`, `scripts/check_docs.py` | 통과 |
 
-남은 고루틴은 `pgconn/ctxwatch.(*ContextWatcher).Watch`가 만든 것이다. `Pipeline.getResults`는 응답을 읽다 실패하면 파이프라인을 닫힌 것으로 표시하고 돌아가고, `Close`는 이미 닫힌 파이프라인이면 감시를 멈추지 않는다. 그래서 파이프라인 도중 끊긴 연결마다 하나가 남을 수 있다. 2026-12-24에 Phase 3B의 코드가 없는 트리에서도 같은 보고가 나왔다. v5.8.0의 코드도 같다. 그 뒤 버전은 확인하지 않았다. 버전을 올릴지는 별도 작업에서 정한다. (이후 pgx v5.14.1로 올려 고쳤다. `TestCanceledBatchLeavesNoGoroutine`이 확인한다.)
+남은 고루틴은 `pgconn/ctxwatch.(*ContextWatcher).Watch`가 만든 것이다. `Pipeline.getResults`는 응답을 읽다 실패하면 파이프라인을 닫힌 것으로 표시하고 돌아가고, `Close`는 이미 닫힌 파이프라인이면 감시를 멈추지 않는다. 그래서 파이프라인 도중 끊긴 연결마다 하나가 남을 수 있다. 2026-12-24에 Phase 3B의 코드가 없는 트리에서도 같은 보고가 나왔다. v5.8.0의 코드도 같다. 그 뒤 버전은 확인하지 않았다. 버전을 올릴지는 별도 작업에서 정한다. (2026-12-28에 pgx v5.14.1로 올려 고쳤다. `TestCanceledBatchLeavesNoGoroutine`이 취소된 파이프라인을 확인한다. 올린 뒤 `pkg/app`의 PostgreSQL 테스트 전체는 누수 보고 없이 통과했다.)
 
 공개 API는 v0.3.2와 비교했다. Phase 3B는 `pkg/app/testdata/api`를 바꾸지 않았다. v0.3.2 뒤에 없어지거나 바뀐 필드는 찾지 못했다.
 

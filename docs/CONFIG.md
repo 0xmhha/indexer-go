@@ -756,15 +756,29 @@ indexer version              버전을 출력한다(--version, -v도 같다)
 - DSN에 비밀번호가 들어갈 수 있으므로 로그에는 schema만 남긴다.
 - PostgreSQL 15 이상을 쓴다. 테스트는 16에서 한다. 드라이버(pgx v5.14.1)는 14를 더는 지원하지 않는다.
 
-DSN은 libpq와 같은 규칙으로 읽는다. v0.3.2까지의 빌드와 다른 점은 다음과 같다. 해당하는 DSN은 올리기 전에 고친다.
+DSN은 libpq와 같은 규칙으로 읽는다. v0.3.2까지의 빌드와 다른 점 가운데 운영에서 만날 만한 것은 다음과 같다. 해당하는 DSN은 올리기 전에 고친다. 전체 목록은 [pgx 변경 기록](https://github.com/jackc/pgx/blob/v5.14.1/CHANGELOG.md)의 5.11.0 이후에 있다.
+
+`postgres://` 형식:
 
 | DSN | 지금의 동작 |
 | --- | --- |
 | 비밀번호에 `@`가 그대로 있다 | 첫 `@`에서 사용자 정보가 끝난다. 나머지는 호스트 이름으로 읽혀 연결 오류에 남을 수 있으므로 `%40`으로 쓴다 |
 | 질의 값의 `+` | 공백이 아니라 `+` 그대로다. 공백은 `%20`으로 쓴다 |
+| 같은 질의 이름이 두 번 있다 | 처음 값이 아니라 마지막 값을 쓴다 |
 | `h1,h2:5433`처럼 일부 호스트에만 포트가 있다 | 포트가 없는 호스트는 5432를 쓴다 |
 | 대괄호 없는 IPv6 주소 | 오류다. `[::1]`로 쓴다 |
-| `sslmode=verify-ca`인데 `sslrootcert`가 없다 | 호스트 이름도 확인한다(`verify-full`과 같다). 이름이 인증서와 다르면 연결이 실패한다. 서버의 루트 인증서를 `sslrootcert`로 지정하면 전처럼 이름을 확인하지 않는다 |
+
+`host=... password=...` 형식:
+
+| DSN | 지금의 동작 |
+| --- | --- |
+| 값에 `\`가 있다 | 다음 문자를 그대로 읽고 `\`는 버린다. `\` 자체는 `\\`로 쓴다 |
+| 따옴표 없는 값에 공백이 있다 | 오류다. 값을 `'`로 감싼다 |
+
+두 형식 모두:
+
+- `sslmode=verify-ca`인데 루트 인증서(`sslrootcert`, `PGSSLROOTCERT`, `~/.postgresql/root.crt`)가 없으면 호스트 이름도 확인한다. 이름이 서버 인증서와 다르면 연결이 실패한다. 루트 인증서가 있으면 전과 같다.
+- `sslcert`, `sslkey` 파일은 연결할 때마다 다시 읽는다. 시작한 뒤에도 읽을 수 있어야 한다.
 
 SQL 값은 `$1`, `$2` 등의 placeholder와 별도 인자로 전달한다. 검색어·record table/key 이름·cursor 값·LIMIT/OFFSET도 SQL 문자열에 붙이지 않는다. pgx의 기본 prepared statement cache를 사용하며 명시적 `Prepare`를 쿼리마다 반복할 필요는 없다. DSN의 `default_query_exec_mode=simple_protocol`은 서버 파라미터 바인딩을 사용하는 `exec`로 전환한다. transaction pooler에서 statement cache를 사용할 수 없으면 `default_query_exec_mode=exec`를 지정할 수 있다.
 

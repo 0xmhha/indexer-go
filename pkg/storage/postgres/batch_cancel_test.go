@@ -12,27 +12,30 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
-// TestCanceledBatchLeavesNoGoroutine cancels a batch while its answer is
-// awaited, as a shutdown does to a block's queued writes. pgx before 5.9
-// kept the goroutine that watched the context.
+// TestCanceledBatchLeavesNoGoroutine cancels a block's queued writes while
+// their answer is awaited, as a shutdown does. pgx before 5.9 kept the
+// goroutine that watched the context.
 func TestCanceledBatchLeavesNoGoroutine(t *testing.T) {
 	s := newTestStore(t)
-	// Open the connection first: only the batch may start goroutines.
 	require.NoError(t, s.pool.Ping(t.Context()))
 	before := goleak.IgnoreCurrent()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	b := &pgx.Batch{}
-	b.Queue("SELECT pg_sleep(30)")
-	res := s.pool.SendBatch(ctx, b)
+	_, tx, err := s.BeginBlock(ctx)
+	require.NoError(t, err)
+	bt, ok := tx.(*blockTx)
+	require.True(t, ok)
+	bt.queue("SELECT pg_sleep(30)")
 	time.AfterFunc(50*time.Millisecond, cancel)
-	_, err := res.Exec()
-	require.ErrorIs(t, err, context.Canceled)
-	_ = res.Close()
+	require.ErrorIs(t, bt.flush(ctx), context.Canceled)
+	tx.Rollback()
 
+	// The pool ends the broken connection in the background.
+	require.Eventually(t, func() bool { return s.pool.Stat().TotalConns() == 0 },
+		20*time.Second, 10*time.Millisecond)
 	require.NoError(t, goleak.Find(before))
-	require.NoError(t, s.pool.Ping(t.Context()), "the pool replaces the connection")
+	require.NoError(t, s.pool.Ping(t.Context()), "the pool opens another connection")
 }
 
 // TestBatchTransactionFailuresAreMarked: the transaction a batch began marks
