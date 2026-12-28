@@ -29,7 +29,7 @@ func (s *PebbleStorage) SetKnownTokens(known map[common.Address]chains.KnownToke
 
 // SetNativeCoinContract implements KnownTokensConfigurer.
 func (s *PebbleStorage) SetNativeCoinContract(contract common.Address) {
-	s.nativeCoin = &contract
+	s.nativeCoin = contract
 }
 
 // ============================================================================

@@ -66,8 +66,8 @@ type PebbleStorage struct {
 	knownTokens map[common.Address]chains.KnownToken
 
 	// nativeCoin is the chain's native coin contract
-	// (SetNativeCoinContract); nil for none.
-	nativeCoin *common.Address
+	// (SetNativeCoinContract); the zero address for none.
+	nativeCoin common.Address
 }
 
 // NewPebbleStorage creates a new PebbleDB storage

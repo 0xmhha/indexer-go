@@ -304,7 +304,7 @@ PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot �
 
 `tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 그 컨트랙트를 토큰으로 정의하면(StableNet) 항목의 잔액은 `addressBalance`와 같은 값이다. 잔액이 0이거나 색인이 잔액을 알 수 없으면 항목이 없다.
 
-`balance.native`가 꺼져 있거나 backfill이 끝나지 않은 색인이 알 수 없는 경우다. 실행 모드에서는 account journal이 다루지 않는 주소가 그렇다. 토큰으로 정의하지 않는 체인(Arc)은 항목이 항상 없다.
+색인이 잔액을 알 수 없는 것은 `balance.native`가 꺼져 있거나 backfill이 끝나지 않은 경우다. 실행 모드에서는 account journal이 다루지 않는 주소가 그렇다. native coin 컨트랙트를 토큰으로 정의하지 않는 체인(Arc)에는 이 항목이 없다. 잔액 기록이 없는 주소를 조회하면 `addressBalance`처럼 노드에서 genesis 잔액을 읽을 수 있다.
 
 ### 요청 상한과 오류 코드
 

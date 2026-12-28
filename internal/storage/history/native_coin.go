@@ -16,8 +16,9 @@ import (
 // contract. The zero value is a chain without one.
 type NativeCoin struct {
 	// Contract is the chain's native coin contract
-	// (chains.NativeCoinContract); nil for none.
-	Contract *common.Address
+	// (chains.NativeCoinContract); the zero address, which holds no
+	// contract, for none.
+	Contract common.Address
 	// Token reports that the chain defines Contract as a token, so it gets
 	// an entry.
 	Token bool
@@ -31,11 +32,12 @@ type NativeCoin struct {
 }
 
 // NewNativeCoin returns the NativeCoin of a store that was given contract
-// (nil for none) and the token metadata known of its chain profile.
-func NewNativeCoin(contract *common.Address, known map[common.Address]chains.KnownToken) NativeCoin {
+// (the zero address for none) and the token metadata known of its chain
+// profile.
+func NewNativeCoin(contract common.Address, known map[common.Address]chains.KnownToken) NativeCoin {
 	n := NativeCoin{Contract: contract}
-	if contract != nil {
-		_, n.Token = known[*contract]
+	if contract != (common.Address{}) {
+		_, n.Token = known[contract]
 	}
 	return n
 }

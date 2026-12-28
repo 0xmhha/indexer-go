@@ -19,6 +19,8 @@
 - `KnownTokensConfigurer`에 `SetNativeCoinContract`를 더했다. 앱이 known token과 같은 단계에서 넣는다.
 - `port.FeatureState.Complete`를 더해 주소 색인과 같은 판정을 한곳에 두었다.
 
+- `node.role: api` 프로세스는 체인 profile을 정하지 못하면 시작하지 않는다. 전에는 profile 없이 시작했다. 그러면 저장소가 native coin 컨트랙트를 몰라 로그를 다시 더하고, 바이너리와 체인이 맞는지도 확인하지 못한다. 색인 프로세스는 전부터 시작을 거절했다.
+
 ## 클라이언트가 보는 차이
 
 | 조건 | 전 | 후 |
@@ -29,7 +31,7 @@
 | Arc | 로그 합 | 항목 없음 |
 
 API schema는 바뀌지 않는다. 다시 색인할 필요도 없다.
-잔액이 없는 주소를 물으면 `addressBalance`처럼 genesis 조회가 노드를 한 번 부를 수 있다.
+잔액이 없는 주소를 물으면 `addressBalance`처럼 genesis 조회가 노드를 한 번 호출할 수 있다.
 
 ## 테스트
 

@@ -70,7 +70,7 @@ func TestTokenBalancesNativeCoin(t *testing.T) {
 				defs = nil
 			}
 			reads := 0
-			native := NewNativeCoin(&coin, defs)
+			native := NewNativeCoin(coin, defs)
 			native.Journal = c.journal
 			native.FeatureStates = func(context.Context) (map[string]port.FeatureState, error) { return c.states, c.statesErr }
 			native.Balance = func(_ context.Context, addr common.Address, height uint64) (*big.Int, error) {

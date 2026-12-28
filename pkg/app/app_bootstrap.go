@@ -235,8 +235,13 @@ func (a *App) configureNotificationsForChain() {
 // contract and the token metadata the profile defines on the node's chain
 // (chains.KnownTokenProfile), which GetTokenBalances uses before stored or
 // fetched metadata. It runs after the profile is selected and the chain id
-// read, before the API serves reads.
+// read, before the API serves reads. A process that could not select a
+// profile stops here: without the contract its store would add up native
+// moves as a token balance.
 func (a *App) configureKnownTokens() error {
+	if a.profileErr != nil {
+		return fmt.Errorf("detect chain profile: %w", a.profileErr)
+	}
 	if a.profile == nil {
 		return nil
 	}

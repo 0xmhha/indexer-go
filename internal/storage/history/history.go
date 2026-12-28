@@ -413,8 +413,8 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		return nil, err
 	}
 
-	if native.Contract != nil {
-		delete(balances, *native.Contract)
+	if native.Contract != (common.Address{}) {
+		delete(balances, native.Contract)
 	}
 
 	result := make([]port.TokenBalance, 0, len(balances))
@@ -444,7 +444,7 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 			return nil, err
 		}
 		if balance != nil {
-			add(*native.Contract, balance)
+			add(native.Contract, balance)
 		}
 	}
 	return result, nil

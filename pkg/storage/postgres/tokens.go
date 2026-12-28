@@ -373,8 +373,8 @@ type TokenRepo struct {
 	// (SetKnownTokens); nil for none. The map is replaced, never changed.
 	known map[common.Address]chains.KnownToken
 	// native is the chain's native coin contract (SetNativeCoinContract);
-	// nil for none.
-	native *common.Address
+	// the zero address for none.
+	native common.Address
 }
 
 // SetTokenMetadataFetcher sets where GetTokenBalances reads the metadata of
@@ -400,7 +400,7 @@ func (s *TokenRepo) SetKnownTokens(known map[common.Address]chains.KnownToken) {
 func (s *TokenRepo) SetNativeCoinContract(contract common.Address) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.native = &contract
+	s.native = contract
 }
 
 // nativeCoin returns what GetTokenBalances needs to know of the native coin,
