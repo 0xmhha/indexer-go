@@ -9,21 +9,21 @@
 
 ## T1 공유 규칙
 
-- [ ] `pkg/chains/commitment.go`: `ListRoot`, `CheckTxRoot`, `CheckReceiptRoot`, `CheckGasUsed`, `CheckBloom`, `CheckLogsBloom`, `EncodeReceipt`, `VerifyCommitments`, `CommitmentError`, `UnsupportedTxTypeError`, `CommitmentRules`.
-- [ ] `ErrDecreasingGas`와 `ErrGasUsedTotal`을 나눈다. 둘 다 `ErrCommitmentMismatch`다.
-- [ ] `EncodeReceipt`가 타입 `0x80` 이상, nil 영수증, nil 로그, 256이 아닌 bloom, 0과 1이 아닌 status를 거부한다.
-- [ ] 항목별 불일치 테스트.
-- [ ] `EncodeReceipt`가 타입 0, 1, 2, 3, 4, 0x16에서 원본 인코딩과 같다.
-- [ ] Arc 5블록과 StableNet 33번 블록이 통과한다.
-- [ ] 거래 없는 0번 블록은 `gas_used`를 비교하지 않는다.
-- [ ] `go test ./pkg/chains/...`, coupling 테스트, `make check-ast` 통과.
+- [x] `pkg/chains/commitment.go`: `ListRoot`, `CheckTxRoot`, `CheckReceiptRoot`, `CheckGasUsed`, `CheckBloom`, `CheckLogsBloom`, `EncodeReceipt`, `VerifyCommitments`, `CommitmentError`, `UnsupportedTxTypeError`, `CommitmentRules`.
+- [x] `ErrDecreasingGas`와 `ErrGasUsedTotal`을 나눈다. 둘 다 `ErrCommitmentMismatch`다.
+- [x] `EncodeReceipt`가 타입 `0x80` 이상, nil 영수증, nil 로그, 256이 아닌 bloom, 0과 1이 아닌 status를 거부한다.
+- [x] 항목별 불일치 테스트.
+- [x] `EncodeReceipt`가 타입 0, 1, 2, 3, 4, 0x16에서 원본 인코딩과 같다.
+- [x] Arc 5블록과 StableNet 33번 블록이 통과한다.
+- [x] 거래 없는 0번 블록은 `gas_used`를 비교하지 않는다.
+- [x] `go test ./pkg/chains/...`, coupling 테스트, `make check-ast` 통과.
 
 ## T2 `evmdata` 이전 (동작 보존)
 
-- [ ] 거부 사례 테스트를 먼저 더하고 현행 코드에서 통과를 확인했다.
-- [ ] `ListRoot`, `CheckGasUsed`, `CheckBloom`으로 바꿨다. 결함이 하나인 입력의 오류 문자열이 같다.
-- [ ] 감소와 총합 오류를 `errors.Is`로 골라 기존 두 문자열을 낸다.
-- [ ] `pkg/chainfeed/...`, `pkg/source/facts`, `pkg/execution`, `x/arc` 테스트 통과.
+- [x] 거부 사례 테스트를 먼저 더하고 현행 코드에서 통과를 확인했다.
+- [x] `ListRoot`, `CheckGasUsed`, `CheckBloom`으로 바꿨다. 결함이 하나인 입력의 오류 문자열이 같다.
+- [x] 감소와 총합 오류를 `errors.Is`로 골라 기존 두 문자열을 낸다.
+- [x] `pkg/chainfeed/...`, `pkg/source/facts`, `pkg/execution`, `x/arc` 테스트 통과.
 
 ## T3 RPC 소스
 
