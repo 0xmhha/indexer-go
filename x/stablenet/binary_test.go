@@ -142,7 +142,12 @@ func TestAnzeonEffectiveGasPrice(t *testing.T) {
 	block := &model.Block{BaseFee: big.NewInt(10), Extra: wbftExtra(t, big.NewInt(7))}
 
 	require.Equal(t, big.NewInt(7), stablenet.HeaderGasTip(block.Extra))
-	require.Nil(t, stablenet.HeaderGasTip(wbftExtra(t, nil)), "an empty tip is no tip")
+	zero := stablenet.HeaderGasTip(wbftExtra(t, big.NewInt(0)))
+	require.NotNil(t, zero, "an empty tip is a zero tip")
+	require.Zero(t, zero.Sign())
+	zeroTip := &model.Block{BaseFee: big.NewInt(10), Extra: wbftExtra(t, big.NewInt(0))}
+	require.Equal(t, big.NewInt(10), stablenet.EffectiveGasPrice(zeroTip, tx, plain), "zero header tip")
+	require.Equal(t, big.NewInt(13), stablenet.EffectiveGasPrice(zeroTip, tx, authorized), "own tip over a zero header tip")
 	require.Equal(t, big.NewInt(17), stablenet.EffectiveGasPrice(block, tx, plain), "header tip")
 	require.Equal(t, big.NewInt(13), stablenet.EffectiveGasPrice(block, tx, authorized), "own tip")
 	require.Equal(t, big.NewInt(13), stablenet.EffectiveGasPrice(&model.Block{BaseFee: big.NewInt(10)}, tx, plain), "no WBFT extra")

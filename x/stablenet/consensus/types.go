@@ -63,6 +63,9 @@ type ValidatorSigningStats struct {
 	BlocksProposed uint64  // Number of blocks proposed by this validator
 	TotalBlocks    uint64  // Total number of blocks in the query range (toBlock - fromBlock + 1)
 	ProposalRate   float64 // (BlocksProposed / TotalBlocks) * 100
+	// The highest blocks of the range, 0 when there is none
+	LastProposedBlock  uint64
+	LastCommittedBlock uint64
 }
 
 // ValidatorSigningActivity represents a validator's signing activity for a specific block

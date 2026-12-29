@@ -93,6 +93,9 @@ func (cs *ConsensusStorage) GetConsensusData(ctx context.Context, blockNumber ui
 	// Try to get epoch info for this block (it may not exist if this isn't an epoch boundary)
 	// We need to get the latest epoch to find validator information
 	latestEpoch, err := cs.storage.GetLatestEpochInfo(ctx)
+	if err != nil && !errors.Is(err, port.ErrNotFound) {
+		return nil, fmt.Errorf("failed to get latest epoch info: %w", err)
+	}
 	if err == nil && latestEpoch != nil {
 		// Attach epoch info to wbftExtra for validator extraction
 		wbftExtra.EpochInfo = latestEpoch
@@ -101,30 +104,10 @@ func (cs *ConsensusStorage) GetConsensusData(ctx context.Context, blockNumber ui
 	// Get block signers
 	prepareSigners, commitSigners, err := cs.storage.GetBlockSigners(ctx, blockNumber)
 	if err != nil {
-		cs.logger.Warn("Failed to get block signers",
-			zap.Uint64("block_number", blockNumber),
-			zap.Error(err),
-		)
-		// Continue with empty signers
-		prepareSigners = []common.Address{}
-		commitSigners = []common.Address{}
+		return nil, fmt.Errorf("failed to get block signers: %w", err)
 	}
 
-	// Get validator list from epoch info if available
-	var validators []common.Address
-	if wbftExtra.EpochInfo != nil && len(wbftExtra.EpochInfo.Candidates) > 0 {
-		validators = make([]common.Address, 0, len(wbftExtra.EpochInfo.Validators))
-		for _, validatorIndex := range wbftExtra.EpochInfo.Validators {
-			if int(validatorIndex) < len(wbftExtra.EpochInfo.Candidates) {
-				validators = append(validators, wbftExtra.EpochInfo.Candidates[validatorIndex].Address)
-			}
-		}
-	}
-
-	// Convert to ConsensusData
-	data := cs.convertToConsensusData(wbftExtra, block.Miner, validators, prepareSigners, commitSigners)
-
-	return data, nil
+	return NewConsensusData(wbftExtra, block.Miner, prepareSigners, commitSigners)
 }
 
 // GetValidatorStats retrieves validator statistics over a block range.
@@ -138,19 +121,24 @@ func (cs *ConsensusStorage) GetValidatorStats(
 	if err != nil {
 		return nil, fmt.Errorf("failed to get validator signing stats: %w", err)
 	}
-	return validatorStatsOf(signing, signing.PrepareSignCount+signing.PrepareMissCount), nil
+	return validatorStatsOf(signing), nil
 }
 
-// validatorStatsOf gives the statistics of signing over totalBlocks blocks.
-func validatorStatsOf(signing *ValidatorSigningStats, totalBlocks uint64) *ValidatorStats {
+// validatorStatsOf gives the statistics of signing over the blocks with a
+// signing record.
+func validatorStatsOf(signing *ValidatorSigningStats) *ValidatorStats {
 	stats := &ValidatorStats{
 		Address:        signing.ValidatorAddress,
-		TotalBlocks:    totalBlocks,
+		TotalBlocks:    signing.PrepareSignCount + signing.PrepareMissCount,
 		BlocksProposed: signing.BlocksProposed,
 		PreparesSigned: signing.PrepareSignCount,
 		CommitsSigned:  signing.CommitSignCount,
 		PreparesMissed: signing.PrepareMissCount,
 		CommitsMissed:  signing.CommitMissCount,
+
+		LastProposedBlock:  signing.LastProposedBlock,
+		LastCommittedBlock: signing.LastCommittedBlock,
+		LastSeenBlock:      max(signing.LastProposedBlock, signing.LastCommittedBlock),
 	}
 	stats.CalculateParticipationRate()
 	return stats
@@ -218,7 +206,8 @@ func (cs *ConsensusStorage) GetValidatorParticipation(
 	return participation, nil
 }
 
-// GetAllValidatorStats retrieves statistics for all validators in a block range
+// GetAllValidatorStats retrieves statistics for all validators in a block
+// range, each as GetValidatorStats gives it.
 func (cs *ConsensusStorage) GetAllValidatorStats(
 	ctx context.Context,
 	fromBlock, toBlock uint64,
@@ -234,7 +223,7 @@ func (cs *ConsensusStorage) GetAllValidatorStats(
 	statsMap := make(map[common.Address]*ValidatorStats)
 
 	for _, signingStats := range signingStatsList {
-		statsMap[signingStats.ValidatorAddress] = validatorStatsOf(signingStats, signingStats.TotalBlocks)
+		statsMap[signingStats.ValidatorAddress] = validatorStatsOf(signingStats)
 	}
 
 	return statsMap, nil
@@ -248,40 +237,7 @@ func (cs *ConsensusStorage) GetEpochInfo(ctx context.Context, epochNumber uint64
 		return nil, fmt.Errorf("failed to get epoch info: %w", err)
 	}
 
-	// Convert to EpochData
-	epochData := &EpochData{
-		EpochNumber:    epochInfo.EpochNumber,
-		ValidatorCount: len(epochInfo.Validators),
-		CandidateCount: len(epochInfo.Candidates),
-		Validators:     make([]ValidatorInfo, 0, len(epochInfo.Validators)),
-		Candidates:     make([]CandidateInfo, 0, len(epochInfo.Candidates)),
-	}
-
-	// Convert validators
-	for i, validatorIndex := range epochInfo.Validators {
-		if int(validatorIndex) >= len(epochInfo.Candidates) {
-			continue
-		}
-
-		candidate := epochInfo.Candidates[validatorIndex]
-		var blsPubKey []byte
-		if i < len(epochInfo.BLSPublicKeys) {
-			blsPubKey = epochInfo.BLSPublicKeys[i]
-		}
-
-		epochData.Validators = append(epochData.Validators, ValidatorInfo{
-			Address:   candidate.Address,
-			Index:     validatorIndex,
-			BLSPubKey: blsPubKey,
-		})
-	}
-
-	// Convert candidates
-	for _, candidate := range epochInfo.Candidates {
-		epochData.Candidates = append(epochData.Candidates, CandidateInfo(candidate))
-	}
-
-	return epochData, nil
+	return newEpochData(epochInfo)
 }
 
 // GetLatestEpochInfo retrieves the most recent epoch information
@@ -328,13 +284,13 @@ func (cs *ConsensusStorage) convertToWBFTBlockExtra(data *ConsensusData) *WBFTBl
 	return extra
 }
 
-// convertToConsensusData converts WBFTBlockExtra to ConsensusData
-func (cs *ConsensusStorage) convertToConsensusData(
+// NewConsensusData gives the consensus data of a block from its stored WBFT
+// extra, proposer and signers. The validators are those of extra.EpochInfo.
+func NewConsensusData(
 	extra *WBFTBlockExtra,
 	proposer common.Address,
-	validators []common.Address,
 	prepareSigners, commitSigners []common.Address,
-) *ConsensusData {
+) (*ConsensusData, error) {
 	data := &ConsensusData{
 		BlockNumber:    extra.BlockNumber,
 		BlockHash:      extra.BlockHash,
@@ -342,7 +298,6 @@ func (cs *ConsensusStorage) convertToConsensusData(
 		PrevRound:      extra.PrevRound,
 		RoundChanged:   extra.Round > 0,
 		Proposer:       proposer,
-		Validators:     validators,
 		PrepareSigners: prepareSigners,
 		CommitSigners:  commitSigners,
 		PrepareCount:   len(prepareSigners),
@@ -352,49 +307,61 @@ func (cs *ConsensusStorage) convertToConsensusData(
 		Timestamp:      extra.Timestamp,
 	}
 
+	if extra.EpochInfo != nil {
+		epochData, err := newEpochData(extra.EpochInfo)
+		if err != nil {
+			return nil, err
+		}
+		data.EpochInfo = epochData
+		data.IsEpochBoundary = true
+		for _, validator := range epochData.Validators {
+			data.Validators = append(data.Validators, validator.Address)
+		}
+	}
+
 	// Calculate missed validators
 	data.CalculateMissedValidators()
 
-	// Convert epoch info if present
-	if extra.EpochInfo != nil {
-		// Full epoch data conversion
-		epochData := &EpochData{
-			EpochNumber:    extra.EpochInfo.EpochNumber,
-			ValidatorCount: len(extra.EpochInfo.Validators),
-			CandidateCount: len(extra.EpochInfo.Candidates),
-			Validators:     make([]ValidatorInfo, 0, len(extra.EpochInfo.Validators)),
-			Candidates:     make([]CandidateInfo, 0, len(extra.EpochInfo.Candidates)),
-		}
+	return data, nil
+}
 
-		// Convert validators
-		for i, validatorIndex := range extra.EpochInfo.Validators {
-			if int(validatorIndex) >= len(extra.EpochInfo.Candidates) {
-				continue
-			}
-
-			candidate := extra.EpochInfo.Candidates[validatorIndex]
-			var blsPubKey []byte
-			if i < len(extra.EpochInfo.BLSPublicKeys) {
-				blsPubKey = extra.EpochInfo.BLSPublicKeys[i]
-			}
-
-			epochData.Validators = append(epochData.Validators, ValidatorInfo{
-				Address:   candidate.Address,
-				Index:     validatorIndex,
-				BLSPubKey: blsPubKey,
-			})
-		}
-
-		// Convert candidates
-		for _, candidate := range extra.EpochInfo.Candidates {
-			epochData.Candidates = append(epochData.Candidates, CandidateInfo(candidate))
-		}
-
-		data.EpochInfo = epochData
-		data.IsEpochBoundary = true
+// newEpochData converts stored epoch information. A validator index that
+// names no candidate is an error: the set is not given without it.
+func newEpochData(info *EpochInfo) (*EpochData, error) {
+	epochData := &EpochData{
+		EpochNumber:    info.EpochNumber,
+		ValidatorCount: len(info.Validators),
+		CandidateCount: len(info.Candidates),
+		Validators:     make([]ValidatorInfo, 0, len(info.Validators)),
+		Candidates:     make([]CandidateInfo, 0, len(info.Candidates)),
 	}
 
-	return data
+	// Convert validators
+	for i, validatorIndex := range info.Validators {
+		if int(validatorIndex) >= len(info.Candidates) {
+			return nil, fmt.Errorf("epoch %d: validator index %d names no candidate of %d",
+				info.EpochNumber, validatorIndex, len(info.Candidates))
+		}
+
+		candidate := info.Candidates[validatorIndex]
+		var blsPubKey []byte
+		if i < len(info.BLSPublicKeys) {
+			blsPubKey = info.BLSPublicKeys[i]
+		}
+
+		epochData.Validators = append(epochData.Validators, ValidatorInfo{
+			Address:   candidate.Address,
+			Index:     validatorIndex,
+			BLSPubKey: blsPubKey,
+		})
+	}
+
+	// Convert candidates
+	for _, candidate := range info.Candidates {
+		epochData.Candidates = append(epochData.Candidates, CandidateInfo(candidate))
+	}
+
+	return epochData, nil
 }
 
 // convertToEpochInfo converts consensus EpochData to storage EpochInfo

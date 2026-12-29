@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -107,23 +108,42 @@ func (s *Schema) resolveEpochInfo(p gql.ResolveParams) (interface{}, error) {
 		return nil, err
 	}
 
-	result := s.epochInfoToMap(epochInfo)
+	return s.epochInfoResult(ctx, wbftReader, epochInfo)
+}
 
-	// Add previousEpochValidatorCount
-	if epochInfo.EpochNumber > 0 {
-		prevEpoch, err := wbftReader.GetEpochInfo(ctx, epochInfo.EpochNumber-1)
+// epochInfoResult is epochInfoToMap with the validator count of the epoch
+// before and the time of the epoch boundary block, each left out when it is
+// not stored.
+func (s *Schema) epochInfoResult(ctx context.Context, reader consensus.WBFTReader, info *consensus.EpochInfo) (map[string]interface{}, error) {
+	result := s.epochInfoToMap(info)
+
+	if info.EpochNumber > 0 {
+		prevEpoch, err := reader.GetEpochInfo(ctx, info.EpochNumber-1)
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
+			return nil, fmt.Errorf("get epoch info %d: %w", info.EpochNumber-1, err)
+		}
 		if err == nil && prevEpoch != nil {
 			result["previousEpochValidatorCount"] = len(prevEpoch.Validators)
 		}
 	}
 
-	// Add timestamp from the epoch boundary block
-	block, err := s.storage.GetBlock(ctx, epochInfo.BlockNumber)
+	if err := s.addBlockTime(ctx, result, info.BlockNumber); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// addBlockTime sets the timestamp of result to that of the block at number,
+// if it is stored.
+func (s *Schema) addBlockTime(ctx context.Context, result map[string]interface{}, number uint64) error {
+	block, err := s.storage.GetBlock(ctx, number)
+	if err != nil && !errors.Is(err, port.ErrNotFound) {
+		return fmt.Errorf("get block %d: %w", number, err)
+	}
 	if err == nil && block != nil {
 		result["timestamp"] = fmt.Sprintf("%d", block.Time)
 	}
-
-	return result, nil
+	return nil
 }
 
 // resolveLatestEpochInfo resolves the most recent epoch information
@@ -146,23 +166,7 @@ func (s *Schema) resolveLatestEpochInfo(p gql.ResolveParams) (interface{}, error
 		return nil, err
 	}
 
-	result := s.epochInfoToMap(epochInfo)
-
-	// Add previousEpochValidatorCount
-	if epochInfo.EpochNumber > 0 {
-		prevEpoch, err := wbftReader.GetEpochInfo(ctx, epochInfo.EpochNumber-1)
-		if err == nil && prevEpoch != nil {
-			result["previousEpochValidatorCount"] = len(prevEpoch.Validators)
-		}
-	}
-
-	// Add timestamp from the epoch boundary block
-	block, err := s.storage.GetBlock(ctx, epochInfo.BlockNumber)
-	if err == nil && block != nil {
-		result["timestamp"] = fmt.Sprintf("%d", block.Time)
-	}
-
-	return result, nil
+	return s.epochInfoResult(ctx, wbftReader, epochInfo)
 }
 
 // resolveEpochs resolves a paginated list of epochs
@@ -192,9 +196,8 @@ func (s *Schema) resolveEpochs(p gql.ResolveParams) (interface{}, error) {
 		}
 
 		// Fetch timestamp from the epoch boundary block
-		block, err := s.storage.GetBlock(ctx, epoch.BlockNumber)
-		if err == nil && block != nil {
-			node["timestamp"] = fmt.Sprintf("%d", block.Time)
+		if err := s.addBlockTime(ctx, node, epoch.BlockNumber); err != nil {
+			return nil, err
 		}
 
 		nodes[i] = node

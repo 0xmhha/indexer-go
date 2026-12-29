@@ -109,8 +109,13 @@ func TestHeaderHashIgnoresRoundAndSealsInBothLayouts(t *testing.T) {
 func TestGasTipDependsOnLayout(t *testing.T) {
 	tip := big.NewInt(5_000_000_000)
 	require.Equal(t, tip, wbft.GasTip(encode(t, elems(wbft.StableNet, 0, 1, tip, nil)), wbft.StableNet))
-	require.Nil(t, wbft.GasTip(encode(t, elems(wbft.StableNet, 0, 1, nil, nil)), wbft.StableNet), "empty is no tip")
-	require.Nil(t, wbft.GasTip(encode(t, elems(wbft.StableNet, 0, 1, new(big.Int), nil)), wbft.StableNet), "zero is no tip")
+	// Zero and an unset value are both encoded as the empty string, which
+	// go-stablenet decodes into a zero tip.
+	for _, zero := range []*big.Int{nil, new(big.Int)} {
+		got := wbft.GasTip(encode(t, elems(wbft.StableNet, 0, 1, zero, nil)), wbft.StableNet)
+		require.NotNil(t, got, "an empty tip is a zero tip")
+		require.Zero(t, got.Sign())
+	}
 	// The Standard layout has no gas tip, whatever the list holds.
 	require.Nil(t, wbft.GasTip(encode(t, elems(wbft.Standard, 0, 1, nil, nil)), wbft.Standard))
 	require.Nil(t, wbft.GasTip(encode(t, elems(wbft.StableNet, 0, 1, tip, nil)), wbft.Standard))

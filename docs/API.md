@@ -373,7 +373,11 @@ JSON-RPC 실행 시간은 요청 본문을 읽은 뒤부터 센다. 배치의 �
 
 검증자 통계의 목록(`allValidatorStats`, `allValidatorsSigningStats`, `getAllValidatorsSigningStats`)은 주소 순서다. `topFeePayers`는 거래 수가 많은 순서이고, 거래 수가 같으면 주소 순서다. `toBlock`이 최신 블록보다 높으면 제안한 블록은 최신 블록까지만 센다. `totalBlocks`와 `proposalRate`는 요청한 범위로 계산한다.
 
-예외는 `validatorStats`와 `validatorParticipation`의 `totalBlocks`다. 검증자의 서명 기록이 있는 블록 수이고, `validatorParticipation`의 수는 모두 요청한 페이지의 것이다. 블록의 서명은 다음 블록이 저장될 때 기록되므로 최신 블록의 서명은 아직 없다. 제안한 블록 수(`blocksProposed`)에는 최신 블록도 들어간다.
+예외는 `validatorStats`, `allValidatorStats`, `validatorParticipation`의 `totalBlocks`다. 검증자의 서명 기록이 있는 블록 수이고, `validatorParticipation`의 수는 모두 요청한 페이지의 것이다. 블록의 서명은 다음 블록이 저장될 때 기록되므로 최신 블록의 서명은 아직 없다. 제안한 블록 수(`blocksProposed`)에는 최신 블록도 들어간다.
+
+`validatorStats`와 `allValidatorStats`의 `lastProposedBlock`, `lastCommittedBlock`, `lastSeenBlock`은 요청한 범위 안의 값이다. `lastSeenBlock`은 제안했거나 commit에 서명한 마지막 블록이다. 해당하는 블록이 없으면 `null`이다.
+
+통계와 합의 데이터 query는 저장된 기록을 읽거나 해석하지 못하면 오류를 답한다. 그 기록을 뺀 값은 답하지 않는다.
 
 동작은 다음과 같다.
 

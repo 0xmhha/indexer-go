@@ -29,9 +29,9 @@ var (
 )
 
 // HeaderGasTip returns the gas tip in a WBFT header's extra data, or nil if
-// the extra data is not a WBFT extra or carries no tip. An empty value is
-// no tip, not a zero tip (go-stablenet decodes the field with rlp:"nil"),
-// so the transaction's own tip applies.
+// the extra data is not a WBFT extra or its tip is malformed. An empty value
+// is a zero tip: go-stablenet (core/types Header.GasTip) decodes it so, and
+// an unauthorized account then pays the base fee alone.
 func HeaderGasTip(extra []byte) *big.Int {
 	return wbft.GasTip(extra, extraLayout)
 }
