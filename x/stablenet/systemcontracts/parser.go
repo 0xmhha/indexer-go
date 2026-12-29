@@ -586,8 +586,8 @@ func (p *SystemContractEventParser) parseProposalFailedEvent(ctx context.Context
 	proposalID := new(big.Int).SetBytes(log.Topics[1].Bytes())
 	executor := common.BytesToAddress(log.Topics[2].Bytes())
 
-	// Update proposal status to Failed
-	if err := p.storage.UpdateProposalStatus(ctx, log.Address, proposalID, ProposalStatusFailed, log.BlockNumber); err != nil {
+	// Update proposal status to Failed; it was not executed, so no time is set
+	if err := p.storage.UpdateProposalStatus(ctx, log.Address, proposalID, ProposalStatusFailed, 0); err != nil {
 		return storageFailure(fmt.Errorf("failed to update proposal status: %w", err))
 	}
 

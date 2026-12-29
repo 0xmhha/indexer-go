@@ -33,10 +33,8 @@ func (s *Schema) resolveConsensusData(p gql.ResolveParams) (interface{}, error) 
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get consensus data",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get consensus data", err,
+			zap.Uint64("blockNumber", blockNumber))
 	}
 
 	return s.consensusDataToMap(data), nil
@@ -79,12 +77,10 @@ func (s *Schema) resolveValidatorStats(p gql.ResolveParams) (interface{}, error)
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get validator stats",
+		return nil, s.failure("failed to get validator stats", err,
 			zap.String("address", addressStr),
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	return s.validatorStatsToMap(stats), nil
@@ -142,12 +138,10 @@ func (s *Schema) resolveValidatorParticipation(p gql.ResolveParams) (interface{}
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get validator participation",
+		return nil, s.failure("failed to get validator participation", err,
 			zap.String("address", addressStr),
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	return s.validatorParticipationToMap(participation), nil
@@ -196,11 +190,9 @@ func (s *Schema) resolveAllValidatorStats(p gql.ResolveParams) (interface{}, err
 	consensusStorage := consensus.NewConsensusStorage(s.storage, s.logger)
 	statsMap, err := consensusStorage.GetAllValidatorStats(ctx, fromBlock, toBlock, limit, offset)
 	if err != nil {
-		s.logger.Error("failed to get all validator stats",
+		return nil, s.failure("failed to get all validator stats", err,
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert map to list, by address
@@ -231,10 +223,8 @@ func (s *Schema) resolveEpochData(p gql.ResolveParams) (interface{}, error) {
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get epoch data",
-			zap.Uint64("epochNumber", epochNumber),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get epoch data", err,
+			zap.Uint64("epochNumber", epochNumber))
 	}
 
 	return s.epochDataToMap(epochData), nil
@@ -250,9 +240,7 @@ func (s *Schema) resolveLatestEpochData(p gql.ResolveParams) (interface{}, error
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get latest epoch data",
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get latest epoch data", err)
 	}
 
 	return s.epochDataToMap(epochData), nil

@@ -26,8 +26,7 @@ func (s *Schema) resolveTotalSupply(p gql.ResolveParams) (interface{}, error) {
 
 	supply, err := reader.GetTotalSupply(ctx)
 	if err != nil {
-		s.logger.Error("failed to get total supply", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get total supply", err)
 	}
 
 	return supply.String(), nil
@@ -44,8 +43,7 @@ func (s *Schema) resolveActiveMinters(p gql.ResolveParams) (interface{}, error) 
 
 	minters, err := reader.GetActiveMinters(ctx)
 	if err != nil {
-		s.logger.Error("failed to get active minters", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get active minters", err)
 	}
 
 	var result []map[string]interface{}
@@ -77,8 +75,7 @@ func (s *Schema) resolveActiveMinterAddresses(p gql.ResolveParams) (interface{},
 
 	minters, err := reader.GetActiveMinters(ctx)
 	if err != nil {
-		s.logger.Error("failed to get active minter addresses", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get active minter addresses", err)
 	}
 
 	// Convert to hex string addresses
@@ -107,10 +104,8 @@ func (s *Schema) resolveMinterAllowance(p gql.ResolveParams) (interface{}, error
 	minter := common.HexToAddress(minterStr)
 	allowance, err := reader.GetMinterAllowance(ctx, minter)
 	if err != nil {
-		s.logger.Error("failed to get minter allowance",
-			zap.String("minter", minterStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get minter allowance", err,
+			zap.String("minter", minterStr))
 	}
 
 	return allowance.String(), nil
@@ -127,8 +122,7 @@ func (s *Schema) resolveActiveValidators(p gql.ResolveParams) (interface{}, erro
 
 	validators, err := reader.GetActiveValidators(ctx)
 	if err != nil {
-		s.logger.Error("failed to get active validators", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get active validators", err)
 	}
 
 	var result []map[string]interface{}
@@ -153,8 +147,7 @@ func (s *Schema) resolveActiveValidatorAddresses(p gql.ResolveParams) (interface
 
 	validators, err := reader.GetActiveValidators(ctx)
 	if err != nil {
-		s.logger.Error("failed to get active validator addresses", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get active validator addresses", err)
 	}
 
 	// Convert to hex string addresses
@@ -177,8 +170,7 @@ func (s *Schema) resolveBlacklistedAddresses(p gql.ResolveParams) (interface{}, 
 
 	addresses, err := reader.GetBlacklistedAddresses(ctx)
 	if err != nil {
-		s.logger.Error("failed to get blacklisted addresses", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get blacklisted addresses", err)
 	}
 
 	var result []string
@@ -246,10 +238,8 @@ func (s *Schema) resolveProposals(p gql.ResolveParams) (interface{}, error) {
 	// One row past the page tells whether a further match exists.
 	proposals, err := reader.GetProposals(ctx, query, limit+1, offset)
 	if err != nil {
-		s.logger.Error("failed to get proposals",
-			zap.String("contract", contractStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get proposals", err,
+			zap.String("contract", contractStr))
 	}
 
 	hasNextPage := len(proposals) > limit
@@ -301,11 +291,9 @@ func (s *Schema) resolveProposal(p gql.ResolveParams) (interface{}, error) {
 
 	proposal, err := reader.GetProposalById(ctx, contract, proposalId)
 	if err != nil {
-		s.logger.Error("failed to get proposal",
+		return nil, s.failure("failed to get proposal", err,
 			zap.String("contract", contractStr),
-			zap.String("proposalId", proposalIdStr),
-			zap.Error(err))
-		return nil, err
+			zap.String("proposalId", proposalIdStr))
 	}
 
 	if proposal == nil {
@@ -342,11 +330,9 @@ func (s *Schema) resolveProposalVotes(p gql.ResolveParams) (interface{}, error) 
 
 	votes, err := reader.GetProposalVotes(ctx, contract, proposalId)
 	if err != nil {
-		s.logger.Error("failed to get proposal votes",
+		return nil, s.failure("failed to get proposal votes", err,
 			zap.String("contract", contractStr),
-			zap.String("proposalId", proposalIdStr),
-			zap.Error(err))
-		return nil, err
+			zap.String("proposalId", proposalIdStr))
 	}
 
 	var result []map[string]interface{}
@@ -488,8 +474,7 @@ func (s *Schema) resolveMintEvents(p gql.ResolveParams) (interface{}, error) {
 
 	events, err := reader.GetMintEvents(ctx, fromBlock, toBlock, minter, limit, offset)
 	if err != nil {
-		s.logger.Error("failed to get mint events", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get mint events", err)
 	}
 
 	var nodes []map[string]interface{}
@@ -552,8 +537,7 @@ func (s *Schema) resolveBurnEvents(p gql.ResolveParams) (interface{}, error) {
 
 	events, err := reader.GetBurnEvents(ctx, fromBlock, toBlock, burner, limit, offset)
 	if err != nil {
-		s.logger.Error("failed to get burn events", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get burn events", err)
 	}
 
 	var nodes []map[string]interface{}
@@ -590,8 +574,7 @@ func (s *Schema) resolveMinterHistory(p gql.ResolveParams) (interface{}, error) 
 
 	events, err := reader.GetMinterHistory(ctx, minter)
 	if err != nil {
-		s.logger.Error("failed to get minter history", zap.String("minter", minterStr), zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get minter history", err, zap.String("minter", minterStr))
 	}
 
 	var result []map[string]interface{}
@@ -619,8 +602,7 @@ func (s *Schema) resolveValidatorHistory(p gql.ResolveParams) (interface{}, erro
 
 	events, err := reader.GetValidatorHistory(ctx, validator)
 	if err != nil {
-		s.logger.Error("failed to get validator history", zap.String("validator", validatorStr), zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get validator history", err, zap.String("validator", validatorStr))
 	}
 
 	var result []map[string]interface{}
@@ -649,8 +631,7 @@ func (s *Schema) resolveGasTipHistory(p gql.ResolveParams) (interface{}, error) 
 
 	events, err := reader.GetGasTipHistory(ctx, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get gas tip history", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get gas tip history", err)
 	}
 
 	var result []map[string]interface{}
@@ -678,8 +659,7 @@ func (s *Schema) resolveBlacklistHistory(p gql.ResolveParams) (interface{}, erro
 
 	events, err := reader.GetBlacklistHistory(ctx, address)
 	if err != nil {
-		s.logger.Error("failed to get blacklist history", zap.String("address", addressStr), zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get blacklist history", err, zap.String("address", addressStr))
 	}
 
 	var result []map[string]interface{}
@@ -707,8 +687,7 @@ func (s *Schema) resolveMemberHistory(p gql.ResolveParams) (interface{}, error) 
 
 	events, err := reader.GetMemberHistory(ctx, contract)
 	if err != nil {
-		s.logger.Error("failed to get member history", zap.String("contract", contractStr), zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get member history", err, zap.String("contract", contractStr))
 	}
 
 	var result []map[string]interface{}
@@ -736,8 +715,7 @@ func (s *Schema) resolveEmergencyPauseHistory(p gql.ResolveParams) (interface{},
 
 	events, err := reader.GetEmergencyPauseHistory(ctx, contract)
 	if err != nil {
-		s.logger.Error("failed to get emergency pause history", zap.String("contract", contractStr), zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get emergency pause history", err, zap.String("contract", contractStr))
 	}
 
 	var result []map[string]interface{}
@@ -772,8 +750,7 @@ func (s *Schema) resolveDepositMintProposals(p gql.ResolveParams) (interface{}, 
 
 	proposals, err := reader.GetDepositMintProposals(ctx, fromBlock, toBlock, status)
 	if err != nil {
-		s.logger.Error("failed to get deposit mint proposals", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get deposit mint proposals", err)
 	}
 
 	var result []map[string]interface{}
@@ -804,11 +781,9 @@ func (s *Schema) resolveMinterConfigHistory(p gql.ResolveParams) (interface{}, e
 
 	events, err := reader.GetMinterConfigHistory(ctx, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get minter config history",
+		return nil, s.failure("failed to get minter config history", err,
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	var result []map[string]interface{}
@@ -830,8 +805,7 @@ func (s *Schema) resolveAuthorizedAccounts(p gql.ResolveParams) (interface{}, er
 
 	accounts, err := reader.GetAuthorizedAccounts(ctx)
 	if err != nil {
-		s.logger.Error("failed to get authorized accounts", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get authorized accounts", err)
 	}
 
 	// Convert addresses to hex strings
@@ -991,10 +965,8 @@ func (s *Schema) resolveMaxProposalsUpdateHistory(p gql.ResolveParams) (interfac
 
 	events, err := reader.GetMaxProposalsUpdateHistory(ctx, contract)
 	if err != nil {
-		s.logger.Error("failed to get max proposals update history",
-			zap.String("contract", contractStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get max proposals update history", err,
+			zap.String("contract", contractStr))
 	}
 
 	var result []map[string]interface{}
@@ -1040,10 +1012,8 @@ func (s *Schema) resolveProposalExecutionSkippedEvents(p gql.ResolveParams) (int
 
 	events, err := reader.GetProposalExecutionSkippedEvents(ctx, contract, proposalID)
 	if err != nil {
-		s.logger.Error("failed to get proposal execution skipped events",
-			zap.String("contract", contractStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get proposal execution skipped events", err,
+			zap.String("contract", contractStr))
 	}
 
 	var result []map[string]interface{}

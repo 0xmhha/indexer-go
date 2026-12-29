@@ -33,11 +33,14 @@ const giveUp = 5 * time.Second
 const timeoutBody = `{"data":null,"errors":[{"message":"query exceeded the execution time limit of 200ms","locations":[],"extensions":{"code":"QUERY_TIMEOUT","limit":"200ms"}}]}`
 
 // stallingStore serves one block of one transaction. The read named by stall
-// waits for its context to end; entered is closed when it starts.
+// waits for its context to end; entered is closed when it starts. With hold,
+// it then waits for hold as well: graphql-go answers whichever comes first,
+// the end of the context or the read's error.
 type stallingStore struct {
 	*bigBlockStore
 	stall   string
 	entered chan struct{}
+	hold    chan struct{}
 }
 
 func newStallingStore(stall string) *stallingStore {
@@ -50,6 +53,9 @@ func (s *stallingStore) wait(ctx context.Context, name string) error {
 	}
 	close(s.entered)
 	<-ctx.Done()
+	if s.hold != nil {
+		<-s.hold
+	}
 	return &port.StoreError{Cause: ctx.Err()}
 }
 
@@ -154,6 +160,8 @@ func TestExecutionTimeLimitAnswersWithoutTheResolver(t *testing.T) {
 func TestExecutionTimeLimitIsNotTheEndOfTheRequest(t *testing.T) {
 	t.Run("client left", func(t *testing.T) {
 		store := newStallingStore("height")
+		store.hold = make(chan struct{})
+		defer close(store.hold)
 		h, logs := timeoutHandler(t, store, time.Hour)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -165,7 +173,10 @@ func TestExecutionTimeLimitIsNotTheEndOfTheRequest(t *testing.T) {
 		assert.Empty(t, logs.FilterMessage(msgQueryTimedOut).All())
 	})
 	t.Run("own deadline", func(t *testing.T) {
-		h, logs := timeoutHandler(t, newStallingStore("height"), time.Hour)
+		store := newStallingStore("height")
+		store.hold = make(chan struct{})
+		defer close(store.hold)
+		h, logs := timeoutHandler(t, store, time.Hour)
 		ctx, cancel := context.WithTimeout(t.Context(), shortLimit)
 		defer cancel()
 		res := h.Execute(ctx, `{ latestHeight }`, nil)

@@ -81,6 +81,7 @@ func init() {
 
 - `graphql.RegisterExtension(name, func(*graphql.Extension))`: GraphQL 조회·구독을 더한다.
   - 패키지 변수처럼 스키마 하나보다 오래 두는 object, input, enum 타입은 `graphql.SharedObject`, `SharedInput`, `SharedEnum`으로 만든다. 여러 스키마가 동시에 만들어지고 조회되기 때문이다. `SharedObject`의 필드 타입은 만들 때 이미 있어야 한다. 확장 등록 함수 안에서 스키마마다 만드는 타입은 `graphql.NewObject` 등을 그대로 써도 된다.
+  - resolver가 실패를 답할 때는 로그를 남기고 돌려주는 대신 `(*graphql.Extension).Failure(message, err, fields...)`의 결과를 돌려준다. 그대로 돌려주거나 `%w`로 감싼다. 실패는 `message`, `fields`와 함께 한 번만 로그에 남는다. 저장소 실패는 클라이언트에게 `internal error`로 보인다. 이 메서드는 스키마를 만들 때 받아 두고 써도 된다.
 - `(*graphql.Extension).AddTypeField(typeName, fieldName, field)`: `Block`, `Transaction`, `Receipt`, `Log` 같은 core 객체 타입에 필드를 더한다. 만들고 있는 스키마에만 더해진다. 등록한 확장은 모든 체인의 스키마에 적용되므로, 자료가 없는 체인에서는 `null`을 돌려준다(필드 타입을 nullable로 둔다).
   - resolver의 `p.Source`는 core resolver가 돌려준 값이다. 블록·트랜잭션 등은 `map[string]interface{}`이고 키는 필드 이름이다(예: `p.Source.(map[string]interface{})["hash"]`).
   - 확장 등록 함수 안에서 부른다. 스키마를 만든 뒤에 부르면 panic한다. 같은 타입에 같은 이름의 필드가 있어도 panic한다. 없는 타입 이름도 panic하며 메시지가 더할 수 있는 타입을 알려 준다. `PageInfo`, scalar, enum, input 타입에는 더할 수 없다. 조회마다 만드는 타입(RPC proxy, `executionCalls`의 결과 타입)과 확장이 만든 타입에도 더할 수 없다.

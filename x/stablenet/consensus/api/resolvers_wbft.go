@@ -39,10 +39,8 @@ func (s *Schema) resolveWBFTBlockExtra(p gql.ResolveParams) (interface{}, error)
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get WBFT block extra",
-			zap.Uint64("blockNumber", number),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get WBFT block extra", err,
+			zap.Uint64("blockNumber", number))
 	}
 
 	return s.wbftBlockExtraToMap(extra), nil
@@ -69,10 +67,8 @@ func (s *Schema) resolveWBFTBlockExtraByHash(p gql.ResolveParams) (interface{}, 
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get WBFT block extra by hash",
-			zap.String("blockHash", hashStr),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get WBFT block extra by hash", err,
+			zap.String("blockHash", hashStr))
 	}
 
 	return s.wbftBlockExtraToMap(extra), nil
@@ -102,10 +98,8 @@ func (s *Schema) resolveEpochInfo(p gql.ResolveParams) (interface{}, error) {
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get epoch info",
-			zap.Uint64("epochNumber", epochNumber),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get epoch info", err,
+			zap.Uint64("epochNumber", epochNumber))
 	}
 
 	return s.epochInfoResult(ctx, wbftReader, epochInfo)
@@ -161,9 +155,7 @@ func (s *Schema) resolveLatestEpochInfo(p gql.ResolveParams) (interface{}, error
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get latest epoch info",
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get latest epoch info", err)
 	}
 
 	return s.epochInfoResult(ctx, wbftReader, epochInfo)
@@ -182,8 +174,7 @@ func (s *Schema) resolveEpochs(p gql.ResolveParams) (interface{}, error) {
 
 	epochs, totalCount, err := wbftReader.GetEpochsList(ctx, limit, offset)
 	if err != nil {
-		s.logger.Error("failed to get epochs list", zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get epochs list", err)
 	}
 
 	nodes := make([]interface{}, len(epochs))
@@ -254,12 +245,10 @@ func (s *Schema) resolveValidatorSigningStats(p gql.ResolveParams) (interface{},
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get validator signing stats",
+		return nil, s.failure("failed to get validator signing stats", err,
 			zap.String("validatorAddress", validatorAddrStr),
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	return s.validatorSigningStatsToMap(stats), nil
@@ -313,11 +302,9 @@ func (s *Schema) resolveAllValidatorsSigningStats(p gql.ResolveParams) (interfac
 
 	statsList, err := wbftReader.GetAllValidatorsSigningStats(ctx, fromBlock, toBlock, limit, offset)
 	if err != nil {
-		s.logger.Error("failed to get all validators signing stats",
+		return nil, s.failure("failed to get all validators signing stats", err,
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to maps
@@ -394,12 +381,10 @@ func (s *Schema) resolveValidatorSigningActivity(p gql.ResolveParams) (interface
 
 	activities, err := wbftReader.GetValidatorSigningActivity(ctx, validatorAddr, fromBlock, toBlock, limit, offset)
 	if err != nil {
-		s.logger.Error("failed to get validator signing activity",
+		return nil, s.failure("failed to get validator signing activity", err,
 			zap.String("validatorAddress", validatorAddrStr),
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, err
+			zap.Uint64("toBlock", toBlock))
 	}
 
 	// Convert to maps
@@ -444,10 +429,8 @@ func (s *Schema) resolveBlockSigners(p gql.ResolveParams) (interface{}, error) {
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get block signers",
-			zap.Uint64("blockNumber", number),
-			zap.Error(err))
-		return nil, err
+		return nil, s.failure("failed to get block signers", err,
+			zap.Uint64("blockNumber", number))
 	}
 
 	// Convert addresses to hex strings

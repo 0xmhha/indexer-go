@@ -53,6 +53,7 @@ func TestFailedExecutionKeepsTheProposalOpen(t *testing.T) {
 	require.Equal(t, ProposalStatusExecuted, proposal(1).Status)
 	require.NotNil(t, proposal(1).ExecutedAt)
 	require.EqualValues(t, 3, *proposal(1).ExecutedAt)
+	require.Nil(t, proposal(2).ExecutedAt, "a failed proposal was not executed")
 	require.Equal(t, []any{false, false, true}, published)
 	require.Equal(t, map[int64]ProposalStatus{1: ProposalStatusExecuted, 2: ProposalStatusFailed},
 		mintStatuses(t, ctx, db.Store, ProposalStatusAll))

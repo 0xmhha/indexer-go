@@ -74,11 +74,9 @@ func (s *Schema) resolveFeeDelegationStats(p gql.ResolveParams) (interface{}, er
 	// Get fee delegation stats
 	stats, err := fdReader.GetFeeDelegationStats(ctx, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get fee delegation stats",
+		return nil, fmt.Errorf("failed to get fee delegation stats: %w", s.failure("failed to get fee delegation stats", err,
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, fmt.Errorf("failed to get fee delegation stats: %w", err)
+			zap.Uint64("toBlock", toBlock)))
 	}
 
 	return map[string]interface{}{
@@ -113,12 +111,10 @@ func (s *Schema) resolveTopFeePayers(p gql.ResolveParams) (interface{}, error) {
 	// Get top fee payers
 	feePayers, totalCount, err := fdReader.GetTopFeePayers(ctx, limit, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get top fee payers",
+		return nil, fmt.Errorf("failed to get top fee payers: %w", s.failure("failed to get top fee payers", err,
 			zap.Int("limit", limit),
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, fmt.Errorf("failed to get top fee payers: %w", err)
+			zap.Uint64("toBlock", toBlock)))
 	}
 
 	// Convert to GraphQL format
@@ -164,12 +160,10 @@ func (s *Schema) resolveFeePayerStats(p gql.ResolveParams) (interface{}, error) 
 	// Get fee payer stats
 	stats, err := fdReader.GetFeePayerStats(ctx, address, fromBlock, toBlock)
 	if err != nil {
-		s.logger.Error("failed to get fee payer stats",
+		return nil, fmt.Errorf("failed to get fee payer stats: %w", s.failure("failed to get fee payer stats", err,
 			zap.String("address", addressStr),
 			zap.Uint64("fromBlock", fromBlock),
-			zap.Uint64("toBlock", toBlock),
-			zap.Error(err))
-		return nil, fmt.Errorf("failed to get fee payer stats: %w", err)
+			zap.Uint64("toBlock", toBlock)))
 	}
 
 	return map[string]interface{}{

@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -90,10 +91,25 @@ func TestResolverFailureTheClientReads(t *testing.T) {
 }
 
 // TestResolversDoNotLogWhatTheyReturn: no resolver logs an error and returns
-// it in the same branch; it returns resolveFailure's error instead.
+// it in the same branch; it returns the error of resolveFailure, or of
+// Extension.Failure, instead.
 func TestResolversDoNotLogWhatTheyReturn(t *testing.T) {
-	files, err := filepath.Glob("resolvers*.go")
-	require.NoError(t, err)
+	var files []string
+	for _, pattern := range []string{
+		"resolvers*.go",
+		"../../../x/*/*/api/*.go",
+		"../../../internal/features/*/api/*.go",
+		"../../features/*/api/*.go",
+	} {
+		matched, err := filepath.Glob(pattern)
+		require.NoError(t, err)
+		require.NotEmpty(t, matched, pattern)
+		for _, name := range matched {
+			if !strings.HasSuffix(name, "_test.go") {
+				files = append(files, name)
+			}
+		}
+	}
 	fset := token.NewFileSet()
 	for _, name := range files {
 		// The verification failures are fixed texts, which the handler does
@@ -134,13 +150,14 @@ func isErrorLog(x ast.Expr) bool {
 }
 
 // returnsErr reports whether ret names the variable err outside a call of
-// resolveFailure.
+// resolveFailure or Extension.Failure, which an extension's resolvers keep as
+// failure.
 func returnsErr(ret *ast.ReturnStmt) bool {
 	found := false
 	for _, result := range ret.Results {
 		ast.Inspect(result, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok {
-				if method, ok := call.Fun.(*ast.SelectorExpr); ok && method.Sel.Name == "resolveFailure" {
+				if method, ok := call.Fun.(*ast.SelectorExpr); ok && isFailureCall(method.Sel.Name) {
 					return false
 				}
 			}
@@ -151,4 +168,8 @@ func returnsErr(ret *ast.ReturnStmt) bool {
 		})
 	}
 	return found
+}
+
+func isFailureCall(name string) bool {
+	return name == "resolveFailure" || name == "Failure" || name == "failure"
 }

@@ -17,6 +17,9 @@ import (
 type Schema struct {
 	storage sc.SystemContractReader
 	logger  *zap.Logger
+	// failure is Extension.Failure: the error a resolver answers for a
+	// failure, which is logged once.
+	failure func(message string, err error, fields ...zap.Field) error
 }
 
 func newSchema(s any, logger *zap.Logger) *Schema {
@@ -44,7 +47,9 @@ func init() {
 	registerSubscriptions()
 	registerMethods()
 	graphql.RegisterExtension(sc.KeyspaceOwner, func(e *graphql.Extension) {
-		addQueries(e, newSchema(e.Storage(), e.Logger()))
+		s := newSchema(e.Storage(), e.Logger())
+		s.failure = e.Failure
+		addQueries(e, s)
 		addSubscription(e)
 	})
 }

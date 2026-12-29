@@ -25,6 +25,9 @@ type backend interface {
 type Schema struct {
 	storage backend
 	logger  *zap.Logger
+	// failure is Extension.Failure: the error a resolver answers for a
+	// failure, which is logged once.
+	failure func(message string, err error, fields ...zap.Field) error
 }
 
 func newSchema(s any, logger *zap.Logger) *Schema {
@@ -43,7 +46,9 @@ func init() {
 	registerSubscriptions()
 	registerMethods()
 	graphql.RegisterExtension(consensus.KeyspaceOwner, func(e *graphql.Extension) {
-		addQueries(e, newSchema(e.Storage(), e.Logger()))
+		s := newSchema(e.Storage(), e.Logger())
+		s.failure = e.Failure
+		addQueries(e, s)
 		// Each reads signing records or epochs that grow with the chain.
 		e.MarkStatistic("validatorSigningStats", "allValidatorsSigningStats", "validatorSigningActivity",
 			"validatorStats", "validatorParticipation", "allValidatorStats", "epochs")

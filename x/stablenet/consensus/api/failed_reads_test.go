@@ -75,7 +75,8 @@ func TestResolversReportAFailedRead(t *testing.T) {
 		{"previous epoch", func(s *Schema) gql.FieldResolveFn { return s.resolveLatestEpochInfo }, nil},
 		{"block", func(s *Schema) gql.FieldResolveFn { return s.resolveEpochs }, nil},
 	} {
-		s := &Schema{storage: failingBackend{backend: store, fail: tc.fail}, logger: zap.NewNop()}
+		s := &Schema{storage: failingBackend{backend: store, fail: tc.fail}, logger: zap.NewNop(),
+			failure: func(_ string, err error, _ ...zap.Field) error { return err }}
 		_, err := tc.resolve(s)(gql.ResolveParams{Context: t.Context(), Args: tc.args})
 		require.ErrorIs(t, err, errRead, "failing %s", tc.fail)
 	}
