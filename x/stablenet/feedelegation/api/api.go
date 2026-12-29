@@ -18,15 +18,14 @@ type Schema struct {
 	history port.HistoricalReader
 	stats   *feedelegation.Stats
 	meta    *feedelegation.MetaStore // nil without key-value storage
-	logger  *zap.Logger
+	// failure is Extension.Failure: the error a resolver answers for a
+	// failure, which is logged once.
+	failure func(message string, err error, fields ...zap.Field) error
 }
 
 func init() {
 	graphql.RegisterExtension("stablenet.fee_delegation", func(e *graphql.Extension) {
-		s := &Schema{history: e.Storage(), logger: e.Logger()}
-		if s.logger == nil {
-			s.logger = zap.NewNop()
-		}
+		s := &Schema{history: e.Storage(), failure: e.Failure}
 		if stats, err := feedelegation.Open(e.Storage()); err == nil {
 			s.stats = stats
 		}
