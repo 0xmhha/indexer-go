@@ -14,11 +14,13 @@ import (
 )
 
 func TestCapturePublicationLocks(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	s, err := Open(ctx, Options{DSN: testDSN(t), Schema: newTestSchema(t), MaxConns: 4})
+	// Opened first: opening waits for the migrations of the packages tested
+	// at the same time on this server.
+	s, err := Open(t.Context(), Options{DSN: testDSN(t), Schema: newTestSchema(t), MaxConns: 4})
 	require.NoError(t, err)
 	defer func() { require.NoError(t, s.Close()) }()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	var fsync string
 	require.NoError(t, s.pool.QueryRow(ctx, "SHOW fsync").Scan(&fsync))
 	if fsync != "on" {

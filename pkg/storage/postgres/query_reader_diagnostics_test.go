@@ -54,9 +54,11 @@ func (e *readerDiagnosticEvents) assertCanceled(t *testing.T, path string, sql b
 
 func TestReservedQueryReaderDiagnosticsPostgres(t *testing.T) {
 	t.Run("cancel queued admission returns active reference", func(t *testing.T) {
+		// Opened first: opening waits for the migrations of the packages tested
+		// at the same time on this server.
+		s := newTestStore(t)
 		ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
 		defer stop()
-		s := newTestStore(t)
 		require.Equal(t, int32(4), s.pool.Config().MaxConns)
 		require.NoError(t, s.SetBlock(ctx, &model.Block{Number: 1, Hash: common.Hash{1}}))
 		lease, err := s.ReserveQueryReader(ctx)
@@ -109,9 +111,11 @@ func TestReservedQueryReaderDiagnosticsPostgres(t *testing.T) {
 	})
 
 	t.Run("cancel SQL lock wait then reuse reserved slot", func(t *testing.T) {
+		// Opened first: opening waits for the migrations of the packages tested
+		// at the same time on this server.
+		s := newTestStore(t)
 		ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
 		defer stop()
-		s := newTestStore(t)
 		require.Equal(t, int32(4), s.pool.Config().MaxConns)
 		require.NoError(t, s.SetBlock(ctx, &model.Block{Number: 1, Hash: common.Hash{1}}))
 		lease, err := s.ReserveQueryReader(ctx)

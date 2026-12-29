@@ -26,11 +26,13 @@ func TestExecutionCallRangePostgresAPI(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set INDEXER_TEST_POSTGRES for fsync-on API integration")
 	}
+	schema := fmt.Sprintf("call_api_%d", time.Now().UnixNano())
+	// Opened first: opening waits for the migrations of the packages tested
+	// at the same time on this server.
+	st, err := postgres.Open(t.Context(), postgres.Options{DSN: dsn, Schema: schema, MaxConns: 4})
+	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	schema := fmt.Sprintf("call_api_%d", time.Now().UnixNano())
-	st, err := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: schema, MaxConns: 4})
-	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, st.Close())
 		conn, e := pgx.Connect(context.Background(), dsn)

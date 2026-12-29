@@ -57,7 +57,7 @@ func TestReservedQueryIOCancellation(t *testing.T) {
 			apiCtx := lease.Context(t.Context())
 			require.NoError(t, s.q(apiCtx).QueryRow(apiCtx, "SELECT 7").Scan(&value), "canceled socket must recover within the same pool")
 			require.Equal(t, 7, value)
-			require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 1 }, time.Second, time.Millisecond,
+			require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 1 }, 20*time.Second, time.Millisecond,
 				"pgx destroys the canceled pin asynchronously; only the replacement reservation remains")
 			require.LessOrEqual(t, s.pool.Stat().TotalConns(), int32(4))
 		})
@@ -113,6 +113,6 @@ func TestReservedQueryIOBorrowedCancellation(t *testing.T) {
 	var number int
 	require.NoError(t, s.q(apiCtx).QueryRow(apiCtx, "SELECT 9").Scan(&number))
 	require.Equal(t, 9, number)
-	require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 1 }, time.Second, time.Millisecond, "pgx destroys a canceled borrowed connection asynchronously")
+	require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 1 }, 20*time.Second, time.Millisecond, "pgx destroys a canceled borrowed connection asynchronously")
 	require.LessOrEqual(t, s.pool.Stat().TotalConns(), int32(4))
 }

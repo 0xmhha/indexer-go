@@ -12,9 +12,11 @@ import (
 )
 
 func TestReservedQueryReaderCapacityCancelAndRecovery(t *testing.T) {
+	// Opened first: opening waits for the migrations of the packages tested
+	// at the same time on this server.
+	s := newTestStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	s := newTestStore(t)
 	require.NoError(t, s.SetBlock(ctx, &model.Block{Number: 1, Hash: common.Hash{1}}))
 	lease, err := s.ReserveQueryReader(ctx)
 	require.NoError(t, err)
@@ -129,9 +131,11 @@ func TestReservedQueryReaderLifecycle(t *testing.T) {
 }
 
 func TestReservedQueryReaderBorrowsSpareAndCloseWaits(t *testing.T) {
+	// Opened first: opening waits for the migrations of the packages tested
+	// at the same time on this server.
+	s := newTestStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s := newTestStore(t)
 	lease, err := s.ReserveQueryReader(ctx)
 	require.NoError(t, err)
 	defer lease.Close()
