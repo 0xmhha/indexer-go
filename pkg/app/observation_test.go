@@ -39,22 +39,22 @@ func TestObservationAppSharesCapacitySamplerAndChildClose(t *testing.T) {
 	c.Operations.Observation = observer
 	a := &App{config: c, logger: zap.NewNop()}
 	require.NoError(t, a.initOperations())
-	t.Cleanup(a.closeOperations)
+	t.Cleanup(func() { a.ops.close(a.logger) })
 	// Exactly this monitor sampler supplies both capacity journal and alert inbox.
 	provider := &appStatsProvider{}
-	detach, e := a.observation.AttachStats(provider)
+	detach, e := a.ops.observation.AttachStats(provider)
 	require.NoError(t, e)
-	child := &App{logger: zap.NewNop(), observation: a.observation, shutdown: shutdownCoordinator{statsDetach: detach}}
-	require.True(t, a.opsMonitor.StatsSampler().Sample(t.Context()))
+	child := &App{logger: zap.NewNop(), ops: operations{observation: a.ops.observation, statsDetach: detach}}
+	require.True(t, a.ops.monitor.StatsSampler().Sample(t.Context()))
 	require.EqualValues(t, 1, provider.calls.Load())
-	child.closeOperations()
-	require.False(t, a.observation.Status().Stopped)
-	require.False(t, a.opsMonitor.StatsSampler().Sample(t.Context()))
-	_, e = a.observation.AttachStats(provider)
+	child.ops.close(child.logger)
+	require.False(t, a.ops.observation.Status().Stopped)
+	require.False(t, a.ops.monitor.StatsSampler().Sample(t.Context()))
+	_, e = a.ops.observation.AttachStats(provider)
 	require.NoError(t, e)
-	require.True(t, a.opsMonitor.StatsSampler().Sample(t.Context()))
-	a.closeOperations()
-	require.True(t, a.observation.Status().Stopped)
+	require.True(t, a.ops.monitor.StatsSampler().Sample(t.Context()))
+	a.ops.close(a.logger)
+	require.True(t, a.ops.observation.Status().Stopped)
 }
 func TestObservationAppMultiChainOwnedPostgresShutdown(t *testing.T) {
 	if !testOnPostgres() {
@@ -72,7 +72,7 @@ func TestObservationAppMultiChainOwnedPostgresShutdown(t *testing.T) {
 	c.Operations.Observation.CheckpointDir = dir
 	a := &App{config: c, logger: zap.NewNop()}
 	require.NoError(t, a.initOperations())
-	t.Cleanup(a.closeOperations)
+	t.Cleanup(func() { a.ops.close(a.logger) })
 	first, e := a.newSupervisor().newChainIndexer(t.Context(), &config.ChainConfig{ID: "one", Name: "one", RPCEndpoint: srv.URL()})
 	require.NoError(t, e)
 	one := first.(*chainIndexer).app
@@ -81,34 +81,34 @@ func TestObservationAppMultiChainOwnedPostgresShutdown(t *testing.T) {
 	require.NoError(t, e)
 	two := second.(*chainIndexer).app
 	t.Cleanup(two.Shutdown)
-	require.Same(t, a.observation, one.observation)
-	require.Same(t, a.observation, two.observation)
-	require.False(t, one.ownObservation)
-	require.False(t, two.ownObservation)
-	require.NotNil(t, one.shutdown.statsDetach)
-	require.NotNil(t, two.shutdown.statsDetach)
+	require.Same(t, a.ops.observation, one.ops.observation)
+	require.Same(t, a.ops.observation, two.ops.observation)
+	require.False(t, one.ops.owned)
+	require.False(t, two.ops.owned)
+	require.NotNil(t, one.ops.statsDetach)
+	require.NotNil(t, two.ops.statsDetach)
 	done := make(chan error, 1)
-	go func() { done <- a.observation.Run(t.Context()) }()
-	require.Eventually(t, func() bool { return a.observation.Status().Running }, 3*time.Second, time.Millisecond)
+	go func() { done <- a.ops.observation.Run(t.Context()) }()
+	require.Eventually(t, func() bool { return a.ops.observation.Status().Running }, 3*time.Second, time.Millisecond)
 	// Latest child detaches/joins its Store reads before Store.Close, retaining
 	// the earlier child as the fallback provider of the same declared database.
 	two.Shutdown()
-	require.False(t, a.observation.Status().Stopped)
-	require.False(t, a.observation.Status().SourceMissing)
+	require.False(t, a.ops.observation.Status().Stopped)
+	require.False(t, a.ops.observation.Status().SourceMissing)
 	one.Shutdown()
-	a.closeOperations()
+	a.ops.close(a.logger)
 	require.NoError(t, <-done)
-	require.True(t, a.observation.Status().Stopped)
+	require.True(t, a.ops.observation.Status().Stopped)
 }
 func TestObservationAppAssemblyAndNeverRunClose(t *testing.T) {
 	a := &App{config: appObservationConfig(), logger: zap.NewNop()}
 	require.NoError(t, a.initOperations())
-	t.Cleanup(a.closeOperations)
-	require.NotNil(t, a.observation)
-	require.True(t, a.ownObservation)
-	require.Nil(t, a.opsMonitor)
-	a.closeOperations()
-	require.True(t, a.observation.Status().Stopped)
+	t.Cleanup(func() { a.ops.close(a.logger) })
+	require.NotNil(t, a.ops.observation)
+	require.True(t, a.ops.owned)
+	require.Nil(t, a.ops.monitor)
+	a.ops.close(a.logger)
+	require.True(t, a.ops.observation.Status().Stopped)
 }
 func TestObservationAppRejectsUnsupportedStorageBeforeStartup(t *testing.T) {
 	c := appObservationConfig()
@@ -140,7 +140,7 @@ func TestObservationAppOwnedPostgresRunCancellation(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- a.Run(ctx) }()
-	require.Eventually(t, func() bool { st := a.observation.Status(); return st.Running && !st.CheckpointUnknown }, 3*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { st := a.ops.observation.Status(); return st.Running && !st.CheckpointUnknown }, 3*time.Second, time.Millisecond)
 	cancel()
 	select {
 	case e = <-done:
@@ -148,5 +148,5 @@ func TestObservationAppOwnedPostgresRunCancellation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("App.Run failed to join observation")
 	}
-	require.True(t, a.observation.Status().Stopped)
+	require.True(t, a.ops.observation.Status().Stopped)
 }

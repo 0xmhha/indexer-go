@@ -18,10 +18,6 @@ import (
 // holds the handles only closing needs; the step that creates one registers
 // it here.
 type shutdownCoordinator struct {
-	// statsDetach stops the capacity monitor or the observation runtime
-	// sampling this App's PostgreSQL store. attachPostgresStats registers
-	// it.
-	statsDetach func()
 	// rpcRecorder finishes the RPC recording (rpc.record_dir).
 	// startRPCArchive registers it.
 	rpcRecorder *replay.Writer
@@ -123,9 +119,7 @@ func (a *App) releaseSteps() []releaseStep {
 			a.logger.Info("Multi-chain manager stopped")
 		}},
 		{stepOrderBook, func() bool { return a.orderBook != nil }, func(context.Context) { a.closeOrderBook() }},
-		{stepOperations, func() bool {
-			return a.shutdown.statsDetach != nil || a.ownObservation || a.opsMonitor != nil
-		}, func(context.Context) { a.closeOperations() }},
+		{stepOperations, a.ops.opened, func(context.Context) { a.ops.close(a.logger) }},
 		{stepDetach, func() bool { return a.storage != nil }, func(context.Context) {
 			records.Detach(a.storage)
 			fetch.DetachProgress(a.storage)

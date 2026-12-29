@@ -142,7 +142,7 @@ func (a *App) initStorageOnly(ctx context.Context) error {
 	if err := a.configureExecutionIngressOwner(ctx); err != nil {
 		return fmt.Errorf("execution ingress ownership: %w", err)
 	}
-	if err := a.attachPostgresStats(a.opsMonitor); err != nil {
+	if err := a.ops.attachStats(a.storage, a.ops.monitor); err != nil {
 		return fmt.Errorf("observation source: %w", err)
 	}
 

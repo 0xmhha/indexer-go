@@ -66,7 +66,7 @@ func (a *App) newManagedFeedAssembler() *managedFeedAssembler {
 		profileSrc:   a.profileSrc,
 		profileErr:   a.profileErr,
 		storage:      a.storage,
-		observeRaw:   a.observeRaw,
+		observeRaw:   a.ops.observeRaw,
 		buildFetcher: a.buildFactsFetcher,
 	}
 }
