@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
@@ -28,6 +30,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/storage"
 )
@@ -38,7 +41,27 @@ const (
 	// contract whose creation it has.
 	splitUnknown = `"0x0000000000000000000000000000000000000001"`
 	splitKnown   = `"0x00000000000000000000000000000000000000c0"`
+	// splitHolder holds one of each token of splitTokens.
+	splitHolder = `"0x00000000000000000000000000000000000000a1"`
 )
+
+// splitTokens are an ERC-20 the store has metadata of, and an ERC-20 and an
+// ERC-1155 that only the node describes.
+var splitTokens = []common.Address{{19: 0xd0}, {19: 0xd1}, {19: 0xd2}}
+
+// splitMetadata reads a token's metadata from the node.
+type splitMetadata struct{ proxy *rpcproxy.Proxy }
+
+func (f splitMetadata) FetchTokenMetadata(ctx context.Context, token common.Address) (*port.TokenMetadata, error) {
+	if _, err := f.proxy.Call(ctx, ethereum.CallMsg{To: &token}, nil); err != nil {
+		return nil, err
+	}
+	md := &port.TokenMetadata{Address: token, Standard: port.TokenStandardERC20, Name: "from the node " + token.Hex(), Decimals: 6}
+	if token == splitTokens[2] {
+		md.Standard = port.TokenStandardERC1155
+	}
+	return md, nil
+}
 
 // splitStore is a store that counts the query snapshots taken and open. With
 // enabled false it is the same store without execution snapshots, which is the
@@ -89,6 +112,17 @@ func newSplitStore(t *testing.T, enabled bool) *splitStore {
 	require.NoError(t, pebble.SaveContractCreation(t.Context(), &port.ContractCreation{
 		ContractAddress: common.HexToAddress(strings.Trim(splitKnown, `"`)), Creator: common.Address{2}, TransactionHash: common.Hash{3}, BlockNumber: 1,
 	}))
+	tx := &model.Transaction{Hash: common.Hash{4}, From: common.Address{2}, Value: new(big.Int), GasPrice: new(big.Int)}
+	receipt := &model.Receipt{TxHash: tx.Hash, Status: 1, BlockNumber: 1}
+	for i, token := range splitTokens {
+		receipt.Logs = append(receipt.Logs, &model.Log{
+			Address: token, Data: common.BigToHash(big.NewInt(int64(i + 1))).Bytes(), BlockNumber: 1, TxHash: tx.Hash, Index: uint(i),
+			Topics: []common.Hash{common.HexToHash(port.ERC20TransferTopic), {}, common.HexToHash(strings.Trim(splitHolder, `"`))},
+		})
+	}
+	require.NoError(t, pebble.SetBlock(t.Context(), &model.Block{Number: 1, Transactions: []*model.Transaction{tx}}))
+	require.NoError(t, pebble.SetReceipt(t.Context(), receipt))
+	require.NoError(t, pebble.SaveTokenMetadata(t.Context(), &port.TokenMetadata{Address: splitTokens[0], Standard: port.TokenStandardERC20, Name: "stored", Decimals: 18}))
 	return &splitStore{PebbleStorage: pebble, enabled: enabled}
 }
 
@@ -181,6 +215,7 @@ func splitHandler(t *testing.T, node *splitNode, enabled bool, limits Limits) (*
 	config.RateLimit.RequestsPerSecond, config.RateLimit.BurstSize = 1<<20, 1<<20
 	proxy := rpcproxy.NewProxy(ethclient.NewClient(client), client, store, config, zap.NewNop())
 	t.Cleanup(func() { _ = proxy.Stop() })
+	store.SetTokenMetadataFetcher(splitMetadata{proxy})
 	h, err := NewHandlerWithOptions(store, zap.NewNop(), &HandlerOptions{RPCProxy: proxy, Limits: limits})
 	require.NoError(t, err)
 	return h, store
@@ -228,6 +263,7 @@ var splitNodeSelections = []string{
 	"internalTransactionsRPC(txHash: " + nodeHashArg + ") { totalCount internalTransactions { from value } }",
 	"liveBalance(address: " + splitUnknown + ") { address balance blockNumber }",
 	"addressOverview(address: " + splitUnknown + ") { isContract currentBalance nonce balance }",
+	"tokenBalances(address: " + splitHolder + ") { address name tokenType balance decimals }",
 }
 
 func TestNodeCallsHoldNoSnapshot(t *testing.T) {
@@ -289,6 +325,9 @@ func splitDocument(r *rand.Rand) string {
 		"contractCall(address: "+splitUnknown+`, method: "symbol") { rawResult }`, // reads the store: not verified
 		"liveBalance(address: "+splitUnknown+`, blockNumber: "x") { balance }`,
 		"addressOverview(address: "+splitKnown+") { isContract currentBalance }",
+		"tokenBalances(address: "+splitHolder+`, tokenType: "ERC20") { address name }`,
+		"tokenBalances(address: "+splitHolder+`, tokenType: "ERC1155") { address name }`,
+		"tokenBalances(address: "+splitUnknown+") { address }",
 		"addressOverview(address: "+splitUnknown+") { ...O nonce @include(if: $yes) again: nonce }",
 		"addressOverview(address: "+splitUnknown+") { address balance }",
 		"latestHeight",
@@ -375,6 +414,59 @@ func TestSplitAsksTheNodeOncePerAddressAndField(t *testing.T) {
 	const want = `{"again":null,"currentBalance":null,"isContract":false,"nonce":null}`
 	assert.JSONEq(t, `{"a":`+want+`,"b":`+want+`}`, string(answer.Data))
 	assert.Len(t, node.requests(), 3, "%v", node.requests())
+}
+
+// TestSplitDescribesTokensAfterTheSnapshot: the type filter counts what the
+// node says of a token, the node is asked only about tokens without stored
+// metadata, and what it said is not stored.
+func TestSplitDescribesTokensAfterTheSnapshot(t *testing.T) {
+	node := newSplitNode(t, "")
+	h, store := splitHandler(t, node, true, Limits{})
+	node.store.Store(store)
+	balances := "tokenBalances(address: " + splitHolder
+	answer := splitPost(t.Context(), t, h, "{ all: "+balances+") { name balance } erc20: "+balances+`, tokenType: "ERC20") { name } `+
+		"erc1155: "+balances+`, tokenType: "ERC1155") { name } }`, nil)
+	assert.Empty(t, answer.Errors)
+	first, second := splitTokens[1].Hex(), splitTokens[2].Hex()
+	assert.JSONEq(t, `{
+		"all": [{"name": "stored", "balance": "1"}, {"name": "from the node `+first+`", "balance": "2"}, {"name": "from the node `+second+`", "balance": "3"}],
+		"erc20": [{"name": "stored"}, {"name": "from the node `+first+`"}],
+		"erc1155": [{"name": "from the node `+second+`"}]
+	}`, string(answer.Data))
+	assert.JSONEq(t, `{"snapshot":{"height":"7"}}`, string(answer.Extensions))
+	assert.Len(t, node.requests(), 2, "each unknown token once: %v", node.requests())
+	assert.Zero(t, node.during.Load(), "node asked with a snapshot open")
+	_, err := store.GetTokenMetadata(t.Context(), splitTokens[1])
+	assert.ErrorIs(t, err, port.ErrNotFound)
+}
+
+// TestDescribeLaterStopsWithTheRequest: once the request ended no further
+// token is described.
+func TestDescribeLaterStopsWithTheRequest(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_, later := port.WithLaterTokens(ctx)
+	described := 0
+	balances := make([]port.TokenBalance, len(splitTokens))
+	for i, token := range splitTokens {
+		balances[i].ContractAddress = token
+		later.Add(token, func(context.Context, *port.TokenBalance) { described++; cancel() })
+	}
+	describeLater(ctx, balances, later, "")
+	assert.Equal(t, 1, described)
+}
+
+// TestSplitRefusedTokenBalances: a refused argument answers the same error with
+// the split as without, and asks nothing.
+func TestSplitRefusedTokenBalances(t *testing.T) {
+	const document = `{ latestHeight tokenBalances(address: "nope") { address } }`
+	want, _ := splitHandler(t, newSplitNode(t, ""), false, Limits{})
+	node := newSplitNode(t, "")
+	got, _ := splitHandler(t, node, true, Limits{})
+	expected := splitPost(t.Context(), t, want, document, nil)
+	require.Len(t, expected.Errors, 1)
+	assert.Equal(t, expected.canonical(), splitPost(t.Context(), t, got, document, nil).canonical())
+	assert.Empty(t, node.requests())
 }
 
 // TestSplitTimeLimitAndClientLeaving: one limit covers both parts, and a
@@ -492,6 +584,11 @@ func TestSplitWithoutProxy(t *testing.T) {
 	answer := splitPost(t.Context(), t, h, "{ addressOverview(address: "+splitUnknown+") { currentBalance nonce isContract } }", nil)
 	assert.Empty(t, answer.Errors)
 	assert.Empty(t, answer.Extensions)
+
+	answer = splitPost(t.Context(), t, h, "{ tokenBalances(address: "+splitHolder+") { address } }", nil)
+	assert.Empty(t, answer.Errors)
+	assert.Empty(t, answer.Extensions)
+	assert.Equal(t, len(splitTokens), strings.Count(string(answer.Data), "address"))
 }
 
 // TestSplitFailedDatabasePartAsksNothing: a database field that may not be

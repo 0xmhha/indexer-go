@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 
@@ -21,10 +22,11 @@ import (
 // (markNodeQuery) and run in a second execution after the snapshot closed.
 // Fields of a database object that ask the node are marked the same way
 // (markNodeSubfields) and resolve with resolveDeferrable: they answer a
-// placeholder, and nodeReads asks the node afterwards. Every other field,
-// including every extension field, runs inside the snapshot and must not call
-// the node. One read still can: the store completes the metadata of a token it
-// does not know while tokenBalances is read (port.TokenMetadataFetcher).
+// placeholder, and nodeReads asks the node afterwards. A query field whose
+// database answer the node completes (markNodeCompleted) runs in both: the
+// first run reads the database and answers a placeholder, the second completes
+// what was read. Every other field, including every extension field, runs
+// inside the snapshot and must not call the node.
 
 // Keys of the extension that tells which height the database part of a split
 // answer was read at.
@@ -58,6 +60,19 @@ func (s *Schema) markNodeSubfields(name string, fields ...string) {
 	s.nodeSubfields[name] = set
 }
 
+// markNodeCompleted marks a query field that runs in both parts. Its resolver
+// tells them apart with deferredReads and completedReads. Without a proxy it
+// is an ordinary database field.
+func (s *Schema) markNodeCompleted(name string) {
+	if s.nodeCompleted == nil {
+		s.nodeCompleted = map[string]bool{}
+	}
+	s.nodeCompleted[name] = true
+}
+
+// completedByNode reports whether the query field name runs in both parts.
+func (s *Schema) completedByNode(name string) bool { return s.rpcProxy != nil && s.nodeCompleted[name] }
+
 // nodeSplit is a query operation that asks the node, as two documents: the
 // database fields and the node fields. Both keep the nodes of the request's
 // document, so names, order, directives and error locations are its own.
@@ -72,7 +87,7 @@ type nodeSplit struct {
 // nil when it selects no field that asks the node. Directives are not
 // evaluated here: both documents keep them for the execution.
 func (s *Schema) splitNodeFields(doc *ast.Document, name string) *nodeSplit {
-	if len(s.nodeQueries) == 0 && len(s.nodeSubfields) == 0 {
+	if len(s.nodeQueries) == 0 && len(s.nodeSubfields) == 0 && len(s.nodeCompleted) == 0 {
 		return nil
 	}
 	fragments := map[string]*ast.FragmentDefinition{}
@@ -105,6 +120,7 @@ func (s *Schema) splitNodeFields(doc *ast.Document, name string) *nodeSplit {
 			return
 		}
 		database = true
+		node = node || s.completedByNode(field)
 		// The fields of database objects ask the node only with a proxy.
 		if sub := s.nodeSubfields[field]; sub != nil && s.rpcProxy != nil {
 			eachField(f.SelectionSet, fragments, map[string]bool{}, func(f *ast.Field) {
@@ -117,16 +133,14 @@ func (s *Schema) splitNodeFields(doc *ast.Document, name string) *nodeSplit {
 	}
 
 	split := &nodeSplit{}
-	keep := func(wantNode bool) *ast.Document {
-		return filterRootFields(doc, selected, operation, fragments, func(f *ast.Field) bool {
-			return s.nodeQueries[fieldName(f)] == wantNode
-		})
+	keep := func(want func(field string) bool) *ast.Document {
+		return filterRootFields(doc, selected, operation, fragments, func(f *ast.Field) bool { return want(fieldName(f)) })
 	}
 	if database {
-		split.database = keep(false)
+		split.database = keep(func(field string) bool { return !s.nodeQueries[field] })
 	}
 	if node {
-		split.node = keep(true)
+		split.node = keep(func(field string) bool { return s.nodeQueries[field] || s.completedByNode(field) })
 	}
 	return split
 }
@@ -239,6 +253,9 @@ type deferredValue struct {
 type nodeReads struct {
 	mu      sync.Mutex
 	pending []pendingRead
+	// complete holds, by response name, what a field marked with
+	// markNodeCompleted answers once the snapshot is closed.
+	complete map[string]func(context.Context) interface{}
 }
 
 type pendingRead struct {
@@ -248,10 +265,46 @@ type pendingRead struct {
 
 type nodeReadsKey struct{}
 
+type completedReadsKey struct{}
+
 // deferredReads is the request's collector, nil outside a split query.
 func deferredReads(ctx context.Context) *nodeReads {
 	r, _ := ctx.Value(nodeReadsKey{}).(*nodeReads)
 	return r
+}
+
+// completedReads is the collector of the first part while the second runs,
+// nil otherwise.
+func completedReads(ctx context.Context) *nodeReads {
+	r, _ := ctx.Value(completedReadsKey{}).(*nodeReads)
+	return r
+}
+
+// completeLater records how the field at p is completed.
+func (r *nodeReads) completeLater(p graphql.ResolveParams, complete func(context.Context) interface{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.complete == nil {
+		r.complete = map[string]func(context.Context) interface{}{}
+	}
+	r.complete[responseName(p)] = complete
+}
+
+// completed answers the field at p from what the first part read.
+func (r *nodeReads) completed(p graphql.ResolveParams) (interface{}, error) {
+	r.mu.Lock()
+	complete := r.complete[responseName(p)]
+	r.mu.Unlock()
+	if complete == nil {
+		return nil, fmt.Errorf("%s was not read", responseName(p))
+	}
+	return complete(p.Context), nil
+}
+
+// responseName is the name of a query field in the answer.
+func responseName(p graphql.ResolveParams) string {
+	name, _ := p.Info.Path.Key.(string)
+	return name
 }
 
 // resolveDeferrable is the resolver of a field marked with
@@ -361,7 +414,7 @@ func (h *Handler) executeSplit(ctx context.Context, split *nodeSplit, execute fu
 	}
 	var node *graphql.Result
 	if split.node != nil {
-		node = execute(ctx, split.node)
+		node = execute(context.WithValue(ctx, completedReadsKey{}, reads), split.node)
 		if node.Data == nil || database == nil {
 			h.logDropped(database)
 			return node, nil
@@ -384,8 +437,8 @@ func (h *Handler) executeSplit(ctx context.Context, split *nodeSplit, execute fu
 }
 
 // merge adds the node part's root fields and errors to the database part's.
-// The response names of the two differ: validation refuses one name for two
-// fields.
+// A response name in both is that of a field the node part completed:
+// validation refuses one name for two fields.
 func merge(database, node *graphql.Result) {
 	data, ok := database.Data.(map[string]interface{})
 	nodeData, nodeOK := node.Data.(map[string]interface{})

@@ -42,6 +42,7 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Description: "Get token balances for an address",
 		Resolve:     s.resolveTokenBalances,
 	}
+	s.markNodeCompleted("tokenBalances")
 	b.queries["search"] = &graphql.Field{
 		Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(b.types.searchResultType))),
 		Args: graphql.FieldConfigArgument{

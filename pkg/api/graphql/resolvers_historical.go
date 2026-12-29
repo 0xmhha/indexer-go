@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -342,6 +343,9 @@ func (s *Schema) resolveTopMiners(p graphql.ResolveParams) (interface{}, error) 
 // resolveTokenBalances resolves token balances for an address
 func (s *Schema) resolveTokenBalances(p graphql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
+	if reads := completedReads(ctx); reads != nil {
+		return reads.completed(p)
+	}
 
 	// Get address parameter
 	addr, err := argAddress(p.Args, "address", "invalid address", "invalid address format")
@@ -355,14 +359,51 @@ func (s *Schema) resolveTokenBalances(p graphql.ResolveParams) (interface{}, err
 		tokenType = tt
 	}
 
-	histStorage := s.storage
-
-	balances, err := histStorage.GetTokenBalances(ctx, addr, tokenType)
+	// Inside the snapshot of a split query the tokens only the node can
+	// describe wait until the snapshot is closed.
+	reads := deferredReads(ctx)
+	if !s.completedByNode("tokenBalances") {
+		reads = nil
+	}
+	var later *port.LaterTokens
+	if reads != nil {
+		ctx, later = port.WithLaterTokens(ctx)
+	}
+	balances, err := s.storage.GetTokenBalances(ctx, addr, tokenType)
 	if err != nil {
 		return nil, s.resolveFailure("failed to get token balances", err, zap.Any("address", p.Args["address"]), zap.String("tokenType", tokenType))
 	}
 
-	// Convert to response format
+	if reads != nil {
+		reads.completeLater(p, func(ctx context.Context) interface{} {
+			return tokenBalanceRows(describeLater(ctx, balances, later, tokenType))
+		})
+		return []map[string]interface{}{}, nil
+	}
+	return tokenBalanceRows(balances), nil
+}
+
+// describeLater describes the balances left for later and applies the type
+// filter to them. It stops asking the node when ctx ends.
+func describeLater(ctx context.Context, balances []port.TokenBalance, later *port.LaterTokens, tokenType string) []port.TokenBalance {
+	kept := make([]port.TokenBalance, 0, len(balances))
+	for _, balance := range balances {
+		if later.Has(balance.ContractAddress) {
+			if ctx.Err() != nil {
+				break // the request ended: its answer is discarded
+			}
+			later.Describe(ctx, &balance)
+			if tokenType != "" && tokenType != balance.TokenType {
+				continue
+			}
+		}
+		kept = append(kept, balance)
+	}
+	return kept
+}
+
+// tokenBalanceRows are balances as tokenBalances answers them.
+func tokenBalanceRows(balances []port.TokenBalance) []map[string]interface{} {
 	result := make([]map[string]interface{}, len(balances))
 	for i, balance := range balances {
 		r := map[string]interface{}{
@@ -399,7 +440,7 @@ func (s *Schema) resolveTokenBalances(p graphql.ResolveParams) (interface{}, err
 		result[i] = r
 	}
 
-	return result, nil
+	return result
 }
 
 // parseHistoricalTransactionFilter parses GraphQL filter arguments to port.TransactionFilter
