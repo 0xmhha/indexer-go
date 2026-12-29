@@ -32,6 +32,10 @@ type fakeNode struct {
 	release chan struct{}
 	// callResult is the data eth_call returns, as hex ("": 0x01).
 	callResult string
+	// results overrides the result of a method, as JSON; a method in broken
+	// gets an HTTP error, which is no answer.
+	results map[string]string
+	broken  map[string]bool
 }
 
 func (n *fakeNode) count(method string) int64 {
@@ -53,6 +57,15 @@ func (n *fakeNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v.(*atomic.Int64).Add(1)
 	if n.release != nil {
 		<-n.release
+	}
+	if n.broken[req.Method] {
+		http.Error(w, "broken", http.StatusInternalServerError)
+		return
+	}
+	if result, ok := n.results[req.Method]; ok {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, req.ID, result)
+		return
 	}
 	var result string
 	switch req.Method {

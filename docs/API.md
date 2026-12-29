@@ -123,7 +123,7 @@ query AddressTransactions($address: String!, $after: String) {
 | `internalTransactionsRPC` | 그 거래의 내부 거래 전체 |
 | `blocks` | 번호 범위와 무관하게 색인한 최신 높이에 1을 더한 값(0번이 아닌 블록부터 색인했으면 실제 블록 수보다 크다). 끝을 넘은 페이지는 0. timestamp나 miner 필터를 주면 페이지 개수 |
 | `transactions` | `from`, `to`, `type` 필터가 없으면 블록 범위와 무관하게 색인한 거래 전체. 필터를 주면 찾은 일치 항목 수이고, 후보를 다 읽지 않았으면 하한 |
-| `logs` | 블록 범위를 주면 읽은 블록(`scannedThrough` 참고)의 일치 로그 수. 없으면 멈출 때까지 찾은 수(하한) |
+| `logs` | 블록 범위를 주면 읽은 블록(`scannedThrough` 참고)의 일치 로그 수(`after`를 주어도 같다). 없으면 멈출 때까지 찾은 수(하한)이고, `after`를 주면 cursor 뒤부터 센다 |
 | `blocksByTimeRange`, `transactionsByAddress`, `transactionsByAddressFiltered`, `contractsByCreator`, `balanceHistory` | 페이지 개수 |
 | 내부 거래, ERC-20, ERC-721, NFT 소유 목록 | 페이지 개수 |
 | SetCode 위임, 모듈, UserOperation, bundler, factory, paymaster, smart account 목록 | 페이지 개수 |
@@ -150,6 +150,42 @@ GraphQL `internalTransactionsCollected(transactionHash)`는 그 거래의 호출
 주소별 조회(`internalTransactionsByAddress`, `getInternalTransactionsByAddress`)는 어느 모드에서도 수집하지 않는다. `InternalTransactionConnection.collected`는 항상 `false`이고 `addressOverview.internalTxCount`도 이 조회를 쓴다. 주소의 호출은 블록 범위를 받는 `executionCalls`로 조회한다.
 
 실행 모드가 아니면 두 조회의 답은 전과 같고, `reverted`와 `ancestorReverted`는 `null`이다. JSON-RPC v2에는 내부 거래 메서드가 없다.
+
+### `logs`의 cursor
+
+`logs`는 `pagination.after`에 앞 페이지의 `pageInfo.endCursor`를 받아 다음 로그부터 답한다. 순서는 체인 순서(블록, log index)다. `after`를 주면 `offset`은 쓰지 않는다. 읽는 블록 범위는 cursor가 없을 때와 같다. 그래서 `scannedThrough` 뒤의 로그는 cursor가 아니라 `blockNumberFrom`으로 이어 읽는다.
+
+Cursor는 마지막 로그의 transaction hash와 log index를 담는다. 새 블록이 추가되어도 유효하다. 다음 값은 `invalid pagination cursor`다.
+
+- 형식이 다른 값
+- 필터에 맞지 않거나 읽는 범위 밖에 있는 로그의 cursor
+- reorg로 트랜잭션이 빠졌거나 log index가 달라진 cursor
+
+Cursor에는 블록 정보가 없다. reorg 뒤에 같은 트랜잭션이 같은 log index로 다시 들어오면 새 체인의 그 위치부터 이어 답한다. `reorgs`에서 reorg를 확인하면 첫 페이지부터 다시 읽는다.
+
+### `installedModules`의 필터
+
+`account`와 `moduleType`을 함께 주면 둘 다 맞는 모듈을 답한다. `offset`은 맞는 모듈을 센다. 한 요청은 `offset`을 넘어 그 계정의 모듈을 10,000개까지 읽는다. 상한에 닿으면 페이지가 `limit`보다 적거나 비어도 `hasNextPage`가 참이다. `endCursor`로 이어 읽는다.
+
+`account`와 함께 준 `moduleType`이 아는 값이 아니면 빈 목록을 답하고 `hasNextPage`는 거짓이다.
+
+### RPC proxy 메트릭
+
+`rpcProxyMetrics`는 proxy가 노드에 보낸 요청을 센다. 캐시에서 답한 요청, 진행 중인 요청을 함께 기다린 호출, rate limit이나 circuit breaker가 거절한 요청은 세지 않는다.
+
+| 필드 | 뜻 |
+| --- | --- |
+| `totalRequests` | 끝난 노드 요청. `successfulRequests`와 `failedRequests`의 합이다 |
+| `successfulRequests` | 노드가 답한 요청. 데이터, "not found", 노드의 JSON-RPC 오류(revert 등)를 포함한다 |
+| `failedRequests` | 노드가 답하지 않은 요청(연결, timeout, HTTP 상태, 해석할 수 없는 응답) |
+| `activeWorkers` | 지금 실행 중인 노드 요청 |
+| `queueDepth` | 항상 0. proxy의 rate limit을 넘은 요청은 기다리지 않고 거절한다 |
+
+트랜잭션 상태 조회는 노드를 여러 번 호출해도 요청 하나로 센다. 그 안에서 receipt나 블록 번호를 받지 못하면 상태는 답하되 요청은 `failedRequests`에 센다.
+
+블록을 지정하지 않은 잔액, nonce, code 조회는 최신 블록 번호를 따로 읽고, 이 읽기도 요청 하나다. 번호는 1초 동안 함께 쓴다.
+
+`circuitState`의 판정은 이 메트릭과 다를 수 있다. breaker는 `contractCall`, 잔액, nonce, code, trace, 트랜잭션 상태 조회에서 노드의 JSON-RPC 오류도 실패로 센다.
 
 ### `logs`의 `topics`
 

@@ -194,22 +194,41 @@ func (s *Schema) indexedTransactions(ctx context.Context, reader port.AddressTra
 // offset+limit+1 matches. An address or topic filter is served from the
 // log indexes a window at a time, so cost follows the matching logs; a
 // query without either reads blocks, at most maxUnboundedScan of them.
+// With a cursor the read starts at the block of the cursor's log, and the
+// blocks read end where they do without one.
 // totalCount is exact only when every candidate was read; otherwise it is
 // a lower bound.
-func (s *Schema) earliestLogs(ctx context.Context, filter LogFilter, pagination PaginationParams, latestHeight uint64, decode bool) (interface{}, error) {
+func (s *Schema) earliestLogs(ctx context.Context, filter LogFilter, pagination PaginationParams, after *logCursor, latestHeight uint64, decode bool) (interface{}, error) {
 	if pagination.Offset > maxUnboundedOffset {
 		return nil, errOffsetTooDeep
 	}
 	need := pagination.Offset + pagination.Limit + 1
 
+	start := uint64(0)
+	if after != nil {
+		var err error
+		if start, err = s.cursorBlock(ctx, after); err != nil {
+			return nil, err
+		}
+	}
+	// Until the cursor's log is read, the logs up to it are dropped. It is in
+	// the first read, which starts at its block.
+	pending := after
+
 	var collected []map[string]interface{}
 	var scannedThrough *uint64
 	if filter.Address != nil || len(filter.Topics) > 0 {
-		for from := uint64(0); from <= latestHeight && len(collected) < need; from += logIndexWindow {
+		for from := start; from <= latestHeight && len(collected) < need; from += logIndexWindow {
 			to := min(from+logIndexWindow-1, latestHeight)
 			logs, err := s.indexedLogs(ctx, filter, from, to)
 			if err != nil {
 				return nil, err
+			}
+			if pending != nil {
+				if logs, err = pending.restOfModels(logs); err != nil {
+					return nil, err
+				}
+				pending = nil
 			}
 			for _, l := range logs {
 				if len(collected) == need {
@@ -220,10 +239,16 @@ func (s *Schema) earliestLogs(ctx context.Context, filter LogFilter, pagination 
 		}
 	} else {
 		last := min(latestHeight, maxUnboundedScan-1)
-		for h := uint64(0); h <= last && len(collected) < need; h++ {
+		for h := start; h <= last && len(collected) < need; h++ {
 			logs, err := s.collectLogsFromBlockRange(ctx, h, h, filter, decode)
 			if err != nil {
 				return nil, err
+			}
+			if pending != nil {
+				if logs, err = pending.rest(logs); err != nil {
+					return nil, err
+				}
+				pending = nil
 			}
 			collected = append(collected, logs...)
 		}
@@ -231,9 +256,11 @@ func (s *Schema) earliestLogs(ctx context.Context, filter LogFilter, pagination 
 			scannedThrough = &last
 		}
 	}
+	if pending != nil {
+		return nil, errInvalidLogCursor // past the blocks read
+	}
 
-	page := applyPagination(collected, pagination.Offset, pagination.Limit)
-	resp := s.buildLogConnectionResponse(page, len(collected), pagination)
+	resp := s.buildLogConnectionResponse(collected, len(collected), pagination)
 	if scannedThrough != nil {
 		markScanStopped(resp, *scannedThrough)
 	}

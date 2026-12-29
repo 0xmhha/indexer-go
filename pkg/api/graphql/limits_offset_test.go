@@ -62,7 +62,7 @@ func TestQueryCostOffset(t *testing.T) {
 			map[string]interface{}{"a": "c"}, base},
 		{"empty cursor", cursorPage(`""`), nil, base + 2},
 		{"cursor variable not sent", `query($a: String) { transactionsByAddress(pagination: {limit: 1, offset: 100, after: $a}) { data } }`, nil, base + 2},
-		{"a list that ignores the cursor", `{ logs(pagination: {limit: 1, offset: 100, after: "c"}) { data } }`, nil, base + 2},
+		{"a list that ignores the cursor", `{ transactions(pagination: {limit: 1, offset: 100, after: "c"}) { data } }`, nil, base + 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -76,7 +76,7 @@ func TestQueryCostOffset(t *testing.T) {
 // a pagination argument either continues from the cursor or is charged for its
 // offset, so a new list is placed in one of the two on purpose.
 func TestPaginatedFieldsAreClassified(t *testing.T) {
-	charged := []string{"blocks", "transactions", "logs", "dynamicContractEvents"}
+	charged := []string{"blocks", "transactions", "dynamicContractEvents"}
 	h := newTestHandler(t)
 	for name, field := range h.schema.schema.QueryType().Fields() {
 		for _, arg := range field.Args {
@@ -177,7 +177,7 @@ func TestCursorListsStayExempt(t *testing.T) {
 		setCodeAuthorizationsByAuthority setCodeAuthorizationsByTarget smartAccounts tokenHolders tokens
 		transactionsByAddress transactionsByAddressFiltered userOperations userOperationsBySender
 		chainActivity dexCandles dexLiquidityChanges dexMarkets dexOrders dexTrades dexTradesByTrader dexVolume
-		records tokenTransferVolume`) {
+		records tokenTransferVolume logs`) {
 		_, got := cost(t, `{ `+name+`(pagination: {limit: 1, offset: 100, after: "c"}) { data } }`, nil)
 		assert.Equal(t, 2, got, name)
 	}

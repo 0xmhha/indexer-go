@@ -6,6 +6,12 @@
 
 ### 응답이 달라지는 조회
 
+모든 체인의 GraphQL:
+
+- `logs`: `pagination.after`를 주면 그 cursor 다음 로그부터 답한다. 전에는 무시하고 첫 페이지를 답했다. 이때 `offset`은 쓰지 않는다. 블록 범위나 필터를 바꾸면서 앞의 cursor를 함께 보내면, cursor의 로그가 새 목록에 없을 때 `invalid pagination cursor`로 거절한다. [API 안내](API.md)
+- `rpcProxyMetrics`: 항상 0이던 요청 수와 `activeWorkers`가 proxy가 노드에 보낸 요청을 센다. 이 값으로 만든 경보는 기준을 다시 정한다. `queueDepth`는 항상 0이다.
+- `installedModules`: `account`와 `moduleType`을 함께 주면 둘 다 맞는 모듈만 답한다. 전에는 `moduleType`을 무시했다. 아는 값이 아닌 `moduleType`은 빈 목록을 답한다. 한 페이지가 `limit`보다 적거나 비어도 `hasNextPage`가 참일 수 있으므로 `endCursor`로 이어 읽는다.
+
 StableNet:
 
 - 시스템 컨트랙트 기록의 `timestamp`, 제안의 `createdAt`, `systemContractEvents` 구독의 `timestamp`: 블록의 시각을 보인다. 전에 색인한 자료도 재색인 없이 채워진다. [API 안내](API.md)

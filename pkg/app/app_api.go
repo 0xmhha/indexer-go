@@ -168,7 +168,7 @@ func (a *App) initRPCProxy() error {
 	// Create RPC Proxy
 	proxy := rpcproxy.NewProxy(ethClient, rpcClient, a.storage, proxyConfig, a.logger)
 
-	// Start the proxy (starts worker pool)
+	// Start the proxy
 	if err := proxy.Start(); err != nil {
 		return fmt.Errorf("failed to start RPC proxy: %w", err)
 	}
@@ -179,7 +179,6 @@ func (a *App) initRPCProxy() error {
 	a.storage.SetTokenMetadataFetcher(&proxyTokenMetadata{proxy: proxy, logger: a.logger})
 	a.logger.Info("RPC Proxy initialized",
 		zap.String("endpoint", urlredact.URL(a.config.RPC.Endpoint)),
-		zap.Int("workers", proxyConfig.Worker.NumWorkers),
 	)
 
 	return nil
