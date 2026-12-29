@@ -269,7 +269,7 @@ exactly-once가 아니므로 stable transition ID와 bounded retry/dead-letter,
 재시작 후 at-least-once 가능성을 명시한다. 실제 발송은 별도 명시된 허용 범위가
 있어야 한다. 현재 YAML은 disabled sink만 받으며 수신자/secret을 구성하지 않는다.
 
-새 경보기는 haltProcess/Resume/GC/restore/COMMIT/source ACK를 호출하지 않는다.
+새 경보기는 operations.halt/Resume/GC/restore/COMMIT/source ACK를 호출하지 않는다.
 기존 hard guard·latch가 actuator 정본이다. 포맷/운영 실행/추가 측정과
 APFS/peer/checkpoint/private 입력의 HOLD는 [운영 준비](OPERATIONS_READINESS.md)를 따른다.
 
