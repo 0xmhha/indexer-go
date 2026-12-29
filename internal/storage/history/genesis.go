@@ -20,6 +20,9 @@ const (
 	// genesisRetry is how long a failed lookup is kept. A node without the
 	// state of block 0 fails every one, so they are not repeated at once.
 	genesisRetry = 30 * time.Second
+	// genesisTimeout bounds one lookup, so that a node that does not answer
+	// fails it before the time limit of a request ends.
+	genesisTimeout = 5 * time.Second
 )
 
 // GenesisBalances answers what an account held at block 0, asking the node. It
@@ -31,7 +34,6 @@ type GenesisBalances struct {
 	mu     sync.Mutex
 	source port.BalanceSource
 	seen   *lru.Cache[common.Address, genesisLookup]
-	now    func() time.Time // time.Now unless a test replaces it
 }
 
 // genesisLookup is the result of one lookup. A failed one has no balance.
@@ -47,9 +49,6 @@ func (g *GenesisBalances) Use(source port.BalanceSource) {
 	defer g.mu.Unlock()
 	g.source = source
 	g.seen = lru.NewCache[common.Address, genesisLookup](genesisEntries)
-	if g.now == nil {
-		g.now = time.Now
-	}
 }
 
 // Balance returns the balance of addr at block 0, for a balance asked for at
@@ -58,7 +57,7 @@ func (g *GenesisBalances) Use(source port.BalanceSource) {
 // tell, which is logged.
 func (g *GenesisBalances) Balance(ctx context.Context, addr common.Address, block uint64, logger *zap.Logger) *big.Int {
 	g.mu.Lock()
-	source, seen, now := g.source, g.seen, g.now
+	source, seen := g.source, g.seen
 	g.mu.Unlock()
 	if source == nil || block >= port.GenesisLookupMaxBlock {
 		return new(big.Int)
@@ -67,18 +66,34 @@ func (g *GenesisBalances) Balance(ctx context.Context, addr common.Address, bloc
 		if known.balance != nil {
 			return new(big.Int).Set(known.balance)
 		}
-		if now().Sub(known.failed) < genesisRetry {
+		if time.Since(known.failed) < genesisRetry {
 			return new(big.Int)
 		}
 	}
-	balance, err := source.BalanceAt(ctx, addr, new(big.Int))
+	balance, err := genesisBalance(ctx, source, addr)
 	if err != nil {
-		if ctx.Err() == nil { // a caller that left says nothing about the node
-			seen.Add(addr, genesisLookup{failed: now()})
-		}
 		logger.Debug("failed to fetch genesis balance from RPC", zap.String("address", addr.Hex()), zap.Error(err))
+		if ctx.Err() != nil { // a caller that left says nothing about the node
+			return new(big.Int)
+		}
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err != nil {
+		// Another reader may have been answered in the meantime.
+		if known, ok := seen.Peek(addr); ok && known.balance != nil {
+			return new(big.Int).Set(known.balance)
+		}
+		seen.Add(addr, genesisLookup{failed: time.Now()})
 		return new(big.Int)
 	}
 	seen.Add(addr, genesisLookup{balance: new(big.Int).Set(balance)})
 	return balance
+}
+
+// genesisBalance asks source for the balance of addr at block 0.
+func genesisBalance(ctx context.Context, source port.BalanceSource, addr common.Address) (*big.Int, error) {
+	ctx, cancel := context.WithTimeout(ctx, genesisTimeout)
+	defer cancel()
+	return source.BalanceAt(ctx, addr, new(big.Int))
 }

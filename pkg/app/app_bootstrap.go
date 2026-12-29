@@ -122,8 +122,8 @@ func (a *App) testConnection(ctx context.Context) error {
 	return nil
 }
 
-// initStorageOnly initializes only the base storage layer without genesis initialization
-// This is used when multichain mode is enabled (each chain handles its own genesis)
+// initStorageOnly opens the store without what needs a node connection
+// (completeStorageInit). Multichain mode uses it alone: each chain has its own.
 func (a *App) initStorageOnly(ctx context.Context) error {
 	apiProcess := a.config.NodeRole() == config.RoleAPI
 	var writable []string
@@ -138,8 +138,6 @@ func (a *App) initStorageOnly(ctx context.Context) error {
 		r.SetOrphanRetention(a.config.Indexer.OrphanRetention)
 	}
 
-	// For multichain mode, use base storage directly
-	// For single chain mode, we'll wrap it with genesis initializer later
 	a.storage = baseStore
 	if err := a.configureExecutionIngressOwner(ctx); err != nil {
 		return fmt.Errorf("execution ingress ownership: %w", err)
@@ -156,15 +154,15 @@ func (a *App) initStorageOnly(ctx context.Context) error {
 }
 
 // completeStorageInit completes storage initialization for single-chain mode
-// This wraps storage with genesis initializer and runs additional setup
+// It gives the store the node for genesis balances and runs additional setup
 func (a *App) completeStorageInit(ctx context.Context) error {
 	if a.config.Source.Execution != nil {
 		return a.checkExecutionStorage(ctx)
 	}
-	// Wrap storage with genesis initializer (needs client)
+	// Accounts without a recorded balance are answered from the node.
 	if g, ok := a.storage.(storage.GenesisBalanceConfigurer); ok {
 		g.SetGenesisBalanceResolver(a.client)
-		a.logger.Info("Genesis balance auto-initialization enabled")
+		a.logger.Info("Genesis balance lookup enabled")
 	}
 
 	// Preparation steps of the linked-in chain packages (pkg/startup).
