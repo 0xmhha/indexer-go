@@ -58,12 +58,12 @@
 
 ## P5-5 `internalTransactions` 읽기 경로 (질문 2 결정 뒤)
 
-- [ ] RED: 실행 모드에서 호출 프레임이 있는 트랜잭션의 `internalTransactions`가 빈 목록이다.
-- [ ] `ExecutionCallReader` → `port.InternalTransaction` 변환. `Internal=true`만.
-- [ ] `Reverted`, `AncestorReverted` 표현. STATICCALL 값은 null.
-- [ ] 실행 모드가 아니면 v2 JSON-RPC는 `INTERNAL_NOT_COLLECTED` 오류로 답한다. GraphQL과 v1 JSON-RPC는 빈 목록을 유지하고, GraphQL에 수집 여부를 알리는 필드를 더한다(D31).
-- [ ] 기존 `internal_transactions` 테이블과 Pebble 키는 건드리지 않는다.
-- [ ] `TestSchemaSnapshot`, `TestMethodsStayServed`가 통과한다(스키마 변경이 있으면 `-update`와 사유를 `progress.md`에 기록).
+- [x] RED: 실행 모드에서 호출 프레임이 있는 트랜잭션의 `internalTransactions`가 빈 목록이다.
+- [x] `ExecutionCallReader` → `port.InternalTransaction` 변환. `Internal=true`만.
+- [x] `Reverted`, `AncestorReverted` 표현. STATICCALL 값은 null. GraphQL의 `value`는 non-null이라 `"0"`을 유지하고 더한 `callValue`가 null이다(`progress-5.md`).
+- [ ] 실행 모드가 아니면 v2 JSON-RPC는 `INTERNAL_NOT_COLLECTED` 오류로 답한다. GraphQL과 v1 JSON-RPC는 빈 목록을 유지하고, GraphQL에 수집 여부를 알리는 필드를 더한다(D31). v2에는 내부 거래 메서드가 없어 v2 오류만 남았고 결과 schema를 정할 때 함께 넣는다.
+- [x] 기존 `internal_transactions` 테이블과 Pebble 키는 건드리지 않는다.
+- [x] `TestSchemaSnapshot`, `TestMethodsStayServed`가 통과한다(스키마 변경이 있으면 `-update`와 사유를 `progress-5.md`에 기록).
 
 ## P5-6 `Block.Geth` 제거 a (체인 중립): Phase 2에서 끝남
 

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"sync"
 
+	"github.com/0xmhha/indexer-go/internal/api/executioncalls"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -401,6 +403,10 @@ func (s *Schema) resolveInternalTransactions(p graphql.ResolveParams) (interface
 
 	txHash := argHashLenient(txHashStr)
 
+	if reader, ok := executioncalls.InternalReader(s.storage); ok {
+		return s.internalCallNodes(ctx, reader, txHash, txHashStr)
+	}
+
 	// Check if storage implements AddressIndexReader
 	addressReader, ok := s.storage.(port.AddressIndexReader)
 	if !ok {
@@ -421,6 +427,47 @@ func (s *Schema) resolveInternalTransactions(p graphql.ResolveParams) (interface
 	}
 
 	return nodes, nil
+}
+
+// internalCallNodes answers internalTransactions from the stored call frames.
+func (s *Schema) internalCallNodes(ctx context.Context, reader port.ExecutionCallReader, txHash common.Hash, txHashStr string) (interface{}, error) {
+	budget, ok := ctx.Value(callBudgetKey{}).(*callBudget)
+	if !ok {
+		budget = newCallBudget()
+	}
+	if !budget.open() {
+		return nil, nil
+	}
+	calls, err := executioncalls.InternalCalls(ctx, s.storage, reader, txHash, budget.take)
+	if errors.Is(err, errTooManyInternalCalls) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, s.resolveFailure("failed to get internal transactions", err, zap.String("txHash", txHashStr))
+	}
+
+	nodes := make([]interface{}, len(calls))
+	for i, call := range calls {
+		nodes[i] = s.internalCallToMap(call)
+	}
+
+	return nodes, nil
+}
+
+// resolveInternalTransactionsCollected tells whether the internal transactions
+// of a transaction are collected.
+func (s *Schema) resolveInternalTransactionsCollected(p graphql.ResolveParams) (interface{}, error) {
+	txHashStr, err := argRequired[string](p.Args, "transactionHash", "invalid transaction hash")
+	if err != nil {
+		return nil, err
+	}
+
+	collected, err := executioncalls.InternalCollected(p.Context, s.storage, argHashLenient(txHashStr))
+	if err != nil {
+		return nil, s.resolveFailure("failed to get internal transactions", err, zap.String("txHash", txHashStr))
+	}
+
+	return collected, nil
 }
 
 // resolveInternalTransactionsByAddress resolves internal transactions involving a specific address
@@ -808,12 +855,34 @@ func (s *Schema) internalTransactionToMap(internal *port.InternalTransaction) ma
 		"input":           fmt.Sprintf("0x%x", internal.Input),
 		"output":          fmt.Sprintf("0x%x", internal.Output),
 		"depth":           internal.Depth,
+		"callValue":       internal.Value.String(),
+		"target":          internal.To.Hex(),
 	}
 
 	if internal.Error != "" {
 		m["error"] = internal.Error
 	}
 
+	return m
+}
+
+// internalCallToMap converts a stored call frame to the InternalTransaction
+// type. value and to cannot be null there, so a frame without them answers "0"
+// and the zero address, and callValue and target are null.
+func (s *Schema) internalCallToMap(call executioncalls.InternalCall) map[string]interface{} {
+	internal := call.InternalTransaction
+	if internal.Value == nil {
+		internal.Value = new(big.Int)
+	}
+	m := s.internalTransactionToMap(&internal)
+	if call.Value == nil {
+		m["callValue"] = nil
+	}
+	if !call.HasTarget {
+		m["target"] = nil
+	}
+	m["reverted"] = call.Reverted
+	m["ancestorReverted"] = call.AncestorReverted
 	return m
 }
 

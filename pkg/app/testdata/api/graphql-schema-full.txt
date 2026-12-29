@@ -604,7 +604,9 @@ InstalledModule.timestamp(): String!
 InstalledModuleConnection.nodes(): [InstalledModule!]!
 InstalledModuleConnection.pageInfo(): PageInfo!
 InstalledModuleConnection.totalCount(): Int!
+InternalTransaction.ancestorReverted(): Boolean
 InternalTransaction.blockNumber(): String!
+InternalTransaction.callValue(): String
 InternalTransaction.depth(): Int!
 InternalTransaction.error(): String
 InternalTransaction.from(): String!
@@ -613,10 +615,13 @@ InternalTransaction.gasUsed(): String!
 InternalTransaction.index(): Int!
 InternalTransaction.input(): String!
 InternalTransaction.output(): String!
+InternalTransaction.reverted(): Boolean
+InternalTransaction.target(): String
 InternalTransaction.to(): String!
 InternalTransaction.transactionHash(): String!
 InternalTransaction.type(): String!
 InternalTransaction.value(): String!
+InternalTransactionConnection.collected(): Boolean!
 InternalTransactionConnection.nodes(): [InternalTransaction!]
 InternalTransactionConnection.pageInfo(): PageInfo!
 InternalTransactionConnection.totalCount(): Int!
@@ -1128,6 +1133,7 @@ Query.gasTipHistory(filter: SystemContractEventFilter!): [GasTipUpdateEvent!]!
 Query.installedModules(account: String, moduleType: String, pagination: PaginationInput): InstalledModuleConnection!
 Query.internalTransactions(transactionHash: String!): [InternalTransaction!]
 Query.internalTransactionsByAddress(address: String!, isFrom: Boolean!, pagination: PaginationInput): InternalTransactionConnection
+Query.internalTransactionsCollected(transactionHash: String!): Boolean
 Query.internalTransactionsRPC(txHash: String!): InternalTransactionsRPCResult
 Query.latestEpochData(): EpochData
 Query.latestEpochInfo(): EpochInfo

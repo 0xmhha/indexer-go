@@ -145,6 +145,8 @@ func (r *TypeRegistry) initAddressIndexingTypes() {
 			},
 			"value": &graphql.Field{
 				Type: graphql.NewNonNull(bigIntType),
+				Description: "Value the call names. A call that failed or ran under a failed caller keeps it " +
+					"and moved nothing: see reverted.",
 			},
 			"gas": &graphql.Field{
 				Type: graphql.NewNonNull(bigIntType),
@@ -163,6 +165,22 @@ func (r *TypeRegistry) initAddressIndexingTypes() {
 			},
 			"depth": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
+			},
+			"callValue": &graphql.Field{
+				Type:        bigIntType,
+				Description: "Value of the call; null for a call without one (STATICCALL), where value is 0.",
+			},
+			"target": &graphql.Field{
+				Type:        addressType,
+				Description: "Called or created address; null for a creation that made no contract, where to is the zero address.",
+			},
+			"reverted": &graphql.Field{
+				Type:        graphql.Boolean,
+				Description: "The call or one of its callers failed. Null when not read from call frames.",
+			},
+			"ancestorReverted": &graphql.Field{
+				Type:        graphql.Boolean,
+				Description: "One of its callers failed. Null when not read from call frames.",
 			},
 		},
 	})
