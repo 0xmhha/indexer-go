@@ -87,6 +87,7 @@ Keep guides current by replacing superseded statements. Do not append PR timelin
 
 | Task | Guide |
 | --- | --- |
+| Upgrade a running indexer to a new release | [버전 업그레이드](UPGRADE.md) |
 | Current operating inputs, recommendations and HOLD | [운영 설정 준비 현황](OPERATIONS_READINESS.md) |
 | Testnet storage and deployment configuration draft | [네 테스트넷 운영 설정 초안](OPERATIONS_DRAFT.md) |
 | Capacity, backlog and halt/resume policy | [용량·backlog·복구 정책 초안](OPERATIONS_CAPACITY_DRAFT.md) |

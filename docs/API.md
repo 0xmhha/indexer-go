@@ -424,7 +424,7 @@ Etherscan API는 오류를 조회별 고정 문구로 답한다. 검증 실패�
 
 ### 컨트랙트 소스 검증
 
-GraphQL `verifyContract`와 Etherscan `verifysourcecode`는 같은 검증 서비스를 쓴다. 기본 설정에서는 둘 다 키 없이 부른다. `api.enable_key_auth`를 켜면 다른 경로와 같이 키가 필요하다. 대기 중인 검증 256개, 동시 컴파일 2개, 주소당 1건이라는 상한을 함께 센다. 이미 검증된 컨트랙트는 덮어쓰지 않는다. 단일 체인에서 `verifier.enabled`일 때만 동작한다. 멀티체인의 `/chains/{id}/graphql`은 `contract verifier is not configured`를 돌려준다.
+GraphQL `verifyContract`와 Etherscan `verifysourcecode`는 같은 검증 서비스를 쓴다. 기본 설정에서는 둘 다 키 없이 부른다. `api.enable_api_key_auth`를 켜면 다른 경로와 같이 키가 필요하다. 대기 중인 검증 256개, 동시 컴파일 2개, 주소당 1건이라는 상한을 함께 센다. 이미 검증된 컨트랙트는 덮어쓰지 않는다. 단일 체인에서 `verifier.enabled`일 때만 동작한다. 멀티체인의 `/chains/{id}/graphql`은 `contract verifier is not configured`를 돌려준다.
 
 #### 불변 변수 값
 
@@ -551,7 +551,7 @@ API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 k
 
 ### 질의 인자의 key (`?api_key=`)
 
-`/v1/subscriptions/stream`(멀티체인은 `/chains/{id}/v1/subscriptions/stream`)의 `?api_key=`는 이번 릴리스까지만 받는다. 다음 릴리스는 이 경로에 한해 거절한다. 다른 경로의 `?api_key=`는 바뀌지 않는다. 브라우저는 아래 티켓을 쓰고, 그 밖의 클라이언트는 `X-API-Key` 또는 `Authorization: Bearer` 헤더를 쓴다.
+`/v1/subscriptions/stream`(멀티체인은 `/chains/{id}/v1/subscriptions/stream`)의 `?api_key=`는 v0.4.0까지만 받는다. 그다음 릴리스는 이 경로에 한해 거절한다. 다른 경로의 `?api_key=`는 바뀌지 않는다. 브라우저는 아래 티켓을 쓰고, 그 밖의 클라이언트는 `X-API-Key` 또는 `Authorization: Bearer` 헤더를 쓴다.
 
 질의 인자의 key로 이 경로를 열려고 하면 서버는 key 라벨마다 한 번 경고 로그를 남긴다. 로그에는 라벨(`key_label`)과 대체 endpoint(`replacement`)만 있고 key와 질의 문자열은 없다. 한 번은 서버 프로세스 기준이라 재시작하면 다시 남는다. `X-API-Key` 헤더가 함께 있으면 헤더의 key를 쓰므로 경고하지 않는다.
 
