@@ -32,6 +32,7 @@ type Handler struct {
 	abiDecoder    *abiDecoder.Decoder
 	notifications notifications.Service // nil when notifications are off
 	maxOffset     int                   // largest list offset a request may give; 0: no limit
+	maxTime       time.Duration         // longest execution of the calls of one request; 0: no limit
 	chainID       *uint64               // nil when it is not known
 	clientVersion string                // the build's version; "" without one
 	methodSet                           // the methods of version 1
@@ -127,8 +128,13 @@ func (h *Handler) HandleMethod(ctx context.Context, method string, params json.R
 	return h.dispatch(ctx, ProtocolV1, method, params)
 }
 
-// dispatch handles a method call of protocol p.
+// dispatch handles a method call of protocol p with no time of a request.
 func (h *Handler) dispatch(ctx context.Context, p Protocol, method string, params json.RawMessage) (interface{}, *Error) {
+	return h.dispatchWithin(ctx, requestTime{}, p, method, params)
+}
+
+// dispatchWithin handles a method call of protocol p, in a request whose time is t.
+func (h *Handler) dispatchWithin(ctx context.Context, t requestTime, p Protocol, method string, params json.RawMessage) (interface{}, *Error) {
 	spec, ok := h.methods(p).registry[method]
 	// Counted before anything can refuse the call.
 	countCall(p, method, ok)
@@ -172,6 +178,24 @@ func (h *Handler) dispatch(ctx context.Context, p Protocol, method string, param
 	ctx = context.WithValue(ctx, protocolKey{}, p)
 	// The name goes with a failure into the log.
 	ctx = context.WithValue(ctx, methodKey{}, method)
+	// A method that changes data is not cut once it has started: the client
+	// must not read "timed out" for a change that was stored.
+	if spec.Access == AccessMutate {
+		return h.call(ctx, spec, params)
+	}
+	ctx, cancel := t.bound(ctx)
+	defer cancel()
+	result, rpcErr := h.read(ctx, spec, params)
+	// What a method answered after its time ended is discarded, failed or
+	// not: it may have left out what it could not read.
+	if endedByTimeLimit(ctx) && (!spec.keepsLateAnswer || rpcErr != nil) {
+		return nil, h.timedOut(method, t)
+	}
+	return result, rpcErr
+}
+
+// read runs a reading method, inside a query snapshot if it takes one.
+func (h *Handler) read(ctx context.Context, spec *Spec, params json.RawMessage) (interface{}, *Error) {
 	if !spec.usesSnapshot() {
 		return h.call(ctx, spec, params)
 	}
@@ -322,7 +346,7 @@ func (h *Handler) getTxResult(ctx context.Context, params json.RawMessage) (inte
 		return nil, InternalFailure(ctx, h.logger, "failed to get transaction", err, zap.String("hash", p.Hash))
 	}
 
-	return h.transactionToJSON(tx, location), nil
+	return h.transactionToJSON(ctx, tx, location), nil
 }
 
 // getTxReceipt returns a transaction receipt by hash
@@ -409,7 +433,7 @@ func (h *Handler) blockToJSON(block *model.Block) map[string]interface{} {
 
 // transactionToJSON converts a transaction to JSON-friendly format. The
 // hash, type and sender are the ones the chain reports.
-func (h *Handler) transactionToJSON(tx *model.Transaction, location *port.TxLocation) map[string]interface{} {
+func (h *Handler) transactionToJSON(ctx context.Context, tx *model.Transaction, location *port.TxLocation) map[string]interface{} {
 	if location == nil {
 		location = &port.TxLocation{}
 	}
@@ -437,7 +461,7 @@ func (h *Handler) transactionToJSON(tx *model.Transaction, location *port.TxLoca
 	} else {
 		// Contract creation transaction - look up the receipt to get the contract address
 		if h.storage != nil {
-			receipt, err := h.storage.GetReceipt(context.Background(), tx.Hash)
+			receipt, err := h.storage.GetReceipt(ctx, tx.Hash)
 			if err == nil && receipt != nil && receipt.ContractAddress != nil {
 				result["contractAddress"] = receipt.ContractAddress.Hex()
 			}
@@ -451,7 +475,7 @@ func (h *Handler) transactionToJSON(tx *model.Transaction, location *port.TxLoca
 		result["maxFeePerGas"] = fmt.Sprintf("0x%x", orZero(tx.GasFeeCap))
 		result["maxPriorityFeePerGas"] = fmt.Sprintf("0x%x", orZero(tx.GasTipCap))
 		if h.storage != nil && location.BlockHash != (common.Hash{}) {
-			if receipt, err := h.storage.GetReceipt(context.Background(), tx.Hash); err == nil && receipt != nil && receipt.EffectiveGasPrice != nil {
+			if receipt, err := h.storage.GetReceipt(ctx, tx.Hash); err == nil && receipt != nil && receipt.EffectiveGasPrice != nil {
 				result["gasPrice"] = fmt.Sprintf("0x%x", receipt.EffectiveGasPrice)
 			}
 		}

@@ -71,7 +71,8 @@ func answerFailure(ctx context.Context, logger *zap.Logger, debug bool, code int
 
 func logCause(ctx context.Context, logger *zap.Logger, debug bool, message string, err error, fields ...zap.Field) {
 	log := logger.Error
-	if debug {
+	// The dispatcher warns of a call the time limit ended.
+	if debug || endedByTimeLimit(ctx) && errors.Is(err, context.DeadlineExceeded) {
 		log = logger.Debug
 	}
 	method, _ := ctx.Value(methodKey{}).(string)

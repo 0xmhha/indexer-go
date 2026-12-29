@@ -85,6 +85,9 @@ func (h *Handler) getContractsByCreator(ctx context.Context, params json.RawMess
 	results := make([]interface{}, 0, len(contracts))
 	for _, contractAddr := range contracts {
 		creation, err := addressReader.GetContractCreation(ctx, contractAddr)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, InternalFailure(ctx, h.logger, "failed to get contracts by creator", ctxErr, zap.String("creator", p.Creator))
+		}
 		if err != nil {
 			h.logger.Warn("failed to get contract creation details",
 				zap.String("contract", contractAddr.Hex()),

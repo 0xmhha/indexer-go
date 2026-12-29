@@ -44,6 +44,9 @@ func (h *rpcHandler) getActiveMinters(ctx context.Context, params json.RawMessag
 	result := make([]map[string]interface{}, 0, len(minters))
 	for _, minter := range minters {
 		allowance, err := reader.GetMinterAllowance(ctx, minter)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, jsonrpc.InternalFailure(ctx, h.logger, "failed to get active minters", ctxErr)
+		}
 		if err != nil {
 			h.logger.Warn("failed to get minter allowance", zap.String("minter", minter.Hex()), zap.Error(err))
 			continue

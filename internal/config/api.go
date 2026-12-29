@@ -111,7 +111,8 @@ type APIGraphQLConfig struct {
 	MaxSubscriptionsPerConnection int `yaml:"max_subscriptions_per_connection"`
 }
 
-// APIJSONRPCConfig bounds the JSON-RPC state one client address may hold.
+// APIJSONRPCConfig bounds the JSON-RPC state one client address may hold and
+// the time of its requests.
 type APIJSONRPCConfig struct {
 	// MaxFiltersPerClient is how many active filters (eth_newFilter,
 	// eth_newBlockFilter, eth_newPendingTransactionFilter) one client
@@ -119,6 +120,10 @@ type APIJSONRPCConfig struct {
 	// It must be positive. A client over it gets -32060 until it uninstalls
 	// a filter or one expires (5 minutes without a poll).
 	MaxFiltersPerClient int `yaml:"max_filters_per_client"`
+	// MaxExecutionTime is the longest the calls of one request may execute,
+	// the calls of a batch together. Methods that change data are not bound
+	// by it once they have started.
+	MaxExecutionTime time.Duration `yaml:"max_execution_time"`
 }
 
 // minAPIKeyLength is the shortest API key accepted, so a guessable key
@@ -179,6 +184,9 @@ func (a *APIConfig) validate() error {
 	}
 	if a.JSONRPC.MaxFiltersPerClient <= 0 {
 		return fmt.Errorf("api.jsonrpc.max_filters_per_client must be positive")
+	}
+	if a.JSONRPC.MaxExecutionTime < 0 {
+		return fmt.Errorf("api.jsonrpc.max_execution_time cannot be negative (0 turns the limit off)")
 	}
 	if a.MaxOffset <= 0 {
 		return fmt.Errorf("api.max_offset must be positive (got %d); the default is %d", a.MaxOffset, constants.DefaultMaxOffset)

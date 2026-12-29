@@ -43,6 +43,7 @@ const (
 	Forbidden         = -32002         // The API key lacks the scope the method needs
 	RateLimited       = -32005         // A batch asked for more work than the caller's rate limit allows
 	LimitExceeded     = -32060         // A query asks for more blocks, rows or filters than the server allows
+	RequestTimeout    = -32061         // The calls of the request reached the execution time limit
 
 	SnapshotUnavailable        = -32050 // The stored data cannot be read as one consistent view
 	ExecutionCallsNotCollected = -32051 // The calls of the asked range are not collected

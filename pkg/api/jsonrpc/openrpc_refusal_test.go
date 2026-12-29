@@ -99,7 +99,7 @@ func TestNumberPatterns(t *testing.T) {
 		require.Equal(t, ok, signed.MatchString(s), "SetString %q", s)
 		// The log filter parser reads a number off the front of the string,
 		// so the pattern may take more than it does, never less.
-		if _, err := h.parseBlockNumber(s); err == nil {
+		if _, err := h.parseBlockNumber(context.Background(), s); err == nil {
 			require.True(t, block.MatchString(s), "block number %q", s)
 		}
 	}

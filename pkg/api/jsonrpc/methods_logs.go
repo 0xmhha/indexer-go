@@ -122,7 +122,7 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 	} else {
 		// Parse fromBlock
 		if filterParam.FromBlock != nil {
-			fromBlock, err := h.parseBlockNumber(filterParam.FromBlock)
+			fromBlock, err := h.parseBlockNumber(ctx, filterParam.FromBlock)
 			if err != nil {
 				return nil, failure(ctx, h.logger, InvalidParams, "invalid fromBlock", err)
 			}
@@ -133,7 +133,7 @@ func (h *Handler) ethGetLogs(ctx context.Context, params json.RawMessage) (inter
 
 		// Parse toBlock
 		if filterParam.ToBlock != nil {
-			toBlock, err := h.parseBlockNumber(filterParam.ToBlock)
+			toBlock, err := h.parseBlockNumber(ctx, filterParam.ToBlock)
 			if err != nil {
 				return nil, failure(ctx, h.logger, InvalidParams, "invalid toBlock", err)
 			}
@@ -264,21 +264,21 @@ func (h *Handler) readLogs(ctx context.Context, filter *port.LogFilter) ([]*mode
 
 // parseBlockNumber parses a block number parameter
 // Supports: "earliest", "latest", "pending", hex number, decimal number
-func (h *Handler) parseBlockNumber(blockParam interface{}) (uint64, error) {
+func (h *Handler) parseBlockNumber(ctx context.Context, blockParam interface{}) (uint64, error) {
 	switch v := blockParam.(type) {
 	case string:
 		switch v {
 		case "earliest":
 			return 0, nil
 		case "latest":
-			latestHeight, err := h.storage.GetLatestHeight(context.Background())
+			latestHeight, err := h.storage.GetLatestHeight(ctx)
 			if err != nil && err != port.ErrNotFound {
 				return 0, fmt.Errorf("failed to get latest height: %w", err)
 			}
 			return latestHeight, nil
 		case "pending":
 			// For now, treat pending as latest
-			latestHeight, err := h.storage.GetLatestHeight(context.Background())
+			latestHeight, err := h.storage.GetLatestHeight(ctx)
 			if err != nil && err != port.ErrNotFound {
 				return 0, fmt.Errorf("failed to get latest height: %w", err)
 			}

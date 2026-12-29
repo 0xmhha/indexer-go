@@ -202,7 +202,12 @@ func (h *Handler) getTransactionsByAddressFiltered(ctx context.Context, params j
 	// Convert to JSON
 	nodes := make([]interface{}, len(txsWithReceipts))
 	for i, txr := range txsWithReceipts {
-		txJSON := h.transactionToJSON(txr.Transaction, txr.Location)
+		// The reads of a transaction's receipt are not reported, so an ended
+		// context is checked here.
+		if err := ctx.Err(); err != nil {
+			return nil, InternalFailure(ctx, h.logger, "failed to get transactions", err, zap.String("address", p.Address))
+		}
+		txJSON := h.transactionToJSON(ctx, txr.Transaction, txr.Location)
 		if txr.Receipt != nil {
 			txJSON["receipt"] = h.receiptToJSON(gethconv.ReceiptToGeth(txr.Receipt))
 		}

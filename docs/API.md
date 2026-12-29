@@ -262,6 +262,7 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 | `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
 | `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
 | `-32060` | `LimitExceeded` | 블록, 행, 필터 수 또는 배치 응답 크기가 상한을 넘는다 |
+| `-32061` | `RequestTimeout` | 요청의 호출들이 실행 시간 상한을 넘었다 |
 
 ### 호출 메트릭
 
@@ -330,6 +331,7 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 | `connection_init` 대기 시간 | `api.subscription_init_timeout`, 기본 0(제한 없음) | close 4408 |
 | `fromSequence` 재개의 읽기 대기 (차례 포함) | 10초, 동시 읽기 `api.subscription_max_catch_up_reads` 2 | 그 id에 `error`, `RETRY_LATER`, `extensions.retryAfterMs` |
 | 목록 `offset` | `api.max_offset` 10,000 (GraphQL, JSON-RPC, REST) | GraphQL `OFFSET_TOO_LARGE` (HTTP 200), JSON-RPC `-32602`(`data.code: OFFSET_TOO_LARGE`), REST HTTP 400 |
+| JSON-RPC 실행 시간 (HTTP 요청마다, 배치는 함께 쓴다) | `api.jsonrpc.max_execution_time`, 기본 12s (`0s` 제한 없음) | `-32061` "request exceeded the execution time limit of 12s" (HTTP 200) |
 | `/api` POST 본문 | 2 MiB | HTTP 413, Etherscan 형식 `status: "0"` |
 | JSON-RPC 본문, 배치 | 2 MiB, 100개 | 파싱 오류, `InvalidRequest` |
 | JSON-RPC 배치 응답 크기 (모든 버전) | 항목 응답을 인코딩한 합 32 MiB | 넘긴 항목과 그 뒤 항목은 `-32060` "response too large" |
@@ -340,6 +342,15 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 | 알림 스트림 클라이언트 메시지 | 4 KiB | close 1009 |
 
 배치 응답 크기는 항목의 응답을 인코딩한 바이트를 순서대로 더해 본다. 32 MiB를 넘기게 한 항목은 실행은 됐지만 결과를 버리고 오류로 답한다. 그 뒤의 항목은 실행하지 않는다(뒤에 있는 v2 notification도 실행하지 않고 답하지 않는다). 앞의 항목은 그대로 답한다. 각 오류는 자기 `id`를 가지며 합에는 넣지 않는다. 단일 호출에는 이 상한이 없다.
+
+JSON-RPC 실행 시간은 요청 본문을 읽은 뒤부터 센다. 배치의 호출은 이 시간을 함께 쓴다.
+
+- 시간 안에 끝난 호출의 응답은 그대로 보낸다. 실행 중이던 호출과 아직 시작하지 않은 호출은 `-32061`로 답한다. 답하지 않는 v2 notification은 전처럼 답하지 않는다.
+- 시간이 지난 뒤에 끝난 조회의 결과는 성공이어도 버린다. 다 읽지 못한 값이 빠졌을 수 있기 때문이다.
+- 데이터를 바꾸는 메서드(`notification_*`의 변경, `setContractABI`, `deleteContractABI`)는 시작했으면 끊지 않고 결과를 답한다. 시간이 지난 뒤에는 시작하지 않는다.
+- 시간이 지나 id나 변경분을 답하지 못한 호출은 필터를 남기지 않고 읽은 위치도 옮기지 않는다. 다음 `eth_getFilterChanges`가 같은 변경분을 돌려준다. 필터를 이미 바꾼 호출은 늦어도 성공을 답한다.
+- `-32060`과 달리 요청이 너무 크다는 뜻은 아니다. 다시 보낼 수 있다. 배치는 나눠 보내고, 조회는 범위를 줄이면 시간 안에 끝날 가능성이 높아진다.
+- 클라이언트가 먼저 연결을 끊으면 전처럼 아무것도 쓰지 않는다.
 
 v1의 `eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 

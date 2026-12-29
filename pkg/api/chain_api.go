@@ -61,6 +61,8 @@ type chainSpec struct {
 	catchUpReads        int
 	initTimeout         time.Duration
 	maxFiltersPerClient int
+	// jsonRPCMaxTime is the execution time of one JSON-RPC request.
+	jsonRPCMaxTime time.Duration
 }
 
 // chainAPI holds one chain's API handlers. A handler the spec did not ask
@@ -170,12 +172,14 @@ func (spec chainSpec) newSubscriptions() *graphql.SubscriptionServer {
 
 // newREST serves REST over gql, or over a GraphQL handler of its own when
 // there is no gql or gql reaches the node: REST must not call the node
-// (address/overview would). That handler decodes with decoder too. It returns
-// nil when that handler fails.
+// (address/overview would). That handler decodes with decoder too and has the
+// same execution time limit; its documents are fixed, so it needs no depth or
+// complexity limit. It returns nil when that handler fails.
 func (spec chainSpec) newREST(gql *graphql.Handler, decoder *abi.Decoder) http.Handler {
 	if gql == nil || spec.rpcProxy != nil {
 		var err error
-		opts := &graphql.HandlerOptions{ABIDecoder: decoder}
+		opts := &graphql.HandlerOptions{ABIDecoder: decoder,
+			Limits: graphql.Limits{MaxExecutionTime: spec.limits.MaxExecutionTime}}
 		if gql, err = graphql.NewHandlerWithOptions(spec.store, spec.logger, opts); err != nil {
 			spec.logger.Error("failed to create the REST API", zap.Error(err))
 			return nil
@@ -191,6 +195,7 @@ func (spec chainSpec) newJSONRPC(decoder *abi.Decoder) *jsonrpc.Server {
 		ABIDecoder: decoder, ChainID: spec.chainID, ClientVersion: spec.clientVersion})
 	srv.SetMaxFiltersPerClient(spec.maxFiltersPerClient)
 	srv.SetMaxOffset(spec.limits.MaxOffset)
+	srv.SetMaxExecutionTime(spec.jsonRPCMaxTime)
 	if spec.notifier != nil {
 		srv.SetNotificationService(spec.notifier)
 	}

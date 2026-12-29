@@ -168,6 +168,7 @@ func NewConfig() *Config {
 	}
 	cfg.API.JSONRPC = APIJSONRPCConfig{
 		MaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
+		MaxExecutionTime:    constants.DefaultJSONRPCMaxExecutionTime,
 	}
 	cfg.API.MaxOffset = constants.DefaultMaxOffset
 	return cfg

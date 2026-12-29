@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/0xmhha/indexer-go/internal/api/middleware"
@@ -110,8 +111,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = r.Body.Close() }()
 
+	// The time of the calls starts here: reading the body is the client's.
+	t := s.handler.startRequestTime()
+
 	if s.protocol == ProtocolV2 {
-		s.handleStrict(w, r, body)
+		s.handleStrict(w, r, t, body)
 		return
 	}
 
@@ -128,14 +132,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	isBatch = firstChar == '['
 
 	if isBatch {
-		s.handleBatchRequest(w, r, body)
+		s.handleBatchRequest(w, r, t, body)
 	} else {
-		s.handleSingleRequest(w, r, body)
+		s.handleSingleRequest(w, r, t, body)
 	}
 }
 
 // handleSingleRequest handles a single JSON-RPC request
-func (s *Server) handleSingleRequest(w http.ResponseWriter, r *http.Request, body []byte) {
+func (s *Server) handleSingleRequest(w http.ResponseWriter, r *http.Request, t requestTime, body []byte) {
 	var req Request
 	if err := json.Unmarshal(body, &req); err != nil {
 		s.logger.Error("failed to parse request", zap.Error(err))
@@ -143,7 +147,7 @@ func (s *Server) handleSingleRequest(w http.ResponseWriter, r *http.Request, bod
 		return
 	}
 
-	resp, answered := s.answer(r.Context(), &req)
+	resp, answered := s.answer(r.Context(), t, &req)
 	if !answered {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -152,7 +156,7 @@ func (s *Server) handleSingleRequest(w http.ResponseWriter, r *http.Request, bod
 }
 
 // handleBatchRequest handles a batch of JSON-RPC requests
-func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body []byte) {
+func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, t requestTime, body []byte) {
 	var batch BatchRequest
 	if err := json.Unmarshal(body, &batch); err != nil {
 		s.logger.Error("failed to parse batch request", zap.Error(err))
@@ -160,7 +164,7 @@ func (s *Server) handleBatchRequest(w http.ResponseWriter, r *http.Request, body
 		return
 	}
 
-	s.runBatch(w, r, len(batch), func(i int) (*Request, *Response) { return &batch[i], nil })
+	s.runBatch(w, r, t, len(batch), func(i int) (*Request, *Response) { return &batch[i], nil })
 }
 
 // maxBatchResponseBytes bounds the encoded answers of one batch, so that a
@@ -172,7 +176,7 @@ const maxBatchResponseBytes = 32 << 20
 type batchElement func(i int) (*Request, *Response)
 
 // runBatch answers a batch of n requests.
-func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int, element batchElement) {
+func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, t requestTime, n int, element batchElement) {
 	// Empty batch is invalid
 	if n == 0 {
 		s.writeErrorResponse(w, nil, NewError(InvalidRequest, "empty batch", nil))
@@ -212,14 +216,17 @@ func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int, element
 		}
 		req, invalid := element(i)
 		if full {
-			if resp, answered := s.refuseTooLarge(req, invalid); answered {
+			if resp, answered := s.refuse(req, invalid, tooLargeError); answered {
 				answers = append(answers, s.encodeElement(resp))
 			}
 			continue
 		}
 		resp, answered := invalid, true
-		if invalid == nil {
-			resp, answered = s.answer(ctx, req)
+		switch {
+		case invalid == nil:
+			resp, answered = s.answer(ctx, t, req)
+		case t.over():
+			resp, answered = s.refuse(req, invalid, s.timeoutError(t))
 		}
 		if !answered {
 			continue
@@ -244,12 +251,13 @@ func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, n int, element
 	s.writeBatch(w, answers)
 }
 
-// refuseTooLarge answers an element that comes after the bound of a batch's
-// answers was passed; its method does not run. It returns false for a
-// notification that is to be left unanswered.
-func (s *Server) refuseTooLarge(req *Request, invalid *Response) (*Response, bool) {
+// refuse answers an element whose method does not run: one that comes after
+// the bound of a batch's answers was passed, or after the request's time. why
+// makes the error from the method's name. It returns false for a notification
+// that is to be left unanswered.
+func (s *Server) refuse(req *Request, invalid *Response, why func(method string) *Error) (*Response, bool) {
 	if invalid != nil {
-		return tooLargeResponse(invalid.ID), true
+		return NewErrorResponse(invalid.ID, why("")), true
 	}
 	if s.silentNotifications && req.ID == nil && req.JSONRPC == "2.0" && req.Method != "" {
 		return nil, false
@@ -257,11 +265,18 @@ func (s *Server) refuseTooLarge(req *Request, invalid *Response) (*Response, boo
 	// A refused call is counted like any other.
 	_, served := s.handler.methods(s.protocol).registry[req.Method]
 	countCall(s.protocol, req.Method, served)
-	return tooLargeResponse(responseID(req.ID)), true
+	return NewErrorResponse(responseID(req.ID), why(req.Method)), true
 }
 
+// timeoutError makes the error of a call that the time t kept from starting.
+func (s *Server) timeoutError(t requestTime) func(string) *Error {
+	return func(method string) *Error { return s.handler.timedOut(method, t) }
+}
+
+func tooLargeError(string) *Error { return NewError(LimitExceeded, "response too large", nil) }
+
 func tooLargeResponse(id interface{}) *Response {
-	return NewErrorResponse(id, NewError(LimitExceeded, "response too large", nil))
+	return NewErrorResponse(id, tooLargeError(""))
 }
 
 // encodeElement returns the bytes of one answer of a batch. An answer that
@@ -314,7 +329,10 @@ func (s *Server) writeBatchRateLimited(w http.ResponseWriter) {
 // answer runs one request of a single or batch call and returns its response.
 // It returns false for a notification that is to be left unanswered; an
 // invalid request object is not a notification and is always answered.
-func (s *Server) answer(ctx context.Context, req *Request) (*Response, bool) {
+func (s *Server) answer(ctx context.Context, t requestTime, req *Request) (*Response, bool) {
+	if t.over() {
+		return s.refuse(req, nil, s.timeoutError(t))
+	}
 	id := responseID(req.ID)
 	if req.JSONRPC != "2.0" {
 		countCall(s.protocol, "", false)
@@ -325,7 +343,7 @@ func (s *Server) answer(ctx context.Context, req *Request) (*Response, bool) {
 		return NewErrorResponse(id, NewError(InvalidRequest, "missing method", nil)), true
 	}
 
-	result, rpcErr := s.handler.dispatch(ctx, s.protocol, req.Method, req.Params)
+	result, rpcErr := s.handler.dispatchWithin(ctx, t, s.protocol, req.Method, req.Params)
 
 	switch {
 	case s.silentNotifications && req.ID == nil:
@@ -388,3 +406,8 @@ func (s *Server) SetNotificationService(service notifications.Service) {
 // 0: no limit). A request over it is answered with -32602 before the store is
 // read. Call it before the server serves requests.
 func (s *Server) SetMaxOffset(n int) { s.handler.maxOffset = n }
+
+// SetMaxExecutionTime sets how long the calls of one HTTP request may take
+// together (api.jsonrpc.max_execution_time; 0: no limit). Call it before the
+// server serves requests.
+func (s *Server) SetMaxExecutionTime(d time.Duration) { s.handler.maxTime = d }

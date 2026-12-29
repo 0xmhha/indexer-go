@@ -33,6 +33,10 @@ type Spec struct {
 	// NoSnapshot runs a reading method outside the query snapshot, for one
 	// that does not read the indexed data.
 	NoSnapshot bool
+	// keepsLateAnswer is of a reading method that changes state in memory,
+	// after its reads, as its last step: a success that comes after the
+	// execution time limit is still answered, since the change is made.
+	keepsLateAnswer bool
 	// Handler serves a method registered from outside the package.
 	Handler MethodFunc
 	// Protocols are the versions that serve the method. Empty means version 1
