@@ -302,6 +302,10 @@ PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot �
 
 `tokenBalances`는 예외다. 저장소에 없는 token의 metadata는 지금도 snapshot 안에서 노드에 물을 수 있다.
 
+### 토큰 이름과 URI의 길이
+
+컨트랙트는 어떤 길이의 문자열이든 답할 수 있다. 그래서 토큰의 `name`과 `symbol`은 앞의 256자만 저장한다. `baseURI`를 얻는 URI가 2,048바이트를 넘으면 쓰지 않는다. 잘린 URI는 다른 주소가 되기 때문이다. 이미 저장한 값은 metadata를 다시 읽을 때 바뀐다.
+
 ### 토큰 잔액의 native coin
 
 `tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 native 잔액을 보여 주는 토큰을 정의하면 그 토큰의 항목은 로그 합이 아니라 native 잔액이다. 토큰의 decimals에 맞춰 0 쪽으로 버린다.
