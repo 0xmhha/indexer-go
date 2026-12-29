@@ -13,7 +13,7 @@ import (
 // transitively.
 func TestImportsNoImplementation(t *testing.T) {
 	const module = "github.com/0xmhha/indexer-go/"
-	out, err := exec.Command("go", "list", "-deps", ".", "./anomalytest").Output()
+	out, err := exec.Command("go", "list", "-deps", ".", "./anomalytest", "./rules").Output()
 	require.NoError(t, err)
 	forbidden := []string{
 		module + "x/", module + "pkg/storage", module + "internal/client", module + "internal/rpcproxy",

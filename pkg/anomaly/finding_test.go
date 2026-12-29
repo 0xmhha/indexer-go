@@ -223,3 +223,18 @@ func TestScoreRatio(t *testing.T) {
 		})
 	}
 }
+
+// The number of left out references is reported, and is not part of the ID.
+func TestFindingOmittedEvidence(t *testing.T) {
+	whole, err := anomaly.NewFinding(params())
+	require.NoError(t, err)
+	p := params()
+	p.OmittedEvidence = 3
+	f, err := anomaly.NewFinding(p)
+	require.NoError(t, err)
+	assert.Equal(t, uint(3), f.OmittedEvidence())
+	assert.Equal(t, whole.ID(), f.ID())
+	b, err := json.Marshal(f)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"omittedEvidence":3`)
+}

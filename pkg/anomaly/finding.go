@@ -155,6 +155,9 @@ type FindingParams struct {
 	// subject in one block. It may be empty.
 	RuleKey  string
 	Evidence []EvidenceRef
+	// OmittedEvidence is the number of references the detector left out of
+	// Evidence to keep the finding small.
+	OmittedEvidence uint
 }
 
 // Finding is one judgement of a detector. It does not change after NewFinding
@@ -177,6 +180,7 @@ type findingFields struct {
 	Subject         string        `json:"subject"`
 	RuleKey         string        `json:"ruleKey"`
 	Evidence        []EvidenceRef `json:"evidence"`
+	OmittedEvidence uint          `json:"omittedEvidence,omitempty"`
 }
 
 // NewFinding checks p and makes a Finding of it. The evidence is copied,
@@ -219,7 +223,7 @@ func NewFinding(p FindingParams) (Finding, error) {
 		DetectorID: p.DetectorID, DetectorVersion: p.DetectorVersion,
 		Category: p.Category, Severity: p.Severity, Score: p.Score,
 		ChainID: p.ChainID, BlockNumber: *p.BlockNumber, BlockHash: p.BlockHash,
-		Subject: p.Subject.value, RuleKey: p.RuleKey, Evidence: evidence,
+		Subject: p.Subject.value, RuleKey: p.RuleKey, Evidence: evidence, OmittedEvidence: p.OmittedEvidence,
 	}}, nil
 }
 
@@ -255,6 +259,9 @@ func (f Finding) Subject() string { return f.p.Subject }
 
 // RuleKey returns the finding's rule key.
 func (f Finding) RuleKey() string { return f.p.RuleKey }
+
+// OmittedEvidence returns the number of references left out of Evidence.
+func (f Finding) OmittedEvidence() uint { return f.p.OmittedEvidence }
 
 // Evidence returns a copy of the evidence, sorted.
 func (f Finding) Evidence() []EvidenceRef { return slices.Clone(f.p.Evidence) }
