@@ -155,6 +155,9 @@ func TestReservedQueryReaderDiagnosticsPostgres(t *testing.T) {
 		require.NoError(t, err, "the next read recovers within the original four-connection pool")
 		require.LessOrEqual(t, s.pool.Stat().TotalConns(), int32(4))
 		lease.Close()
-		require.Equal(t, int32(1), s.pool.Stat().AcquiredConns(), "only the control connection remains")
+		// The pool closes the canceled connection in the background and counts
+		// it as acquired until then.
+		require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 1 },
+			20*time.Second, 5*time.Millisecond, "only the control connection remains")
 	})
 }
