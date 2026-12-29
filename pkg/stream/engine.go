@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/bits"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
 
@@ -106,6 +108,8 @@ var (
 	ErrConnClosed   = errors.New("stream: connection closed")
 	ErrUnknownTopic = errors.New("stream: unknown topic")
 	ErrDuplicateSub = errors.New("stream: subscription id in use")
+	// ErrDelivery ends a subscription a live event could not be delivered to.
+	ErrDelivery = errors.New("stream: delivering an event failed")
 )
 
 type topic struct {
@@ -126,6 +130,13 @@ func (t topic) frame(ev events.Event) (Frame, bool) {
 	}
 	f.Seq = events.SequenceOf(ev)
 	return f, ok
+}
+
+// tryFrame is frame with a panic as an error.
+func (t topic) tryFrame(ev events.Event) (f Frame, ok bool, err error) {
+	defer recovered.To(&err)
+	f, ok = t.frame(ev)
+	return f, ok, nil
 }
 
 // subscription is one subscription of a connection. keys, order and index
@@ -159,6 +170,16 @@ type subscription struct {
 	// events wait in pending meanwhile.
 	catching bool
 	pending  []Frame
+}
+
+// selects reports whether s receives ev, with a panic of its filter as an
+// error.
+func (s *subscription) selects(ev events.Event) (selected bool, err error) {
+	if s.match == nil {
+		return true, nil
+	}
+	defer recovered.To(&err)
+	return s.match(ev), nil
 }
 
 // Engine fans events out to connections.
@@ -250,6 +271,12 @@ func (e *Engine) EventTypes() []events.EventType {
 // Publish delivers an event to the subscriptions of its type. It never
 // waits for a connection. Events must be published from one goroutine at a
 // time, in stream order.
+//
+// A panic in what belongs to a subscription or a topic ends the subscriptions
+// it concerns (ErrDelivery): the filter's own, or for an encoder every one of
+// the topic that selects the event. Those functions only read the event and
+// run without a lock on what they could leave half changed. A panic of the
+// engine itself is not recovered.
 func (e *Engine) Publish(ev events.Event) {
 	e.pubMu.Lock()
 	defer e.pubMu.Unlock()
@@ -276,16 +303,38 @@ func (e *Engine) Publish(ev events.Event) {
 	if x == nil {
 		return
 	}
-	subs := x.candidates(ev)
+	subs, err := x.candidates(ev)
+	if err != nil {
+		// Every subscription of the type is tried instead. The function stays
+		// in use, so only the 1st, 2nd, 4th, 8th... panic is logged.
+		x.keyPanics++
+		if bits.OnesCount64(x.keyPanics) == 1 {
+			e.logPanic("event key function panicked", err, zap.String("type", string(ev.Type())), zap.Uint64("panics", x.keyPanics))
+		}
+	}
 	if len(subs) == 0 {
 		return
 	}
 	enc := encodings{engine: e, ev: ev}
+	var filterPanic error // the first one
+	filterPanics := 0
 	for _, s := range subs {
-		if s.match != nil && !s.match(ev) {
+		selected, err := s.selects(ev)
+		if err != nil {
+			if filterPanics++; filterPanics == 1 {
+				filterPanic = err
+			}
+			s.conn.failLive(s, seq)
 			continue
 		}
-		f, ok := enc.get(s.topic)
+		if !selected {
+			continue
+		}
+		f, ok, err := enc.get(s.topic)
+		if err != nil { // the event is lost to s: it is told, not skipped
+			s.conn.failLive(s, seq)
+			continue
+		}
 		if !ok {
 			continue
 		}
@@ -293,6 +342,9 @@ func (e *Engine) Publish(ev events.Event) {
 		if s.conn.deliver(s, f) {
 			e.frames.Add(1)
 		}
+	}
+	if filterPanic != nil { // once per event, however many subscriptions
+		e.logPanic("subscription filter panicked", filterPanic, zap.String("type", string(ev.Type())), zap.Int("subscriptions", filterPanics))
 	}
 }
 
@@ -307,21 +359,27 @@ type encoded struct {
 	topic string
 	frame Frame
 	ok    bool
+	err   error // the encoder panicked
 }
 
-func (c *encodings) get(name string) (Frame, bool) {
+// get returns the frame of a topic; false skips the event. A panic of the
+// encoder is logged once and is the error of each call for the topic.
+func (c *encodings) get(name string) (Frame, bool, error) {
 	for _, d := range c.done {
 		if d.topic == name {
-			return d.frame, d.ok
+			return d.frame, d.ok, d.err
 		}
 	}
 	e := c.engine
 	e.mu.Lock()
 	t := e.topics[name]
 	e.mu.Unlock()
-	f, ok := t.frame(c.ev)
-	c.done = append(c.done, encoded{topic: name, frame: f, ok: ok})
-	return f, ok
+	f, ok, err := t.tryFrame(c.ev)
+	if err != nil {
+		e.logPanic("event encoder panicked", err, zap.String("topic", name))
+	}
+	c.done = append(c.done, encoded{topic: name, frame: f, ok: ok, err: err})
+	return f, ok, err
 }
 
 // Close disconnects every connection with ErrConnClosed; later publishes

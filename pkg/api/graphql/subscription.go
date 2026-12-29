@@ -1014,15 +1014,21 @@ func (c *subscriptionClient) failedMessage(sub *clientSubscription) []byte {
 }
 
 // endedMessage forgets the subscription the engine ended and returns the
-// "error" message that tells the client why.
+// "error" message that tells the client why, nil when the client completed it
+// meanwhile: the id may be that of another subscription since.
 func (c *subscriptionClient) endedMessage(f stream.Frame) []byte {
 	c.mu.Lock()
-	// The id may have been completed and used again since.
-	if sub, ok := c.subscriptions[f.Sub]; ok && sub == f.Tag {
+	sub, ok := c.subscriptions[f.Sub]
+	current := ok && sub == f.Tag
+	if current {
 		delete(c.subscriptions, f.Sub)
+		sub.cancelFunc()
 	}
 	c.mu.Unlock()
-	c.logger.Warn("Ending a resuming subscription", zap.String("conn", c.connID), zap.String("id", f.Sub), zap.Error(publicerror.Log(f.Err)))
+	if !current {
+		return nil
+	}
+	c.logger.Warn("Ending a subscription", zap.String("conn", c.connID), zap.String("id", f.Sub), zap.Error(publicerror.Log(f.Err)))
 	message, code, ext := resumeError(f.Err)
 	msg := errorMessage(f.Sub, message, code, ext)
 	if code == "" { // the outbox could not be read
@@ -1034,7 +1040,7 @@ func (c *subscriptionClient) endedMessage(f stream.Frame) []byte {
 
 // resumeError returns the message, extensions.code and further extensions of
 // a failure to read the stored events of a resuming subscription; an empty
-// code for any other error.
+// code for any other error the engine ends a subscription with.
 func resumeError(err error) (string, string, map[string]interface{}) {
 	var (
 		tooOld *stream.TooOldError
@@ -1051,6 +1057,8 @@ func resumeError(err error) (string, string, map[string]interface{}) {
 	case errors.As(err, &busy):
 		return "the server is busy reading stored events; resume later", constants.GraphQLCodeRetryLater,
 			map[string]interface{}{"retryAfterMs": busy.After.Milliseconds()}
+	case errors.Is(err, stream.ErrDelivery):
+		return publicerror.Internal, "", nil
 	default:
 		return "failed to create subscription", "", nil
 	}

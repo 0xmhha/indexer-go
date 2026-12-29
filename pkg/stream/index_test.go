@@ -223,7 +223,8 @@ func TestCandidatesAreStable(t *testing.T) {
 			for i := range 5 {
 				require.NoError(t, c.Subscribe(strconv.Itoa(i), "blocks", sel, 0))
 			}
-			got := (*e.index.Load())[events.EventTypeBlock].candidates(blockEvent(1, 0))
+			got, err := (*e.index.Load())[events.EventTypeBlock].candidates(blockEvent(1, 0))
+			require.NoError(t, err)
 			require.Len(t, got, 5)
 			want := append([]*subscription(nil), got...)
 			c.Unsubscribe("1")

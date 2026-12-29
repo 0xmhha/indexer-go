@@ -40,7 +40,7 @@ lock 문제는 고치기 전에도 있었다. 다시 보내기에서 panic이 �
 
 ## 빼 둔 고루틴
 
-- 구독 엔진의 bus 고루틴, event bus, outbox relay, fetcher와 writer, multichain, capture, execution, dex/orderbook: 공유 상태를 가지므로 따로 설계해야 한다.
+- 구독 엔진의 bus 고루틴, event bus, outbox relay, fetcher와 writer, multichain, capture, execution, dex/orderbook: 공유 상태를 가지므로 따로 설계해야 한다. (구독 엔진은 2026-12-29에 따로 처리했다. `Engine.Publish`에서 구독의 필터, topic의 인코더, 이벤트 종류의 key 함수만 복구하고, 엔진 자신의 panic은 복구하지 않는다.)
 - `/v1/subscriptions/stream`의 읽기 고루틴: 메시지를 읽고 버리기만 한다.
 - 초기화 시간 초과 타이머, 쓰기 마감 감시, `Stop`의 대기 고루틴: 클라이언트 데이터를 다루지 않는다.
 - JSON-RPC filter 정리, rate limiter 정리, RPC 캐시 정리: 주기 작업이며 이번 범위가 아니다.

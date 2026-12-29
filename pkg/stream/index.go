@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/events"
 )
 
@@ -46,7 +47,7 @@ type Selector struct {
 	// are tried.
 	Match func(events.Event) bool
 	// Tag is returned in the Err frame of a subscription that ended by
-	// itself (SubscribeFrom).
+	// itself.
 	Tag any
 }
 
@@ -56,6 +57,8 @@ type Selector struct {
 // and a publisher reads it after releasing mu.
 type typeIndex struct {
 	keys atomic.Pointer[KeyFunc]
+	// keyPanics counts the panics of the key function. Publish alone uses it.
+	keyPanics uint64
 	// keyed counts the subscriptions in byKey, each once.
 	keyed atomic.Int64
 
@@ -118,12 +121,14 @@ func (x *typeIndex) remove(subs []*subscription) {
 }
 
 // candidates returns the subscriptions to try for ev, each once, in the
-// order they were registered.
-func (x *typeIndex) candidates(ev events.Event) []*subscription {
+// order they were registered. When the key function panics it returns that
+// error as well, and every subscription.
+func (x *typeIndex) candidates(ev events.Event) ([]*subscription, error) {
+	var err error
 	var keys []Key
 	known := false
 	if fn := x.keys.Load(); fn != nil && x.keyed.Load() > 0 {
-		keys, known = (*fn)(ev)
+		keys, known, err = tryKeys(*fn, ev)
 	}
 
 	var found [][]*subscription
@@ -145,7 +150,7 @@ func (x *typeIndex) candidates(ev events.Event) []*subscription {
 	x.mu.RUnlock()
 
 	if len(found) == 0 {
-		return nil
+		return nil, err
 	}
 	for len(found) > 1 { // merge pairs, so that many buckets stay cheap
 		merged := found[:0]
@@ -158,7 +163,14 @@ func (x *typeIndex) candidates(ev events.Event) []*subscription {
 		}
 		found = merged
 	}
-	return found[0]
+	return found[0], err
+}
+
+// tryKeys is fn with a panic as an error.
+func tryKeys(fn KeyFunc, ev events.Event) (keys []Key, known bool, err error) {
+	defer recovered.To(&err)
+	keys, known = fn(ev)
+	return keys, known, nil
 }
 
 // merge returns the subscriptions of two slices ordered by registration, in

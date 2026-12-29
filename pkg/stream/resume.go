@@ -64,8 +64,8 @@ func (e *TooOldError) Error() string {
 var errStoredPanic = errors.New("stream: reading stored events failed")
 
 // logPanic logs a recovered panic with its stack.
-func (e *Engine) logPanic(message string, err error) {
-	e.cfg.Logger.Error(message, zap.Error(urlredact.Error(err)), recovered.Stack(err))
+func (e *Engine) logPanic(message string, err error, fields ...zap.Field) {
+	e.cfg.Logger.Error(message, append(fields, zap.Error(urlredact.Error(err)), recovered.Stack(err))...)
 }
 
 // resumeBatch is how many outbox entries a resuming subscription reads at
@@ -254,7 +254,7 @@ func (c *Conn) deliverStored(ctx context.Context, s *subscription, t topic, batc
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.err != nil || c.subs[s.id] != s {
+	if c.gone(s) {
 		return 0
 	}
 	if s.next <= pos {
@@ -263,6 +263,10 @@ func (c *Conn) deliverStored(ctx context.Context, s *subscription, t topic, batc
 	return pos
 }
 
+// gone reports whether s ended: with its connection, unsubscribed or failed.
+// c.mu is held.
+func (c *Conn) gone(s *subscription) bool { return c.err != nil || c.subs[s.id] != s || s.failed }
+
 // failSubscription ends s alone with err: a Frame carrying err follows the
 // frames already queued for it, and the connection and its other
 // subscriptions go on. The id stays in use until Take returns that frame.
@@ -270,13 +274,47 @@ func (c *Conn) deliverStored(ctx context.Context, s *subscription, t topic, batc
 // there and is told again (lowestUndelivered).
 func (c *Conn) failSubscription(s *subscription, err error) {
 	c.mu.Lock()
-	if c.err != nil || c.subs[s.id] != s {
-		c.mu.Unlock()
-		return
+	ended := !c.gone(s)
+	if ended {
+		c.failLocked(s, err)
 	}
+	c.mu.Unlock()
+	if ended {
+		c.release(s)
+	}
+}
+
+// failLive ends s, which the live event seq could not be delivered to, unless
+// s has that event already. One that is reading the outbox stops there; the
+// position of any other becomes seq, its last one being that of an event it
+// received, however long ago.
+func (c *Conn) failLive(s *subscription, seq uint64) {
+	c.mu.Lock()
+	ended := !c.gone(s) && (seq == 0 || seq >= s.next)
+	if ended {
+		if !s.catching {
+			s.next = seq
+		}
+		c.failLocked(s, ErrDelivery)
+	}
+	c.mu.Unlock()
+	if ended {
+		c.release(s)
+	}
+}
+
+// failLocked marks s failed and queues the frame that says so. c.mu is held;
+// the caller calls release without it.
+func (c *Conn) failLocked(s *subscription, err error) {
 	s.failed, s.catching, s.pending = true, false, nil
 	c.queue = append(c.queue, Frame{Sub: s.id, Err: err, Tag: s.tag, sub: s})
-	c.mu.Unlock()
+}
+
+// release stops what works for a failed subscription and wakes the writer.
+func (c *Conn) release(s *subscription) {
+	if s.cancel != nil {
+		s.cancel()
+	}
 	c.engine.unregister(s)
 	select {
 	case c.ready <- struct{}{}:
@@ -318,9 +356,9 @@ func (c *Conn) switchToLive(ctx context.Context, s *subscription, pos uint64) (u
 // start beyond pos+1.
 func (c *Conn) goLive(s *subscription, pos uint64) (held []Frame, live bool) {
 	c.mu.Lock()
-	if c.err != nil || c.subs[s.id] != s {
+	if c.gone(s) {
 		c.mu.Unlock()
-		return nil, true // closed or unsubscribed
+		return nil, true
 	}
 	if s.next <= pos {
 		s.next = pos + 1
@@ -371,7 +409,7 @@ func (c *Conn) backfillRoom() int { return c.engine.cfg.Buffer/2 + 1 }
 func (c *Conn) backfill(ctx context.Context, s *subscription, f Frame) bool {
 	for {
 		c.mu.Lock()
-		if c.err != nil || c.subs[s.id] != s {
+		if c.gone(s) {
 			c.mu.Unlock()
 			return false
 		}
