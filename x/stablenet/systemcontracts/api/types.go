@@ -236,7 +236,8 @@ func initTypes() {
 				Type: gql.NewNonNull(graphql.BigIntType),
 			},
 			"executedAt": &gql.Field{
-				Type: graphql.BigIntType,
+				Type:        graphql.BigIntType,
+				Description: "Number of the block that executed the proposal, not a time",
 			},
 			"blockNumber": &gql.Field{
 				Type: gql.NewNonNull(graphql.BigIntType),
@@ -421,6 +422,18 @@ func initTypes() {
 			},
 			"amount": &gql.Field{
 				Type: gql.NewNonNull(graphql.BigIntType),
+			},
+			"requester": &gql.Field{
+				Type:        graphql.AddressType,
+				Description: "The member who proposed the mint",
+			},
+			"beneficiary": &gql.Field{
+				Type:        graphql.AddressType,
+				Description: "The account the tokens are minted to, the same value as to",
+			},
+			"bankReference": &gql.Field{
+				Type:        gql.String,
+				Description: "The bank transfer reference of the deposit",
 			},
 			"depositId": &gql.Field{
 				Type: gql.NewNonNull(gql.String),

@@ -45,7 +45,7 @@ lib/graphql/queries/address-indexing.ts GetERC20Transfer
 lib/graphql/queries/address-indexing.ts GetERC721Transfer
 # Cannot query field "averageLatency" on type "RPCProxyMetrics". Did you mean "averageLatencyMs"?
 lib/graphql/queries/rpcProxy.ts RPCProxyMetrics
-# Unknown argument "status" on field "depositMintProposals" of type "Query".; Cannot query field "requester" on type "DepositMintProposal".; Cannot quer
+# Unknown argument "status" on field "depositMintProposals" of type "Query".
 lib/graphql/queries/system-contracts.ts GetDepositMintProposals
 # no subscription the server serves
 lib/graphql/queries/system-contracts.ts DynamicContractEvents

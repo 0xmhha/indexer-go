@@ -31,15 +31,21 @@ func newSchema(s any, logger *zap.Logger) *Schema {
 
 // readerOf returns the system contract reader of the indexer's storage: the
 // storage itself when it serves system contract data, otherwise a store over
-// its key-value access, or nil.
+// its key-value access, or nil. Over a storage that reads blocks, records
+// stored without a time are answered with their block's (timedReader).
 func readerOf(s any, logger *zap.Logger) sc.SystemContractReader {
-	if r, ok := s.(sc.SystemContractReader); ok {
-		return r
+	reader, ok := s.(sc.SystemContractReader)
+	if !ok {
+		store, err := sc.Open(s, logger)
+		if err != nil {
+			return nil
+		}
+		reader = store
 	}
-	if store, err := sc.Open(s, logger); err == nil {
-		return store
+	if blocks, ok := s.(blockSource); ok {
+		return timedReader{SystemContractReader: reader, blocks: blocks}
 	}
-	return nil
+	return reader
 }
 
 func init() {

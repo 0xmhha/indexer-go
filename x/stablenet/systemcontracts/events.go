@@ -91,7 +91,8 @@ type SystemContractEvent struct {
 	// Event data as key-value pairs (JSON serializable)
 	Data map[string]interface{}
 
-	// Timestamp when this event was created
+	// CreatedAt is when the event was made. A parser from ForBlock sets it to
+	// the time of the block that holds the log.
 	CreatedAt time.Time
 }
 

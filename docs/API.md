@@ -161,6 +161,8 @@ PostgreSQL은 필터 컬럼이 모두 채워졌고 저장소가 높이를 읽을
 
 StableNet 시스템 컨트랙트 조회에서 `fromBlock`을 생략하면 첫 블록부터, `toBlock`을 생략하면 최신 블록까지 읽는다. `toBlock: "0"`은 블록 0까지다. `proposals`와 `depositMintProposals`는 `status`를 생략하면 모든 상태를, `proposals`는 `contract`를 생략할 때만 모든 컨트랙트를 돌려준다. `""`나 zero 주소를 주면 그 주소의 것만 찾는다. `proposer` 필터는 page를 자르기 전에 적용하고, `hasNextPage`는 다음 일치 항목이 있을 때만 참이다. JSON-RPC `getMintEvents`, `getBurnEvents`의 `toBlock`과 `getProposals`의 `status`도 같다(`getProposals`의 `contract`는 필수다).
 
+StableNet 시스템 컨트랙트 기록의 `timestamp`와 제안의 `createdAt`은 그 기록을 담은 블록의 시각이다(Unix 초). `systemContractEvents` 구독의 `timestamp`도 같다. 시각 없이 저장된 기록은 조회할 때 블록에서 읽어 채우고, 그 블록이 저장돼 있지 않으면 `0`이다. 저장된 블록을 읽지 못하면 목록 전체가 `0` 대신 오류로 답한다. 제안의 `executedAt`은 시각이 아니라 제안을 실행한 블록의 번호다. `depositMintProposals`는 `requester`, `beneficiary`, `bankReference`도 돌려준다. `beneficiary`는 `to`와 같은 값이다.
+
 ### 영수증과 `addressOverview`
 
 `Transaction.receipt`는 그 객체가 어디에서 나오든(`transaction`, `Block.transactions`, 거래 목록, `GET /v1/addresses/{address}/transactions`) 저장된 영수증을 돌려주고, 없으면 `null`이다. 선택하지 않으면 읽지 않는다. 한 요청의 영수증은 한 번의 묶음 조회로 읽는다. 제거된 블록(`orphanedBlock`, `orphanedTransaction`)의 거래는 그 블록에 있던 영수증을 돌려준다. `blocksRange`의 `includeReceipts` 인자는 받기만 하고 결과를 바꾸지 않는다.

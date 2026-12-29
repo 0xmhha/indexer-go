@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"time"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -18,6 +19,9 @@ type SystemContractEventParser struct {
 	storage SystemContractWriter
 	logger  *zap.Logger
 	publish func(events.Event) bool
+	// eventTime is the time of the block being indexed (ForBlock); zero
+	// leaves the time an event was made.
+	eventTime time.Time
 }
 
 // NewSystemContractEventParser creates a new system contract event parser
@@ -58,6 +62,9 @@ func (p *SystemContractEventParser) publishEvent(contract common.Address, eventN
 		log.Index,
 		data,
 	)
+	if !p.eventTime.IsZero() {
+		event.CreatedAt = p.eventTime
+	}
 
 	p.publish(event)
 }
@@ -229,7 +236,6 @@ func (p *SystemContractEventParser) parseMintEvent(ctx context.Context, log *mod
 		Minter:      minter,
 		To:          to,
 		Amount:      amount,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMintEvent(ctx, event); err != nil {
@@ -269,7 +275,6 @@ func (p *SystemContractEventParser) parseBurnEvent(ctx context.Context, log *mod
 		LogIndex:     log.Index,
 		Burner:       common.BytesToAddress(log.Topics[1].Bytes()),
 		Amount:       amount,
-		Timestamp:    0,  // Will be set by storage layer
 		WithdrawalID: "", // Not set for NativeCoinAdapter burns
 	}
 
@@ -312,7 +317,6 @@ func (p *SystemContractEventParser) parseMinterConfiguredEvent(ctx context.Conte
 		Allowance:   allowance,
 		Action:      "configured",
 		Contract:    log.Address,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMinterConfigEvent(ctx, event); err != nil {
@@ -349,7 +353,6 @@ func (p *SystemContractEventParser) parseMinterRemovedEvent(ctx context.Context,
 		Allowance:   big.NewInt(0),
 		Action:      "removed",
 		Contract:    log.Address,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMinterConfigEvent(ctx, event); err != nil {
@@ -435,7 +438,6 @@ func (p *SystemContractEventParser) parseProposalCreatedEvent(ctx context.Contex
 		Approved:          0,
 		Rejected:          0,
 		Status:            ProposalStatusVoting,
-		CreatedAt:         0, // Will be set from block timestamp by storage layer
 		ExecutedAt:        nil,
 		BlockNumber:       log.BlockNumber,
 		TxHash:            log.TxHash,
@@ -479,7 +481,6 @@ func (p *SystemContractEventParser) parseProposalVotedEvent(ctx context.Context,
 		Approval:    approval,
 		BlockNumber: log.BlockNumber,
 		TxHash:      log.TxHash,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreProposalVote(ctx, vote); err != nil {
@@ -669,7 +670,6 @@ func (p *SystemContractEventParser) parseMemberAddedEvent(ctx context.Context, l
 		OldMember:    nil,
 		TotalMembers: totalMembers,
 		NewQuorum:    newQuorum,
-		Timestamp:    0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMemberChangeEvent(ctx, event); err != nil {
@@ -716,7 +716,6 @@ func (p *SystemContractEventParser) parseMemberRemovedEvent(ctx context.Context,
 		OldMember:    nil,
 		TotalMembers: totalMembers,
 		NewQuorum:    newQuorum,
-		Timestamp:    0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMemberChangeEvent(ctx, event); err != nil {
@@ -759,7 +758,6 @@ func (p *SystemContractEventParser) parseMemberChangedEvent(ctx context.Context,
 		OldMember:    &oldMember,
 		TotalMembers: 0, // Not provided in this event
 		NewQuorum:    0, // Not provided in this event
-		Timestamp:    0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMemberChangeEvent(ctx, event); err != nil {
@@ -784,7 +782,6 @@ func (p *SystemContractEventParser) parseMemberChangedEvent(ctx context.Context,
 			Validator:    newMember,
 			Action:       "changed",
 			OldValidator: &oldMember,
-			Timestamp:    0,
 		}
 		if err := p.storage.StoreValidatorChangeEvent(ctx, validatorChangeEvent); err != nil {
 			return storageFailure(fmt.Errorf("failed to store validator change event: %w", err))
@@ -844,7 +841,6 @@ func (p *SystemContractEventParser) parseGasTipUpdatedEvent(ctx context.Context,
 		OldTip:      oldTip,
 		NewTip:      newTip,
 		Updater:     updater,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreGasTipUpdateEvent(ctx, event); err != nil {
@@ -906,7 +902,6 @@ func (p *SystemContractEventParser) parseEmergencyPausedEvent(ctx context.Contex
 		LogIndex:    log.Index,
 		ProposalID:  proposalID,
 		Action:      "paused",
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreEmergencyPauseEvent(ctx, event); err != nil {
@@ -936,7 +931,6 @@ func (p *SystemContractEventParser) parseEmergencyUnpausedEvent(ctx context.Cont
 		LogIndex:    log.Index,
 		ProposalID:  proposalID,
 		Action:      "unpaused",
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreEmergencyPauseEvent(ctx, event); err != nil {
@@ -991,7 +985,6 @@ func (p *SystemContractEventParser) parseDepositMintProposedEvent(ctx context.Co
 		Status:        ProposalStatusVoting,
 		BlockNumber:   log.BlockNumber,
 		TxHash:        log.TxHash,
-		Timestamp:     0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreDepositMintProposal(ctx, proposal); err != nil {
@@ -1110,7 +1103,6 @@ func (p *SystemContractEventParser) parseBurnExecutedEvent(ctx context.Context, 
 		LogIndex:     log.Index,
 		Burner:       from,
 		Amount:       amount,
-		Timestamp:    0, // Will be set by storage layer
 		WithdrawalID: withdrawalID,
 	}
 
@@ -1150,7 +1142,6 @@ func (p *SystemContractEventParser) parseAddressBlacklistedEvent(ctx context.Con
 		Account:     account,
 		Action:      "blacklisted",
 		ProposalID:  proposalID,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreBlacklistEvent(ctx, event); err != nil {
@@ -1187,7 +1178,6 @@ func (p *SystemContractEventParser) parseAddressUnblacklistedEvent(ctx context.C
 		Account:     account,
 		Action:      "unblacklisted",
 		ProposalID:  proposalID,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreBlacklistEvent(ctx, event); err != nil {
@@ -1303,7 +1293,6 @@ func (p *SystemContractEventParser) parseMaxProposalsPerMemberUpdatedEvent(ctx c
 		LogIndex:    log.Index,
 		OldMax:      oldMax,
 		NewMax:      newMax,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreMaxProposalsUpdateEvent(ctx, event); err != nil {
@@ -1349,7 +1338,6 @@ func (p *SystemContractEventParser) parseProposalExecutionSkippedEvent(ctx conte
 		Account:     account,
 		ProposalID:  proposalID,
 		Reason:      reason,
-		Timestamp:   0, // Will be set by storage layer
 	}
 
 	if err := p.storage.StoreProposalExecutionSkippedEvent(ctx, event); err != nil {
