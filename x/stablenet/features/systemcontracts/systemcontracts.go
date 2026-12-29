@@ -57,11 +57,12 @@ type handler struct {
 // and skipped; a failure to store an event fails the block, so it is not
 // committed without the event.
 func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
+	parser := h.parser.ForBlock(b.Model.Time)
 	for _, receipt := range b.Receipts {
 		if len(receipt.Logs) == 0 {
 			continue
 		}
-		if err := h.parser.ParseAndIndexLogs(ctx, receipt.Logs); err != nil {
+		if err := parser.ParseAndIndexLogs(ctx, receipt.Logs); err != nil {
 			return fmt.Errorf("index system contract events of %s: %w", receipt.TxHash.Hex(), err)
 		}
 		for _, l := range receipt.Logs {

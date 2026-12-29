@@ -281,9 +281,12 @@ DeliveryResult.error(): String
 DeliveryResult.statusCode(): Int
 DeliveryResult.success(): Boolean!
 DepositMintProposal.amount(): String!
+DepositMintProposal.bankReference(): String
+DepositMintProposal.beneficiary(): String
 DepositMintProposal.blockNumber(): String!
 DepositMintProposal.depositId(): String!
 DepositMintProposal.proposalId(): String!
+DepositMintProposal.requester(): String
 DepositMintProposal.status(): ProposalStatus!
 DepositMintProposal.timestamp(): String!
 DepositMintProposal.to(): String!

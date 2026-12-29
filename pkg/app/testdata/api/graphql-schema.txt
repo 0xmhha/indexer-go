@@ -255,9 +255,12 @@ DecodedParam.name(): String!
 DecodedParam.type(): String!
 DecodedParam.value(): String!
 DepositMintProposal.amount(): String!
+DepositMintProposal.bankReference(): String
+DepositMintProposal.beneficiary(): String
 DepositMintProposal.blockNumber(): String!
 DepositMintProposal.depositId(): String!
 DepositMintProposal.proposalId(): String!
+DepositMintProposal.requester(): String
 DepositMintProposal.status(): ProposalStatus!
 DepositMintProposal.timestamp(): String!
 DepositMintProposal.to(): String!
