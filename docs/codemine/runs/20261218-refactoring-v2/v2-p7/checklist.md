@@ -13,15 +13,18 @@
 
 ## P7-1 `pkg/anomaly` 코어 (선행 없음)
 
-- [ ] RED: `Finding` 생성자가 `chain_id`, `block_number`, `block_hash` 중 하나라도 비면 거부한다.
-- [ ] RED: 같은 입력의 `ID`가 실행마다 같다. 시각과 순서가 `ID`에 들어가지 않는다.
-- [ ] `Finding`, `EvidenceRef`, `AnomalyCategory`(typed const), `Severity`, 고정소수점 `Score`.
-- [ ] `Detector` 인터페이스, `BlockAnalysisView`(읽기 전용 값 타입, DB 핸들 없음).
-- [ ] `Registry` 인스턴스(전역 등록 없음). 중복 ID는 생성 시 오류.
-- [ ] 결정성 하네스: 고루틴 수와 맵 순서 시드를 바꿔 두 번 돌려 바이트 비교.
-- [ ] `doc.go`, exported 식별자 doc comment, `goleak` TestMain.
+- [x] RED: `Finding` 생성자가 `chain_id`, `block_number`, `block_hash` 중 하나라도 비면 거부한다.
+- [x] RED: 같은 입력의 `ID`가 실행마다 같다. 시각과 순서가 `ID`에 들어가지 않는다.
+- [x] `Finding`, `EvidenceRef`, `AnomalyCategory`(typed const), `Severity`, 고정소수점 `Score`.
+- [x] `Detector` 인터페이스, `BlockAnalysisView`(읽기 전용 값 타입, DB 핸들 없음).
+- [x] `Registry` 인스턴스(전역 등록 없음). 중복 ID는 생성 시 오류.
+- [x] 결정성 하네스: 고루틴 수와 맵 순서 시드를 바꿔 두 번 돌려 바이트 비교. Go는 맵 순서의 시드를 정할 수 없어 실행을 41번 반복하는 것으로 대신한다([progress-1.md](progress-1.md)).
+- [x] `doc.go`, exported 식별자 doc comment, `goleak` TestMain.
 
 ## P7-2 규칙 감지기 A
+
+플래시론 감지기는 아직 어느 작업에도 없다. 풀 집합과 로그에서 읽은 교환 금액이 필요하다.
+로그만으로 충분한지는 P7-2를 시작할 때 정한다.
 
 - [ ] RED: 무제한 `Approval` 다중 피해자 스윕 픽스처가 미탐지다.
 - [ ] Approval 스윕 감지기와 음성 픽스처(정상 승인).
@@ -34,6 +37,7 @@
 - [ ] RED: 4블록 깊이 Reorg와 실패율 90% 블록이 미탐지다.
 - [ ] Reorg 깊이, 실패 tx 비율, WBFT 참여율 감지기.
 - [ ] 고정소수점 EWMA와 z-score(`float64` 없음). 0 분산, 빈 윈도우, 오버플로 경계 테스트.
+- [ ] 기준선을 쓰는 대량 전송 급등 감지기와 양성·음성 테스트.
 - [ ] 기준선을 높이 N으로 되돌리는 연산과 테스트.
 - [ ] dev/holdout 픽스처 디렉터리 분리와 보고 도구. 보고는 게이트에 연결하지 않는다.
 
