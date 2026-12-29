@@ -133,7 +133,9 @@ func (h *Handler) PlaygroundHandlerAt(endpoint string) http.HandlerFunc {
 }
 
 // playgroundTemplate is the playground page of the GraphQL endpoint it is
-// executed with, which html/template quotes and escapes for the script.
+// executed with, which html/template quotes and escapes for the script. The
+// hashes are of the files in the npm package of that version; change them
+// together with it.
 var playgroundTemplate = template.Must(template.New("playground").Parse(`
 <!DOCTYPE html>
 <html>
@@ -141,9 +143,9 @@ var playgroundTemplate = template.Must(template.New("playground").Parse(`
   <title>GraphQL Playground</title>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/graphql-playground-react/build/static/css/index.css" />
-  <link rel="shortcut icon" href="https://cdn.jsdelivr.net/npm/graphql-playground-react/build/favicon.png" />
-  <script src="https://cdn.jsdelivr.net/npm/graphql-playground-react/build/static/js/middleware.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/graphql-playground-react@1.7.28/build/static/css/index.css" integrity="sha384-xb+UHILNN4fV3NgQMTjXk0x9A80U0hmkraTFvucUYTILJymGT8E1Aq2278NSi5+3" crossorigin="anonymous" />
+  <link rel="shortcut icon" href="https://cdn.jsdelivr.net/npm/graphql-playground-react@1.7.28/build/favicon.png" />
+  <script src="https://cdn.jsdelivr.net/npm/graphql-playground-react@1.7.28/build/static/js/middleware.js" integrity="sha384-ardaO17esJ2ZxvY24V1OE6X4j+Z3WKgGMptrlDLmD+2w/JC3nbQ5ZfKGY2zfOPEE" crossorigin="anonymous"></script>
 </head>
 <body>
   <div id="root"></div>

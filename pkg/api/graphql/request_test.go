@@ -23,7 +23,8 @@ import (
 // Compare the new HTTP pipeline against the pinned upstream adapter, not an
 // imitation of its decoding/validation/error formatting. Bounds here admit
 // the documents; over-limit behavior has its own no-resolver assertions.
-// JSON differs only by removed formatting whitespace; HTML stays byte-identical.
+// JSON differs only by removed formatting whitespace; HTML is the page of the
+// playground (TestPlaygroundAssetsAreFixed).
 func TestSingleParseHTTPCompatibility(t *testing.T) {
 	query := `{ latestHeight }`
 	jsonBody, err := json.Marshal(map[string]string{"query": query})
@@ -73,8 +74,8 @@ func TestSingleParseHTTPCompatibility(t *testing.T) {
 				r = r.WithContext(ObserveRequest(r.Context(), func(o RequestObservation) { seen[o.Stage]++ }))
 				h.ServeHTTP(current, r)
 				require.Equal(t, old.Code, current.Code)
-				require.Equal(t, old.Header().Get("Content-Type"), current.Header().Get("Content-Type"))
 				if strings.HasPrefix(old.Header().Get("Content-Type"), "application/json") {
+					require.Equal(t, old.Header().Get("Content-Type"), current.Header().Get("Content-Type"))
 					var compact bytes.Buffer
 					require.NoError(t, json.Compact(&compact, old.Body.Bytes()))
 					require.Equal(t, compact.String(), current.Body.String(), "only JSON formatting changes, bounded=%v", bounded)
@@ -84,7 +85,10 @@ func TestSingleParseHTTPCompatibility(t *testing.T) {
 						require.Contains(t, current.Body.String(), `"path":["broken"]`)
 					}
 				} else {
-					require.Equal(t, old.Body.String(), current.Body.String(), "Playground remains unchanged, bounded=%v", bounded)
+					require.Contains(t, old.Header().Get("Content-Type"), "text/html")
+					require.Equal(t, "text/html", current.Header().Get("Content-Type"))
+					path, _, _ := strings.Cut(tc.target, "?")
+					require.Contains(t, current.Body.String(), `endpoint: "`+path+`",`, "bounded=%v", bounded)
 				}
 				require.Equal(t, 1, seen["request_prepare"])
 				require.Equal(t, 1, seen["parse"], "one request-local parse with or without bounds")

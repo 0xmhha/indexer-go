@@ -101,7 +101,7 @@ func (h *Handler) writeResult(w http.ResponseWriter, r *http.Request, result *gr
 	if !raw && !strings.Contains(accept, "application/json") && strings.Contains(accept, "text/html") {
 		// Preserve HTML negotiation without running Do (and therefore parsing
 		// and executing the user's document) a second time.
-		renderPlayground(w, r, r.URL.Path, "ws://"+r.Host+"/subscriptions")
+		h.PlaygroundHandlerAt(r.URL.EscapedPath())(w, r)
 		return
 	}
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")

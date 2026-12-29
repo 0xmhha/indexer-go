@@ -26,7 +26,7 @@
 - `contractCall`, `liveBalance`, `transactionStatus`, `internalTransactionsRPC`, `rpcProxyMetrics`는 체인별 스키마에 없다. 요청하면 검증 오류가 난다.
 - 주소 개요의 `currentBalance`와 `nonce`는 채워지지 않는다. `isContract`는 색인한 정보로만 판단한다.
 
-`/chains/{id}/playground`는 `/chains/{id}/graphql`로 요청하고, 단일 체인의 playground는 설정한 GraphQL 경로로 요청한다. 체인의 핸들러를 만들 수 없으면 500과 `{"error":"chain API is unavailable"}`로 답하고 원인은 서버 로그에 남긴다. 체인이 실행 중이 아니거나 DB 읽기 연결을 예약하지 못하면 503이다. 핸들러는 체인마다 따로 만들며, 만드는 동안 그 체인의 요청만 기다린다. 만들기에 실패하면 1초 동안 그 체인의 요청에 같은 응답을 하고 그 뒤 요청에서 다시 만든다. 체인이 새 저장소로 다시 뜨면 바로 다시 만든다.
+`/chains/{id}/playground`는 `/chains/{id}/graphql`로 요청하고, 단일 체인의 playground는 설정한 GraphQL 경로로 요청한다. `Accept: text/html`로 GraphQL 경로를 열어도 같은 페이지를 준다. 페이지의 스크립트와 스타일은 브라우저가 `cdn.jsdelivr.net`에서 받는다. 버전을 고정하고 해시를 확인하므로, 스크립트를 받지 못하거나 내용이 다르면 편집기가 뜨지 않는다. 체인의 핸들러를 만들 수 없으면 500과 `{"error":"chain API is unavailable"}`로 답하고 원인은 서버 로그에 남긴다. 체인이 실행 중이 아니거나 DB 읽기 연결을 예약하지 못하면 503이다. 핸들러는 체인마다 따로 만들며, 만드는 동안 그 체인의 요청만 기다린다. 만들기에 실패하면 1초 동안 그 체인의 요청에 같은 응답을 하고 그 뒤 요청에서 다시 만든다. 체인이 새 저장소로 다시 뜨면 바로 다시 만든다.
 
 ### `GET /version`
 
