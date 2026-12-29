@@ -168,34 +168,80 @@ func (s *Store) proposerCounts(ctx context.Context, from, to uint64) (map[common
 
 // GetValidatorSigningStats returns signing statistics for a validator
 func (s *Store) GetValidatorSigningStats(ctx context.Context, validatorAddress common.Address, fromBlock, toBlock uint64) (*ValidatorSigningStats, error) {
-	totalBlocksInRange := toBlock - fromBlock + 1
-
-	var stats ValidatorSigningStats
-	err := s.getJSON(ctx, WBFTValidatorStatsKey(validatorAddress, fromBlock, toBlock), "validator signing stats", &stats)
-	if errors.Is(err, port.ErrNotFound) {
-		// Return empty stats if not found
-		return &ValidatorSigningStats{
-			ValidatorAddress: validatorAddress,
-			FromBlock:        fromBlock,
-			ToBlock:          toBlock,
-			TotalBlocks:      totalBlocksInRange,
-		}, nil
-	}
+	stats := &ValidatorSigningStats{ValidatorAddress: validatorAddress, FromBlock: fromBlock, ToBlock: toBlock}
+	err := s.scanActivity(ctx, validatorAddress, fromBlock, toBlock, func(activity *ValidatorSigningActivity) bool {
+		stats.count(activity)
+		return true
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	// Compute proposer stats from block headers
-	stats.TotalBlocks = totalBlocksInRange
 	proposed, err := s.proposerCounts(ctx, fromBlock, toBlock)
 	if err != nil {
 		return nil, err
 	}
-	stats.BlocksProposed = proposed[validatorAddress]
-	if totalBlocksInRange > 0 {
-		stats.ProposalRate = float64(stats.BlocksProposed) / float64(totalBlocksInRange) * constants.PercentageMultiplier
+	stats.finish(proposed[validatorAddress])
+	return stats, nil
+}
+
+// count adds one signing record of the validator, whose first one gives the
+// index.
+func (v *ValidatorSigningStats) count(activity *ValidatorSigningActivity) {
+	if v.PrepareSignCount+v.PrepareMissCount == 0 {
+		v.ValidatorIndex = activity.ValidatorIndex
 	}
-	return &stats, nil
+	if activity.SignedPrepare {
+		v.PrepareSignCount++
+	} else {
+		v.PrepareMissCount++
+	}
+	if activity.SignedCommit {
+		v.CommitSignCount++
+	} else {
+		v.CommitMissCount++
+	}
+}
+
+// finish sets the rates once every record is counted.
+func (v *ValidatorSigningStats) finish(proposed uint64) {
+	if records := v.PrepareSignCount + v.PrepareMissCount; records > 0 {
+		v.SigningRate = float64(v.PrepareSignCount) / float64(records) * constants.PercentageMultiplier
+	}
+	v.TotalBlocks = blocksIn(v.FromBlock, v.ToBlock)
+	v.BlocksProposed = proposed
+	if v.TotalBlocks > 0 {
+		v.ProposalRate = float64(proposed) / float64(v.TotalBlocks) * constants.PercentageMultiplier
+	}
+}
+
+// blocksIn is the number of heights in [from, to]: 0 when from is above to,
+// and the largest uint64 for all heights, one more than it can say.
+func blocksIn(from, to uint64) uint64 {
+	if from > to {
+		return 0
+	}
+	return max(to-from, to-from+1)
+}
+
+// scanActivity visits the signing records of a validator in [from, to] by
+// height until fn returns false. A record that cannot be read is skipped.
+func (s *Store) scanActivity(ctx context.Context, validator common.Address, from, to uint64, fn func(*ValidatorSigningActivity) bool) error {
+	if from > to {
+		return ctx.Err()
+	}
+	end := append(WBFTValidatorActivityKey(validator, to), 0) // just past the last record
+	err := s.db.Scan(ctx, WBFTValidatorActivityKey(validator, from), end, false, func(_, value []byte) bool {
+		var activity ValidatorSigningActivity
+		if err := json.Unmarshal(value, &activity); err != nil {
+			s.logger.Warn("failed to decode validator activity", zap.Error(err))
+			return true
+		}
+		return fn(&activity)
+	})
+	if err != nil {
+		return fmt.Errorf("failed to iterate validator activities: %w", err)
+	}
+	return nil
 }
 
 // clampLimit applies the default and maximum page size.
@@ -228,45 +274,25 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 		if !ok {
 			stats = &ValidatorSigningStats{
 				ValidatorAddress: activity.ValidatorAddress,
-				ValidatorIndex:   activity.ValidatorIndex,
 				FromBlock:        fromBlock,
 				ToBlock:          toBlock,
 			}
 			statsMap[activity.ValidatorAddress] = stats
 		}
-		if activity.SignedPrepare {
-			stats.PrepareSignCount++
-		} else {
-			stats.PrepareMissCount++
-		}
-		if activity.SignedCommit {
-			stats.CommitSignCount++
-		} else {
-			stats.CommitMissCount++
-		}
+		stats.count(&activity)
 		return true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to iterate validator activities: %w", err)
 	}
 
-	// Calculate signing rates, proposal stats, and convert to slice
-	totalBlocksInRange := toBlock - fromBlock + 1
-	proposerCounts, err := s.proposerCounts(ctx, fromBlock, toBlock)
+	proposed, err := s.proposerCounts(ctx, fromBlock, toBlock)
 	if err != nil {
 		return nil, err
 	}
 	result := make([]*ValidatorSigningStats, 0, len(statsMap))
 	for _, stats := range statsMap {
-		activityCount := stats.PrepareSignCount + stats.PrepareMissCount
-		if activityCount > 0 {
-			stats.SigningRate = float64(stats.PrepareSignCount) / float64(activityCount) * constants.PercentageMultiplier
-		}
-		stats.TotalBlocks = totalBlocksInRange
-		stats.BlocksProposed = proposerCounts[stats.ValidatorAddress]
-		if totalBlocksInRange > 0 {
-			stats.ProposalRate = float64(stats.BlocksProposed) / float64(totalBlocksInRange) * constants.PercentageMultiplier
-		}
+		stats.finish(proposed[stats.ValidatorAddress])
 		result = append(result, stats)
 	}
 
@@ -292,24 +318,16 @@ func (s *Store) GetValidatorSigningActivity(ctx context.Context, validatorAddres
 
 	result := make([]*ValidatorSigningActivity, 0, 32)
 	count := 0
-	err := s.scanPrefix(ctx, WBFTValidatorActivityKeyPrefix(validatorAddress), false, func(_, value []byte) bool {
-		var activity ValidatorSigningActivity
-		if err := json.Unmarshal(value, &activity); err != nil {
-			s.logger.Warn("failed to decode validator activity", zap.Error(err))
-			return true
-		}
-		if activity.BlockNumber < fromBlock || activity.BlockNumber > toBlock {
-			return true
-		}
+	err := s.scanActivity(ctx, validatorAddress, fromBlock, toBlock, func(activity *ValidatorSigningActivity) bool {
 		if count < offset {
 			count++
 			return true
 		}
-		result = append(result, &activity)
+		result = append(result, activity)
 		return len(result) < limit
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to iterate validator activities: %w", err)
+		return nil, err
 	}
 	return result, nil
 }

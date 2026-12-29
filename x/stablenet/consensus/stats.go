@@ -2,12 +2,14 @@ package consensus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
 // ConsensusStorage provides consensus data storage operations
@@ -125,45 +127,37 @@ func (cs *ConsensusStorage) GetConsensusData(ctx context.Context, blockNumber ui
 	return data, nil
 }
 
-// GetValidatorStats retrieves validator statistics over a block range
+// GetValidatorStats retrieves validator statistics over a block range.
+// TotalBlocks counts the blocks with a signing record of the validator.
 func (cs *ConsensusStorage) GetValidatorStats(
 	ctx context.Context,
 	validatorAddr common.Address,
 	fromBlock, toBlock uint64,
 ) (*ValidatorStats, error) {
-	// Get signing activities for this validator in the range
-	activities, err := cs.storage.GetValidatorSigningActivity(ctx, validatorAddr, fromBlock, toBlock, 10000, 0)
+	signing, err := cs.storage.GetValidatorSigningStats(ctx, validatorAddr, fromBlock, toBlock)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get validator signing activity: %w", err)
+		return nil, fmt.Errorf("failed to get validator signing stats: %w", err)
 	}
-
-	// Aggregate statistics from activities
-	stats := &ValidatorStats{
-		Address:     validatorAddr,
-		TotalBlocks: uint64(len(activities)),
-	}
-
-	for _, activity := range activities {
-		if activity.SignedPrepare {
-			stats.PreparesSigned++
-		} else {
-			stats.PreparesMissed++
-		}
-
-		if activity.SignedCommit {
-			stats.CommitsSigned++
-		} else {
-			stats.CommitsMissed++
-		}
-	}
-
-	// Calculate participation rate
-	stats.CalculateParticipationRate()
-
-	return stats, nil
+	return validatorStatsOf(signing, signing.PrepareSignCount+signing.PrepareMissCount), nil
 }
 
-// GetValidatorParticipation retrieves detailed validator participation over a block range
+// validatorStatsOf gives the statistics of signing over totalBlocks blocks.
+func validatorStatsOf(signing *ValidatorSigningStats, totalBlocks uint64) *ValidatorStats {
+	stats := &ValidatorStats{
+		Address:        signing.ValidatorAddress,
+		TotalBlocks:    totalBlocks,
+		BlocksProposed: signing.BlocksProposed,
+		PreparesSigned: signing.PrepareSignCount,
+		CommitsSigned:  signing.CommitSignCount,
+		PreparesMissed: signing.PrepareMissCount,
+		CommitsMissed:  signing.CommitMissCount,
+	}
+	stats.CalculateParticipationRate()
+	return stats
+}
+
+// GetValidatorParticipation retrieves detailed validator participation over
+// a block range. The counts are those of the page limit and offset select.
 func (cs *ConsensusStorage) GetValidatorParticipation(
 	ctx context.Context,
 	validatorAddr common.Address,
@@ -187,9 +181,15 @@ func (cs *ConsensusStorage) GetValidatorParticipation(
 	var blocksProposed, blocksCommitted, blocksMissed uint64
 
 	for _, activity := range activities {
-		// Check if this validator was proposer (need to query block data)
-		// For now, we'll leave this as false and update in a separate pass if needed
-		wasProposer := false
+		// The proposer is in the block; one that is not stored names none.
+		block, err := cs.storage.GetBlock(ctx, activity.BlockNumber)
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
+			return nil, fmt.Errorf("failed to get block %d: %w", activity.BlockNumber, err)
+		}
+		wasProposer := err == nil && block != nil && block.Miner == validatorAddr
+		if wasProposer {
+			blocksProposed++
+		}
 
 		participation.Blocks = append(participation.Blocks, BlockParticipation{
 			BlockNumber:   activity.BlockNumber,
@@ -234,17 +234,7 @@ func (cs *ConsensusStorage) GetAllValidatorStats(
 	statsMap := make(map[common.Address]*ValidatorStats)
 
 	for _, signingStats := range signingStatsList {
-		stats := &ValidatorStats{
-			Address:        signingStats.ValidatorAddress,
-			TotalBlocks:    toBlock - fromBlock + 1,
-			PreparesSigned: signingStats.PrepareSignCount,
-			CommitsSigned:  signingStats.CommitSignCount,
-			PreparesMissed: signingStats.PrepareMissCount,
-			CommitsMissed:  signingStats.CommitMissCount,
-		}
-
-		stats.CalculateParticipationRate()
-		statsMap[signingStats.ValidatorAddress] = stats
+		statsMap[signingStats.ValidatorAddress] = validatorStatsOf(signingStats, signingStats.TotalBlocks)
 	}
 
 	return statsMap, nil

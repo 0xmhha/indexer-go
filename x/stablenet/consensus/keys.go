@@ -12,7 +12,6 @@ import (
 const (
 	prefixWBFTExtra             = "/data/wbft/extra/"
 	prefixWBFTEpoch             = "/data/wbft/epoch/"
-	prefixWBFTValidatorStats    = "/data/wbft/validator/stats/"
 	prefixWBFTValidatorActivity = "/data/wbft/validator/activity/"
 	prefixIdxWBFTSignerPrepare  = "/index/wbft/signers/prepare/"
 	prefixIdxWBFTSignerCommit   = "/index/wbft/signers/commit/"
@@ -44,12 +43,6 @@ func LatestEpochKey() []byte {
 	return []byte(keyLatestEpoch)
 }
 
-// WBFTValidatorStatsKey returns the key for validator signing statistics
-// Format: /data/wbft/validator/stats/{validator}/{fromBlock}_{toBlock}
-func WBFTValidatorStatsKey(validator common.Address, fromBlock, toBlock uint64) []byte {
-	return []byte(fmt.Sprintf("%s%s/%020d_%020d", prefixWBFTValidatorStats, validator.Hex(), fromBlock, toBlock))
-}
-
 // WBFTValidatorActivityKey returns the key for validator signing activity at a block
 // Format: /data/wbft/validator/activity/{validator}/{blockNumber}
 func WBFTValidatorActivityKey(validator common.Address, blockNumber uint64) []byte {
@@ -78,16 +71,6 @@ func WBFTBlockExtraKeyPrefix() []byte {
 // WBFTEpochKeyPrefix returns the prefix for all epoch data
 func WBFTEpochKeyPrefix() []byte {
 	return []byte(prefixWBFTEpoch)
-}
-
-// WBFTValidatorStatsKeyPrefix returns the prefix for validator stats by validator
-func WBFTValidatorStatsKeyPrefix(validator common.Address) []byte {
-	return []byte(fmt.Sprintf("%s%s/", prefixWBFTValidatorStats, validator.Hex()))
-}
-
-// WBFTValidatorActivityKeyPrefix returns the prefix for validator activity by validator
-func WBFTValidatorActivityKeyPrefix(validator common.Address) []byte {
-	return []byte(fmt.Sprintf("%s%s/", prefixWBFTValidatorActivity, validator.Hex()))
 }
 
 // WBFTValidatorActivityAllKeyPrefix returns the prefix for all validator activities
