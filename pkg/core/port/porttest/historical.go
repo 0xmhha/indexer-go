@@ -586,6 +586,7 @@ func testHistNativeCoinBalance(t *testing.T, newStore NewStore) {
 		require.NoError(t, err)
 		out := map[common.Address]string{}
 		for _, b := range got {
+			require.NotContains(t, out, b.ContractAddress, "one entry per contract")
 			out[b.ContractAddress] = b.Balance.String()
 		}
 		return out
