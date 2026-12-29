@@ -12,6 +12,12 @@ import (
 	"go.uber.org/zap"
 )
 
+// Limits of the text a contract gives, which can be of any length.
+const (
+	maxNameChars = 256   // characters of a name or symbol; the rest is cut off
+	maxURIBytes  = 2_048 // a longer URI is not used: a part of it is another address
+)
+
 // MetadataFetcher fetches token metadata from contracts
 type MetadataFetcher struct {
 	client EthClient
@@ -170,7 +176,7 @@ func (f *MetadataFetcher) FetchMetadata(ctx context.Context, address common.Addr
 	}
 }
 
-// callStringMethod calls a contract method that returns a string
+// callStringMethod calls a contract method that returns a name or symbol
 func (f *MetadataFetcher) callStringMethod(ctx context.Context, address common.Address, selector string) (string, error) {
 	selectorBytes, err := hex.DecodeString(strings.TrimPrefix(selector, "0x"))
 	if err != nil {
@@ -185,7 +191,8 @@ func (f *MetadataFetcher) callStringMethod(ctx context.Context, address common.A
 		return "", fmt.Errorf("contract call failed: %w", err)
 	}
 
-	return f.decodeString(result)
+	text, err := f.decodeString(result)
+	return cutText(text, maxNameChars), err
 }
 
 // callUint8Method calls a contract method that returns a uint8
@@ -285,14 +292,14 @@ func (f *MetadataFetcher) callURI(ctx context.Context, address common.Address, t
 func (f *MetadataFetcher) tryFetchBaseURI(ctx context.Context, address common.Address) string {
 	// Try tokenURI(1) first (token 0 might not exist)
 	uri, err := f.callTokenURI(ctx, address, big.NewInt(1))
-	if err == nil && uri != "" {
-		return extractBaseURI(uri)
+	if base := boundURI(extractBaseURI(uri)); err == nil && base != "" {
+		return base
 	}
 
 	// Try tokenURI(0)
 	uri, err = f.callTokenURI(ctx, address, big.NewInt(0))
-	if err == nil && uri != "" {
-		return extractBaseURI(uri)
+	if base := boundURI(extractBaseURI(uri)); err == nil && base != "" {
+		return base
 	}
 
 	return ""
@@ -302,13 +309,13 @@ func (f *MetadataFetcher) tryFetchBaseURI(ctx context.Context, address common.Ad
 func (f *MetadataFetcher) tryFetchERC1155URI(ctx context.Context, address common.Address) string {
 	// Try uri(0) first
 	uri, err := f.callURI(ctx, address, big.NewInt(0))
-	if err == nil && uri != "" {
+	if uri = boundURI(uri); err == nil && uri != "" {
 		return uri
 	}
 
 	// Try uri(1)
 	uri, err = f.callURI(ctx, address, big.NewInt(1))
-	if err == nil && uri != "" {
+	if uri = boundURI(uri); err == nil && uri != "" {
 		return uri
 	}
 
@@ -341,6 +348,27 @@ func (f *MetadataFetcher) decodeString(data []byte) (string, error) {
 	length = min(length, uint64(len(data))-start)
 
 	return cleanText(data[start : start+length]), nil
+}
+
+// boundURI is uri, or nothing when it is over maxURIBytes. It keeps no more
+// than the URI in memory.
+func boundURI(uri string) string {
+	if len(uri) > maxURIBytes {
+		return ""
+	}
+	return strings.Clone(uri)
+}
+
+// cutText is text up to its first limit characters. It keeps no more than
+// those in memory.
+func cutText(text string, limit int) string {
+	for i := range text {
+		if limit == 0 {
+			return strings.Clone(text[:i])
+		}
+		limit--
+	}
+	return text
 }
 
 // cleanText is the text of bytes a contract gave as a string. A contract may
