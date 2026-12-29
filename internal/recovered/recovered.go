@@ -26,12 +26,17 @@ func (e *PanicError) Error() string { return fmt.Sprintf("panic: %v", e.Value) }
 
 // Call runs fn and returns its error, or a *PanicError if it panics.
 func Call(fn func() error) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = &PanicError{Value: r, Stack: debug.Stack()}
-		}
-	}()
+	defer To(&err)
 	return fn()
+}
+
+// To sets *err to a *PanicError if the function that deferred it panics. It
+// must be deferred directly. It is Call without a closure, for what runs too
+// often to allocate one.
+func To(err *error) {
+	if r := recover(); r != nil {
+		*err = &PanicError{Value: r, Stack: debug.Stack()}
+	}
 }
 
 // Stack is the log field with the stack of a recovered panic, and no field for

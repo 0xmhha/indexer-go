@@ -484,6 +484,8 @@ Outbox가 켜져 있으면 `extensions.sequence`와 `fromSequence`로 재동기�
 
 저장된 이벤트를 따라잡는 동안에는 클라이언트가 늦게 읽어도 끊지 않고 그 속도에 맞춘다. `SLOW_SUBSCRIBER`는 실시간 전달로 바뀐 뒤 대기열이 넘칠 때 난다. 동시 읽기 자리는 모든 클라이언트가 함께 쓰며, 차례를 기다리는 재개는 `RETRY_LATER`를 받을 수 있다. 외부에 여는 서버는 `max_subscriptions_per_connection`과 `max_subscription_connections_per_client`를 함께 설정한다. 리버스 프록시 뒤에서는 `api.trusted_proxies`도 설정해야 클라이언트 주소가 구분된다.
 
+실시간 이벤트를 어떤 구독의 형식으로 만들다 서버에서 예기치 않은 오류가 나면 그 구독만 `error`(`internal error`, `extensions` 없음)로 끝난다. 이벤트를 알리지 않고 건너뛰지는 않는다. 연결과 다른 구독은 계속되고, 같은 `id`로 다시 구독할 수 있다.
+
 `complete`를 보낸 id를 다시 쓰면 서버는 이전 구독의 대기 중인 이벤트를 새 구독에 보내지 않는다. 이미 전송 중인 메시지는 `complete` 뒤에도 도착할 수 있다.
 
 ### 구독 문서를 읽는 방식

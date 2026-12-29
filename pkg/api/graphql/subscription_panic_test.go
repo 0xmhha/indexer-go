@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"context"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -71,6 +72,23 @@ func (f *panicFixture) publish(t *testing.T) {
 	f.blocks++
 	require.True(t, f.bus.Publish(&events.BlockEvent{Number: f.blocks}))
 	require.Equal(t, "next", readWS(t, f.bystander).Type)
+}
+
+// subscriptionContext returns the context of the subscription id.
+func (f *panicFixture) subscriptionContext(t *testing.T, id string) context.Context {
+	t.Helper()
+	f.server.engineMu.Lock()
+	defer f.server.engineMu.Unlock()
+	for c := range f.server.clients {
+		c.mu.Lock()
+		sub := c.subscriptions[id]
+		c.mu.Unlock()
+		if sub != nil {
+			return sub.ctx
+		}
+	}
+	t.Fatalf("no subscription %q", id)
+	return nil
 }
 
 // readWS reads one message.
@@ -172,4 +190,29 @@ func TestResumePanicEndsTheSubscription(t *testing.T) {
 	require.Len(t, entries, 1)
 	assert.NotEmpty(t, entries[0].ContextMap()["stack"])
 	f.publish(t)
+}
+
+// TestLivePanicEndsTheSubscription: a panic while a live event is encoded for
+// a subscription ends that subscription with a fixed error; the connection
+// goes on and the id can be used again.
+func TestLivePanicEndsTheSubscription(t *testing.T) {
+	f := newPanicFixture(t, false, nil)
+	conn := requireAccepted(t, f.srv.URL)
+	f.send(t, conn, "p", probeQuery, nil)
+	waitSubscribed(t, f.server, f.bus, 2)
+	ctx := f.subscriptionContext(t, "p")
+	f.publish(t)
+	m := readWS(t, conn)
+	require.Error(t, ctx.Err(), "what belongs to the subscription ends with it")
+	require.Equal(t, "error", m.Type)
+	require.Equal(t, "p", m.ID)
+	require.JSONEq(t, `[{"message":"internal error"}]`, string(m.Payload))
+
+	entries := f.logs.All()
+	require.Len(t, entries, 1)
+	assert.NotEmpty(t, entries[0].ContextMap()["stack"])
+	f.send(t, conn, "p", blockQuery, nil)
+	waitSubscribed(t, f.server, f.bus, 2)
+	f.publish(t)
+	require.Equal(t, "next", readWS(t, conn).Type)
 }
