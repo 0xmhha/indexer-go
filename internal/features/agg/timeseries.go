@@ -173,7 +173,7 @@ func (ts *timeSeries) HandleBlock(ctx context.Context, b *feature.Block) error {
 		cs = append(cs, ChainContribution(b.Model, b.Receipts))
 	}
 	if ts.trades != nil {
-		trades, err := ts.trades.ListDexTradesInBlock(ctx, b.Model.Number)
+		trades, err := dex.BlockTrades(ctx, b, ts.trades)
 		if err != nil {
 			return fmt.Errorf("read the block's trades: %w", err)
 		}

@@ -42,7 +42,8 @@ type Block struct {
 	Model    *model.Block
 	Receipts []*model.Receipt
 
-	txs []TxWithReceipt // Transactions, computed once
+	txs       []TxWithReceipt // Transactions, computed once
+	artifacts map[any]any     // see PutArtifact
 }
 
 // BlockHandler processes one block. It runs inside the block's storage
@@ -497,6 +498,7 @@ func (p *Pipeline) HandleBlock(ctx context.Context, b *Block) error {
 	if p == nil {
 		return nil
 	}
+	b.resetArtifacts()
 	for _, h := range p.handlers {
 		if err := h.h.HandleBlock(ctx, b); err != nil {
 			return fmt.Errorf("feature %q: %w", h.unit(), err)

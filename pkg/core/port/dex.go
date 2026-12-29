@@ -231,6 +231,9 @@ type DexReader interface {
 // replaces it; a trade or liquidity change is identified by its log (block,
 // log index) and writing it again replaces it. A tick is identified by its
 // pool and index; writing one with zero gross liquidity removes it.
+// Trades belong to the dex.trades feature: it hands the ones it wrote to the
+// aggregates of the same block, which do not see trades another feature
+// writes until they are backfilled or recomputed.
 type DexWriter interface {
 	SaveDexMarket(ctx context.Context, market *DexMarket) error
 	SaveDexTrade(ctx context.Context, trade *DexTrade) error

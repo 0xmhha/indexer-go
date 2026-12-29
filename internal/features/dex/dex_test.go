@@ -575,3 +575,54 @@ func TestTradesWithdrawnOnRollback(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, none)
 }
+
+// dex.trades hands the block's trades to the features that follow, an empty
+// list included, and hands nothing over when the store would list them
+// otherwise.
+func TestTradesAreHandedOver(t *testing.T) {
+	store := newMemStore()
+	store.markets[port.DexMarketKey{Address: pair}] = &port.DexMarket{Key: port.DexMarketKey{Address: pair}, Venue: port.DexUniswapV2}
+	handlers, _ := setup(t, store, testSettings())
+	swap := func() *model.Log {
+		return &model.Log{Address: pair, Topics: []common.Hash{TopicV2Swap, topic(router), topic(alice)},
+			Data: data(word(100), word(0), word(0), word(198))}
+	}
+	handed := func(b *feature.Block) ([]*port.DexTrade, bool) {
+		run(t, handlers, b)
+		return feature.GetArtifact(b, TradesKey)
+	}
+	read := func(b *feature.Block) []*port.DexTrade {
+		got, err := BlockTrades(context.Background(), b, store)
+		require.NoError(t, err)
+		return got
+	}
+
+	b := chainBlock(1, []*model.Log{swap(), swap()}, []*model.Log{swap()})
+	got, ok := handed(b)
+	require.True(t, ok)
+	stored, err := store.ListDexTradesInBlock(context.Background(), 1)
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	assert.Equal(t, stored, got)
+
+	got, ok = handed(chainBlock(2, []*model.Log{}))
+	assert.True(t, ok, "no trades is handed over too")
+	assert.Empty(t, got)
+
+	b = chainBlock(3, []*model.Log{swap(), swap()})
+	logs := b.Receipts[0].Logs
+	logs[0], logs[1] = logs[1], logs[0]
+	_, ok = handed(b)
+	assert.False(t, ok, "not in log order")
+	assert.Len(t, read(b), 2, "read from the store instead")
+
+	b = chainBlock(4, []*model.Log{swap(), swap()})
+	b.Receipts[0].Logs[1].Index = b.Receipts[0].Logs[0].Index
+	_, ok = handed(b)
+	assert.False(t, ok, "the store keeps one trade per log index")
+
+	b = chainBlock(5, []*model.Log{swap(), swap()})
+	b.Receipts[0].Logs[0].BlockNumber = 6
+	_, ok = handed(b)
+	assert.False(t, ok, "the store lists the trade in another block")
+}

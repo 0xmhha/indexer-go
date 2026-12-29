@@ -66,6 +66,12 @@ func init() {
 - 켜기: `features.<name>.enabled: true`. 자기 설정 절은 `r.Deps().DecodeSettings(name, &settings)`로 읽는다(모르는 키는 시작 오류).
 - `feature.Deps`: `Storage`(필요한 포트를 type assertion으로 얻는다. 자기 데이터는 `port.KV`), `Logger`, `Publish`(커밋 뒤 이벤트), `Contracts`·`BlockAt`(노드 조회).
 - 블록 처리기가 오류를 내면 그 블록 전체가 취소된다. 같은 블록은 commit된 뒤 다시 처리되지 않는다.
+- 실행 순서: 기능은 `Requires`의 기능 뒤에 돈다. `feature.Follower`의 `After`에 든 기능은 켜져 있을 때만 앞선다. 나머지는 이름순이다.
+- 산출물 넘기기: 앞 처리기는 `feature.PutArtifact(b, key, v)`로 값을 남기고 뒤 처리기는 `feature.GetArtifact(b, key)`로 받는다. 키는 값을 남기는 패키지가 `feature.NewArtifactKey[T]("기능 이름")`으로 선언한다.
+  - 값은 한 블록 트랜잭션의 처리기 실행 동안만 있다. 같은 키를 두 번 남기면 오류이고, 빈 값을 남긴 것은 남기지 않은 것과 다르다.
+  - `ok`가 false이면 저장소에서 읽는다. 기능 하나만 backfill할 때는 앞 기능이 돌지 않는다. 순서는 여전히 `Requires`와 `After`로 정한다.
+  - 값은 복사하지 않고 함께 쓴다. 남긴 쪽도 받은 쪽도 고치지 않는다. 저장되는 결과는 값을 받든 저장소에서 읽든 같아야 한다.
+  - `HandleBlock`을 부른 goroutine에서만 쓴다. `BlockPreparer`와 처리기가 띄운 goroutine에서는 쓰지 않는다.
 - reorg: 쓴 데이터는 undo로 자동으로 되돌려진다. 내보낸 이벤트를 철회하려면 `r.OnRollback`으로 `feature.RollbackHandler`를 등록한다.
 - 설정이 부분(part)을 정의하는 기능은 `feature.PartRegistrar`(type assertion)로 부분마다 처리기를 등록한다. 더한 부분만 따로 backfill된다.
 - 저장 키: `storage.RegisterKeyspace`로 등록한 prefix 아래는 그 기능의 것이다. indexer는 거기에 쓰지 않고, 재색인 때 지운다. indexer 자신의 키 형식은 바뀔 수 있으므로 port(`port.QueryStore`, `port.RecordReader`)로 읽는다.
