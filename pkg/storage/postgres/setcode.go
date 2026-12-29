@@ -99,13 +99,14 @@ func (s *AARepo) GetRecentSetCodeTransactionHashes(ctx context.Context, limit in
 	}
 	limit = min(limit, constants.DefaultMaxPaginationLimit)
 	rows, err := s.q(ctx).Query(ctx, `WITH RECURSIVE recent AS (
-		(SELECT block_number, tx_index, tx_hash FROM setcode_authorizations
+		(SELECT 1 AS place, block_number, tx_index, tx_hash FROM setcode_authorizations
 			ORDER BY block_number DESC, tx_index DESC, auth_index DESC LIMIT 1)
 		UNION ALL
-		SELECT older.* FROM recent, LATERAL (SELECT block_number, tx_index, tx_hash FROM setcode_authorizations a
+		SELECT recent.place + 1, older.* FROM recent, LATERAL (SELECT block_number, tx_index, tx_hash FROM setcode_authorizations a
 			WHERE (a.block_number, a.tx_index) < (recent.block_number, recent.tx_index)
 			ORDER BY a.block_number DESC, a.tx_index DESC, a.auth_index DESC LIMIT 1) older
-	) SELECT tx_hash FROM recent LIMIT $1`, limit)
+		WHERE recent.place < $1
+	) SELECT tx_hash FROM recent ORDER BY place`, limit)
 	if err != nil {
 		return nil, err
 	}
