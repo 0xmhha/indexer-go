@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 	"sort"
 	"time"
 
@@ -385,12 +387,13 @@ var transferTopic = common.HexToHash(port.ERC20TransferTopic)
 
 // TokenBalances implements HistoricalReader.GetTokenBalances: the net amount
 // of the ERC-20 Transfer logs to and from addr per contract over every stored
-// block, positive balances only. The logs of native's contract and of its
+// block, positive balances only, in address order. The logs of native's contract and of its
 // views are not added up, since they miss gas, fee income, genesis
 // allocations, mints and burns. Each view is listed last, in address order,
 // with the native balance at its decimals (NativeCoin). describe fills in the
 // token's name, symbol, decimals, type and metadata as the store knows them;
-// the type filter applies after it (ERC20 by default).
+// the type filter applies after it (ERC20 by default), or is left to the
+// caller for the tokens it describes itself (port.WithLaterTokens).
 func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType string, native NativeCoin, describe func(context.Context, *port.TokenBalance)) ([]port.TokenBalance, error) {
 	latest, err := s.GetLatestHeight(ctx)
 	if err != nil {
@@ -420,6 +423,7 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		delete(balances, view.Contract)
 	}
 
+	later := port.LaterTokensOf(ctx)
 	result := make([]port.TokenBalance, 0, len(balances))
 	add := func(contract common.Address, balance *big.Int) {
 		if balance.Sign() <= 0 {
@@ -433,12 +437,12 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		if describe != nil {
 			describe(ctx, &tb)
 		}
-		if tokenType == "" || tokenType == tb.TokenType {
+		if tokenType == "" || tokenType == tb.TokenType || later.Has(contract) {
 			result = append(result, tb)
 		}
 	}
-	for contract, balance := range balances {
-		add(contract, balance)
+	for _, contract := range slices.SortedFunc(maps.Keys(balances), common.Address.Cmp) {
+		add(contract, balances[contract])
 	}
 	// The views have type ERC20, so another filter needs no read.
 	if len(native.Views) > 0 && (tokenType == "" || tokenType == string(port.TokenStandardERC20)) {
@@ -634,14 +638,32 @@ type TokenMetadataStore interface {
 // answer is stored for later reads. A known token without name and symbol
 // takes them, and its metadata, from the later sources; its decimals stay
 // the known ones, and a native view stays an ERC20.
+//
+// With port.WithLaterTokens the node is not asked: a token that needs it is
+// left as it is and collected with this function, which then stores nothing.
 func DescribeToken(ctx context.Context, tb *port.TokenBalance, known map[common.Address]chains.KnownToken, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
-	t, ok := known[tb.ContractAddress]
-	if !ok {
-		describeFromStoreOrNode(ctx, tb, store, fetcher, logger)
+	later := port.LaterTokensOf(ctx)
+	if later == nil || fetcher == nil {
+		describeToken(ctx, tb, known, store, fetcher, logger)
 		return
 	}
+	if !describeToken(ctx, tb, known, store, nil, logger) {
+		later.Add(tb.ContractAddress, func(ctx context.Context, tb *port.TokenBalance) {
+			describeToken(ctx, tb, known, unstoredMetadata{store}, fetcher, logger)
+		})
+	}
+}
+
+// describeToken is DescribeToken for a caller that may ask the node. It
+// reports whether a source had the metadata.
+func describeToken(ctx context.Context, tb *port.TokenBalance, known map[common.Address]chains.KnownToken, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) bool {
+	t, ok := known[tb.ContractAddress]
+	if !ok {
+		return describeFromStoreOrNode(ctx, tb, store, fetcher, logger)
+	}
+	described := true
 	if t.Name == "" && t.Symbol == "" {
-		describeFromStoreOrNode(ctx, tb, store, fetcher, logger)
+		described = describeFromStoreOrNode(ctx, tb, store, fetcher, logger)
 		if t.NativeView {
 			tb.TokenType = string(port.TokenStandardERC20)
 		}
@@ -650,30 +672,40 @@ func DescribeToken(ctx context.Context, tb *port.TokenBalance, known map[common.
 	}
 	decimals := t.Decimals
 	tb.Decimals = &decimals
+	return described
+}
+
+// unstoredMetadata is a store that keeps no metadata read from the node. A
+// query snapshot is read only, so what is read on its behalf is not stored
+// either.
+type unstoredMetadata struct{ TokenMetadataStore }
+
+func (unstoredMetadata) SaveTokenMetadata(context.Context, *port.TokenMetadata) error {
+	return port.ErrReadOnly
 }
 
 // describeFromStoreOrNode fills in tb from the stored metadata, or else from the node
-// (DescribeToken).
-func describeFromStoreOrNode(ctx context.Context, tb *port.TokenBalance, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
+// (DescribeToken), and reports whether one had it.
+func describeFromStoreOrNode(ctx context.Context, tb *port.TokenBalance, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) bool {
 	contract := tb.ContractAddress
 	if md, err := store.GetTokenMetadata(ctx, contract); err == nil && md != nil {
 		applyMetadata(tb, md)
-		return
+		return true
 	}
 	if fetcher == nil {
-		return
+		return false
 	}
 	md, err := fetcher.FetchTokenMetadata(ctx, contract)
 	if err != nil || md == nil {
-		return
+		return false
 	}
 	applyMetadata(tb, md)
 	if err := store.SaveTokenMetadata(ctx, md); err != nil {
 		if errors.Is(err, port.ErrReadOnly) {
-			return // an API process: the indexing process stores metadata
+			return true // an API process: the indexing process stores metadata
 		}
 		logger.Warn("Failed to cache fetched token metadata", zap.String("contract", contract.Hex()), zap.Error(err))
-		return
+		return true
 	}
 	logger.Info("Cached on-demand fetched token metadata",
 		zap.String("contract", contract.Hex()),
@@ -681,6 +713,7 @@ func describeFromStoreOrNode(ctx context.Context, tb *port.TokenBalance, store T
 		zap.String("symbol", md.Symbol),
 		zap.Uint8("decimals", md.Decimals),
 	)
+	return true
 }
 
 // applyMetadata copies stored or fetched token metadata into tb.

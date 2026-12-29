@@ -28,6 +28,7 @@ type Schema struct {
 	// The fields that ask the node (node_split.go).
 	nodeQueries   map[string]bool
 	nodeSubfields map[string]map[string]bool
+	nodeCompleted map[string]bool
 	// statistics names the query fields that take a statistic slot.
 	statistics map[string]bool
 

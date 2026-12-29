@@ -257,6 +257,16 @@ func TestDescribeTokenWithoutAKnownName(t *testing.T) {
 			require.Equal(t, c.wantType, tb.TokenType)
 			require.NotNil(t, tb.Decimals)
 			require.Equal(t, 6, *tb.Decimals)
+
+			// Left for later, only what needs the node is, and the outcome
+			// is the same.
+			ctx, later := port.WithLaterTokens(t.Context())
+			split := &port.TokenBalance{ContractAddress: contract, TokenType: string(port.TokenStandardERC20)}
+			DescribeToken(ctx, split, map[common.Address]chains.KnownToken{contract: c.known},
+				metadataStore{md: c.stored}, c.fetcher, zap.NewNop())
+			require.Equal(t, c.fetcher != nil && c.stored == nil, later.Has(contract))
+			later.Describe(t.Context(), split)
+			require.Equal(t, tb, split)
 		})
 	}
 }

@@ -300,7 +300,7 @@ PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot �
 
 이 필드를 고른 query의 응답에는 `extensions.snapshot.height`(문자열)가 붙는다. DB에서 읽은 값의 높이다. 노드에서 읽은 값은 요청 시점의 최신 값이므로 이 높이와 다를 수 있다. 노드 필드만 고른 query는 snapshot을 잡지 않고 `extensions.snapshot`도 없다. 따라서 상태를 rewind하는 동안에도 노드의 답을 돌려준다. `contractCall`이 `abi` 없이 읽는 저장 ABI는 실행 상태가 아니므로 그때도 같게 읽는다. DB 필드가 함께 있으면 rewind 중에는 전처럼 query 전체가 오류다. 그 밖의 query와 다른 수집 모드의 응답은 바뀌지 않는다. 실행 시간 상한 하나가 두 부분에 함께 걸린다. mutation은 snapshot을 쓰지 않는다.
 
-`tokenBalances`는 예외다. 저장소에 없는 token의 metadata는 지금도 snapshot 안에서 노드에 물을 수 있다.
+`tokenBalances`는 잔액을 snapshot에서 읽고, 저장소에 metadata가 없는 token만 snapshot을 닫은 뒤 노드에 묻는다. 이렇게 읽은 metadata는 저장하지 않는다. `tokenType` 필터는 노드가 답한 종류까지 보고 거른다. 이 필드를 고른 응답에도 `extensions.snapshot.height`가 붙는다.
 
 ### 토큰 이름과 URI의 길이
 
@@ -308,7 +308,7 @@ PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot �
 
 ### 토큰 잔액의 native coin
 
-`tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 native 잔액을 보여 주는 토큰을 정의하면 그 토큰의 항목은 로그 합이 아니라 native 잔액이다. 토큰의 decimals에 맞춰 0 쪽으로 버린다.
+`tokenBalances`의 항목은 컨트랙트 주소 순서이고, native 잔액을 보여 주는 토큰은 맨 뒤에 온다. `tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 native 잔액을 보여 주는 토큰을 정의하면 그 토큰의 항목은 로그 합이 아니라 native 잔액이다. 토큰의 decimals에 맞춰 0 쪽으로 버린다.
 
 | 체인 | 토큰 | decimals | 항목의 잔액 |
 | --- | --- | --- | --- |
