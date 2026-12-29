@@ -238,9 +238,9 @@ func (r *argumentRecorder) GetRecentModuleEvents(_ context.Context, a1 port.Page
 	return *new([]*port.InstalledModule), "", errRecorded
 }
 
-func (r *argumentRecorder) GetRecentSetCodeAuthorizations(_ context.Context, a1 int) ([]*port.SetCodeAuthorizationRecord, error) {
-	r.record("GetRecentSetCodeAuthorizations", a1)
-	return *new([]*port.SetCodeAuthorizationRecord), errRecorded
+func (r *argumentRecorder) GetRecentSetCodeTransactionHashes(_ context.Context, a1 int) ([]common.Hash, error) {
+	r.record("GetRecentSetCodeTransactionHashes", a1)
+	return nil, errRecorded
 }
 
 func (r *argumentRecorder) GetRecentUserOps(_ context.Context, a1 port.Page) ([]*userop.UserOperation, string, error) {

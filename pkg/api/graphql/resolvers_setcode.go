@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -221,42 +222,16 @@ func (s *Schema) resolveSetCodeTransactionsInBlock(p graphql.ResolveParams) (int
 		return nil, s.resolveFailure("failed to get SetCode authorizations by block", err, zap.Uint64("blockNumber", blockNumber))
 	}
 
-	// Collect unique transaction hashes
-	txHashes := make(map[common.Hash]bool)
+	// Each transaction once, in the order of the block, which the records
+	// are in.
+	txHashes := make([]common.Hash, 0, len(records))
 	for _, record := range records {
-		txHashes[record.TxHash] = true
-	}
-
-	// Fetch transactions
-	result := make([]interface{}, 0, len(txHashes))
-	blockTimestamps := make(map[uint64]string)
-	for txHash := range txHashes {
-		tx, location, err := s.storage.GetTransaction(ctx, txHash)
-		if err != nil {
-			s.logger.Warn("failed to get transaction",
-				zap.String("txHash", txHash.Hex()),
-				zap.Error(err))
-			continue
-		}
-		if tx != nil {
-			txMap := s.transactionToMap(tx, location)
-			if location != nil {
-				if ts, ok := blockTimestamps[location.BlockHeight]; ok {
-					txMap["blockTimestamp"] = ts
-				} else {
-					block, blockErr := s.storage.GetBlock(ctx, location.BlockHeight)
-					if blockErr == nil && block != nil {
-						ts = fmt.Sprintf("%d", block.Time)
-						blockTimestamps[location.BlockHeight] = ts
-						txMap["blockTimestamp"] = ts
-					}
-				}
-			}
-			result = append(result, txMap)
+		if n := len(txHashes); n == 0 || txHashes[n-1] != record.TxHash {
+			txHashes = append(txHashes, record.TxHash)
 		}
 	}
 
-	return result, nil
+	return s.setCodeTransactions(ctx, txHashes)
 }
 
 // resolveRecentSetCodeTransactions resolves recent SetCode transactions
@@ -271,55 +246,46 @@ func (s *Schema) resolveRecentSetCodeTransactions(p graphql.ResolveParams) (inte
 		}
 	}
 
-	setCodeReader := s.storage
-
-	records, err := setCodeReader.GetRecentSetCodeAuthorizations(ctx, limit*2)
+	txHashes, err := s.storage.GetRecentSetCodeTransactionHashes(ctx, limit)
 	if err != nil {
-		return nil, s.resolveFailure("failed to get recent SetCode authorizations", err)
+		return nil, s.resolveFailure("failed to get recent SetCode transactions", err)
 	}
 
-	// Collect unique transaction hashes (up to limit)
-	txHashes := make([]common.Hash, 0, limit)
-	seen := make(map[common.Hash]bool)
-	for _, record := range records {
-		if !seen[record.TxHash] {
-			seen[record.TxHash] = true
-			txHashes = append(txHashes, record.TxHash)
-			if len(txHashes) >= limit {
-				break
-			}
-		}
-	}
+	return s.setCodeTransactions(ctx, txHashes)
+}
 
-	// Fetch transactions
+// setCodeTransactions reads the listed transactions, in the order of
+// txHashes. One that is not stored is left out; a read that fails fails the
+// list, so that a shorter one is not taken as complete.
+func (s *Schema) setCodeTransactions(ctx context.Context, txHashes []common.Hash) ([]interface{}, error) {
 	result := make([]interface{}, 0, len(txHashes))
-	blockTimestamps2 := make(map[uint64]string)
+	blockTimestamps := make(map[uint64]string)
 	for _, txHash := range txHashes {
 		tx, location, err := s.storage.GetTransaction(ctx, txHash)
-		if err != nil {
-			s.logger.Warn("failed to get transaction",
-				zap.String("txHash", txHash.Hex()),
-				zap.Error(err))
+		if errors.Is(err, port.ErrNotFound) {
 			continue
 		}
-		if tx != nil {
-			txMap := s.transactionToMap(tx, location)
-			if location != nil {
-				if ts, ok := blockTimestamps2[location.BlockHeight]; ok {
+		if err != nil {
+			return nil, s.resolveFailure("failed to get SetCode transaction", err, zap.String("txHash", txHash.Hex()))
+		}
+		if tx == nil {
+			continue
+		}
+		txMap := s.transactionToMap(tx, location)
+		if location != nil {
+			if ts, ok := blockTimestamps[location.BlockHeight]; ok {
+				txMap["blockTimestamp"] = ts
+			} else {
+				block, blockErr := s.storage.GetBlock(ctx, location.BlockHeight)
+				if blockErr == nil && block != nil {
+					ts = fmt.Sprintf("%d", block.Time)
+					blockTimestamps[location.BlockHeight] = ts
 					txMap["blockTimestamp"] = ts
-				} else {
-					block, blockErr := s.storage.GetBlock(ctx, location.BlockHeight)
-					if blockErr == nil && block != nil {
-						ts = fmt.Sprintf("%d", block.Time)
-						blockTimestamps2[location.BlockHeight] = ts
-						txMap["blockTimestamp"] = ts
-					}
 				}
 			}
-			result = append(result, txMap)
 		}
+		result = append(result, txMap)
 	}
-
 	return result, nil
 }
 

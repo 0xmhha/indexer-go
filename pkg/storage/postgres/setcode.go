@@ -89,8 +89,40 @@ func (s *AARepo) GetRecentSetCodeAuthorizations(ctx context.Context, limit int) 
 		"SELECT data FROM setcode_authorizations ORDER BY block_number DESC, tx_index DESC, auth_index DESC LIMIT $1", recentSetCodeLimit(limit))
 }
 
+// GetRecentSetCodeTransactionHashes implements port.SetCodeIndexReader. Each
+// step of the recursion is one probe of the block index for the newest
+// authorization of an older transaction, so the authorizations a transaction
+// carries are not read.
+func (s *AARepo) GetRecentSetCodeTransactionHashes(ctx context.Context, limit int) ([]common.Hash, error) {
+	if limit <= 0 {
+		limit = constants.DefaultPaginationLimit
+	}
+	limit = min(limit, constants.DefaultMaxPaginationLimit)
+	rows, err := s.q(ctx).Query(ctx, `WITH RECURSIVE recent AS (
+		(SELECT 1 AS place, block_number, tx_index, tx_hash FROM setcode_authorizations
+			ORDER BY block_number DESC, tx_index DESC, auth_index DESC LIMIT 1)
+		UNION ALL
+		SELECT recent.place + 1, older.* FROM recent, LATERAL (SELECT block_number, tx_index, tx_hash FROM setcode_authorizations a
+			WHERE (a.block_number, a.tx_index) < (recent.block_number, recent.tx_index)
+			ORDER BY a.block_number DESC, a.tx_index DESC, a.auth_index DESC LIMIT 1) older
+		WHERE recent.place < $1
+	) SELECT tx_hash FROM recent ORDER BY place`, limit)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return nil, err
+	}
+	hashes := make([]common.Hash, len(stored))
+	for i, h := range stored {
+		hashes[i] = common.BytesToHash(h)
+	}
+	return hashes, nil
+}
+
 // recentSetCodeLimit bounds the recent authorizations to twice the largest
-// page: the APIs read two of them for each transaction they list.
+// page.
 func recentSetCodeLimit(limit int) int {
 	if limit <= 0 {
 		return constants.DefaultPaginationLimit

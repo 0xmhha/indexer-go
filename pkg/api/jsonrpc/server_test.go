@@ -394,6 +394,10 @@ func (m *mockStorage) GetRecentSetCodeAuthorizations(ctx context.Context, limit 
 	return nil, nil
 }
 
+func (m *mockStorage) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	return nil, nil
+}
+
 // SetCodeIndexWriter methods
 func (m *mockStorage) SaveSetCodeAuthorization(ctx context.Context, record *port.SetCodeAuthorizationRecord) error {
 	return nil
@@ -1510,6 +1514,10 @@ func (m *mockStorageWithErrors) GetRecentSetCodeAuthorizations(ctx context.Conte
 	return nil, port.ErrNotFound
 }
 
+func (m *mockStorageWithErrors) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	return nil, port.ErrNotFound
+}
+
 // SetCodeIndexWriter methods for mockStorageWithErrors
 func (m *mockStorageWithErrors) SaveSetCodeAuthorization(ctx context.Context, record *port.SetCodeAuthorizationRecord) error {
 	return port.ErrNotFound
@@ -1991,6 +1999,10 @@ func (m *mockStorageWithNonNotFoundErrors) GetSetCodeTransactionCount(ctx contex
 }
 
 func (m *mockStorageWithNonNotFoundErrors) GetRecentSetCodeAuthorizations(ctx context.Context, limit int) ([]*port.SetCodeAuthorizationRecord, error) {
+	return nil, fmt.Errorf("database connection failed")
+}
+
+func (m *mockStorageWithNonNotFoundErrors) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
 	return nil, fmt.Errorf("database connection failed")
 }
 

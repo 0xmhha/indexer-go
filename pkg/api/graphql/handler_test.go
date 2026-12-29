@@ -872,6 +872,10 @@ func (m *mockStorageWithErrors) GetRecentSetCodeAuthorizations(ctx context.Conte
 	return nil, fmt.Errorf("storage error")
 }
 
+func (m *mockStorageWithErrors) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	return nil, fmt.Errorf("storage error")
+}
+
 // SetCodeIndexWriter stubs
 func (m *mockStorageWithErrors) SaveSetCodeAuthorization(ctx context.Context, record *port.SetCodeAuthorizationRecord) error {
 	return fmt.Errorf("storage error")

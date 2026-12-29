@@ -1,10 +1,12 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cockroachdb/pebble"
@@ -348,8 +350,7 @@ func (s *PebbleStorage) GetRecentSetCodeAuthorizations(ctx context.Context, limi
 	if limit <= 0 {
 		limit = constants.DefaultPaginationLimit
 	}
-	// Twice the largest page: the APIs read two authorizations for each
-	// transaction they list.
+	// Twice the largest page.
 	limit = min(limit, 2*constants.DefaultMaxPaginationLimit)
 
 	prefix := SetCodeBlockIndexAllPrefix()
@@ -390,6 +391,50 @@ func (s *PebbleStorage) GetRecentSetCodeAuthorizations(ctx context.Context, limi
 	}
 
 	return records, nil
+}
+
+// GetRecentSetCodeTransactionHashes implements port.SetCodeIndexReader. It
+// reads one index entry for each transaction: after one it seeks past the
+// transaction's other authorizations.
+func (s *PebbleStorage) GetRecentSetCodeTransactionHashes(ctx context.Context, limit int) ([]common.Hash, error) {
+	if s.closed.Load() {
+		return nil, port.ErrClosed
+	}
+	if limit <= 0 {
+		limit = constants.DefaultPaginationLimit
+	}
+	limit = min(limit, constants.DefaultMaxPaginationLimit)
+
+	prefix := SetCodeBlockIndexAllPrefix()
+	iter, err := s.kv(ctx).NewIter(&pebble.IterOptions{
+		LowerBound: prefix,
+		UpperBound: append(prefix, 0xff),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create iterator: %w", err)
+	}
+	defer func() { _ = iter.Close() }()
+
+	var hashes []common.Hash
+	for ok := iter.Last(); ok && len(hashes) < limit; {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		value := iter.Value()
+		if len(value) < common.HashLength {
+			ok = iter.Prev()
+			continue
+		}
+		txHash, _ := decodeSetCodeIndexValue(value)
+		hashes = append(hashes, txHash)
+		// The keys of a transaction end in "/{authIndex}".
+		key := iter.Key()
+		ok = iter.SeekLT(slices.Clone(key[:bytes.LastIndexByte(key, '/')+1]))
+	}
+	if err := iter.Error(); err != nil {
+		return nil, fmt.Errorf("iterator error: %w", err)
+	}
+	return hashes, nil
 }
 
 // ========== SetCode Authorization Write Operations ==========

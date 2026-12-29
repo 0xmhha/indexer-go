@@ -103,6 +103,13 @@ type SetCodeIndexReader interface {
 	// GetRecentSetCodeAuthorizations retrieves the most recent SetCode authorizations.
 	// Results are ordered by block number descending (newest first).
 	GetRecentSetCodeAuthorizations(ctx context.Context, limit int) ([]*SetCodeAuthorizationRecord, error)
+
+	// GetRecentSetCodeTransactionHashes returns the hashes of the newest
+	// transactions that carry an authorization, each once, newest first (by
+	// block number and transaction index, descending). The limit counts
+	// transactions; 0 or less is the default page size, and it is capped at
+	// the largest page size.
+	GetRecentSetCodeTransactionHashes(ctx context.Context, limit int) ([]common.Hash, error)
 }
 
 // SetCodeIndexWriter defines write operations for EIP-7702 SetCode indexing
