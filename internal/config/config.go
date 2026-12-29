@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/0xmhha/indexer-go/execwire/configfile"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
 	"github.com/0xmhha/indexer-go/pkg/window"
@@ -175,11 +174,12 @@ func NewConfig() *Config {
 	return cfg
 }
 
-// LoadFromFile loads configuration from a YAML file
+// LoadFromFile loads configuration from a YAML file. The file may be a
+// symbolic link; its keys are strict (DecodeStrict).
 func (c *Config) LoadFromFile(filename string) error {
-	data, err := configfile.Read(filename)
+	data, err := readFile(filename)
 	if err != nil {
-		return fmt.Errorf("config file: %w", err)
+		return err
 	}
 	return DecodeStrict(data, c)
 }

@@ -22,6 +22,13 @@ CLI 플래그는 명령줄에 실제로 준 것만 적용된다. 플래그의 �
 
 다음 설정은 읽지만 아직 동작에 반영되지 않는다. 설정되어 있으면 시작 로그에 경고가 남는다: `eventbus.type`(local 외), `eventbus.redis`·`eventbus.kafka` 섹션과 `INDEXER_EVENTBUS_REDIS_*`·`INDEXER_EVENTBUS_KAFKA_*` 환경 변수(내용은 버려지고 이름만 경고한다), `node.priority`, `account_abstraction.entry_point_addresses`(대신 `features.aa.erc4337.entry_points`). `watchlist.enabled`와 `resilience.enabled`는 v0.1.0 이후 해당 기능을 지웠으므로 효과가 없고, 켜져 있으면 경고가 남는다.
 
+### 설정 파일의 규칙
+
+- 모르는 키, 두 번 적은 키, 값이 없는 절(`indexer:`만 적은 줄), 형식이 다른 값이 있으면 시작하지 않는다. 오류는 문제가 있는 설정의 이름과 줄 번호를 10개까지 알려 준다. 예: `line 40: storage: unknown setting`. 값은 비밀번호일 수 있으므로 보이지 않는다.
+- YAML 별칭(`*name`)과 병합 키(`<<`)는 쓸 수 없다. 파일은 1 MiB까지이고 YAML 문서 하나만 담는다.
+- 심볼릭 링크를 따라간다. Kubernetes가 ConfigMap과 Secret을 링크로 연결하기 때문이다. 링크의 끝은 일반 파일이어야 한다. 오프라인 사전 점검 도구는 링크를 거부하므로 실제 파일의 경로를 준다.
+- `features.<이름>` 아래의 키는 그 기능이 검사한다.
+
 ---
 
 ## 원본 윈도우 저장 설정
