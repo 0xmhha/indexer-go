@@ -50,11 +50,12 @@ func awaitEnd(ctx context.Context) error {
 type slowStore struct {
 	*mockStorage
 
-	heightWaits atomic.Bool // GetLatestHeight fails once its context ended
-	heightLate  atomic.Bool // GetLatestHeight succeeds, but only then
-	blockWaits  atomic.Bool // GetBlock fails once its context ended
-	logsLate    atomic.Bool // GetLogs succeeds once its context ended
-	lateAbove   atomic.Uint64
+	heightWaits atomic.Bool   // GetLatestHeight fails once its context ended
+	heightLate  atomic.Bool   // GetLatestHeight succeeds, but only then
+	blockWaits  atomic.Bool   // GetBlock fails once its context ended
+	logsLate    atomic.Bool   // GetLogs succeeds once its context ended
+	lateAbove   atomic.Uint64 // GetBlock above it succeeds once its context ended (0: none)
+	lateSkip    atomic.Int32  // how many of those reads are not late
 
 	heights atomic.Int32
 	abiSets atomic.Int32
@@ -100,7 +101,7 @@ func (s *slowStore) GetBlock(ctx context.Context, height uint64) (*model.Block, 
 	if s.blockWaits.Load() {
 		return nil, s.wait(ctx)
 	}
-	if above := s.lateAbove.Load(); above > 0 && height > above {
+	if above := s.lateAbove.Load(); above > 0 && height > above && s.lateSkip.Add(-1) < 0 {
 		if err := s.wait(ctx); errors.Is(err, errUncut) {
 			return nil, err
 		}
@@ -372,6 +373,16 @@ func TestPollPointStaysWhenChangesAreNotAnswered(t *testing.T) {
 				s.lateAbove.Store(0)
 			}
 		}},
+		// A poll of one new block reads its hash, the block and its hash
+		// again: only the last read is late, after every other check.
+		"blocks, the last read": {"eth_newBlockFilter", "[]", func(s *slowStore, on bool) {
+			if on {
+				s.lateSkip.Store(2)
+				s.lateAbove.Store(3)
+			} else {
+				s.lateAbove.Store(0)
+			}
+		}},
 	} {
 		for _, p := range Protocols() {
 			t.Run(name+" "+string(p), func(t *testing.T) {
@@ -518,22 +529,70 @@ func (s *leavingStore) GetContractCreation(ctx context.Context, _ common.Address
 	return nil, s.gone(ctx)
 }
 
+func (s *leavingStore) GetTransactionsByAddressFiltered(context.Context, common.Address, *port.TransactionFilter, port.Page) ([]*port.TransactionWithReceipt, string, error) {
+	creation := &model.Transaction{Hash: common.Hash{1}}
+	return []*port.TransactionWithReceipt{{Transaction: creation}, {Transaction: creation}}, "", nil
+}
+
+func (s *leavingStore) GetReceipt(ctx context.Context, _ common.Hash) (*model.Receipt, error) {
+	return nil, s.gone(ctx)
+}
+
+func (s *leavingStore) GetAddressDelegationState(ctx context.Context, _ common.Address) (*port.AddressDelegationState, error) {
+	return nil, s.gone(ctx)
+}
+
+func (s *leavingStore) GetAddressSetCodeStats(ctx context.Context, _ common.Address) (*port.AddressSetCodeStats, error) {
+	return nil, s.gone(ctx)
+}
+
+// Methods that go on after a failed read stop at the first one that fails
+// because the context ended, and leave the log to the dispatcher.
 func TestListReadsStopWhenTheContextEnded(t *testing.T) {
 	for method, params := range map[string]string{
-		"getSetCodeTransactionsInBlock": `{"blockNumber":1}`,
-		"getRecentSetCodeTransactions":  `{}`,
-		"getContractsByCreator":         `{"creator":"0x01"}`,
+		"getSetCodeTransactionsInBlock":    `{"blockNumber":1}`,
+		"getRecentSetCodeTransactions":     `{}`,
+		"getContractsByCreator":            `{"creator":"0x01"}`,
+		"getAddressSetCodeInfo":            `{"address":"0x01"}`,
+		"getTransactionsByAddressFiltered": `{"address":"0x01","filter":{"fromBlock":0,"toBlock":3}}`,
 	} {
 		ctx, cancel := context.WithCancel(t.Context())
 		store := &leavingStore{mockStorage: &mockStorage{}, leave: cancel}
-		h := NewHandler(store, zap.NewNop())
+		core, logs := observer.New(zap.WarnLevel)
+		h := NewHandler(store, zap.New(core))
 		result, rpcErr := h.HandleMethod(ctx, method, json.RawMessage(params))
 		assert.NotNil(t, rpcErr, method)
-		assert.Nil(t, result, "%s answered part of a list", method)
+		assert.Nil(t, result, "%s answered in part", method)
+		assert.Empty(t, logs.All(), method)
 		assert.EqualValues(t, 1, store.reads.Load(), method)
 		h.Close()
 		cancel()
 	}
+}
+
+// gapStore has a height and none of its blocks; the caller leaves at the first
+// read of one.
+type gapStore struct{ *leavingStore }
+
+func (gapStore) GetLatestHeight(context.Context) (uint64, error) { return 1000, nil }
+
+func (s gapStore) GetBlock(ctx context.Context, _ uint64) (*model.Block, error) {
+	_ = s.gone(ctx)
+	return nil, port.ErrNotFound
+}
+
+// A block poll skips blocks that are missing, but not once the context ended.
+func TestBlockPollStopsWhenTheContextEnded(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	store := gapStore{&leavingStore{mockStorage: &mockStorage{}, leave: cancel}}
+	fm := NewFilterManager(t.Context(), time.Minute)
+	defer fm.Close()
+	id, err := fm.NewFilterForClient("client", BlockFilterType, nil, 1, false)
+	require.NoError(t, err)
+	_, _, _, err = fm.GetBlockHashesSinceLastPoll(ctx, store, id)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.LessOrEqual(t, store.reads.Load(), int32(2))
 }
 
 // snapshotStore serves reads inside a view bound to the call's context, as the

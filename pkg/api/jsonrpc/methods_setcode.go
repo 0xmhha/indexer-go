@@ -201,6 +201,9 @@ func (h *Handler) getAddressSetCodeInfo(ctx context.Context, params json.RawMess
 
 	// Get delegation state
 	delegationState, err := setCodeReader.GetAddressDelegationState(ctx, address)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode info", ctxErr)
+	}
 	if err != nil {
 		h.logger.Warn("failed to get delegation state",
 			zap.String("address", p.Address),
@@ -210,6 +213,9 @@ func (h *Handler) getAddressSetCodeInfo(ctx context.Context, params json.RawMess
 
 	// Get stats
 	stats, err := setCodeReader.GetAddressSetCodeStats(ctx, address)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode info", ctxErr)
+	}
 	if err != nil {
 		h.logger.Warn("failed to get SetCode stats",
 			zap.String("address", p.Address),
