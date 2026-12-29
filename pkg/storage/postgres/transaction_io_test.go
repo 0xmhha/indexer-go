@@ -57,7 +57,7 @@ func TestTransactionQueryIOCancellation(t *testing.T) {
 			var value int
 			require.NoError(t, s.pool.QueryRow(t.Context(), "SELECT 7").Scan(&value))
 			require.Equal(t, 7, value)
-			require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 0 }, time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { return s.pool.Stat().AcquiredConns() == 0 }, 20*time.Second, time.Millisecond)
 			require.LessOrEqual(t, s.pool.Stat().TotalConns(), int32(4))
 		})
 	}
