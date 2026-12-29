@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
@@ -18,24 +17,8 @@ import (
 func (a *App) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	a.haltMu.Lock()
-	a.haltRun = cancel
-	a.haltMu.Unlock()
-	var monitor sync.WaitGroup
-	if a.ownObservation && a.observation != nil {
-		monitor.Go(func() {
-			if err := a.observation.Run(ctx); err != nil {
-				a.logger.Warn("Observation worker unavailable; indexing authority is unchanged")
-			}
-		})
-	}
-	if a.opsMonitor != nil {
-		monitor.Add(1)
-		go func() {
-			defer monitor.Done()
-			_ = a.opsMonitor.Run(ctx)
-		}()
-	}
+	a.ops.haltWith(cancel)
+	monitor := a.ops.start(ctx, a.logger)
 	err := a.run(ctx)
 	cause := context.Cause(ctx)
 	cancel(nil)

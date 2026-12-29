@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -10,11 +11,33 @@ import (
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/observation"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
+	"github.com/0xmhha/indexer-go/pkg/storage"
 	"github.com/0xmhha/indexer-go/pkg/window"
 )
 
-// initOperations constructs owners without starting observation IO. Chain Apps
-// borrow the root's owners and detach only their own source on closure.
+// operations watches the process's capacity (operations.capacity) and
+// statistics (operations.observation). The root App owns the monitor and the
+// observation runtime; the App of a chain borrows them and detaches only its
+// own store.
+type operations struct {
+	// monitor halts the process on capacity; only the root App has one.
+	monitor *opsguard.Monitor
+	// observation samples statistics; owned says that this App starts and
+	// stops it.
+	observation *observation.Runtime
+	owned       bool
+	// rawObserver receives raw window usage (nil: nothing does). It is set
+	// before Run starts the sessions that report it.
+	rawObserver func(window.Usage)
+	// statsDetach stops the monitor or the observation runtime sampling this
+	// App's PostgreSQL store (nil: not sampled).
+	statsDetach func()
+
+	haltMu  sync.Mutex
+	haltRun context.CancelCauseFunc // ends Run; guarded by haltMu
+}
+
+// initOperations constructs owners without starting observation IO.
 func (a *App) initOperations() error {
 	ops := a.config.Operations.WithDefaults()
 	observed := ops.Observation != nil && ops.Observation.Enabled
@@ -31,19 +54,19 @@ func (a *App) initOperations() error {
 		if observed {
 			options = append(options, opsguard.WithObservationStats())
 		}
-		m, err := opsguard.NewMonitor(ops, a.haltProcess, options...)
+		m, err := opsguard.NewMonitor(ops, a.ops.halt, options...)
 		if err != nil {
 			return fmt.Errorf("operations: %w", err)
 		}
-		a.opsMonitor, a.rawObserver = m, m.ObserveRaw
+		a.ops.monitor, a.ops.rawObserver = m, m.ObserveRaw
 	}
 	if observed {
 		var sampler *opsguard.StatsSampler
-		own := a.opsMonitor == nil
+		own := a.ops.monitor == nil
 		if own {
 			sampler = opsguard.NewObservationStatsSampler()
 		} else {
-			sampler = a.opsMonitor.StatsSampler()
+			sampler = a.ops.monitor.StatsSampler()
 		}
 		r, err := observation.New(*ops.Observation, sampler, own, observation.Options{Logger: a.logger.Named("observation")})
 		if err != nil {
@@ -52,60 +75,94 @@ func (a *App) initOperations() error {
 			}
 			return err
 		}
-		a.observation, a.ownObservation = r, true
+		a.ops.observation, a.ops.owned = r, true
 	}
 	return nil
 }
 
-// observeRaw passes raw window usage to the capacity monitor, if any. The
-// observer is set before Run starts the sessions that call this.
-func (a *App) observeRaw(u window.Usage) {
-	if a.rawObserver != nil {
-		a.rawObserver(u)
+// borrow lets a chain's App report to the root's owners, which it never
+// starts or stops, and attaches the chain's store st to them.
+func (o *operations) borrow(root *operations, st storage.Storage) error {
+	o.rawObserver, o.observation = root.rawObserver, root.observation
+	return o.attachStats(st, root.monitor)
+}
+
+// observeRaw passes raw window usage to the capacity monitor, if any.
+func (o *operations) observeRaw(u window.Usage) {
+	if o.rawObserver != nil {
+		o.rawObserver(u)
 	}
 }
 
-// attachPostgresStats lets m sample the statistics of this App's store, if
-// it is PostgreSQL, until closeOperations. It registers the detach with the
-// shutdown coordinator.
-func (a *App) attachPostgresStats(m *opsguard.Monitor) error {
-	if a.shutdown.statsDetach != nil {
+// attachStats lets the observation runtime, or else m, sample the statistics
+// of st, if it is PostgreSQL, until close.
+func (o *operations) attachStats(st storage.Storage, m *opsguard.Monitor) error {
+	if o.statsDetach != nil {
 		return nil
 	}
-	if s, ok := postgresStats(a.storage); ok {
-		if a.observation != nil {
+	if s, ok := postgresStats(st); ok {
+		if o.observation != nil {
 			var err error
-			a.shutdown.statsDetach, err = a.observation.AttachStats(s)
+			o.statsDetach, err = o.observation.AttachStats(s)
 			return err
 		}
 		if m != nil {
-			a.shutdown.statsDetach = m.AttachPostgresStats(s)
+			o.statsDetach = m.AttachPostgresStats(s)
 		}
 	}
 	return nil
 }
 
-// closeOperations runs before the store closes.
-func (a *App) closeOperations() {
-	if a.shutdown.statsDetach != nil {
-		a.shutdown.statsDetach()
+// start runs the owned observation runtime and the monitor until ctx ends;
+// the returned group is done when both have stopped.
+func (o *operations) start(ctx context.Context, log *zap.Logger) *sync.WaitGroup {
+	var running sync.WaitGroup
+	if o.owned && o.observation != nil {
+		running.Go(func() {
+			if err := o.observation.Run(ctx); err != nil {
+				log.Warn("Observation worker unavailable; indexing authority is unchanged")
+			}
+		})
 	}
-	if a.ownObservation {
-		a.observation.Stop()
+	if o.monitor != nil {
+		running.Go(func() { _ = o.monitor.Run(ctx) })
 	}
-	if a.opsMonitor == nil {
+	return &running
+}
+
+// opened reports whether there is anything to close.
+func (o *operations) opened() bool {
+	return o.statsDetach != nil || o.owned || o.monitor != nil
+}
+
+// close runs before the store closes.
+func (o *operations) close(log *zap.Logger) {
+	if o.statsDetach != nil {
+		o.statsDetach()
+	}
+	if o.owned {
+		o.observation.Stop()
+	}
+	if o.monitor == nil {
 		return
 	}
-	if err := a.opsMonitor.Close(); err != nil {
-		a.logger.Warn("Failed to close the capacity journal", zap.Error(err))
+	if err := o.monitor.Close(); err != nil {
+		log.Warn("Failed to close the capacity journal", zap.Error(err))
 	}
 }
 
-// haltProcess ends Run with h as its result. The latch is already written.
-func (a *App) haltProcess(h *opsguard.HaltError) {
-	a.haltMu.Lock()
-	cancel := a.haltRun
-	a.haltMu.Unlock()
+// haltWith registers the cancel function that ends Run.
+func (o *operations) haltWith(cancel context.CancelCauseFunc) {
+	o.haltMu.Lock()
+	defer o.haltMu.Unlock()
+	o.haltRun = cancel
+}
+
+// halt ends Run with h as its result. The latch is already written.
+func (o *operations) halt(h *opsguard.HaltError) {
+	o.haltMu.Lock()
+	cancel := o.haltRun
+	o.haltMu.Unlock()
 	if cancel != nil {
 		cancel(h)
 	}
@@ -121,7 +178,7 @@ func (a *App) chainFailure(chain string, err error) bool {
 	}
 	if reason.ProcessWide() {
 		a.latchFailure(chain, err)
-		a.haltProcess(&opsguard.HaltError{Reason: reason, Detail: fmt.Sprintf("chain %s: %v", chain, err)})
+		a.ops.halt(&opsguard.HaltError{Reason: reason, Detail: fmt.Sprintf("chain %s: %v", chain, err)})
 	}
 	return true
 }

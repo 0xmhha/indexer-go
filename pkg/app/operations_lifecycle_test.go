@@ -54,9 +54,9 @@ func TestOperationsShutdownJoinsStatsBeforeStoreClose(t *testing.T) {
 		var once sync.Once
 		release := func() { once.Do(func() { close(s.release) }) }
 		defer release()
-		a := &App{logger: zap.NewNop(), storage: s, shutdown: shutdownCoordinator{statsDetach: m.AttachPostgresStats(s)}}
+		a := &App{logger: zap.NewNop(), storage: s, ops: operations{statsDetach: m.AttachPostgresStats(s)}}
 		if root {
-			a.opsMonitor = m
+			a.ops.monitor = m
 		}
 		sampled := make(chan bool, 1)
 		go func() { sampled <- m.StatsSampler().Sample(context.Background()) }()

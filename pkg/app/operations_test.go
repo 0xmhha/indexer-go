@@ -85,7 +85,7 @@ func TestPostgresStatsFollowTheStore(t *testing.T) {
 	a, err := NewApp(cfg, zap.NewNop(), false, "")
 	require.NoError(t, err)
 	t.Cleanup(a.Shutdown)
-	require.Equal(t, testOnPostgres(), a.shutdown.statsDetach != nil, "only a PostgreSQL store has statistics")
+	require.Equal(t, testOnPostgres(), a.ops.statsDetach != nil, "only a PostgreSQL store has statistics")
 	if s, ok := postgresStats(a.storage); ok {
 		n, err := s.DatabaseBytes(context.Background())
 		require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestChainFailurePolicy(t *testing.T) {
 			a := &App{config: cfg, logger: zap.NewNop()}
 			ctx, cancel := context.WithCancelCause(context.Background())
 			defer cancel(nil)
-			a.haltRun = cancel
+			a.ops.haltWith(cancel)
 			require.Equal(t, tc.suppress, a.chainFailure("arc", tc.err))
 			l, err := opsguard.ReadLatch(cfg.Operations.HaltFile)
 			require.NoError(t, err)

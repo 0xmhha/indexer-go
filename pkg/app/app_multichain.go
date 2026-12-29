@@ -220,9 +220,7 @@ func (a *App) newChainApp(cfg *config.Config, log *zap.Logger, adapter string) (
 		return nil, err
 	}
 	// Set before the manager runs the chain, which starts its sessions.
-	app.rawObserver = a.rawObserver
-	app.observation = a.observation // borrowed, never started/stopped by this child
-	if err := app.attachPostgresStats(a.opsMonitor); err != nil {
+	if err := app.ops.borrow(&a.ops, app.storage); err != nil {
 		app.closeAfterFailedStart()
 		return nil, fmt.Errorf("observation source: %w", err)
 	}

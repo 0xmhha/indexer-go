@@ -5,9 +5,7 @@
 package app
 
 import (
-	"context"
 	"math/big"
-	"sync"
 
 	_ "github.com/0xmhha/indexer-go/internal/api/indexing"
 	"github.com/0xmhha/indexer-go/internal/client"
@@ -19,8 +17,6 @@ import (
 	"github.com/0xmhha/indexer-go/internal/features/dex/orderbook"
 	_ "github.com/0xmhha/indexer-go/internal/features/token" // token.transfers feature
 	"github.com/0xmhha/indexer-go/internal/notifications"
-	"github.com/0xmhha/indexer-go/internal/observation"
-	"github.com/0xmhha/indexer-go/internal/opsguard"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/source/era"
 	"github.com/0xmhha/indexer-go/internal/source/nodefeed"
@@ -35,7 +31,6 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/fetch"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"github.com/0xmhha/indexer-go/pkg/storage"
-	"github.com/0xmhha/indexer-go/pkg/window"
 	"go.uber.org/zap"
 )
 
@@ -85,14 +80,8 @@ type App struct {
 	// orderBook keeps the DEX order books (dex.orderbook), nil when off.
 	orderBook *orderbook.Service
 
-	// opsMonitor halts the process on capacity (operations.capacity); only
-	// the root App owns one. rawObserver receives raw window usage.
-	opsMonitor     *opsguard.Monitor
-	observation    *observation.Runtime
-	ownObservation bool
-	rawObserver    func(window.Usage)
-	haltMu         sync.Mutex
-	haltRun        context.CancelCauseFunc
+	// ops watches the process's capacity and statistics and halts Run.
+	ops operations
 
 	// build identifies the running binary in /version.
 	build BuildInfo
