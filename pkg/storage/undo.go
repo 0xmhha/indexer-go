@@ -161,7 +161,6 @@ func (s *PebbleStorage) resetCaches() {
 	if err := s.loadTransactionCount(); err != nil {
 		s.logger.Warn("reload transaction count after rollback failed")
 	}
-	s.resetGenesisTried()
 }
 
 // DropUndo deletes the undo record of a height, making the block impossible

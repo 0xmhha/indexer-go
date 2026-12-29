@@ -32,9 +32,7 @@ type BlockTx struct {
 	batch   *pebble.Batch
 	seqNext map[seqKey]uint64 // staged next sequence per counter
 	txDelta uint64            // staged transaction count increment
-	// genesisSeen records lazy genesis lookups made in this block.
-	genesisSeen map[common.Address]bool
-	done        bool
+	done    bool
 	// height, when set, makes Commit record the block's undo (undo.go).
 	height *uint64
 }
@@ -99,7 +97,6 @@ func (tx *BlockTx) Commit() error {
 	if tx.txDelta > 0 {
 		tx.s.txCount.Add(tx.txDelta)
 	}
-	tx.publishGenesisTried()
 	return nil
 }
 

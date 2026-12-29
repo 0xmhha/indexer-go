@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/storage/history"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/query"
 )
@@ -96,11 +97,9 @@ type Pool4Coordinator struct {
 
 	logger *zap.Logger
 
-	// genesis looks up the genesis allocation of accounts without a
-	// recorded balance (SetGenesisBalanceResolver).
-	genesisMu     sync.Mutex
-	genesisSource port.BalanceSource
-	genesisTried  map[common.Address]bool
+	// genesis answers for accounts without a recorded balance
+	// (SetGenesisBalanceResolver).
+	genesis history.GenesisBalances
 }
 
 // blockReads is the block, transaction and receipt reads that span BlockRepo
@@ -304,10 +303,6 @@ type blockTx struct {
 	done   bool
 	height *uint64
 
-	// genesisSeen holds the accounts whose genesis allocation the
-	// transaction looked up; they join the store's memo when it commits.
-	genesisSeen map[common.Address]bool
-
 	// pending are queued writes (pending.go); balances the latest balance
 	// of each account the transaction read or updated.
 	pending  *pgx.Batch
@@ -387,7 +382,6 @@ func (t *blockTx) Commit() error {
 	if err := t.tx.Commit(ctx); err != nil {
 		return fmt.Errorf("postgres: commit block transaction: %w", err)
 	}
-	t.owner.publishGenesisTried(t.genesisSeen)
 	return nil
 }
 

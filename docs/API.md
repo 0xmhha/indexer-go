@@ -317,6 +317,8 @@ Arc 항목의 `name`과 `symbol`은 저장된 토큰 metadata에서 읽고, 없�
 
 색인이 잔액을 알 수 없는 것은 `balance.native`가 꺼져 있거나 backfill이 끝나지 않은 경우다. 실행 모드에서는 account journal이 다루지 않는 주소가 그렇다. 잔액 기록이 없는 주소를 조회하면 `addressBalance`처럼 노드에서 genesis 잔액을 읽을 수 있다.
 
+`addressBalance`(JSON-RPC `getAddressBalance`)는 조회한 블록까지 잔액 기록이 없는 주소에 genesis 잔액을 답한다. 최신 잔액이나 1,000번보다 낮은 블록을 조회할 때만 그렇다. 이 값은 저장하지 않으므로 `balanceHistory`에는 나오지 않는다. 노드에서 읽지 못하면 0을 답하고, 30초가 지난 뒤의 조회에서 다시 읽는다. genesis가 아닌 블록부터 색인했으면 그 전의 변경은 빠져 있다. 노드의 현재 잔액은 `liveBalance`로 읽는다.
+
 ### 요청 상한과 오류 코드
 
 GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제한(`api.rate_limit`), 클라이언트별 필터 수(`api.jsonrpc.max_filters_per_client`), GraphQL 구독 연결 수와 연결당 구독 수(`api.graphql.max_subscription_connections`, `max_subscriptions_per_connection`), 구독 재개 읽기 수와 클라이언트별 구독 연결 수, `connection_init` 대기 시간(`api.subscription_max_catch_up_reads`, `max_subscription_connections_per_client`, `subscription_init_timeout`), 목록 `offset` 상한(`api.max_offset`)은 설정으로 바꾼다. 나머지는 고정값이며 [설정](CONFIG.md)에 이유와 함께 적혀 있다.

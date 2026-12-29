@@ -285,9 +285,9 @@ func (h *handler) resync(ctx context.Context, addr common.Address, n uint64, cau
 // ensureInitialized seeds the balance of an account seen for the first time
 // with the node's balance before this block.
 func (h *handler) ensureInitialized(ctx context.Context, addr common.Address, block uint64) error {
-	// The stored record only: GetAddressBalance would look the account up
-	// in genesis and start it from its genesis balance, missing every
-	// change before this block.
+	// The stored record only: GetAddressBalance answers an account without
+	// one with its genesis balance, which misses every change before this
+	// block.
 	recorded, err := h.records.HasBalanceRecord(ctx, addr)
 	if err != nil {
 		return fmt.Errorf("failed to check address balance: %w", err)
@@ -316,18 +316,11 @@ func (h *handler) ensureInitialized(ctx context.Context, addr common.Address, bl
 // initGenesisMiner records the genesis balance of block 0's miner, which
 // typically holds a genesis allocation without sending a transaction.
 func (h *handler) initGenesisMiner(ctx context.Context, miner common.Address) error {
-	current, err := h.r.GetAddressBalance(ctx, miner, 0)
+	recorded, err := h.records.HasBalanceRecord(ctx, miner)
 	if err != nil {
 		return fmt.Errorf("failed to check miner balance: %w", err)
 	}
-	if current.Sign() != 0 {
-		return nil
-	}
-	history, _, err := h.r.GetBalanceHistory(ctx, miner, 0, 0, port.FirstPage(1))
-	if err != nil {
-		return fmt.Errorf("failed to check miner balance history: %w", err)
-	}
-	if len(history) > 0 {
+	if recorded {
 		return nil
 	}
 	balance, err := h.balanceAt(ctx, miner, big.NewInt(0))

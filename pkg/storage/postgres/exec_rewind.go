@@ -339,6 +339,5 @@ func (s *ExecutionRepo) resumeExecutionRewind(ctx context.Context, onUndo port.U
 		return nil, err
 	}
 	bt.done = true
-	s.resetGenesisTried()
 	return rec, nil
 }
