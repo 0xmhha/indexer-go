@@ -61,7 +61,7 @@
 - [ ] RED: 실행 모드에서 호출 프레임이 있는 트랜잭션의 `internalTransactions`가 빈 목록이다.
 - [ ] `ExecutionCallReader` → `port.InternalTransaction` 변환. `Internal=true`만.
 - [ ] `Reverted`, `AncestorReverted` 표현. STATICCALL 값은 null.
-- [ ] 실행 모드가 아니면 `INTERNAL_NOT_COLLECTED` 확장 코드(빈 배열 아님). GraphQL, JSON-RPC 둘 다.
+- [ ] 실행 모드가 아니면 v2 JSON-RPC는 `INTERNAL_NOT_COLLECTED` 오류로 답한다. GraphQL과 v1 JSON-RPC는 빈 목록을 유지하고, GraphQL에 수집 여부를 알리는 필드를 더한다(D31).
 - [ ] 기존 `internal_transactions` 테이블과 Pebble 키는 건드리지 않는다.
 - [ ] `TestSchemaSnapshot`, `TestMethodsStayServed`가 통과한다(스키마 변경이 있으면 `-update`와 사유를 `progress.md`에 기록).
 

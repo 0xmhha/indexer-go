@@ -10,6 +10,8 @@
 - 구현과 검증은 Phase 0, 1, 2, 3A까지만 한다.
 - Phase 3B와 4~8은 문서를 사용자에게 검토받은 뒤 다음 차수에 구현한다.
 
+Phase 0, 1, 2, 3A, 3B, 6은 끝났다. 남은 작업의 순서는 [roadmap](roadmap.md)이 정본이다(D31).
+
 ## 작업 ID와 상태
 
 | ID | 내용 | 문서 | 상태 |
@@ -26,13 +28,13 @@
 | V2-P2 | Chain capability 추출, 멀티체인 격리 | [v2-p2](v2-p2/plan.md) | DONE e2 (#274), d/h1 (#276, `1328a84`), f1 (#279, `cc32c9d`), a (#275, `875939b`), g (#281, `b29b71f`), c (#282, `adc9226`), e1 (#283, `218e201`), e4-0 (#287, `2a9ba13`), d10 (#288, `002fdd9`), f2a (#291, `838e124`), h2 (#292, `fcb77e8`), e4-2 (#296, `d844dd7`), e4-4 (#298, `2fdb5b7`), D14 이동 (#300, `7a5f64a`), e3 (#295, `5677f3b`), b (#327, `b3b2958`), e5 (#328, `635154a`). 함께 머지: 결정·e4 설계 기록 (#280, `2858a5b`), Arc 마커 동기화 (#290, `21fd02f`). 마감 검증 통과([validation](v2-p2/validation.md)) |
 | V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | DONE. 0~2 (#284, `5bc0e5d`), 3 (#301, `04a1285`), 4 (#304, `402ede5`), 5 (#306, `1a9004b`), 6 (#310, `c5168e9`), 7 (#312, `74cf728`), 8 (#313, `01f5ba4`), 9 (#315, `fd7d8a4`), 10 (#317, `9a233c3`), 11 (#319, `fbc2364`), 12 (#321, `55ca71a`), 13 (#323, `e06b250`). 마감 검증: 검증서 §3 항목 8개 중 7개 충족. 미충족 1개는 `TestPool4NonStarvationUnderQueryEngine`이며 계획 §9대로 P3B-9에서 만든다([closing-validation](v2-p3a/closing-validation.md)) |
 | V2-P3B | 목록 조회, `pkg/query`, 필터 컬럼 (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DONE(D30으로 미룬 항목 제외). E1 (#404), B1 (#405), A1 (#406), C1 (#407), A2 (#408), C2 (#409), B2 (#410), A3 (#411), B3 (#412), C3 (#414), D1은 문서. [마감 검증](v2-p3b/closing-validation.md). 미룬 설계는 [deferred-designs](v2-p3b/deferred-designs.md) |
-| V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
-| V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
+| V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | READY. [순서](roadmap.md) 6번 |
+| V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | READY. [순서](roadmap.md) 3번 |
 | V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | DONE(미룬 항목 제외). 1 (#345), 2 (#352, #354), 3 (#361), 4 (#390), 6 (#386), 7 핵심 (#385, #394, #395, #397, #398), 8 (#349, #357), 9 (#362), 10 (#366), 11 (#381), 12 (#364), 13 (#344, #351), 14 (#348), 15 (#355), 16 (#374), 17 (#371), 18 (#387), 19 (#359, #388), 20 (#383), 21 (#358, #360, #368), 23 (#396), 24 (#367). 미룬 것: 5(v1 번역기), 7의 나머지 이름, 22. 3B 뒤에 다시 정한다. [마감 검증](v2-p6/closing-validation.md) |
-| V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
+| V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | READY. [순서](roadmap.md) 3번과 5번 |
 | V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`), Pebble 열기 실패 때 디스크 검사 고루틴 정리(DONE #305, `82c256f`), `ChainInstance.Stop` 시간 초과 뒤 인덱서 닫기(DONE #307, `5d99d30`) | 이 README의 후속 목록 | DONE |
-| V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | 아직 없음 | HOLD (리팩토링 뒤 사용자 방향으로 설계) |
-| V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | DOC (사용자 검토 대기, 구현은 다음 차수) |
+| V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | 아직 없음 | HOLD (사용자 방향을 받으면 [순서](roadmap.md) 3번에서 한다) |
+| V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | READY. [순서](roadmap.md) 3번, 5번, 7번 |
 
 문서 PR #280(`docs: record refactoring v2 decisions and e4 design`, `2858a5b`)이 결정 기록과 e4 설계를 머지했다. 위 표는 2026-12-18 기준 main `e2d565e`까지 반영했다.
 
@@ -127,6 +129,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-22 D28: V2-P6의 다음 묶음 설계를 정했다. (1) 따라잡기는 구독 수가 아니라 동시 `ReadOutbox` 수를 제한하고(기본 2), 256개 시퀀스 단위로 맞춘 같은 읽기를 합친다. 실패는 그 구독만 끝낸다. (2) 묶음 전송은 `connection_init`에서 협상한 연결만 JSON 배열로 받는다. (3) `verifyContract`는 etherscan 경로와 검증 서비스 하나를 같이 쓴다. HTTP 쓰기 제한(15초)보다 컴파일 제한(30초)이 길어서 이 요청의 응답 제한을 따로 늘린다. (4) 인자 검증은 지금 거절하는 입력에만 오류 코드를 더하고, 지금 받는 입력은 계속 받는다. (5) OpenRPC 문서는 등록표에서 만들고, 응답 스키마는 타입 있는 메서드가 생기는 P6-7에서 채운다. 버전 경로와 `rpc_modules`는 질문 3 뒤로 둔다. (6) WebSocket 티켓은 더하기만 한다. 스트림 경로의 `?api_key=` 거부는 기존 클라이언트를 깨뜨리므로 사용자가 정한다.
 - 2026-12-23 D29: V2-P6에 남은 열린 질문을 정했다([plan §11](v2-p6/plan.md)). (1) v2 주소는 `/rpc/v2`이고 `/rpc`와 `/rpc/v1`은 지금 동작이다. 버전 헤더와 기본 버전 설정은 만들지 않는다. (2) v1 종료 날짜는 정하지 않는다. 릴리스 노트에서 v1을 deprecated로 알린 뒤 최소 마이너 릴리스 두 번 동안 유지한다. (3) v2 이름표를 정했고([method-names-v2](v2-p6/method-names-v2.md)), 이번에는 핵심 메서드만 만든다. v1 번역기(P6-5)와 나머지 이름은 3B 뒤로 둔다. (4) `graphql-ws` 서브프로토콜 광고를 뺀다. (5) 구독의 문자열 숫자와 필드 선택은 `connection_init`의 `payloadFormat: "graphql"`을 보낸 연결에만 적용한다. (6) 알림 스트림의 `?api_key=`는 다음 릴리스에서 경고하고 그다음 릴리스에서 거절한다. (7) `/ws` 허브는 지우고, 설정 키는 한 릴리스 동안 경고하며 받는다. (8) 검증 기록의 교체는 V2-P6에서 하지 않는다. (9) 페이지 개수인 `totalCount`와 위치를 보지 않는 `logs`의 `topics`는 그대로 두고 문서에 밝힌다.
 - 2026-12-24 D30: V2-P3B의 범위를 다시 나눴다([plan §13](v2-p3b/plan.md)). 뒤 단계가 요구하는 것은 `pkg/query`와 확장 마이그레이션뿐이다. (1) 목록 조회의 묶음 읽기, 작은 `pkg/query`, 필터 컬럼 네 개, 확장 마이그레이션의 형태만 한다. (2) 파티셔닝, `jsonb`, 내장 배열 제거, `undo_by_height` 확대, Capability 표, contract 단계는 조건을 적어 미룬다. (3) 코어의 `schema_migrations`는 그대로 두고 확장 기록만 따로 둔다. (4) `PostState`는 계속 거절한다(D9). (5) 가격이 없는 blob receipt는 가스를 낸 계정을 노드 잔액으로 맞춘다. 범위 (1), (2)는 같은 날 사용자가 확정했고 구현을 승인했다.
+- 2026-12-29 D31: 남은 작업 전체의 순서를 정했다([roadmap](roadmap.md)). 결함 수정(v0.4.1) → Phase 5, Phase 7의 앞부분, P8-3을 병렬로 → API v2 마무리(v0.5.0) → Phase 7의 나머지와 Phase 8(v0.6.0) → Phase 4(v0.7.0) → 종합 자격이다. Phase 4, 5, 7, 8의 열린 질문도 같은 문서에서 정했다. V2-POST-1의 방향, 새 외부 패키지, 실행기 저장소 주소, 게이트 한도는 사용자가 정한다.
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
@@ -136,7 +139,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - (처리됨, `v2-p0-2/plan-single-source.md`) etherscan 경로가 폼의 `evmversion`을 무시한다 (P0-2 review).
 - V2-P0-2 재검토 권장: (앞의 둘은 처리됨, `v2-p0-2/plan-single-source.md`) 보관 잡 상한 도달 뒤 요청마다 정렬하는 비용을 한 번 순회로 바꾼다. `docs/CONFIG.md`에 새 응답(`already verified`, 409, 보관 상한)을 적는다. (처리됨, `v2-p0-2/plan-metadata-check.md`) 메타데이터 블롭의 키 중복과 키별 값 형태를 검사한다. 두 쪽 길이가 같을 때만 떼는 것은 컴파일 설정에 따라 정상 길이가 달라질 수 있어 하지 않는다.
 - V2-P6 연결 조건: GraphQL 검증 경로를 연결할 때 etherscan과 같은 대기 잡 집합이나 조건부 저장 포트를 써야 같은 주소의 동시 검증이 서로 덮어쓰지 않는다.
-- V2-P0-6 리뷰 범위 밖: direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않는다(V2-P6). (처리됨, `v2-p1/plan-small-cleanups.md`) ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
+- V2-P0-6 리뷰 범위 밖: (처리됨) direct 모드 구독 연결은 `SubscriptionServer.Close`가 끊지 않았다. (처리됨, `v2-p1/plan-small-cleanups.md`) ingest 역할이 쓰지 않는 RPC 프록시와 검증기를 만든다.
 - (처리됨, #286 `633962e`) V2-P0-6 재검토 R1(낮음, main에도 있음): factory 실패 경로가 정지 여부를 상태 값으로만 판단해, 늦은 실패가 `Stopped`나 새 Start의 상태를 `Error`로 덮는다. run 실패의 `fail`도 `Stopping`을 덮는다. 수정 방법은 `v2-p0-6/review.md` 5.4에 있다. P0-3이 `instance.go`를 고친 뒤 작은 PR로 넣는다.
 - (처리됨, #305 `82c256f`) `pkg/storage` goleak 도입 중 발견: `pebble.Open`이 실패하면 Pebble이 만든 디스크 상태 검사 파일시스템의 고루틴이 프로세스가 끝날 때까지 남는다. `NewPebbleStorage`가 래퍼를 직접 만들어 `opts.FS`로 넘기고, Open 실패 때와 `PebbleStorage.Close`에서 닫는다. 멀티체인에서 열기에 실패한 체인을 다시 시작할 때마다 고루틴이 하나씩 늘던 문제다.
 - (처리됨, #307 `5d99d30`) `ChainInstance.Stop`이 ctx 만료로 Start의 끝을 기다리다 포기하면, 이미 `Indexer`를 넘겨받은 run 고루틴의 인덱서를 닫지 않았다. 이제 포기한 경로도 `Indexer`를 가져가 run이 끝난 뒤 닫는다. `TestStopTimedOutDuringStartTailClosesIndexer`가 고정하고, #303의 `stopIndexerBus` 우회는 뺐다.
