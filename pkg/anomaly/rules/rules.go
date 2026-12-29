@@ -61,11 +61,16 @@ type evidence struct {
 // add lists a log of the block, or counts it when the list is full. A log is
 // added once.
 func (e *evidence) add(view anomaly.BlockAnalysisView, l model.Log) {
+	e.addRef(anomaly.LogEvidence(view.Hash(), l.Index))
+}
+
+// addRef is add for any reference.
+func (e *evidence) addRef(r anomaly.EvidenceRef) {
 	if len(e.refs) == MaxEvidence {
 		e.omitted++
 		return
 	}
-	e.refs = append(e.refs, anomaly.LogEvidence(view.Hash(), l.Index))
+	e.refs = append(e.refs, r)
 }
 
 // addLatest is add, except that in a full list the log takes the last place,
@@ -112,19 +117,38 @@ func findings[T any](view anomaly.BlockAnalysisView, d anomaly.Detector, subject
 		if !ok {
 			continue
 		}
-		f, err := anomaly.NewFinding(anomaly.FindingParams{
-			DetectorID: d.ID(), DetectorVersion: d.Version(), Category: d.Category(),
-			Severity: j.severity, Score: j.score,
-			ChainID: view.ChainID(), BlockNumber: new(view.Number()), BlockHash: view.Hash(),
-			Subject: anomaly.AddressSubject(a), RuleKey: d.ID(),
-			Evidence: j.evidence.refs, OmittedEvidence: j.evidence.omitted,
-		})
+		f, err := newFinding(view, d, anomaly.AddressSubject(a), j)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+func newFinding(view anomaly.BlockAnalysisView, d anomaly.Detector, subject anomaly.Subject,
+	j judgement) (anomaly.Finding, error) {
+	return anomaly.NewFinding(anomaly.FindingParams{
+		DetectorID: d.ID(), DetectorVersion: d.Version(), Category: d.Category(),
+		Severity: j.severity, Score: j.score,
+		ChainID: view.ChainID(), BlockNumber: new(view.Number()), BlockHash: view.Hash(),
+		Subject: subject, RuleKey: d.ID(),
+		Evidence: j.evidence.refs, OmittedEvidence: j.evidence.omitted,
+	})
+}
+
+// blockFinding is the one finding about the block as a whole.
+func blockFinding(view anomaly.BlockAnalysisView, d anomaly.Detector, j judgement) ([]anomaly.Finding, error) {
+	f, err := newFinding(view, d, anomaly.Subject{}, j)
+	if err != nil {
+		return nil, err
+	}
+	return []anomaly.Finding{f}, nil
+}
+
+// ofBlock is the evidence that is the block itself.
+func ofBlock(view anomaly.BlockAnalysisView) evidence {
+	return evidence{refs: []anomaly.EvidenceRef{anomaly.BlockEvidence(view.Hash())}}
 }
 
 // addressSet copies the addresses, none of which may be zero.
