@@ -213,6 +213,7 @@ func argumentCases() []argumentCase {
 	address("addressOverview", "address", func(s *Schema) graphql.FieldResolveFn { return everyOverviewField(s.resolveAddressOverview) })
 	address("contractsByCreator", "creator", func(s *Schema) graphql.FieldResolveFn { return s.resolveContractsByCreator })
 	hash("internalTransactions", "transactionHash", func(s *Schema) graphql.FieldResolveFn { return s.resolveInternalTransactions })
+	hash("internalTransactionsCollected", "transactionHash", func(s *Schema) graphql.FieldResolveFn { return s.resolveInternalTransactionsCollected })
 	byDirection("internalTransactionsByAddress", func(s *Schema) graphql.FieldResolveFn { return s.resolveInternalTransactionsByAddress })
 	byLog("erc20Transfer", func(s *Schema) graphql.FieldResolveFn { return s.resolveERC20Transfer })
 	address("erc20TransfersByToken", "token", func(s *Schema) graphql.FieldResolveFn { return s.resolveERC20TransfersByToken })

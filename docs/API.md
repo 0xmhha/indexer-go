@@ -129,6 +129,28 @@ query AddressTransactions($address: String!, $after: String) {
 | SetCode 위임, 모듈, UserOperation, bundler, factory, paymaster, smart account 목록 | 페이지 개수 |
 | StableNet `proposals`, `mintEvents`, `burnEvents`, 검증자 서명 통계와 활동 | 페이지 개수 |
 
+### 내부 거래
+
+실행 모드(`source.execution`)에서는 `internalTransactions(transactionHash)`와 JSON-RPC v1 `getInternalTransactions`가 저장한 [호출 프레임](EXECUTION_CALL_TRACES.md)으로 답한다. root가 아닌 프레임만 호출 순서대로 낸다. 실패하거나 되돌려진 호출도 목록에 남는다.
+
+| 값 | 뜻 |
+| --- | --- |
+| `index`, `depth` | 그 거래 안의 내부 호출 순서(0부터), 호출 깊이(1부터) |
+| `error` | 그 호출 자체의 실패 문구다. 호출자의 실패는 넣지 않는다 |
+| `reverted`, `ancestorReverted` | 그 호출이나 호출자가 실패했는지, 호출자가 실패했는지 |
+| 값이 없는 호출(`STATICCALL`) | JSON-RPC의 `value`는 `null`이다. GraphQL의 `value`는 non-null이라 `"0"`이고 `callValue`가 `null`이다 |
+| 컨트랙트를 만들지 못한 생성 | JSON-RPC의 `to`는 `null`이다. GraphQL의 `to`는 zero 주소이고 `target`이 `null`이다 |
+
+`DELEGATECALL`과 `CALLCODE`의 값은 EVM 문맥의 값이며 전송 근거가 아니다. `reverted`가 `true`인 호출은 `value`가 남아 있어도 옮긴 금액이 없다.
+
+GraphQL 요청 하나가 `internalTransactions`로 읽는 내부 거래는 모든 필드와 alias를 합쳐 10,000개까지다. 넘는 목록은 `null`이고 오류는 요청당 하나다. 저장한 프레임을 확인하지 못하면 GraphQL은 `internal error`, JSON-RPC는 `-32603`으로 답한다.
+
+GraphQL `internalTransactionsCollected(transactionHash)`는 그 거래의 호출이 수집됐는지 알려 준다. 빈 목록이 “내부 호출 없음”인지는 이 값이 `true`일 때만 알 수 있다. `null`은 오류와 함께 오며 알 수 없었다는 뜻이다. 실행 모드가 아니거나, 모르는 거래이거나, 호출을 수집하지 않은 블록이면 `false`다.
+
+주소별 조회(`internalTransactionsByAddress`, `getInternalTransactionsByAddress`)는 어느 모드에서도 수집하지 않는다. `InternalTransactionConnection.collected`는 항상 `false`이고 `addressOverview.internalTxCount`도 이 조회를 쓴다. 주소의 호출은 블록 범위를 받는 `executionCalls`로 조회한다.
+
+실행 모드가 아니면 두 조회의 답은 전과 같고, `reverted`와 `ancestorReverted`는 `null`이다. JSON-RPC v2에는 내부 거래 메서드가 없다.
+
 ### `logs`의 `topics`
 
 `logs` 조회의 `topics`는 위치를 보지 않는다. 준 topic 가운데 하나라도 로그의 어느 위치에 있으면 일치한다. `logs` 구독은 다르다. `n`번째 항목을 로그의 `n`번째 topic과 비교하고 `null`은 아무 값이나 허용한다.

@@ -57,6 +57,18 @@ func (b *SchemaBuilder) WithAddressIndexingQueries() *SchemaBuilder {
 		},
 		Resolve: s.resolveInternalTransactions,
 	}
+	b.queries["internalTransactionsCollected"] = &graphql.Field{
+		Type: graphql.Boolean,
+		Description: "Whether internalTransactions lists the calls of this transaction. " +
+			"False outside execution mode, for an unknown transaction and for a block whose calls were not collected. " +
+			"Null comes with an error: it could not be told.",
+		Args: graphql.FieldConfigArgument{
+			"transactionHash": &graphql.ArgumentConfig{
+				Type: graphql.NewNonNull(hashType),
+			},
+		},
+		Resolve: s.resolveInternalTransactionsCollected,
+	}
 	b.queries["internalTransactionsByAddress"] = &graphql.Field{
 		Type: b.types.internalTransactionConnectionType,
 		Args: graphql.FieldConfigArgument{

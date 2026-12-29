@@ -122,10 +122,51 @@ func (l *receiptLoader) fetch(ctx context.Context, hashes []common.Hash) (receip
 	return l.store.GetReceipts(ctx, hashes)
 }
 
+// maxInternalCallsPerRequest is the most internal transactions one request
+// reads from stored call frames. internalTransactions can be selected under
+// any number of aliases, and each may list a whole block's frames.
+const maxInternalCallsPerRequest int = 10_000
+
+// errTooManyInternalCalls is the error of the lists past
+// maxInternalCallsPerRequest.
+var errTooManyInternalCalls = fmt.Errorf("a request reads at most %d internal transactions; ask for fewer transactions", maxInternalCallsPerRequest)
+
+// callBudget is what is left of maxInternalCallsPerRequest for one request.
+// The first list that does not fit closes it, so that nothing more is read,
+// and only that one carries the error.
+type callBudget struct {
+	mu     sync.Mutex
+	left   int
+	closed bool
+}
+
+func newCallBudget() *callBudget { return &callBudget{left: maxInternalCallsPerRequest} }
+
+func (b *callBudget) open() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !b.closed
+}
+
+// take reserves n calls.
+func (b *callBudget) take(n uint32) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed || int(n) > b.left {
+		b.closed = true
+		return errTooManyInternalCalls
+	}
+	b.left -= int(n)
+	return nil
+}
+
+type callBudgetKey struct{}
+
 type receiptLoaderKey struct{}
 
 // withLoaders returns the context of one request with its loaders.
 func (s *Schema) withLoaders(ctx context.Context) context.Context {
+	ctx = context.WithValue(ctx, callBudgetKey{}, newCallBudget())
 	return context.WithValue(ctx, receiptLoaderKey{}, newReceiptLoader(s.storage, s.logger))
 }
 

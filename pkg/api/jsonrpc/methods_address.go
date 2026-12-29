@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/0xmhha/indexer-go/internal/api/executioncalls"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
@@ -121,6 +122,20 @@ func (h *Handler) getInternalTransactions(ctx context.Context, params json.RawMe
 	}
 
 	txHash := common.HexToHash(p.TxHash)
+
+	if reader, ok := executioncalls.InternalReader(h.storage); ok {
+		calls, err := executioncalls.InternalCalls(ctx, h.storage, reader, txHash, nil)
+		if err != nil {
+			return nil, InternalFailure(ctx, h.logger, "failed to get internal transactions", err, zap.String("txHash", p.TxHash))
+		}
+		results := make([]interface{}, len(calls))
+		for i, call := range calls {
+			results[i] = internalCallToMap(call)
+		}
+		return map[string]interface{}{
+			"internals": results,
+		}, nil
+	}
 
 	// Check if storage implements AddressIndexReader
 	addressReader, ok := h.storage.(port.AddressIndexReader)
@@ -526,6 +541,26 @@ func internalTransactionToMap(internal *port.InternalTransaction) map[string]int
 		m["error"] = internal.Error
 	}
 
+	return m
+}
+
+// internalCallToMap converts a stored call frame: the fields of
+// internalTransactionToMap, with null for a value or a target the frame does
+// not have, and the two revert flags.
+func internalCallToMap(call executioncalls.InternalCall) map[string]interface{} {
+	internal := call.InternalTransaction
+	if internal.Value == nil {
+		internal.Value = new(big.Int)
+	}
+	m := internalTransactionToMap(&internal)
+	if call.Value == nil {
+		m["value"] = nil
+	}
+	if !call.HasTarget {
+		m["to"] = nil
+	}
+	m["reverted"] = call.Reverted
+	m["ancestorReverted"] = call.AncestorReverted
 	return m
 }
 

@@ -118,6 +118,12 @@ func (r *TypeRegistry) initTokenTypes() {
 				Type:        graphql.NewNonNull(graphql.Int),
 				Description: PageCountDescription,
 			},
+			"collected": &graphql.Field{
+				Type: graphql.NewNonNull(graphql.Boolean),
+				Description: "Always false: this list is not known to be complete, " +
+					"so an empty list does not mean there were no internal calls.",
+				Resolve: func(graphql.ResolveParams) (interface{}, error) { return false, nil },
+			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),
 			},
