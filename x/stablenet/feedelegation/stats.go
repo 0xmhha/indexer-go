@@ -6,6 +6,7 @@ package feedelegation
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
@@ -70,12 +71,13 @@ func Open(s any) (*Stats, error) {
 // sponsored is one fee delegation transaction.
 type sponsored struct {
 	payer common.Address
-	fee   *big.Int // nil when the receipt is missing
+	fee   *big.Int // nil when the receipt is not stored
 }
 
 // scan visits the fee delegation transactions of the stored blocks in
 // [fromBlock, toBlock] (toBlock 0 or above the head: the head) and returns
-// the number of transactions in the range.
+// the number of transactions in the range. Blocks that are not stored are
+// skipped; a block or receipt that cannot be read ends the scan.
 func (s *Stats) scan(ctx context.Context, fromBlock, toBlock uint64, fn func(sponsored)) (uint64, error) {
 	latestHeight, err := s.db.GetLatestHeight(ctx)
 	if err != nil {
@@ -90,7 +92,13 @@ func (s *Stats) scan(ctx context.Context, fromBlock, toBlock uint64, fn func(spo
 			return 0, err
 		}
 		block, err := s.db.GetBlock(ctx, height)
-		if err != nil || block == nil {
+		if errors.Is(err, port.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return 0, fmt.Errorf("failed to get block %d: %w", height, err)
+		}
+		if block == nil {
 			continue
 		}
 		total += uint64(len(block.Transactions))
@@ -99,22 +107,32 @@ func (s *Stats) scan(ctx context.Context, fromBlock, toBlock uint64, fn func(spo
 			if !ok {
 				continue
 			}
-			fn(sponsored{payer: fd.Payer, fee: s.fee(ctx, block, tx)})
+			fee, err := s.fee(ctx, block, tx)
+			if err != nil {
+				return 0, err
+			}
+			fn(sponsored{payer: fd.Payer, fee: fee})
 		}
 	}
 	return total, ctx.Err() // once ended, the last block may be missing
 }
 
 // fee returns gasUsed times the effective gas price of tx, or nil without a
-// receipt.
-func (s *Stats) fee(ctx context.Context, block *model.Block, tx *model.Transaction) *big.Int {
+// stored receipt.
+func (s *Stats) fee(ctx context.Context, block *model.Block, tx *model.Transaction) (*big.Int, error) {
 	receipt, err := s.db.GetReceipt(ctx, tx.Hash)
-	if err != nil || receipt == nil {
-		return nil
+	if errors.Is(err, port.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get receipt %s: %w", tx.Hash.Hex(), err)
+	}
+	if receipt == nil {
+		return nil, nil
 	}
 	gasUsed := new(big.Int).SetUint64(receipt.GasUsed)
 	if receipt.EffectiveGasPrice != nil {
-		return gasUsed.Mul(gasUsed, receipt.EffectiveGasPrice)
+		return gasUsed.Mul(gasUsed, receipt.EffectiveGasPrice), nil
 	}
 	// Fallback: calculate from block baseFee + tip
 	if block.BaseFee != nil && tx.GasTipCap != nil {
@@ -122,12 +140,12 @@ func (s *Stats) fee(ctx context.Context, block *model.Block, tx *model.Transacti
 		if tx.GasFeeCap != nil && price.Cmp(tx.GasFeeCap) > 0 {
 			price = tx.GasFeeCap
 		}
-		return gasUsed.Mul(gasUsed, price)
+		return gasUsed.Mul(gasUsed, price), nil
 	}
 	if tx.GasPrice != nil {
-		return gasUsed.Mul(gasUsed, tx.GasPrice)
+		return gasUsed.Mul(gasUsed, tx.GasPrice), nil
 	}
-	return nil
+	return nil, nil
 }
 
 // GetFeeDelegationStats returns overall fee delegation statistics

@@ -728,7 +728,9 @@ func (s *Store) GetEmergencyPauseHistory(ctx context.Context, contract common.Ad
 	return events, nil
 }
 
-// GetDepositMintProposals returns deposit mint proposals
+// GetDepositMintProposals returns deposit mint proposals. Each has the status
+// of its governance proposal, which status filters on; without a stored
+// governance proposal it keeps the status it was stored with.
 func (s *Store) GetDepositMintProposals(ctx context.Context, fromBlock, toBlock uint64, status ProposalStatus) ([]*DepositMintProposal, error) {
 	// Scan all deposit mint proposals
 	keyPrefix := []byte(prefixSysDepositMint)
@@ -745,11 +747,19 @@ func (s *Store) GetDepositMintProposals(ctx context.Context, fromBlock, toBlock 
 			return nil, fmt.Errorf("failed to decode deposit mint proposal: %w", err)
 		}
 
-		// Filter by block range and status
-		if proposal.BlockNumber >= fromBlock && proposal.BlockNumber <= toBlock {
-			if status == ProposalStatusAll || proposal.Status == status {
-				proposals = append(proposals, proposal)
-			}
+		if proposal.BlockNumber < fromBlock || proposal.BlockNumber > toBlock {
+			continue
+		}
+		// Status events move only the minter contract's proposal record.
+		governance, err := s.GetProposalById(ctx, GovMinterAddress, proposal.ProposalID)
+		if err != nil {
+			return nil, fmt.Errorf("status of deposit mint proposal %s: %w", proposal.ProposalID, err)
+		}
+		if governance != nil {
+			proposal.Status = governance.Status
+		}
+		if status == ProposalStatusAll || proposal.Status == status {
+			proposals = append(proposals, proposal)
 		}
 	}
 
