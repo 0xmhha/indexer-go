@@ -6,7 +6,7 @@
 
 ### 요약
 
-- 설정 파일은 대부분 그대로 쓴다. `api.enable_websocket: true`는 받지만 효과가 없다.
+- 설정 키는 그대로 쓴다. 다만 v0.3.x가 무시하던 모르는 키가 있으면 이제 시작하지 않는다.
 - PostgreSQL schema는 버전 13에서 26으로 올라간다. 올린 DB는 v0.3.x가 열지 않는다. 올리기 전에 백업한다.
 - Pebble의 저장 형식 버전은 그대로다.
 - 기존 GraphQL 필드와 JSON-RPC 메서드는 남아 있다. 요청 상한과 권한은 더 엄격해졌다.
@@ -18,17 +18,24 @@
 
 | 지금 쓰는 것 | 바뀐 점과 할 일 |
 | --- | --- |
-| `/ws` 구독 | 없앴다(404). `/graphql/ws`를 쓴다. 설정 `api.enable_websocket`과 `--websocket`은 경고만 남기며 다음 릴리스에서 없앤다 |
+| 모르는 키, 오타, `indexer:`처럼 값이 없는 절이 있는 설정 파일 | v0.3.x는 무시했다. v0.4.0은 시작하지 않는다. v0.3.x의 `config.example.yaml`과 `configs/config-devnet.yaml`에 있던 `storage` 절을 지운다. YAML의 별칭(`*name`)과 병합 키(`<<`)도 쓸 수 없다 |
+| `log.format: json`과 함께 쓰는 `log.level` | v0.3.x는 `level`을 무시하고 항상 `info`로 남겼다. v0.4.0은 적용한다. `warn`이면 `info` 로그가 더는 남지 않는다 |
+| `/ws` 구독 | 없앴다(404). `/graphql/ws`를 쓴다. 설정 `api.enable_websocket`과 `--websocket`은 경고만 남기며 다음 릴리스에서 없앤다. 켜진 API가 이것뿐이면 시작하지 않는다 |
 | subprotocol `graphql-ws`만 제안하는 구독 클라이언트 | 브라우저에서 연결이 실패한다. `graphql-transport-ws`를 쓴다. [Frontend integration](FRONTEND_MIGRATION.md) |
 | key 없이 부르는 `setContractABI`, `deleteContractABI` | `api.keys`의 key와 `admin_abi` 스코프가 필요하다. [API 키 스코프](CONFIG.md#notifications) |
 | key 없이 부르는 `/subscribers` | `ops_admin` 스코프를 가진 key가 필요하다 |
 | `/v1/subscriptions/stream?api_key=` | v0.4.0은 받고 경고를 남긴다. 다음 릴리스는 거절한다. 브라우저는 [일회용 티켓](API.md#브라우저의-stream-연결), 그 밖의 클라이언트는 헤더를 쓴다 |
 | 10,000을 넘는 목록 `offset` | 거절한다. `after` 커서로 넘기거나 `api.max_offset`을 올린다 |
-| 범위가 10,000블록을 넘는 `eth_getLogs` | `-32060`으로 거절한다. 범위를 나눈다. v1에서 `fromBlock`을 생략하면 0이므로, 블록이 그보다 많은 체인에서는 `fromBlock`을 준다 |
+| 범위가 넓은 `eth_getLogs` | 10,000블록이나 10,000행을 넘으면 `-32060`이다. v0.3.x는 Pebble에서만 블록 수를 제한했고 오류는 `-32603`이었다. 범위를 나눈다. `fromBlock`을 생략하면 0이므로, 블록이 그보다 많은 체인에서는 `fromBlock`을 준다 |
+| 필터를 여러 개 쓰는 JSON-RPC 클라이언트 | 클라이언트 주소마다 64개다. 프록시 뒤에서 `api.trusted_proxies`를 비워 두면 모든 클라이언트가 이 수를 함께 쓴다 |
 | 순서대로 커지는 JSON-RPC 필터 id | 무작위 128비트 값이다. 받은 문자열을 그대로 쓴다 |
-| JSON-RPC 배치 | 항목마다 속도 제한 토큰을 1개 쓴다. 큰 배치를 보내는 클라이언트가 있으면 `api.rate_limit`을 확인한다 |
+| JSON-RPC 배치 | 항목마다 속도 제한 토큰을 1개 쓴다. 큰 배치를 보내는 클라이언트가 있으면 `api.rate_limit`을 확인한다. 응답의 합은 32 MiB까지다 |
+| 페이지 크기를 생략한 GraphQL 목록 | 복잡도를 1행이 아니라 기본 페이지 크기(대부분 10행)로 계산한다. 중첩한 조회가 `QUERY_TOO_COMPLEX`로 거절되면 `limit`을 줄여 적거나 조회를 나눈다 |
+| `limit: 0`으로 토큰 목록을 한 번에 받기 | `tokens`와 `tokenHolders`는 한 번에 100행까지만 준다. 0 이하는 20행이다. 커서로 넘긴다 |
 | 12초를 넘는 조회, 동시에 여러 개 실행하는 통계 조회 | 시간 상한과 동시 실행 상한(체인마다 2개)이 있다. 거절되면 잠시 뒤 다시 부른다. 설정은 `api.graphql.max_execution_time`, `api.jsonrpc.max_execution_time`, `api.max_concurrent_statistics`다 |
-| PostgreSQL 14 이하, 비밀번호에 특수문자가 있는 DSN | PostgreSQL 15 이상이 필요하다. DSN을 읽는 규칙이 바뀌었다. [PostgreSQL 설정](CONFIG.md)의 DSN 표와 대조한다 |
+| PostgreSQL 14 이하 | 지원하지 않는다. 15 이상을 쓴다 |
+| PostgreSQL DSN | 읽는 규칙이 바뀌었다. 비밀번호의 특수문자, 호스트 생략, IPv6, TLS 인증서 경로가 달라질 수 있다. [Configuration Guide](CONFIG.md)의 PostgreSQL 절에 있는 표와 대조한다 |
+| 시스템 헤더를 바꾸는 webhook 설정 | `Content-Type`, `X-Event-Type`, `X-Webhook-*`, 서명 헤더는 직접 정할 수 없다 |
 | 비잔티움 이전 영수증이 있는 체인의 색인 | 틀린 `status`를 저장하지 않고 그 높이에서 색인을 멈춘다. [체인 계약](CHAIN_CUSTOMIZATION.md) |
 | 저장소의 Go 패키지를 import하는 코드 | 호환을 약속하지 않는다. 버전을 고정하고 다시 빌드한다. [확장 문서](EXTENDING.md) |
 
@@ -38,9 +45,9 @@
 
 값이 바로잡히거나 채워진 것이다. 클라이언트가 이전 값에 기대고 있으면 확인한다.
 
-- GraphQL 목록의 `Transaction.receipt`: 전에는 `null`이던 곳에 영수증이 온다. REST의 주소 거래 목록도 같다.
+- GraphQL 목록의 `Transaction.receipt`: 전에는 `null`이던 곳에 영수증이 온다. 한 요청에서 10,000건까지 채운다. REST의 주소 거래 목록도 같다.
 - `topMiners.totalRewards`: 실제로 낸 가스 가격으로 계산한다.
-- `tokenBalances`: 체인의 native 코인을 나타내는 토큰은 이동 로그의 합이 아니라 native 잔액을 보인다. 목록은 주소 순서이고 이 토큰은 맨 뒤에 온다. StableNet의 native 코인 컨트랙트와 Arc의 USDC 컨트랙트가 해당한다.
+- `tokenBalances`: 체인의 native 코인을 나타내는 토큰은 이동 로그의 합이 아니라 native 잔액을 보인다. 목록은 주소 순서이고 이 토큰은 맨 뒤에 온다. StableNet의 native 코인 컨트랙트와 Arc의 USDC 컨트랙트가 해당한다. `balance.native`가 꺼져 있거나 채우는 중이면 이 토큰은 목록에 없다.
 - StableNet 검증자 통계: 제안한 블록 수를 채우고, 서명 통계는 저장된 서명 기록으로 계산하며, 주소 순서로 보인다.
 - StableNet `proposals`, `depositMintProposals`: 필터 값을 생략하면 전체를 뜻한다. 전에는 빈 목록이 올 수 있었다.
 - PostgreSQL의 `wbftBlockExtraByHash`, `getWBFTBlockExtraByHash`: 색인된 블록에서 `null`이 오던 문제를 고쳤다.
@@ -50,17 +57,17 @@
 ### 순서
 
 1. DB를 백업한다. PostgreSQL은 되돌리는 방법이 백업뿐이다.
-2. 설정을 위 표와 대조해 고친다. 설정만 따로 검사하는 명령은 없다. 모르는 키나 잘못된 값이 있으면 시작할 때 오류로 끝난다.
+2. 설정을 위 표와 대조해 고친다. 설정만 따로 검사하는 명령은 없다. 모르는 키나 잘못된 값이 있으면 시작할 때 줄 번호를 알리는 오류로 끝난다. 모르는 키의 이름은 비밀번호나 API key일 수 있어 보이지 않는다. 예: `line 40: api: unknown setting`.
 3. 이 DB를 쓰는 이전 빌드를 모두 멈춘다. `node.role: api` 프로세스도 멈춘다. migration은 표의 잠금을 얻을 때까지 진행 중인 조회를 기다린다.
 4. 색인 프로세스(`all` 또는 `ingest`)를 먼저 시작한다. PostgreSQL migration은 이때 적용된다. 표를 다시 쓰지 않는다.
 5. 색인이 이어지는지 확인한 뒤 `api` 프로세스를 시작한다. `api` 프로세스는 migration을 적용하지 않는다. 노드에서 체인을 확인하지 못하면 시작하지 않으므로 노드가 응답하는지 먼저 본다.
-6. `/version`에서 버전을, 로그에서 `Unsupported setting ignored` 경고를 확인한다.
+6. `/version`의 `buildVersion`과 `gitCommit`에서 빌드를, 로그에서 `Unsupported setting ignored` 경고를 확인한다.
 
-PostgreSQL은 이미 저장한 행의 필터 컬럼을 수집과 함께 채운다. 끝나면 `Filter columns filled` 로그가 한 번 남는다. 그전에도 응답은 같다. [필터 컬럼](CONFIG.md#필터-컬럼-migration-26)
+PostgreSQL은 이미 저장한 행의 필터 컬럼을 수집과 함께 채운다. 끝나면 `info` 수준의 `Filter columns filled` 로그가 한 번 남는다. 읽을 수 없는 행이 있으면 남지 않는다. 어느 쪽이든 응답은 같다. [필터 컬럼](CONFIG.md#필터-컬럼-migration-26)
 
 ### 되돌리기
 
-v0.3.x는 schema 13까지만 연다. PostgreSQL은 v0.3.x 빌드와 함께 올리기 전의 백업을 복구한다. Pebble도 백업으로 되돌리기를 권한다. 새 설정 키를 추가했다면 지운다. v0.3.x는 모르는 키가 있으면 시작하지 않는다.
+v0.3.x는 schema 13까지만 연다. PostgreSQL은 v0.3.x 빌드와 함께 올리기 전의 백업을 복구한다. Pebble도 백업으로 되돌리기를 권한다. v0.3.x는 새 설정 키를 무시하고 시작한다. 새 키로 켠 제한과 권한은 적용되지 않는다. `features` 절에 새로 넣은 설정은 지운다.
 
 ### 재색인이 필요한 경우
 
