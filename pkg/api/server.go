@@ -97,6 +97,9 @@ func NewServer(config *Config, logger *zap.Logger, store port.QueryStore) (*Serv
 // limit that ends queries after the server can no longer answer them.
 const msgExecutionTimeAboveWriteTimeout = "api.graphql.max_execution_time is not below the HTTP write timeout: a query that runs that long cannot be answered"
 
+// msgJSONRPCTimeAboveWriteTimeout is the same for JSON-RPC requests.
+const msgJSONRPCTimeAboveWriteTimeout = "api.jsonrpc.max_execution_time is not below the HTTP write timeout: a request that runs that long cannot be answered"
+
 // NewServerWithOptions creates a new API server with optional configurations
 func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QueryStore, opts *ServerOptions) (*Server, error) {
 	// Validate configuration
@@ -111,6 +114,10 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 	if config.EnableGraphQL && config.GraphQLMaxExecutionTime >= config.WriteTimeout {
 		logger.Warn(msgExecutionTimeAboveWriteTimeout,
 			zap.Duration("max_execution_time", config.GraphQLMaxExecutionTime), zap.Duration("write_timeout", config.WriteTimeout))
+	}
+	if config.servesJSONRPC() && config.JSONRPCMaxExecutionTime >= config.WriteTimeout {
+		logger.Warn(msgJSONRPCTimeAboveWriteTimeout,
+			zap.Duration("max_execution_time", config.JSONRPCMaxExecutionTime), zap.Duration("write_timeout", config.WriteTimeout))
 	}
 	s := &Server{
 		config:         config,

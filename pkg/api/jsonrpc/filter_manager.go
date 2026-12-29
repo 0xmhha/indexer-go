@@ -506,6 +506,10 @@ func (fm *FilterManager) GetBlockHashesSinceLastPoll(ctx context.Context, store 
 			return err
 		}
 		for blockNum := from + 1; blockNum <= currentHeight; blockNum++ {
+			// A missing block is skipped, so an ended context is checked here.
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			// The model keeps the hash the chain reports (go-ethereum's
 			// recomputed hash is wrong for WBFT blocks).
 			block, err := store.GetBlock(ctx, blockNum)

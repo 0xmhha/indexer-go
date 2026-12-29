@@ -25,7 +25,7 @@ const jsonSpace = " \t\r\n"
 // handleStrict answers a version 2 request body. JSON that cannot be read is
 // a parse error; JSON that is read but is no request object is an invalid
 // request, for the body or for one element of a batch.
-func (s *Server) handleStrict(w http.ResponseWriter, r *http.Request, body []byte) {
+func (s *Server) handleStrict(w http.ResponseWriter, r *http.Request, t requestTime, body []byte) {
 	var whole json.RawMessage
 	if err := json.Unmarshal(body, &whole); err != nil {
 		s.logger.Debug("failed to parse request", zap.Error(err))
@@ -39,10 +39,10 @@ func (s *Server) handleStrict(w http.ResponseWriter, r *http.Request, body []byt
 			s.writeErrorResponse(w, nil, NewError(ParseError, "parse error", err.Error()))
 			return
 		}
-		s.runBatch(w, r, len(batch), func(i int) (*Request, *Response) { return s.parseObject(batch[i]) })
+		s.runBatch(w, r, t, len(batch), func(i int) (*Request, *Response) { return s.parseObject(batch[i]) })
 		return
 	}
-	resp, answered := s.answerObject(r.Context(), value)
+	resp, answered := s.answerObject(r.Context(), t, value)
 	if !answered {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -52,12 +52,12 @@ func (s *Server) handleStrict(w http.ResponseWriter, r *http.Request, body []byt
 
 // answerObject runs the request that value, a JSON value without space around
 // it, holds.
-func (s *Server) answerObject(ctx context.Context, value json.RawMessage) (*Response, bool) {
+func (s *Server) answerObject(ctx context.Context, t requestTime, value json.RawMessage) (*Response, bool) {
 	req, invalid := s.parseObject(value)
 	if invalid != nil {
 		return invalid, true
 	}
-	return s.answer(ctx, req)
+	return s.answer(ctx, t, req)
 }
 
 // parseObject returns the request that value holds, or the answer when it

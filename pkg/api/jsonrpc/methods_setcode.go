@@ -291,6 +291,9 @@ func (h *Handler) getSetCodeTransactionsInBlock(ctx context.Context, params json
 	result := make([]interface{}, 0, len(txHashes))
 	for txHash := range txHashes {
 		tx, location, err := h.storage.GetTransaction(ctx, txHash)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, InternalFailure(ctx, h.logger, "failed to get SetCode transactions", ctxErr)
+		}
 		if err != nil {
 			h.logger.Warn("failed to get transaction",
 				zap.String("txHash", txHash.Hex()),
@@ -298,7 +301,7 @@ func (h *Handler) getSetCodeTransactionsInBlock(ctx context.Context, params json
 			continue
 		}
 		if tx != nil {
-			result = append(result, h.transactionToJSON(tx, location))
+			result = append(result, h.transactionToJSON(ctx, tx, location))
 		}
 	}
 
@@ -344,6 +347,9 @@ func (h *Handler) getRecentSetCodeTransactions(ctx context.Context, params json.
 	result := make([]interface{}, 0, len(txHashes))
 	for _, txHash := range txHashes {
 		tx, location, err := h.storage.GetTransaction(ctx, txHash)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, InternalFailure(ctx, h.logger, "failed to get recent SetCode transactions", ctxErr)
+		}
 		if err != nil {
 			h.logger.Warn("failed to get transaction",
 				zap.String("txHash", txHash.Hex()),
@@ -351,7 +357,7 @@ func (h *Handler) getRecentSetCodeTransactions(ctx context.Context, params json.
 			continue
 		}
 		if tx != nil {
-			result = append(result, h.transactionToJSON(tx, location))
+			result = append(result, h.transactionToJSON(ctx, tx, location))
 		}
 	}
 

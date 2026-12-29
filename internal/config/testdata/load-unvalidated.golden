@@ -94,7 +94,8 @@
       "MaxSubscriptionsPerConnection": 25
     },
     "JSONRPC": {
-      "MaxFiltersPerClient": 5
+      "MaxFiltersPerClient": 5,
+      "MaxExecutionTime": 7000000000
     },
     "MaxOffset": 321,
     "SubscriptionEngine": false,
@@ -309,7 +310,8 @@
       "MaxSubscriptionsPerConnection": 0
     },
     "JSONRPC": {
-      "MaxFiltersPerClient": 64
+      "MaxFiltersPerClient": 64,
+      "MaxExecutionTime": 12000000000
     },
     "MaxOffset": 10000,
     "SubscriptionEngine": true,

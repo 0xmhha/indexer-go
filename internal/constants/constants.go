@@ -62,6 +62,11 @@ const (
 	// still be answered.
 	DefaultGraphQLMaxExecutionTime = 12 * time.Second
 
+	// DefaultJSONRPCMaxExecutionTime is the default longest execution of the
+	// calls of one JSON-RPC request. It is below DefaultWriteTimeout for the
+	// same reason.
+	DefaultJSONRPCMaxExecutionTime = 12 * time.Second
+
 	// GraphQLCodeQueryTimeout is the extensions.code of a query ended by
 	// that limit; the REST API reads it to choose its status.
 	GraphQLCodeQueryTimeout = "QUERY_TIMEOUT"

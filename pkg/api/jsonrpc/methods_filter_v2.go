@@ -84,14 +84,14 @@ func filterSpecsV2() []Spec {
 	return []Spec{
 		{Name: "eth_newFilter", Summary: "Creates a log filter.",
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: newFilterFieldsV2()}},
-			ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethNewFilterV2},
+			ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethNewFilterV2},
 		{Name: "eth_newPendingTransactionFilter",
 			Summary:        "Creates a filter of pending transactions. The indexer has no source of them, so every poll of it is an empty list.",
-			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethNewPendingTransactionFilter},
+			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethNewPendingTransactionFilter},
 		{Name: "eth_uninstallFilter", Summary: "Removes a filter; false when there is none with the id.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethUninstallFilterV2},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethUninstallFilterV2},
 		{Name: "eth_getFilterChanges", Summary: "Returns what a filter matched since the last poll: logs, or block hashes.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethGetFilterChangesV2},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethGetFilterChangesV2},
 		{Name: "eth_getFilterLogs", Summary: "Returns every log a log filter matches.",
 			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethGetFilterLogsV2},
 	}

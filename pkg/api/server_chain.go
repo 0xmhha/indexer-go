@@ -35,6 +35,7 @@ func (s *Server) chainSpec() chainSpec {
 		catchUpReads:        s.config.SubscriptionMaxCatchUpReads,
 		initTimeout:         s.config.SubscriptionInitTimeout,
 		maxFiltersPerClient: s.config.JSONRPCMaxFiltersPerClient,
+		jsonRPCMaxTime:      s.config.JSONRPCMaxExecutionTime,
 		clientVersion:       s.build.Version,
 	}
 }

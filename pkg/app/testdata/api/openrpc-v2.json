@@ -57,6 +57,10 @@
         "code": -32005,
         "message": "rate limit exceeded"
       },
+      "RequestTimeout": {
+        "code": -32061,
+        "message": "execution time limit exceeded"
+      },
       "SnapshotUnavailable": {
         "code": -32050,
         "message": "query snapshot unavailable"

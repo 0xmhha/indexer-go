@@ -50,6 +50,10 @@ type Config struct {
 	// (0: no limit).
 	GraphQLMaxExecutionTime time.Duration
 
+	// JSONRPCMaxExecutionTime is the longest the calls of one JSON-RPC
+	// request execute (0: no limit).
+	JSONRPCMaxExecutionTime time.Duration
+
 	// GraphQLMaxSubscriptionConnections bounds the server's subscription
 	// WebSocket connections, those of all chains together, and
 	// GraphQLMaxSubscriptionsPerConnection the subscriptions of each
@@ -180,6 +184,7 @@ func DefaultConfig() *Config {
 		GraphQLMaxDepth:            constants.DefaultGraphQLMaxDepth,
 		GraphQLMaxComplexity:       constants.DefaultGraphQLMaxComplexity,
 		GraphQLMaxExecutionTime:    constants.DefaultGraphQLMaxExecutionTime,
+		JSONRPCMaxExecutionTime:    constants.DefaultJSONRPCMaxExecutionTime,
 		MaxOffset:                  constants.DefaultMaxOffset,
 		JSONRPCMaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
 		EnableAPIKeyAuth:           false, // Disabled by default for development
@@ -224,6 +229,9 @@ func (c *Config) Validate() error {
 	}
 	if c.GraphQLMaxExecutionTime < 0 {
 		return errors.New("GraphQL execution time limit cannot be negative")
+	}
+	if c.JSONRPCMaxExecutionTime < 0 {
+		return errors.New("JSON-RPC execution time limit cannot be negative")
 	}
 	if c.GraphQLMaxSubscriptionConnections < 0 || c.GraphQLMaxSubscriptionsPerConnection < 0 {
 		return errors.New("GraphQL subscription limits cannot be negative")

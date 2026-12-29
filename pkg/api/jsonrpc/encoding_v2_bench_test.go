@@ -1,6 +1,7 @@
 package jsonrpc
 
 import (
+	"context"
 	"encoding/json"
 	"math/big"
 	"testing"
@@ -34,7 +35,7 @@ func BenchmarkBlockEncoding(b *testing.B) {
 			out := h.blockToJSON(block)
 			txs := make([]interface{}, len(block.Transactions))
 			for i, tx := range block.Transactions {
-				txs[i] = h.transactionToJSON(tx, nil)
+				txs[i] = h.transactionToJSON(context.Background(), tx, nil)
 			}
 			out["transactions"] = txs
 			_, err := json.Marshal(out)

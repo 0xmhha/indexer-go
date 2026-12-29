@@ -38,7 +38,7 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 
 	// Parse fromBlock
 	if filterParam.FromBlock != nil {
-		fromBlock, err := h.parseBlockNumber(filterParam.FromBlock)
+		fromBlock, err := h.parseBlockNumber(ctx, filterParam.FromBlock)
 		if err != nil {
 			return nil, failure(ctx, h.logger, InvalidParams, "invalid fromBlock", err)
 		}
@@ -54,7 +54,7 @@ func (h *Handler) ethNewFilter(ctx context.Context, params json.RawMessage) (int
 
 	// Parse toBlock (default to "latest" for filters)
 	if filterParam.ToBlock != nil {
-		toBlock, err := h.parseBlockNumber(filterParam.ToBlock)
+		toBlock, err := h.parseBlockNumber(ctx, filterParam.ToBlock)
 		if err != nil {
 			return nil, failure(ctx, h.logger, InvalidParams, "invalid toBlock", err)
 		}
@@ -147,12 +147,17 @@ func (h *Handler) installLogFilter(ctx context.Context, filter *port.LogFilter, 
 		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
-	// Create filter
+	// Read first and create last: a filter whose id is not answered must not
+	// stay behind.
+	hash := h.pollHash(ctx, latestHeight)
+	if rpcErr := h.stillWanted(ctx); rpcErr != nil {
+		return nil, rpcErr
+	}
 	filterID, rpcErr := h.newFilter(ctx, LogFilterType, filter, latestHeight, decode)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	h.advanceFilter(ctx, filterID, latestHeight)
+	h.filterManager.SetPollPoint(filterID, latestHeight, hash)
 
 	h.logger.Debug("created new log filter",
 		zap.String("id", filterID),
@@ -175,12 +180,16 @@ func (h *Handler) ethNewBlockFilter(ctx context.Context, params json.RawMessage)
 		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
 	}
 
+	hash := h.pollHash(ctx, latestHeight)
+	if rpcErr := h.stillWanted(ctx); rpcErr != nil {
+		return nil, rpcErr
+	}
 	// Create block filter (decode=false since block filters don't return logs)
 	filterID, rpcErr := h.newFilter(ctx, BlockFilterType, nil, latestHeight, false)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	h.advanceFilter(ctx, filterID, latestHeight)
+	h.filterManager.SetPollPoint(filterID, latestHeight, hash)
 
 	h.logger.Debug("created new block filter",
 		zap.String("id", filterID),
@@ -197,6 +206,10 @@ func (h *Handler) ethNewPendingTransactionFilter(ctx context.Context, params jso
 	latestHeight, err := h.storage.GetLatestHeight(ctx)
 	if err != nil && err != port.ErrNotFound {
 		return nil, InternalFailure(ctx, h.logger, "failed to get latest height", err)
+	}
+
+	if rpcErr := h.stillWanted(ctx); rpcErr != nil {
+		return nil, rpcErr
 	}
 
 	// Create pending transaction filter (decode=false since tx filters don't return logs)
@@ -271,7 +284,11 @@ func (h *Handler) filterChanges(ctx context.Context, filterID, shown string) (in
 			return nil, rpcErr
 		}
 
-		// Record the block the poll read up to
+		// Record the block the poll read up to, once the changes are to be
+		// answered.
+		if rpcErr := h.stillWanted(ctx); rpcErr != nil {
+			return nil, rpcErr
+		}
 		h.filterManager.SetPollPoint(filterID, currentHeight, currentHash)
 
 		h.logger.Debug("got filter changes",
@@ -290,7 +307,11 @@ func (h *Handler) filterChanges(ctx context.Context, filterID, shown string) (in
 			return nil, InternalFailure(ctx, h.logger, "failed to get block hashes", err, zap.String("filterID", filterID))
 		}
 
-		// Record the block the poll read up to
+		// Record the block the poll read up to, once the changes are to be
+		// answered.
+		if rpcErr := h.stillWanted(ctx); rpcErr != nil {
+			return nil, rpcErr
+		}
 		h.filterManager.SetPollPoint(filterID, currentHeight, currentHash)
 
 		// Convert to hex strings
@@ -394,15 +415,24 @@ func errFilterNotFound(filterID string) *Error {
 	return NewError(FilterNotFound, fmt.Sprintf("filter %s not found", filterID), nil)
 }
 
-// advanceFilter records that a log or block filter has seen the canonical
-// chain up to height, with the block's hash so a later poll can tell
-// whether a reorganization removed it.
-func (h *Handler) advanceFilter(ctx context.Context, id string, height uint64) {
+// pollHash returns the hash of the canonical block at height, which a poll
+// point records so that a later poll can tell whether a reorganization removed
+// the block. It is zero when the block cannot be read.
+func (h *Handler) pollHash(ctx context.Context, height uint64) common.Hash {
 	var hash common.Hash
 	if b, err := h.storage.GetBlock(ctx, height); err == nil {
 		hash = b.Hash
 	}
-	h.filterManager.SetPollPoint(id, height, hash)
+	return hash
+}
+
+// stillWanted returns an error when ctx has ended, so that a method changes no
+// filter for an answer that is not going to be read.
+func (h *Handler) stillWanted(ctx context.Context) *Error {
+	if err := ctx.Err(); err != nil {
+		return InternalFailure(ctx, h.logger, "request canceled", err)
+	}
+	return nil
 }
 
 // newFilter creates a filter owned by the request's client (the address
@@ -427,22 +457,23 @@ func (h *Handler) newFilter(ctx context.Context, t FilterType, lf *port.LogFilte
 }
 
 // filterSpecs describes the methods of this file. Filters are kept in
-// memory, so the methods that change them only read the store.
+// memory, so the methods that change them only read the store. Those change a
+// filter as their last step and keep a late answer.
 func filterSpecs() []Spec {
 	// An empty id is not malformed: it names no filter.
 	filterID := []ParamDescriptor{{Name: "filterId", Type: ParamString, Required: true, MayBeEmpty: true}}
 	return []Spec{
 		{Name: "eth_newFilter", Summary: "Creates a log filter.",
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: logFilterFields()}},
-			ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethNewFilter},
+			ParamStructure: ParamsByPosition, Access: AccessRead, keepsLateAnswer: true, builtin: (*Handler).ethNewFilter},
 		{Name: "eth_newBlockFilter", Summary: "Creates a filter of new blocks.",
-			ParamStructure: ParamsNone, Access: AccessRead, Protocols: Protocols(), builtin: (*Handler).ethNewBlockFilter},
+			ParamStructure: ParamsNone, Access: AccessRead, Protocols: Protocols(), keepsLateAnswer: true, builtin: (*Handler).ethNewBlockFilter},
 		{Name: "eth_newPendingTransactionFilter", Summary: "Creates a filter of pending transactions.",
-			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).ethNewPendingTransactionFilter},
+			ParamStructure: ParamsNone, Access: AccessRead, keepsLateAnswer: true, builtin: (*Handler).ethNewPendingTransactionFilter},
 		{Name: "eth_uninstallFilter", Summary: "Removes a filter.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethUninstallFilter},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, keepsLateAnswer: true, builtin: (*Handler).ethUninstallFilter},
 		{Name: "eth_getFilterChanges", Summary: "Returns what a filter matched since the last poll.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethGetFilterChanges},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, keepsLateAnswer: true, builtin: (*Handler).ethGetFilterChanges},
 		{Name: "eth_getFilterLogs", Summary: "Returns every log a log filter matches.",
 			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, builtin: (*Handler).ethGetFilterLogs},
 	}
