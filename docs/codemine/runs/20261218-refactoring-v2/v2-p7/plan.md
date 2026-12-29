@@ -266,11 +266,14 @@ HEAD(`1d6f8ee`)에서 파일을 열어 확인했고, `9b0b1223`에서 바뀐 행
 
 PR 하나는 한 묶음만 다룬다. 기능 PR과 리팩토링 PR을 섞지 않는다.
 
+§5.1 카탈로그의 플래시론 감지기는 아직 어느 작업에도 없다. 풀 집합과 로그에서 읽은 교환 금액이 필요하다.
+로그만으로 충분한지는 P7-2를 시작할 때 정한다.
+
 | ID | 내용 | 선행 | 규모 |
 | --- | --- | --- | --- |
 | P7-1 | `pkg/anomaly` 타입, ID, `Detector`, `Registry`, 결정성 하네스 | 없음 | 소 |
 | P7-2 | 규칙 감지기 묶음 A(Approval 스윕, 긴급 정지, Mint, `Upgraded`) | P7-1 | 중 |
-| P7-3 | 규칙 감지기 묶음 B(Reorg 깊이, 실패율, WBFT 참여율)와 통계 기준선(EWMA, z-score) | P7-1 | 중 |
+| P7-3 | 규칙 감지기 묶음 B(Reorg 깊이, 실패율, WBFT 참여율), 통계 기준선(EWMA, z-score), 이를 쓰는 대량 전송 급등 감지기 | P7-1 | 중 |
 | P7-4 | `anomalies`, `anomaly_evidence` 마이그레이션, `port` 인터페이스, PostgreSQL 구현, 포트 계약 테스트, 증거 무결성 | P7-1 | 중 |
 | P7-5 | 워커, Reorg 무효화·조정, `anomaly.*` 이벤트, 설정 | P7-4, Phase 5 | 대 |
 | P7-6 | CEL `anomalyEnv`와 윈도우 함수, 비용 모델, 캐시 | Phase 3B | 중 |

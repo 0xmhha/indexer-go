@@ -16,7 +16,7 @@ import (
 // coupling_check_test.go and run against fixtures in coupling_fixture_test.go.
 var chainNeutral = []string{
 	"chainfeed", "window", "capture", "feed", "fetch", "api", "source", "feature",
-	"features", "storage", "events", "core", "rpcpool", "startup",
+	"features", "storage", "events", "core", "rpcpool", "startup", "anomaly",
 	"execution", "nodefeed", "stream", "declared",
 	"../internal", "../cmd/cli", "../cmd/flags", "../execwire",
 }
