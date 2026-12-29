@@ -33,10 +33,12 @@ type Handler struct {
 	notifications notifications.Service // nil when notifications are off
 	maxOffset     int                   // largest list offset a request may give; 0: no limit
 	maxTime       time.Duration         // longest execution of the calls of one request; 0: no limit
-	chainID       *uint64               // nil when it is not known
-	clientVersion string                // the build's version; "" without one
-	methodSet                           // the methods of version 1
-	v2            methodSet             // the methods of version 2
+	// statistics is the gate of the statistic methods; nil for no limit.
+	statistics    *middleware.StatisticGate
+	chainID       *uint64   // nil when it is not known
+	clientVersion string    // the build's version; "" without one
+	methodSet               // the methods of version 1
+	v2            methodSet // the methods of version 2
 }
 
 // methodSet is what one protocol serves. It is not changed after NewHandler.
@@ -185,6 +187,15 @@ func (h *Handler) dispatchWithin(ctx context.Context, t requestTime, p Protocol,
 	}
 	ctx, cancel := t.bound(ctx)
 	defer cancel()
+	// The slot is taken before read opens its snapshot: a waiting call holds
+	// no connection.
+	if spec.Statistic {
+		release, err := h.statistics.Acquire(ctx)
+		if err != nil {
+			return nil, h.refused(ctx, method, t, err)
+		}
+		defer release()
+	}
 	result, rpcErr := h.read(ctx, spec, params)
 	// What a method answered after its time ended is discarded, failed or
 	// not: it may have left out what it could not read.

@@ -441,6 +441,13 @@ func (c *Config) loadAPIEnv() error {
 		}
 		c.API.MaxOffset = val
 	}
+	if v := os.Getenv("INDEXER_API_MAX_CONCURRENT_STATISTICS"); v != "" {
+		val, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("invalid INDEXER_API_MAX_CONCURRENT_STATISTICS: %w", err)
+		}
+		c.API.MaxConcurrentStatistics = val
+	}
 
 	// System contracts configuration. Read here, after the API variables, to
 	// keep the original read order without adding a loader whose name counts

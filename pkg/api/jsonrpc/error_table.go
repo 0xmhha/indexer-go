@@ -30,5 +30,6 @@ func ErrorTable() []ErrorInfo {
 		{"AddressIndexIncomplete", AddressIndexIncomplete, "address index is not complete", "the address.index feature is off or has not processed every indexed block"},
 		{"LimitExceeded", LimitExceeded, "limit exceeded", "more blocks, rows or filters than the server allows"},
 		{"RequestTimeout", RequestTimeout, "execution time limit exceeded", "the calls of the request took longer than api.jsonrpc.max_execution_time"},
+		{"ServerBusy", ServerBusy, "too many statistic queries are running", "api.max_concurrent_statistics statistic queries of the chain are running; the call may be repeated"},
 	}
 }

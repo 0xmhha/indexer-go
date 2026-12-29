@@ -54,6 +54,13 @@ type Config struct {
 	// request execute (0: no limit).
 	JSONRPCMaxExecutionTime time.Duration
 
+	// MaxConcurrentStatistics is how many statistic queries of one chain
+	// run at once, over GraphQL, REST and JSON-RPC together
+	// (api.max_concurrent_statistics). 0 means no limit.
+	MaxConcurrentStatistics int
+	// statisticWait replaces constants.StatisticWait in tests.
+	statisticWait time.Duration
+
 	// GraphQLMaxSubscriptionConnections bounds the server's subscription
 	// WebSocket connections, those of all chains together, and
 	// GraphQLMaxSubscriptionsPerConnection the subscriptions of each
@@ -185,6 +192,7 @@ func DefaultConfig() *Config {
 		GraphQLMaxComplexity:       constants.DefaultGraphQLMaxComplexity,
 		GraphQLMaxExecutionTime:    constants.DefaultGraphQLMaxExecutionTime,
 		JSONRPCMaxExecutionTime:    constants.DefaultJSONRPCMaxExecutionTime,
+		MaxConcurrentStatistics:    constants.DefaultMaxConcurrentStatistics,
 		MaxOffset:                  constants.DefaultMaxOffset,
 		JSONRPCMaxFiltersPerClient: constants.DefaultJSONRPCMaxFiltersPerClient,
 		EnableAPIKeyAuth:           false, // Disabled by default for development
@@ -233,6 +241,9 @@ func (c *Config) Validate() error {
 	if c.JSONRPCMaxExecutionTime < 0 {
 		return errors.New("JSON-RPC execution time limit cannot be negative")
 	}
+	if c.MaxConcurrentStatistics < 0 {
+		return errors.New("the limit of concurrent statistic queries cannot be negative")
+	}
 	if c.GraphQLMaxSubscriptionConnections < 0 || c.GraphQLMaxSubscriptionsPerConnection < 0 {
 		return errors.New("GraphQL subscription limits cannot be negative")
 	}
@@ -278,6 +289,16 @@ func (c *Config) keyScopes() (map[string][]apimiddleware.Scope, error) {
 		out[label] = scopes
 	}
 	return out, nil
+}
+
+// statisticGate returns a new gate for the statistic queries of one chain,
+// nil without a limit.
+func (c *Config) statisticGate() *apimiddleware.StatisticGate {
+	wait := c.statisticWait
+	if wait == 0 {
+		wait = constants.StatisticWait
+	}
+	return apimiddleware.NewStatisticGate(c.MaxConcurrentStatistics, wait)
 }
 
 // maxOffset returns the offset cap the servers enforce: MaxOffset, the

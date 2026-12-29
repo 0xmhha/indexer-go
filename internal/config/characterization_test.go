@@ -88,6 +88,7 @@ var envVars = []envVar{
 	{"INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT", "5", "some"},
 	{"INDEXER_API_JSONRPC_MAX_EXECUTION_TIME", "7s", "soon"},
 	{"INDEXER_API_MAX_OFFSET", "321", "far"},
+	{"INDEXER_API_MAX_CONCURRENT_STATISTICS", "5", "two"},
 	{"INDEXER_SYSTEM_CONTRACTS_ENABLED", "true", "maybe"},
 	{"INDEXER_SYSTEM_CONTRACTS_SOURCE_PATH", "/fake/contracts", ""},
 	{"INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS", "true", "maybe"},
@@ -231,7 +232,7 @@ func TestEnvVarTableMatchesSource(t *testing.T) {
 	for _, v := range envVars {
 		inTable[v.Name] = true
 	}
-	require.Len(t, envVars, 75)
+	require.Len(t, envVars, 76)
 	read := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, name := range files {

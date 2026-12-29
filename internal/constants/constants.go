@@ -67,6 +67,21 @@ const (
 	// same reason.
 	DefaultJSONRPCMaxExecutionTime = 12 * time.Second
 
+	// DefaultMaxConcurrentStatistics is how many statistic queries of one
+	// chain run at once by default. A statistic query reads a block range or
+	// the whole chain and holds a database connection meanwhile.
+	DefaultMaxConcurrentStatistics = 2
+
+	// StatisticWait is the longest a statistic query waits for a slot.
+	StatisticWait = 5 * time.Second
+
+	// StatisticRetryAfter is the delay a refused statistic query is told.
+	StatisticRetryAfter = 2 * time.Second
+
+	// GraphQLCodeRetryLater is the extensions.code of a request refused
+	// because the server is busy.
+	GraphQLCodeRetryLater = "RETRY_LATER"
+
 	// GraphQLCodeQueryTimeout is the extensions.code of a query ended by
 	// that limit; the REST API reads it to choose its status.
 	GraphQLCodeQueryTimeout = "QUERY_TIMEOUT"

@@ -35,8 +35,10 @@ type Server struct {
 	// subLimit counts the subscription connections of every GraphQL
 	// subscription server: the root's and each chain's.
 	subLimit *graphql.ConnectionLimit
-	rpcProxy *rpcproxy.Proxy
-	verifier verifier.Verifier
+	// statistics is the gate of the server's own chain.
+	statistics *apimiddleware.StatisticGate
+	rpcProxy   *rpcproxy.Proxy
+	verifier   verifier.Verifier
 	// verification is the root chain's, nil without one.
 	verification        *verification.Service
 	verificationTimeout time.Duration

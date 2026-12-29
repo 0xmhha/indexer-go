@@ -44,5 +44,8 @@ func init() {
 	registerMethods()
 	graphql.RegisterExtension(consensus.KeyspaceOwner, func(e *graphql.Extension) {
 		addQueries(e, newSchema(e.Storage(), e.Logger()))
+		// Each reads signing records or epochs that grow with the chain.
+		e.MarkStatistic("validatorSigningStats", "allValidatorsSigningStats", "validatorSigningActivity",
+			"validatorStats", "validatorParticipation", "allValidatorStats", "epochs")
 	})
 }

@@ -216,6 +216,9 @@ type response struct {
 	status  int
 	etag    string
 	expires time.Time
+	// retryAfter is the Retry-After of a request refused because the server
+	// is busy.
+	retryAfter string
 }
 
 // NewHandler returns the REST API over exec, keeping responses for
@@ -268,6 +271,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if resp.etag == "" {
 		w.Header().Set("Cache-Control", "no-store")
+		if resp.retryAfter != "" {
+			w.Header().Set("Retry-After", resp.retryAfter)
+		}
 		w.WriteHeader(resp.status)
 		_, _ = w.Write(resp.body)
 		return
@@ -355,6 +361,9 @@ func execute(ctx context.Context, exec Executor, ep endpoint, vars map[string]in
 		return response{}, fmt.Errorf("failed to encode the response")
 	}
 	if len(res.Errors) > 0 {
+		if after, ok := busy(res); ok {
+			return response{body: body, status: http.StatusServiceUnavailable, retryAfter: after}, nil
+		}
 		status := http.StatusOK
 		switch {
 		case timedOut(res):
@@ -414,6 +423,19 @@ func timedOut(res *graphql.Result) bool {
 		}
 	}
 	return false
+}
+
+// busy reports whether the query was refused because the server is busy, and
+// gives the seconds after which to repeat it.
+func busy(res *graphql.Result) (string, bool) {
+	for _, e := range res.Errors {
+		if e.Extensions["code"] == constants.GraphQLCodeRetryLater {
+			ms, _ := e.Extensions["retryAfterMs"].(int64)
+			seconds := (time.Duration(ms)*time.Millisecond + time.Second - 1) / time.Second
+			return strconv.FormatInt(int64(seconds), 10), true
+		}
+	}
+	return "", false
 }
 
 // failed reports whether a result with errors has no data: the requested

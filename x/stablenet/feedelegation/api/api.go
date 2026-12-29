@@ -34,5 +34,7 @@ func init() {
 			s.meta = meta
 		}
 		addQueries(e, s)
+		// Each reads every block of its range.
+		e.MarkStatistic("feeDelegationStats", "topFeePayers", "feePayerStats")
 	})
 }

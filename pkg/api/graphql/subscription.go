@@ -18,6 +18,7 @@ import (
 	"time"
 
 	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
+	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/publicerror"
 	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/events"
@@ -1048,7 +1049,7 @@ func resumeError(err error) (string, string, map[string]interface{}) {
 		return fmt.Sprintf("events from sequence %d are no longer kept; start again from a snapshot (streamSequence)", tooOld.From),
 			"SEQUENCE_TOO_OLD", ext
 	case errors.As(err, &busy):
-		return "the server is busy reading stored events; resume later", "RETRY_LATER",
+		return "the server is busy reading stored events; resume later", constants.GraphQLCodeRetryLater,
 			map[string]interface{}{"retryAfterMs": busy.After.Milliseconds()}
 	default:
 		return "failed to create subscription", "", nil

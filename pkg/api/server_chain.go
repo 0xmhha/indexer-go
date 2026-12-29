@@ -6,6 +6,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/api/etherscan"
+	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
@@ -45,6 +46,7 @@ func (s *Server) chainSpec() chainSpec {
 func (s *Server) rootSpec() chainSpec {
 	spec := s.chainSpec()
 	spec.store, spec.logger = s.storage, s.logger
+	spec.statistics = s.config.statisticGate()
 	spec.rpcProxy = s.rpcProxy
 	spec.chainID = s.chain.ChainID
 	spec.notifier, spec.streams = s.notificationService, s.notificationStreams
@@ -61,6 +63,7 @@ func (s *Server) mountRootChain() {
 	// One service for GraphQL and the Etherscan API, so they share the limits.
 	s.verification = verification.New(s.storage, s.verifier, verification.Options{})
 	spec := s.rootSpec()
+	s.statistics = spec.statistics
 	spec.verification, spec.verificationTimeout = s.verification, s.verificationTimeout
 	var gql *graphql.Handler
 	if spec.graphQL {
@@ -131,3 +134,7 @@ func (s *Server) mountEtherscan() {
 	s.router.Post(etherscanPath, s.etherscan.ServeHTTP)
 	s.logger.Info("Etherscan-compatible API enabled", zap.String("path", etherscanPath))
 }
+
+// RootStatisticGate returns the gate the statistic queries of the server's own
+// chain pass; nil without a limit.
+func (s *Server) RootStatisticGate() *apimiddleware.StatisticGate { return s.statistics }
