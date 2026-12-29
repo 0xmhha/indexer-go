@@ -80,6 +80,7 @@ func (a *App) declaredSource(src *sourcerpc.Source, blocks source.Source) (sourc
 	a.logger.Info("Declared ingest mode: reading headers and declared logs only",
 		zap.Int("contracts", len(plan.Addresses())), zap.Int("events", len(plan.Topics())), zap.Uint64("start_block", plan.StartBlock()),
 		zap.Bool("ranges_of_finalized_blocks", sparse))
+	a.logger.Info("Declared ingest mode: transaction and receipt roots, bloom and gas used are not verified, as whole blocks are not read")
 	logs := sourcerpc.NewLogs(src, plan.Addresses(), plan.Topics())
 	if a.eraSource == nil {
 		return logs, nil

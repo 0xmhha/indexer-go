@@ -19,6 +19,9 @@ var (
 	_ chains.AccountingProfile     = (*Profile)(nil)
 	_ chains.BinaryProfile         = (*Profile)(nil)
 	_ chains.BlobCapabilityProfile = (*Profile)(nil)
+	// Promoted from arc.New(): a block with a transaction type Arc does not
+	// know is refused. A project that adds a type decodes it in DecodeBlock.
+	_ chains.KnownTxTypesProfile = (*Profile)(nil)
 )
 
 // New retains Arc's header, transaction, receipt and native accounting rules.

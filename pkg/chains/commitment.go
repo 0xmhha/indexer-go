@@ -150,9 +150,31 @@ func CheckBloom(b *model.Block, rs []*model.Receipt) error {
 		}
 	}
 	if !bytes.Equal(bloom[:], b.Bloom) {
-		return mismatch(b.Number, CommitmentBloom, "computed %#x, header %#x", bloom[:], b.Bloom)
+		return mismatch(b.Number, CommitmentBloom, "%s", bloomDiff("computed", bloom[:], "header", b.Bloom))
 	}
 	return nil
+}
+
+// bloomDiff says where two blooms differ: written whole, the two would be
+// over a thousand characters of one log line.
+func bloomDiff(gotName string, got []byte, wantName string, want []byte) string {
+	if len(got) != len(want) {
+		return fmt.Sprintf("%s bloom has %d bytes, %s bloom %d", gotName, len(got), wantName, len(want))
+	}
+	first, n := -1, 0
+	for i := range got {
+		if got[i] != want[i] {
+			if first < 0 {
+				first = i
+			}
+			n++
+		}
+	}
+	if first < 0 {
+		return "the blooms are equal"
+	}
+	return fmt.Sprintf("%d of %d bytes differ, first byte %d: %s %#02x, %s %#02x",
+		n, len(got), first, gotName, got[first], wantName, want[first])
 }
 
 // CheckLogsBloom requires every receipt's bloom to be the bloom of its logs.
@@ -174,7 +196,7 @@ func CheckLogsBloom(rs []*model.Receipt) error {
 			}
 		}
 		if !bytes.Equal(bloom[:], r.Bloom) {
-			return mismatch(r.BlockNumber, CommitmentBloom, "logs of receipt %d give %#x, receipt %#x", i, bloom[:], r.Bloom)
+			return mismatch(r.BlockNumber, CommitmentBloom, "logs of receipt %d: %s", i, bloomDiff("computed", bloom[:], "receipt", r.Bloom))
 		}
 	}
 	return nil

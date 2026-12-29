@@ -90,6 +90,7 @@ func (a *App) initClient() error {
 	a.profileSrc, a.profileErr = sourcerpc.Select(ctx, a.client.RPCClient(), a.forceAdapterType)
 	if a.profileErr == nil {
 		a.profile = a.profileSrc.Profile()
+		a.profileSrc.SetLogger(a.logger)
 		a.logger.Info("Chain profile selected", zap.String("profile", a.profile.ID()))
 		if a.checkChain != nil {
 			infoCtx, cancel := context.WithTimeout(ctx, a.config.RPC.Timeout)

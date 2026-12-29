@@ -30,6 +30,7 @@ func New() *evm.Profile {
 		evm.WithNativeAccounting(Accounting{}),
 		evm.WithNativeCoinContract(NativeEmitter),
 		evm.WithKnownTokens(KnownTokens),
+		evm.WithUnknownTxTypesRefused(),
 	)
 }
 

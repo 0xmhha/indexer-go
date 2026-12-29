@@ -413,6 +413,11 @@ func withNonce(tx types.TxData, nonce uint64, chainID *big.Int) types.TxData {
 		cp := *t
 		cp.Nonce = nonce
 		return &cp
+	case *types.AccessListTx:
+		cp := *t
+		cp.Nonce = nonce
+		cp.ChainID = chainID
+		return &cp
 	case *types.DynamicFeeTx:
 		cp := *t
 		cp.Nonce = nonce

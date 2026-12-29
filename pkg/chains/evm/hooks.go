@@ -66,7 +66,9 @@ func WithBodyDecoder(d BodyDecoder) Option {
 }
 
 // WithReceiptDecoder replaces the decoding of JSON receipts (default:
-// go-ethereum's receipt JSON).
+// go-ethereum's receipt JSON). The decoder fills Type, Status,
+// CumulativeGasUsed, Bloom and the Address, Topics and Data of the logs: a
+// block read over RPC is compared with its header through them.
 func WithReceiptDecoder(d ReceiptDecoder) Option {
 	return func(p *Profile) { p.receiptDecoder = d }
 }

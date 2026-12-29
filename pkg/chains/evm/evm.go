@@ -42,7 +42,9 @@ var ErrSenderMismatch = errors.New("evm: recovered sender differs from reported 
 // TxDecoder decodes one transaction JSON object of a chain-specific type into
 // the model, including hash verification and sender recovery. A decoder of
 // type 4 (EIP-7702) transactions must fill AuthList: the account abstraction
-// features read the authorizations from it and do not decode Raw again.
+// features read the authorizations from it and do not decode Raw again. A
+// decoder fills Raw with the canonical encoding: the block's transaction root
+// is computed from it, and a transaction without Raw counts as unknown.
 type TxDecoder func(raw json.RawMessage) (*model.Transaction, error)
 
 // Profile is an EVM chain profile.
@@ -56,6 +58,8 @@ type Profile struct {
 	verifyHeaderHash  bool
 	headerHash        func(*types.Header) common.Hash
 	customHeaderHash  bool
+	skipCommitments   bool
+	refuseUnknownTx   bool
 
 	binaryTxDecoders  map[uint8]BinaryTxDecoder
 	effectiveGasPrice EffectiveGasPriceFunc
@@ -101,6 +105,22 @@ func WithHeaderHashCheck(on bool) Option { return func(p *Profile) { p.verifyHea
 func WithHeaderHasher(f func(*types.Header) common.Hash) Option {
 	return func(p *Profile) { p.headerHash, p.customHeaderHash = f, true }
 }
+
+// WithCommitmentCheck controls whether a block read over RPC is compared with
+// its header: transaction root, receipt root, bloom and gas used (default
+// true). Chains that compute one of them differently must disable it.
+func WithCommitmentCheck(on bool) Option { return func(p *Profile) { p.skipCommitments = !on } }
+
+// WithUnknownTxTypesRefused declares that the profile decodes every
+// transaction type of its chain: a block with another one is refused instead
+// of being stored without comparing its two roots.
+func WithUnknownTxTypesRefused() Option { return func(p *Profile) { p.refuseUnknownTx = true } }
+
+// VerifiesCommitments implements chains.CommitmentProfile.
+func (p *Profile) VerifiesCommitments() bool { return !p.skipCommitments }
+
+// RefusesUnknownTxTypes implements chains.KnownTxTypesProfile.
+func (p *Profile) RefusesUnknownTxTypes() bool { return p.refuseUnknownTx }
 
 // WithNativeAccounting sets the rules that derive native balance changes
 // (default: chains.EthereumAccounting).
