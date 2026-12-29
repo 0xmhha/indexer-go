@@ -34,6 +34,25 @@ func saveBlock(t *testing.T, s *Store, n uint64, carried *EpochInfo) {
 	}
 }
 
+// TestConsensusDataWithoutAKnownEpoch: indexing began after the epoch block of
+// the first blocks, so nothing says how many of the validators signed them.
+func TestConsensusDataWithoutAKnownEpoch(t *testing.T) {
+	db := newTestPebble(t)
+	defer func() { _ = db.Close() }()
+	s := NewStore(db, nil)
+	saveBlock(t, s, 15, nil)
+	require.NoError(t, s.UpdateValidatorSigningStats(t.Context(), 15, []*ValidatorSigningActivity{{
+		BlockNumber: 15, ValidatorAddress: common.Address{0xa}, SignedCommit: true,
+	}}))
+	saveBlock(t, s, 20, oneValidator(2, 20, common.Address{0xb}))
+
+	got, err := NewConsensusStorage(s, zap.NewNop()).GetConsensusData(t.Context(), 15)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.CommitCount)
+	require.Empty(t, got.Validators)
+	require.False(t, got.IsHealthy())
+}
+
 // TestConsensusDataNamesTheEpochOfTheBlock: a block shows the set recorded in
 // the last epoch block below it, and only a block that carries epoch info is
 // an epoch boundary.

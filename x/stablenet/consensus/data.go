@@ -89,10 +89,14 @@ func (cd *ConsensusData) ParticipationRate() float64 {
 }
 
 // IsHealthy returns true if consensus is operating normally
-// Healthy means: Round 0 and full participation (>= 2/3 validators)
+// Healthy means: Round 0 and full participation (>= 2/3 validators). Without
+// the validators of the block that is not known, so the answer is false.
 func (cd *ConsensusData) IsHealthy() bool {
 	if cd.Round > 0 {
 		return false // Round change indicates delay
+	}
+	if len(cd.Validators) == 0 {
+		return false
 	}
 
 	// Check if we have quorum (>= 2/3 of validators)
