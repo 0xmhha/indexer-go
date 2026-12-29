@@ -157,7 +157,10 @@ func TestChainAppConfigMapsEveryChainField(t *testing.T) {
 	child := a.newSupervisor().chainAppConfig(&cc)
 
 	mapped := map[string]func(){
-		"Feed":              func() { require.Same(t, entry.Feed, child.Source.Feed) },
+		"Feed": func() {
+			require.Equal(t, entry.Feed, child.Source.Feed)
+			require.NotSame(t, entry.Feed, child.Source.Feed, "a chain has its own copy")
+		},
 		"NodeFeedSocket":    func() { require.Equal(t, entry.NodeFeedSocket, child.Source.NodeFeedSocket) },
 		"CoalesceReads":     func() { require.Equal(t, *entry.CoalesceReads, child.RPC.CoalesceReads) },
 		"ID":                func() { require.Equal(t, chainDatabase(cfg.Database, entry.ID), child.Database) },

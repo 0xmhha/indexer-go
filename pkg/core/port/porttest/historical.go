@@ -29,6 +29,7 @@ func testHistorical(t *testing.T, newStore NewStore) {
 	t.Run("GenesisBalance", func(t *testing.T) { testHistGenesisBalance(t, newStore) })
 	t.Run("Counts", func(t *testing.T) { testHistCounts(t, newStore) })
 	t.Run("Miners", func(t *testing.T) { testHistMiners(t, newStore) })
+	t.Run("RankingTies", func(t *testing.T) { testHistRankingTies(t, newStore) })
 	t.Run("TokenBalances", func(t *testing.T) { testHistTokenBalances(t, newStore) })
 	t.Run("NativeCoinBalance", func(t *testing.T) { testHistNativeCoinBalance(t, newStore) })
 	t.Run("GasStats", func(t *testing.T) { testHistGasStats(t, newStore) })
@@ -589,6 +590,53 @@ func testHistMiners(t *testing.T, newStore NewStore) {
 			assert.InDelta(t, 50.0, m.Percentage, 1e-9)
 		}
 	})
+}
+
+// testHistRankingTies checks that equal entries of the top lists are ordered
+// by address, so that a limit always cuts the same ones.
+func testHistRankingTies(t *testing.T, newStore NewStore) {
+	ctx := context.Background()
+	const n, limit = 12, 5
+	// Sender and miner i are the address i+1; each mines one block and sends
+	// one transfer, stored from the highest address down.
+	c := newChain(1)
+	for h := uint64(1); h <= n; h++ {
+		who := common.BigToAddress(new(big.Int).SetUint64(n + 1 - h))
+		b := &model.Block{
+			Hash: fixtureHash("block", h), ParentHash: fixtureHash("block", h-1), Number: h,
+			Time: baseTime + 12*h, GasLimit: 30_000_000, BaseFee: big.NewInt(1_000_000_000), Miner: who,
+		}
+		tx := legacyTransfer(h)
+		tx.From = who
+		c.addTx(b, tx)
+		c.Blocks = append(c.Blocks, b)
+	}
+	want := make([]common.Address, limit)
+	for i := range want {
+		want[i] = common.BigToAddress(big.NewInt(int64(i + 1)))
+	}
+	s := open[historicalStore](t, newStore)
+	c.write(t, s)
+
+	byGas, err := s.GetTopAddressesByGasUsed(ctx, limit, 1, n)
+	require.NoError(t, err)
+	byCount, err := s.GetTopAddressesByTxCount(ctx, limit, 1, n)
+	require.NoError(t, err)
+	miners, err := s.GetTopMiners(ctx, limit, 1, n)
+	require.NoError(t, err)
+	got := map[string][]common.Address{}
+	for _, e := range byGas {
+		got["gas used"] = append(got["gas used"], e.Address)
+	}
+	for _, e := range byCount {
+		got["tx count"] = append(got["tx count"], e.Address)
+	}
+	for _, e := range miners {
+		got["miners"] = append(got["miners"], e.Address)
+	}
+	for _, name := range []string{"gas used", "tx count", "miners"} {
+		assert.Equal(t, want, got[name], "%s: ties in address order", name)
+	}
 }
 
 // testHistTokenBalances checks GetTokenBalances: the net amount of the

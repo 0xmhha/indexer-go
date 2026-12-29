@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"errors"
 	"math"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -65,6 +66,15 @@ func readHeightGroup(ctx context.Context, s Source, start, end uint64, withBlock
 	return g
 }
 
+// leftOut reports whether a statistic goes on without the record whose read
+// answered err: one that is not stored, or a stored one that does not decode
+// (model.DecodeError). Any other failure would make a partial answer look
+// complete, so it is the statistic's.
+func leftOut(err error) bool {
+	var damaged *model.DecodeError
+	return errors.Is(err, port.ErrNotFound) || errors.As(err, &damaged)
+}
+
 // block returns the block at height, one of the group's.
 func (g *heightGroup) block(ctx context.Context, height uint64) (*model.Block, error) {
 	if g.blocks == nil {
@@ -85,9 +95,10 @@ func (g *heightGroup) receiptsOf(ctx context.Context, height uint64) ([]*model.R
 }
 
 // eachHeight calls visit for every height in [from, to], in order, with the
-// group that holds it; from must not exceed to. It returns the context's
-// error once ctx ended, as what visit saw is then incomplete.
-func eachHeight(ctx context.Context, s Source, from, to uint64, withBlocks bool, visit func(g *heightGroup, height uint64)) error {
+// group that holds it; from must not exceed to. It stops at the first error of
+// visit and returns it. It returns the context's error once ctx ended, as
+// what visit saw is then incomplete.
+func eachHeight(ctx context.Context, s Source, from, to uint64, withBlocks bool, visit func(g *heightGroup, height uint64) error) error {
 	for start := from; ; {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -102,7 +113,9 @@ func eachHeight(ctx context.Context, s Source, from, to uint64, withBlocks bool,
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			visit(g, height)
+			if err := visit(g, height); err != nil {
+				return err
+			}
 			if height == end {
 				break
 			}

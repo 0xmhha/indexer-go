@@ -172,13 +172,6 @@ func (g *addressGroup) readTransaction(ctx context.Context, i int, hash common.H
 	return g.s.GetTransaction(ctx, hash)
 }
 
-// transaction is readTransaction for a caller that leaves out what cannot be
-// read, whatever the reason.
-func (g *addressGroup) transaction(ctx context.Context, i int, hash common.Hash) (*model.Transaction, *port.TxLocation, bool) {
-	tx, location, err := g.readTransaction(ctx, i, hash)
-	return tx, location, err == nil
-}
-
 // receipt returns the receipt of entry i, or nil when none is stored: the
 // filter decides what a missing receipt means.
 func (g *addressGroup) receipt(ctx context.Context, i int, hash common.Hash) (*model.Receipt, error) {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math"
 	"math/big"
-	"slices"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -16,6 +15,9 @@ import (
 )
 
 var errUnreadable = errors.New("unreadable")
+
+// errDamaged is what a stored record that does not decode reads as.
+var errDamaged = &model.DecodeError{Err: errUnreadable}
 
 // chainSource is a chain of one transaction per block, from height base on,
 // with records that can be missing or unreadable.
@@ -39,7 +41,7 @@ func (s *chainSource) block(h uint64) (*model.Block, error) {
 	case !s.has(h):
 		return nil, port.ErrNotFound
 	case s.badBlock[h]:
-		return nil, errUnreadable
+		return nil, errDamaged
 	}
 	return &model.Block{Number: h, Time: 10 * (h - s.base), GasLimit: 100, GasUsed: h - s.base,
 		Miner:        common.Address{byte(h % 3)},
@@ -51,7 +53,7 @@ func (s *chainSource) receipts(h uint64) ([]*model.Receipt, error) {
 	case !s.has(h):
 		return []*model.Receipt{}, nil
 	case s.badReceipts[h]:
-		return nil, errUnreadable
+		return nil, errDamaged
 	}
 	return []*model.Receipt{{GasUsed: 1 + h%5}}, nil
 }
@@ -123,18 +125,11 @@ func blockStatistics(ctx context.Context, t *testing.T, s Source, from, to uint6
 	require.NoError(t, err)
 	byGas, err := TopAddressesByGasUsed(ctx, s, 100, from, to)
 	require.NoError(t, err)
-	// Ties have no order.
-	slices.SortFunc(byGas, func(a, b port.AddressGasStats) int { return a.Address.Cmp(b.Address) })
 	byCount, err := TopAddressesByTxCount(ctx, s, 100, from, to)
 	require.NoError(t, err)
-	slices.SortFunc(byCount, func(a, b port.AddressActivityStats) int { return a.Address.Cmp(b.Address) })
 	miners, err := TopMiners(ctx, s, 10, from, to)
 	require.NoError(t, err)
-	byMiner := map[common.Address]port.MinerStats{}
-	for _, m := range miners {
-		byMiner[m.Address] = m
-	}
-	return []any{gas, byAddress, byGas, byCount, byMiner}
+	return []any{gas, byAddress, byGas, byCount, miners}
 }
 
 // TestStatisticsOfGroups: reading in groups answers what reading one height
@@ -184,11 +179,12 @@ func TestEachHeightOnce(t *testing.T) {
 		s := &chainSource{latest: 1000}
 		to := from + heights - 1
 		var visited, want []uint64
-		require.NoError(t, eachHeight(t.Context(), rangeSource{s}, from, to, true, func(g *heightGroup, height uint64) {
+		require.NoError(t, eachHeight(t.Context(), rangeSource{s}, from, to, true, func(g *heightGroup, height uint64) error {
 			visited = append(visited, height)
 			b, err := g.block(t.Context(), height)
 			require.NoError(t, err)
 			require.Equal(t, height, b.Number)
+			return nil
 		}))
 		var spans [][2]uint64
 		for h := uint64(from); h <= to; h++ {
@@ -254,7 +250,7 @@ func (s *listSource) index(h common.Hash) uint64 { return uint64(h.Big().Int64()
 func (s *listSource) GetTransaction(_ context.Context, h common.Hash) (*model.Transaction, *port.TxLocation, error) {
 	s.ones++
 	if s.noTx[h] {
-		return nil, nil, errUnreadable
+		return nil, nil, errDamaged
 	}
 	return &model.Transaction{Hash: h, To: &common.Address{}, Value: big.NewInt(1)},
 		&port.TxLocation{BlockHeight: s.index(h)}, nil
@@ -263,7 +259,7 @@ func (s *listSource) GetTransaction(_ context.Context, h common.Hash) (*model.Tr
 func (s *listSource) GetReceipt(_ context.Context, h common.Hash) (*model.Receipt, error) {
 	s.ones++
 	if s.noReceipt[h] {
-		return nil, errUnreadable
+		return nil, errDamaged
 	}
 	return &model.Receipt{Status: 1, GasUsed: 2}, nil
 }
@@ -340,8 +336,8 @@ func (s *listSource) each(yield func(common.Hash) error) error {
 }
 
 // TestAddressStatsGroups: an address's statistics read its list in groups and
-// are the same with failing batches and without port.BlockTimeReader;
-// unreadable records are left out.
+// are the same with failing batches and without port.BlockTimeReader; records
+// that do not decode are left out.
 func TestAddressStatsGroups(t *testing.T) {
 	const n = 2*maxAddressGroup + 10
 	base := listSource{noTx: map[common.Hash]bool{}, noReceipt: map[common.Hash]bool{}}
