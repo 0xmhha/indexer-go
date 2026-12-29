@@ -14,7 +14,6 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/rlp"
-	"github.com/ethereum/go-ethereum/trie"
 
 	"github.com/0xmhha/indexer-go/pkg/capture"
 	"github.com/0xmhha/indexer-go/pkg/chainfeed"
@@ -75,10 +74,6 @@ func Items(raw []byte, max int) ([]rlp.RawValue, error) {
 	return out, nil
 }
 
-type trieValues [][]byte
-
-func (v trieValues) Len() int                           { return len(v) }
-func (v trieValues) EncodeIndex(i int, b *bytes.Buffer) { b.Write(v[i]) }
 func Root(raw []byte, typed bool) (common.Hash, error) {
 	return rootBounded(raw, typed, MaxItems)
 }
@@ -88,7 +83,7 @@ func rootBounded(raw []byte, typed bool, limit int) (common.Hash, error) {
 	if err != nil {
 		return common.Hash{}, err
 	}
-	values := make(trieValues, len(items))
+	values := make([][]byte, len(items))
 	for i, item := range items {
 		kind, value, _, err := rlp.Split(item)
 		if err != nil {
@@ -105,7 +100,7 @@ func rootBounded(raw []byte, typed bool, limit int) (common.Hash, error) {
 			return common.Hash{}, errors.New("evmdata: invalid consensus item")
 		}
 	}
-	return types.DeriveSha(values, trie.NewStackTrie(nil)), nil
+	return chains.ListRoot(values), nil
 }
 
 type Verifier struct {
@@ -358,24 +353,19 @@ func DecodeBounded(profile chains.BinaryProfile, id model.FeedBlock, header, bod
 	if len(rs) != len(b.Transactions) {
 		return nil, nil, model.ErrCaptureIncomplete
 	}
-	var gas uint64
-	var bloom types.Bloom
 	for _, r := range rs {
 		if r == nil {
 			return nil, nil, model.ErrCaptureIncomplete
 		}
-		if r.CumulativeGasUsed < gas {
-			return nil, nil, errors.New("evmdata: decreasing receipt gas")
-		}
-		gas = r.CumulativeGasUsed
-		if len(r.Bloom) != len(bloom) {
+		if len(r.Bloom) != types.BloomByteLength {
 			return nil, nil, model.ErrCaptureInvalid
 		}
-		for i, x := range r.Bloom {
-			bloom[i] |= x
-		}
 	}
-	if gas != b.GasUsed || !bytes.Equal(bloom[:], b.Bloom) {
+	err = chains.CheckGasUsed(b, rs)
+	if errors.Is(err, chains.ErrDecreasingGas) {
+		return nil, nil, errors.New("evmdata: decreasing receipt gas")
+	}
+	if err != nil || chains.CheckBloom(b, rs) != nil {
 		return nil, nil, errors.New("evmdata: gas/bloom mismatch")
 	}
 	return b, rs, nil
