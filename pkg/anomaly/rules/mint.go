@@ -80,21 +80,28 @@ func (*LargeMint) Version() string { return version }
 func (*LargeMint) Category() anomaly.Category { return anomaly.CategoryGovernance }
 
 type mintState struct {
-	sum, threshold *big.Int
-	largest        []mintLog // at most MaxEvidence
-	omitted        uint
+	transferAmounts
+	threshold *big.Int
 }
 
-type mintLog struct {
+// transferAmounts is the sum of the amounts that the logs of one token move,
+// with the largest of those logs.
+type transferAmounts struct {
+	sum     *big.Int
+	largest []amountLog // at most MaxEvidence
+	omitted uint
+}
+
+type amountLog struct {
 	value *big.Int
 	index uint
 }
 
-// add keeps the largest mints, the earlier of equal ones.
-func (m *mintState) add(value *big.Int, index uint) {
+// add counts the amount and keeps the largest logs, the earlier of equal ones.
+func (m *transferAmounts) add(value *big.Int, index uint) {
 	m.sum.Add(m.sum, value)
 	if len(m.largest) < MaxEvidence {
-		m.largest = append(m.largest, mintLog{value, index})
+		m.largest = append(m.largest, amountLog{value, index})
 		return
 	}
 	m.omitted++
@@ -105,11 +112,11 @@ func (m *mintState) add(value *big.Int, index uint) {
 		}
 	}
 	if value.Cmp(m.largest[least].value) > 0 {
-		m.largest[least] = mintLog{value, index}
+		m.largest[least] = amountLog{value, index}
 	}
 }
 
-func (m *mintState) evidence(view anomaly.BlockAnalysisView) evidence {
+func (m *transferAmounts) evidence(view anomaly.BlockAnalysisView) evidence {
 	e := evidence{omitted: m.omitted}
 	for _, k := range m.largest {
 		e.refs = append(e.refs, anomaly.LogEvidence(view.Hash(), k.index))
@@ -134,7 +141,7 @@ func (d *LargeMint) AnalyzeBlock(ctx context.Context, view anomaly.BlockAnalysis
 			if threshold == nil {
 				return
 			}
-			m = &mintState{sum: new(big.Int), threshold: threshold}
+			m = &mintState{transferAmounts: transferAmounts{sum: new(big.Int)}, threshold: threshold}
 			tokens[l.Address] = m
 		}
 		m.add(value, l.Index)

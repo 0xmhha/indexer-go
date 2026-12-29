@@ -1,5 +1,6 @@
 // Package anomalytest checks that anomaly detectors are deterministic: the
-// same blocks give the same findings, byte for byte.
+// same blocks give the same findings, byte for byte. RequireRewindable also
+// checks that a detector with state can take blocks back.
 package anomalytest
 
 import (
@@ -37,7 +38,8 @@ var errDiffers = errors.New("not deterministic")
 //   - 8 and then 32 runs side by side: a detector that depends on a map's
 //     order or on state outside its instance differs.
 //
-// It does not check reorganizations.
+// It does not check reorganizations; RequireRewindable does. c.Blocks of a
+// detector with state are a chain.
 //
 // Passing is evidence, not proof. Go picks a map's order at random in each
 // run, so an order that rarely varies, such as that of a map with two keys,

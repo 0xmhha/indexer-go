@@ -1,7 +1,12 @@
-// Package rules has anomaly detectors that judge one block by its logs.
+// Package rules has the built-in anomaly detectors.
 //
-// The detectors keep nothing between blocks, so a reorganization needs no
-// undo. They read only successful transactions, check the number of topics
+// All but TransferSurge judge one block by itself and keep nothing between
+// blocks, so a reorganization needs no undo for them. TransferSurge compares a
+// block with the blocks before it and is an anomaly.Rewinder. DeepReorg,
+// FailedTransactions, LowParticipation and RoundChange report on the block as
+// a whole.
+//
+// The detectors that read logs take only successful transactions, check the number of topics
 // and the data length of a log before reading it, and skip a log that does
 // not have the expected shape. Any contract can emit any event, so a finding
 // says what a contract logged, not that it happened: nothing checks it

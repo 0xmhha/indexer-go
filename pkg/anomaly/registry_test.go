@@ -3,6 +3,7 @@ package anomaly_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -205,4 +206,35 @@ func TestRegistryAnalyzeInput(t *testing.T) {
 	cancel()
 	_, err = r.Analyze(ctx, testView(t))
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// rewinding records the height it was told to go back to.
+type rewinding struct {
+	stub
+	to   *[]string
+	fail func() error
+}
+
+func (r rewinding) Rewind(height uint64) error {
+	*r.to = append(*r.to, fmt.Sprint(r.id, "@", height))
+	if r.fail != nil {
+		return r.fail()
+	}
+	return nil
+}
+
+func TestRegistryRewind(t *testing.T) {
+	var calls []string
+	r, err := anomaly.NewRegistry(rewinding{stub: stub{id: "b"}, to: &calls}, stub{id: "c"},
+		rewinding{stub: stub{id: "a"}, to: &calls, fail: func() error { return anomaly.ErrHistory }})
+	require.NoError(t, err)
+	err = r.Rewind(5)
+	require.ErrorIs(t, err, anomaly.ErrHistory)
+	assert.ErrorContains(t, err, "detector a")
+	assert.Equal(t, []string{"a@5", "b@5"}, calls, "every detector is told, in id order")
+
+	r, err = anomaly.NewRegistry(rewinding{stub: stub{id: "a"}, to: &calls, fail: func() error { panic("boom") }})
+	require.NoError(t, err)
+	var p *recovered.PanicError
+	require.ErrorAs(t, r.Rewind(1), &p)
 }
