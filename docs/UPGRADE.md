@@ -1,6 +1,41 @@
 # 버전 업그레이드
 
-릴리스를 올릴 때 확인할 점과 순서다. 이 파일은 v0.3.x에서 v0.4.0으로 올리는 경우를 다룬다. 각 항목의 자세한 규칙은 연결한 문서에 있다.
+릴리스를 올릴 때 확인할 점과 순서다. 이 파일은 v0.4.0에서 v0.4.1로 올리는 경우와 v0.3.x에서 v0.4.0으로 올리는 경우를 다룬다. v0.3.x에서 v0.4.1로 바로 올릴 때는 두 절을 모두 본다. 각 항목의 자세한 규칙은 연결한 문서에 있다.
+
+## v0.4.0에서 v0.4.1로
+
+### 요약
+
+- 설정 키, PostgreSQL schema 버전(26), Pebble의 저장 형식은 그대로다. 빌드만 바꾸면 되고, v0.4.0 빌드로 되돌릴 수 있다.
+- 조회 결과의 잘못을 고친 릴리스다. 대부분 재색인 없이 바로잡힌다. 예외는 아래 "재색인이 필요한 경우"에 있다.
+
+### 응답이 달라지는 조회
+
+StableNet:
+
+- `consensusData`: 블록마다 그 블록에 적용되는 epoch의 `epochInfo`와 `validators`를 보인다. 전에는 모든 블록에 가장 최근 epoch를 보였다. `participationRate`, `isHealthy`, 빠진 검증자 목록도 따라서 달라진다. `isEpochBoundary`는 epoch 정보를 담은 블록에서만 `true`이다. 적용되는 epoch를 모르는 블록은 `epochInfo`가 `null`이고 `isHealthy`가 `false`이다. [API 안내](API.md)
+- `validatorStats`, `allValidatorStats`: 항상 `null`이던 `lastProposedBlock`, `lastCommittedBlock`, `lastSeenBlock`을 채운다.
+- `allValidatorStats`: `totalBlocks`는 범위의 블록 수가 아니라 검증자의 서명 기록이 있는 블록 수다. `validatorStats`와 같은 뜻이고 `participationRate`도 이 수로 계산한다. 제안만 한 검증자도 목록에 있다.
+- `depositMintProposals`: 투표가 끝나도 `VOTING`에 머물던 상태를 거버넌스 제안의 상태로 보이고, 필터도 이 상태로 거른다.
+- `feePayerTransactions`: `after`를 주면 `offset`을 무시한다. 다른 목록과 같다.
+
+모든 체인:
+
+- `topMiners`, `topAddressesByGasUsed`, `topAddressesByTxCount`: 값이 같으면 주소 순서로 보인다.
+- `recentSetCodeTransactions`, `setCodeTransactionsInBlock`과 같은 자료의 JSON-RPC 메서드: 한 거래가 authorization을 여러 개 담아도 목록이 짧아지지 않는다. 순서는 블록 순서다.
+- 통계, 합의 데이터, SetCode 목록: 저장된 기록을 읽지 못하면 그 기록을 뺀 값 대신 오류로 답한다. 저장되지 않은 기록은 전처럼 뺀다. 가스, 활동, 토큰 잔액 통계는 해석하지 못하는 기록도 전처럼 뺀다.
+
+### 로그
+
+StableNet GraphQL 조회의 실패는 두 번이 아니라 한 번 남는다. 저장소 실패의 메시지는 `GraphQL request failed`이고 조회의 메시지는 `failure` 필드에 있다. `failed to get proposals`처럼 메시지로 거르는 경보가 있으면 고친다.
+
+### 재색인이 필요한 경우
+
+해당하는 값이 필요할 때만 `--reindex`로 다시 색인한다. [재인덱싱](CONFIG.md#재인덱싱-reindex)
+
+- **실행에 실패한 StableNet 제안**: 이전 버전은 `ProposalExecuted`가 실패를 알려도 `EXECUTED`로 저장했다. 새로 색인하면 `APPROVED`로 남는다. 컨트랙트에서 다시 실행할 수 있는 상태이기 때문이다. `executeWithFailure`로 끝난 제안도 같은 이벤트를 내므로 `APPROVED`로 보인다.
+- **`FAILED`로 끝난 제안의 `executedAt`**: 새로 색인하면 `null`이다.
+- **era1 파일이나 원본 블록으로 채운 StableNet DB의 가스 가격**: 헤더의 가스 팁이 빈 값인 블록에서 `effectiveGasPrice`가 높게 저장됐을 수 있고, 이 값으로 계산한 잔액도 달라진다. RPC로 받은 블록은 해당하지 않는다.
 
 ## v0.3.x에서 v0.4.0으로
 
