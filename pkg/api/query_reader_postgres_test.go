@@ -26,11 +26,15 @@ func TestReservedQueryReaderHTTPWhileBackgroundFull(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set INDEXER_TEST_POSTGRES")
 	}
+	schema := fmt.Sprintf("api_reader_%d", time.Now().UnixNano())
+	// Opening waits for the migrations of the packages tested at the same
+	// time on this server, so it has its own limit.
+	opening, opened := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer opened()
+	store, err := postgres.Open(opening, postgres.Options{DSN: dsn, Schema: schema, MaxConns: 4})
+	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	schema := fmt.Sprintf("api_reader_%d", time.Now().UnixNano())
-	store, err := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: schema, MaxConns: 4})
-	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, store.Close())
 		conn, err := pgx.Connect(context.Background(), dsn)

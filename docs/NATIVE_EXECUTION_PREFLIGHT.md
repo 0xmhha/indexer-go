@@ -158,6 +158,10 @@ bootstrap, latest/zero fallback or restore authority.
 
 Each explicit file is at most1MiB, nesting at most32, report at most128 findings
 and64KiB. Input must be a regular file; file and ancestor symlinks are rejected.
+The App itself follows symbolic links for its configuration file, because
+Kubernetes mounts one that way; give this command the resolved path. Both
+decode the content with the same rules, apart from the unresolved placeholders
+this command reports as HOLD.
 On macOS only the fixed system `/tmp` and `/var` aliases are normalized to their
 `/private` locations. Opened-file identity is checked before reading and again
 afterward; nonblocking/no-follow open prevents FIFO/link replacement from

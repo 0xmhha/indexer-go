@@ -2,23 +2,56 @@ package config
 
 import (
 	"bytes"
-	"github.com/0xmhha/indexer-go/execwire/configfile"
-	"gopkg.in/yaml.v3"
+	"errors"
+	"fmt"
 	"io"
+	"os"
 	"reflect"
-	"strings"
+	"slices"
+	"syscall"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/0xmhha/indexer-go/execwire/configfile"
 )
 
-// YAML is strict against the actual Config schema; aliases/merge keys are refused
-// to keep expansion bounded and prevent duplicate-key ambiguity.
+// readFile reads a configuration file. Unlike configfile.Read, which the
+// offline tools use for the files they check, it follows symbolic links: the
+// operator names the file, and Kubernetes mounts a ConfigMap as links. It
+// opens without blocking, so a pipe is refused instead of waited for.
+func readFile(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- the operator's own path
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, &inputError{"not a regular file"}
+	}
+	b, err := io.ReadAll(io.LimitReader(f, configfile.MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	return b, nil // ParseStrictYAML checks the size
+}
+
+// DecodeStrict reads a YAML document into c. Keys Config does not name are
+// refused, and so are aliases and merge keys, to keep expansion bounded and
+// prevent duplicate-key ambiguity. The error names the settings and their
+// lines and never repeats a value.
 func DecodeStrict(b []byte, c *Config) error {
-	if _, err := ParseStrictYAML(b); err != nil {
+	root, err := ParseStrictYAML(b)
+	if err != nil {
 		return err
 	}
 	d := yaml.NewDecoder(bytes.NewReader(b))
 	d.KnownFields(true)
 	if err := d.Decode(c); err != nil {
-		return configfile.ErrInput
+		return problemsError(findProblems(root, reflect.TypeFor[Config]()))
 	}
 	return nil
 }
@@ -27,91 +60,28 @@ func DecodeStrict(b []byte, c *Config) error {
 // placeholders can be normalized in a detached tree. Typed field validation
 // remains the responsibility of DecodeStrict.
 func ParseStrictYAML(b []byte) (*yaml.Node, error) {
-	if len(b) == 0 || len(b) > configfile.MaxBytes {
-		return nil, configfile.ErrInput
+	if len(b) > configfile.MaxBytes {
+		return nil, &inputError{fmt.Sprintf("larger than %d bytes", configfile.MaxBytes)}
 	}
 	var root yaml.Node
 	d := yaml.NewDecoder(bytes.NewReader(b))
-	if err := d.Decode(&root); err != nil {
-		return nil, configfile.ErrInput
+	switch err := d.Decode(&root); {
+	case errors.Is(err, io.EOF):
+		return nil, &inputError{"it has no settings"}
+	case err != nil:
+		return nil, syntaxError(err)
 	}
 	var tail yaml.Node
-	if d.Decode(&tail) != io.EOF {
-		return nil, configfile.ErrInput
+	switch err := d.Decode(&tail); {
+	case errors.Is(err, io.EOF):
+	case err != nil:
+		return nil, syntaxError(err)
+	default:
+		return nil, &inputError{"it has more than one YAML document"}
 	}
-	var walk func(*yaml.Node, int) bool
-	walk = func(n *yaml.Node, depth int) bool {
-		if depth > 32 || n.Kind == yaml.AliasNode {
-			return false
-		}
-		if n.Kind == yaml.MappingNode {
-			seen := map[string]bool{}
-			for i := 0; i < len(n.Content); i += 2 {
-				k := n.Content[i]
-				if k.Kind != yaml.ScalarNode || k.Value == "<<" || seen[k.Value] {
-					return false
-				}
-				seen[k.Value] = true
-			}
-		}
-		for _, child := range n.Content {
-			if !walk(child, depth+1) {
-				return false
-			}
-		}
-		return true
-	}
-	if !walk(&root, 0) || !validYAMLNulls(&root, reflect.TypeOf(Config{})) {
-		return nil, configfile.ErrInput
+	found := findProblems(&root, reflect.TypeFor[Config]())
+	if slices.ContainsFunc(found, func(p problem) bool { return p.structural }) {
+		return nil, problemsError(found)
 	}
 	return &root, nil
-}
-
-func validYAMLNulls(n *yaml.Node, t reflect.Type) bool {
-	if n.Tag == "!!null" {
-		switch t.Kind() {
-		case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-			return true
-		}
-		return false
-	}
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if n.Kind == yaml.DocumentNode {
-		for _, c := range n.Content {
-			if !validYAMLNulls(c, t) {
-				return false
-			}
-		}
-	}
-	if n.Kind == yaml.MappingNode {
-		for i := 0; i < len(n.Content); i += 2 {
-			key, child := n.Content[i].Value, n.Content[i+1]
-			if t.Kind() == reflect.Map {
-				if !validYAMLNulls(child, t.Elem()) {
-					return false
-				}
-			} else if t.Kind() == reflect.Struct {
-				for j := 0; j < t.NumField(); j++ {
-					f := t.Field(j)
-					name := strings.Split(f.Tag.Get("yaml"), ",")[0]
-					if name == "" {
-						name = strings.ToLower(f.Name)
-					}
-					if name == key && !validYAMLNulls(child, f.Type) {
-						return false
-					}
-				}
-			}
-		}
-	}
-	if n.Kind == yaml.SequenceNode && (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) {
-		for _, c := range n.Content {
-			if !validYAMLNulls(c, t.Elem()) {
-				return false
-			}
-		}
-	}
-	return true
 }
