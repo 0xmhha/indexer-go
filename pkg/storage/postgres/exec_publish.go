@@ -159,6 +159,5 @@ func (s *ExecutionRepo) CommitExecution(ctx context.Context, p port.ExecutionPub
 		return false, err
 	}
 	bt.done = true
-	s.publishGenesisTried(bt.genesisSeen)
 	return !duplicate, nil
 }

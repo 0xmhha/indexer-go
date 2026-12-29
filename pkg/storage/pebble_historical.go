@@ -178,13 +178,12 @@ func (s *PebbleStorage) GetTransactionsByAddressFiltered(ctx context.Context, ad
 	return out, encodeCursor([]byte(last)), nil
 }
 
-// GetAddressBalance returns the balance of an address at a specific block
-// getAddressBalance reads the stored balance without the lazy genesis lookup
-// done by GetAddressBalance. Writers use it so that updating a balance never
-// triggers an RPC call or a nested write.
-func (s *PebbleStorage) getAddressBalance(ctx context.Context, addr common.Address, blockNumber uint64) (*big.Int, error) {
+// recordedBalance returns the balance of addr recorded at or before
+// blockNumber (0 = latest) and whether there is one, without the genesis
+// lookup of GetAddressBalance: a writer must not start from its answer.
+func (s *PebbleStorage) recordedBalance(ctx context.Context, addr common.Address, blockNumber uint64) (*big.Int, bool, error) {
 	if err := s.ensureNotClosed(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// If blockNumber is 0, get latest balance
@@ -192,13 +191,13 @@ func (s *PebbleStorage) getAddressBalance(ctx context.Context, addr common.Addre
 		value, closer, err := s.kv(ctx).Get(AddressBalanceLatestKey(addr))
 		if err != nil {
 			if err == pebble.ErrNotFound {
-				return big.NewInt(0), nil // No balance recorded
+				return big.NewInt(0), false, nil // No balance recorded
 			}
-			return nil, fmt.Errorf("failed to get latest balance: %w", err)
+			return nil, false, fmt.Errorf("failed to get latest balance: %w", err)
 		}
 		defer func() { _ = closer.Close() }()
 
-		return DecodeBigInt(value), nil
+		return DecodeBigInt(value), true, nil
 	}
 
 	// Get balance at specific block by iterating history
@@ -212,31 +211,38 @@ func (s *PebbleStorage) getAddressBalance(ctx context.Context, addr common.Addre
 		UpperBound: upperBound,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to create iterator: %w", err)
+		return nil, false, fmt.Errorf("failed to create iterator: %w", err)
 	}
 	defer func() { _ = iter.Close() }()
 
-	balance := big.NewInt(0)
+	balance, recorded := big.NewInt(0), false
 
 	// Iterate through all snapshots up to target block
 	for iter.First(); iter.Valid(); iter.Next() {
 		snapshot, err := DecodeBalanceSnapshot(iter.Value())
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode snapshot: %w", err)
+			return nil, false, fmt.Errorf("failed to decode snapshot: %w", err)
 		}
 
 		if snapshot.BlockNumber > blockNumber {
 			break // Past target block
 		}
 
-		balance = snapshot.Balance
+		balance, recorded = snapshot.Balance, true
 	}
 
 	if err := iter.Error(); err != nil {
-		return nil, fmt.Errorf("iterator error: %w", err)
+		return nil, false, fmt.Errorf("iterator error: %w", err)
 	}
 
-	return balance, nil
+	return balance, recorded, nil
+}
+
+// getAddressBalance returns the recorded balance of addr at blockNumber (0 =
+// latest), 0 without one.
+func (s *PebbleStorage) getAddressBalance(ctx context.Context, addr common.Address, blockNumber uint64) (*big.Int, error) {
+	balance, _, err := s.recordedBalance(ctx, addr, blockNumber)
+	return balance, err
 }
 
 // GetBalanceHistory returns one page of an address's balance snapshots in

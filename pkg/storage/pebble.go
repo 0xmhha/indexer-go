@@ -14,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/storage/history"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -36,10 +37,9 @@ type PebbleStorage struct {
 	// writeMu serializes block transactions (single writer). See BeginBlock.
 	writeMu sync.Mutex
 
-	// Lazy genesis allocation lookup (see SetGenesisBalanceResolver).
-	genesisMu     sync.Mutex
-	genesisClient port.BalanceSource
-	genesisTried  map[common.Address]bool
+	// genesis answers for accounts without a recorded balance
+	// (SetGenesisBalanceResolver).
+	genesis history.GenesisBalances
 
 	// Address transaction sequence counters
 	// Maps address -> next sequence number

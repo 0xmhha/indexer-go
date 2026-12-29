@@ -26,6 +26,7 @@ func testHistorical(t *testing.T, newStore NewStore) {
 	t.Run("TimeIndex", func(t *testing.T) { testHistTimeIndex(t, newStore) })
 	t.Run("AddressTransactions", func(t *testing.T) { testHistAddressTransactions(t, newStore) })
 	t.Run("Balances", func(t *testing.T) { testHistBalances(t, newStore) })
+	t.Run("GenesisBalance", func(t *testing.T) { testHistGenesisBalance(t, newStore) })
 	t.Run("Counts", func(t *testing.T) { testHistCounts(t, newStore) })
 	t.Run("Miners", func(t *testing.T) { testHistMiners(t, newStore) })
 	t.Run("TokenBalances", func(t *testing.T) { testHistTokenBalances(t, newStore) })
@@ -456,6 +457,67 @@ func testHistBalances(t *testing.T, newStore NewStore) {
 		require.NoError(t, s.UpdateBalance(ctx, addrA, 6, big.NewInt(-500), fixtureHash("bal", 6)), "reaching zero is allowed")
 		assert.ErrorIs(t, s.UpdateBalance(ctx, addrB, 1, big.NewInt(-1), common.Hash{}), port.ErrNegativeBalance, "a new account starts at zero")
 	})
+}
+
+// genesisNode is a node whose every account held 1000 at block 0.
+type genesisNode struct{ during func() }
+
+func (n *genesisNode) BalanceAt(context.Context, common.Address, *big.Int) (*big.Int, error) {
+	if n.during != nil {
+		n.during()
+	}
+	return big.NewInt(1000), nil
+}
+
+// testHistGenesisBalance checks a store that is given a node: an account with
+// no balance recorded at or before the block reads as its genesis allocation,
+// and reading never changes what is stored.
+func testHistGenesisBalance(t *testing.T, newStore NewStore) {
+	ctx := context.Background()
+	s := open[historicalStore](t, newStore)
+	resolver, ok := s.(interface{ SetGenesisBalanceResolver(port.BalanceSource) })
+	if !ok {
+		t.Skip("the store has no genesis lookup")
+	}
+	node := &genesisNode{}
+	resolver.SetGenesisBalanceResolver(node)
+	read := func(addr common.Address, block uint64, want int64, msg string) {
+		t.Helper()
+		got, err := s.GetAddressBalance(ctx, addr, block)
+		require.NoError(t, err)
+		histAssertBig(t, big.NewInt(want), got, "%s", msg)
+	}
+	snapshots := func(addr common.Address) int {
+		t.Helper()
+		got, _, err := s.GetBalanceHistory(ctx, addr, 0, math.MaxUint64, port.FirstPage(10))
+		require.NoError(t, err)
+		return len(got)
+	}
+
+	for range 2 {
+		read(unknown, 0, 1000, "never recorded")
+		read(unknown, 5, 1000, "never recorded, at an early block")
+	}
+	read(unknown, port.GenesisLookupMaxBlock, 0, "no lookup for a later block")
+	assert.Zero(t, snapshots(unknown), "a read records nothing")
+
+	require.NoError(t, s.SetBalance(ctx, addrA, 500, big.NewInt(700)))
+	read(addrA, 5, 1000, "before the first record")
+	read(addrA, 500, 700, "from the first record on")
+	read(addrA, 0, 700, "the latest balance is not replaced")
+	require.NoError(t, s.UpdateBalance(ctx, addrA, 501, big.NewInt(-700), common.Hash{}))
+	read(addrA, 0, 0, "a recorded zero is not looked up")
+	assert.Equal(t, 2, snapshots(addrA))
+
+	// The account's first balance is recorded while the node is asked.
+	node.during = func() {
+		node.during = nil
+		require.NoError(t, s.SetBalance(ctx, addrB, 9, big.NewInt(300)))
+	}
+	_, err := s.GetAddressBalance(ctx, addrB, 0)
+	require.NoError(t, err)
+	read(addrB, 0, 300, "the recorded balance stays")
+	assert.Equal(t, 1, snapshots(addrB))
 }
 
 // testHistCounts checks GetBlockCount and GetTransactionCount.

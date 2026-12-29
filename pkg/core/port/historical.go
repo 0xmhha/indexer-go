@@ -286,7 +286,8 @@ var ErrNegativeBalance = errors.New("storage: balance would become negative")
 
 // BalanceSource reads an account's balance at a block from the node. A
 // store given one (SetGenesisBalanceResolver) answers GetAddressBalance for
-// an account with no recorded balance with its genesis allocation.
+// an account with no recorded balance with its genesis allocation, which it
+// does not store.
 type BalanceSource interface {
 	BalanceAt(ctx context.Context, account common.Address, blockNumber *big.Int) (*big.Int, error)
 }

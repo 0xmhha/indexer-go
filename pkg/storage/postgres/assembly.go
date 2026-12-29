@@ -3,10 +3,8 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"math/big"
 	"strings"
 
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 
@@ -29,87 +27,10 @@ func (s *Pool4Coordinator) Compact(ctx context.Context, start, end []byte) error
 // ========== Genesis allocation ==========
 
 // SetGenesisBalanceResolver enables the genesis lookup: GetAddressBalance
-// answers an early block's zero balance of an account with no recorded
-// balance with the node's balance at block 0, and records it. Each account
-// is looked up once.
+// answers an account with no balance recorded at or before an early block with
+// the node's balance at block 0. The answer is not stored.
 func (s *Pool4Coordinator) SetGenesisBalanceResolver(source port.BalanceSource) {
-	s.genesisMu.Lock()
-	defer s.genesisMu.Unlock()
-	s.genesisSource = source
-	if s.genesisTried == nil {
-		s.genesisTried = make(map[common.Address]bool)
-	}
-}
-
-// genesisBalance performs the lookup for GetAddressBalance, which found
-// balance (zero) for addr at blockNumber. Failures are logged and balance is
-// returned.
-func (s *AddressRepo) genesisBalance(ctx context.Context, addr common.Address, blockNumber uint64, balance *big.Int) *big.Int {
-	if blockNumber >= port.GenesisLookupMaxBlock {
-		return balance
-	}
-	s.genesisMu.Lock()
-	source, tried := s.genesisSource, s.genesisTried[addr]
-	s.genesisMu.Unlock()
-	bt := s.boundTx(ctx)
-	if source == nil || tried || (bt != nil && bt.genesisSeen[addr]) {
-		return balance
-	}
-	// Inside a block transaction the attempt joins the memo when it
-	// commits, so a rolled back block looks the account up again.
-	if bt != nil {
-		if bt.genesisSeen == nil {
-			bt.genesisSeen = make(map[common.Address]bool)
-		}
-		bt.genesisSeen[addr] = true
-	} else {
-		s.publishGenesisTried(map[common.Address]bool{addr: true})
-	}
-
-	if has, err := s.HasBalanceRecord(ctx, addr); err != nil || has {
-		return balance
-	}
-	allocation, err := source.BalanceAt(ctx, addr, big.NewInt(0))
-	if err != nil {
-		s.logger.Debug("failed to fetch genesis balance from RPC", zap.String("address", addr.Hex()), zap.Error(err))
-		return balance
-	}
-	if allocation.Sign() == 0 {
-		return balance
-	}
-	if s.readOnly {
-		// An API process answers with the allocation; the indexing process
-		// records it when it reads the account.
-		return allocation
-	}
-	s.logger.Info("auto-initializing genesis allocation balance",
-		zap.String("address", addr.Hex()), zap.String("balance", allocation.String()))
-	if err := s.SetBalance(ctx, addr, 0, allocation); err != nil {
-		s.logger.Error("failed to initialize genesis balance in storage", zap.String("address", addr.Hex()), zap.Error(err))
-	}
-	return allocation
-}
-
-func (s *Pool4Coordinator) publishGenesisTried(seen map[common.Address]bool) {
-	if len(seen) == 0 {
-		return
-	}
-	s.genesisMu.Lock()
-	defer s.genesisMu.Unlock()
-	if s.genesisTried == nil {
-		s.genesisTried = make(map[common.Address]bool)
-	}
-	for addr := range seen {
-		s.genesisTried[addr] = true
-	}
-}
-
-// resetGenesisTried forgets the lookups, so those a rollback undid happen
-// again.
-func (s *Pool4Coordinator) resetGenesisTried() {
-	s.genesisMu.Lock()
-	s.genesisTried = make(map[common.Address]bool)
-	s.genesisMu.Unlock()
+	s.genesis.Use(source)
 }
 
 // ========== Reindex ==========
@@ -193,6 +114,5 @@ func (s *Pool4Coordinator) ClearChainData(ctx context.Context, kvPrefixes []stri
 	if err != nil {
 		return nil, err
 	}
-	s.resetGenesisTried()
 	return append(tables, "kv"), nil
 }

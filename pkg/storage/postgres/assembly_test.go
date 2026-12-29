@@ -30,48 +30,19 @@ func (n *fakeNode) BalanceAt(context.Context, common.Address, *big.Int) (*big.In
 	return new(big.Int).Set(n.balance), nil
 }
 
-// TestGenesisLookup: with a resolver, an early zero balance of an account
-// without a recorded balance is its genesis allocation, recorded once; a
-// lookup inside a rolled back block transaction happens again.
-func TestGenesisLookup(t *testing.T) {
-	ctx := context.Background()
+// TestGenesisLookupOfAReadOnlyStore: an API process answers with the genesis
+// allocation on every read.
+func TestGenesisLookupOfAReadOnlyStore(t *testing.T) {
 	s := newTestStore(t)
-	addr, other, spent := common.HexToAddress("0x0a"), common.HexToAddress("0x0b"), common.HexToAddress("0x0c")
-
-	got, err := s.GetAddressBalance(ctx, addr, 5)
-	require.NoError(t, err)
-	assert.Zero(t, got.Sign(), "no resolver, no lookup")
-
+	readonly := openTestStore(t, s.schema, true)
 	node := &fakeNode{balance: big.NewInt(1000)}
-	s.SetGenesisBalanceResolver(node)
-
-	txCtx, tx, err := s.BeginBlock(ctx)
-	require.NoError(t, err)
-	got, err = s.GetAddressBalance(txCtx, addr, 5)
-	require.NoError(t, err)
-	assert.Equal(t, "1000", got.String())
-	tx.Rollback()
-	ok, err := s.HasBalanceRecord(ctx, addr)
-	require.NoError(t, err)
-	assert.False(t, ok, "the rolled back block's record is gone")
-
-	got, err = s.GetAddressBalance(ctx, addr, 5)
-	require.NoError(t, err)
-	assert.Equal(t, "1000", got.String(), "looked up again after the rollback")
-	got, err = s.GetAddressBalance(ctx, addr, 0)
-	require.NoError(t, err)
-	assert.Equal(t, "1000", got.String(), "recorded")
-	assert.Equal(t, int32(2), node.calls.Load())
-
-	got, err = s.GetAddressBalance(ctx, other, port.GenesisLookupMaxBlock)
-	require.NoError(t, err)
-	assert.Zero(t, got.Sign(), "no lookup for a later block")
-	require.NoError(t, s.UpdateBalance(ctx, spent, 1, big.NewInt(5), common.Hash{}))
-	require.NoError(t, s.UpdateBalance(ctx, spent, 2, big.NewInt(-5), common.Hash{}))
-	got, err = s.GetAddressBalance(ctx, spent, 3)
-	require.NoError(t, err)
-	assert.Zero(t, got.Sign(), "an account with a recorded balance is not looked up")
-	assert.Equal(t, int32(2), node.calls.Load())
+	readonly.SetGenesisBalanceResolver(node)
+	for range 3 {
+		got, err := readonly.GetAddressBalance(t.Context(), common.HexToAddress("0x0a"), 0)
+		require.NoError(t, err)
+		assert.Equal(t, "1000", got.String())
+	}
+	assert.Equal(t, int32(1), node.calls.Load())
 }
 
 // TestTransactionCount: the count SetBlock keeps counts each transaction

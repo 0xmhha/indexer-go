@@ -252,16 +252,12 @@ func (s *AddressRepo) GetAddressBalance(ctx context.Context, addr common.Address
 			ORDER BY id DESC LIMIT 1`, addr.Bytes(), bigintOf(blockNumber)).Scan(&text)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.genesisBalance(ctx, addr, blockNumber, new(big.Int)), nil
+		return s.genesis.Balance(ctx, addr, blockNumber, s.logger), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	balance, err := bigOf(text)
-	if err != nil || balance.Sign() != 0 {
-		return balance, err
-	}
-	return s.genesisBalance(ctx, addr, blockNumber, balance), nil
+	return bigOf(text)
 }
 
 // HasBalanceRecord implements port.BalanceRecordChecker.

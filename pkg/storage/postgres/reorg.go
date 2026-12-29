@@ -112,7 +112,6 @@ func (s *ReorgRepo) RollbackTo(ctx context.Context, to uint64, onUndo port.UndoH
 		}
 		rec.Blocks = append(rec.Blocks, ob)
 	}
-	s.resetGenesisTried()
 	return rec, nil
 }
 
