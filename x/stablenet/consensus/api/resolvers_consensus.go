@@ -54,6 +54,9 @@ func (s *Schema) resolveConsensusData(p gql.ResolveParams) (interface{}, error) 
 
 	// Get epoch info
 	latestEpoch, err := s.storage.GetLatestEpochInfo(ctx)
+	if err != nil && !errors.Is(err, port.ErrNotFound) {
+		return nil, fmt.Errorf("get latest epoch info: %w", err)
+	}
 	if err == nil && latestEpoch != nil {
 		wbftExtra.EpochInfo = latestEpoch
 	}
@@ -61,23 +64,13 @@ func (s *Schema) resolveConsensusData(p gql.ResolveParams) (interface{}, error) 
 	// Get block signers
 	prepareSigners, commitSigners, err := s.storage.GetBlockSigners(ctx, blockNumber)
 	if err != nil {
-		s.logger.Warn("Failed to get block signers",
-			zap.Uint64("block_number", blockNumber),
-			zap.Error(err))
-		prepareSigners = []common.Address{}
-		commitSigners = []common.Address{}
+		return nil, fmt.Errorf("get block signers: %w", err)
 	}
 
 	// Convert to ConsensusData
-	data := s.wbftExtraToConsensusData(wbftExtra, block.Miner, prepareSigners, commitSigners)
+	data, err := consensus.NewConsensusData(wbftExtra, block.Miner, prepareSigners, commitSigners)
 	if err != nil {
-		if errors.Is(err, port.ErrNotFound) {
-			return nil, nil
-		}
-		s.logger.Error("failed to get consensus data",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("get consensus data of block %d: %w", blockNumber, err)
 	}
 
 	return s.consensusDataToMap(data), nil
@@ -453,83 +446,4 @@ func (s *Schema) epochDataToMap(epoch *consensus.EpochData) map[string]interface
 		"validators":     validators,
 		"candidates":     candidates,
 	}
-}
-
-// wbftExtraToConsensusData converts WBFTBlockExtra to ConsensusData
-// This replicates the logic from storage/consensus.go for GraphQL use
-func (s *Schema) wbftExtraToConsensusData(
-	extra *consensus.WBFTBlockExtra,
-	proposer common.Address,
-	prepareSigners, commitSigners []common.Address,
-) *consensus.ConsensusData {
-	// Extract validators from epoch info if available
-	var validators []common.Address
-	if extra.EpochInfo != nil && len(extra.EpochInfo.Candidates) > 0 {
-		validators = make([]common.Address, 0, len(extra.EpochInfo.Validators))
-		for _, validatorIndex := range extra.EpochInfo.Validators {
-			if int(validatorIndex) < len(extra.EpochInfo.Candidates) {
-				validators = append(validators, extra.EpochInfo.Candidates[validatorIndex].Address)
-			}
-		}
-	}
-
-	data := &consensus.ConsensusData{
-		BlockNumber:    extra.BlockNumber,
-		BlockHash:      extra.BlockHash,
-		Round:          extra.Round,
-		PrevRound:      extra.PrevRound,
-		RoundChanged:   extra.Round > 0,
-		Proposer:       proposer,
-		Validators:     validators,
-		PrepareSigners: prepareSigners,
-		CommitSigners:  commitSigners,
-		PrepareCount:   len(prepareSigners),
-		CommitCount:    len(commitSigners),
-		RandaoReveal:   extra.RandaoReveal,
-		GasTip:         extra.GasTip,
-		Timestamp:      extra.Timestamp,
-	}
-
-	// Calculate missed validators
-	data.CalculateMissedValidators()
-
-	// Convert epoch info if present
-	if extra.EpochInfo != nil {
-		epochData := &consensus.EpochData{
-			EpochNumber:    extra.EpochInfo.EpochNumber,
-			ValidatorCount: len(extra.EpochInfo.Validators),
-			CandidateCount: len(extra.EpochInfo.Candidates),
-			Validators:     make([]consensus.ValidatorInfo, 0, len(extra.EpochInfo.Validators)),
-			Candidates:     make([]consensus.CandidateInfo, 0, len(extra.EpochInfo.Candidates)),
-		}
-
-		// Convert validators
-		for i, validatorIndex := range extra.EpochInfo.Validators {
-			if int(validatorIndex) >= len(extra.EpochInfo.Candidates) {
-				continue
-			}
-
-			candidate := extra.EpochInfo.Candidates[validatorIndex]
-			var blsPubKey []byte
-			if i < len(extra.EpochInfo.BLSPublicKeys) {
-				blsPubKey = extra.EpochInfo.BLSPublicKeys[i]
-			}
-
-			epochData.Validators = append(epochData.Validators, consensus.ValidatorInfo{
-				Address:   candidate.Address,
-				Index:     validatorIndex,
-				BLSPubKey: blsPubKey,
-			})
-		}
-
-		// Convert candidates
-		for _, candidate := range extra.EpochInfo.Candidates {
-			epochData.Candidates = append(epochData.Candidates, consensus.CandidateInfo(candidate))
-		}
-
-		data.EpochInfo = epochData
-		data.IsEpochBoundary = true
-	}
-
-	return data
 }

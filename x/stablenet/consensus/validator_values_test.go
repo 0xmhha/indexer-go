@@ -52,6 +52,7 @@ func TestValidatorSigningStatsCountTheRecords(t *testing.T) {
 		PrepareSignCount: 5, CommitSignCount: 4, CommitMissCount: 1,
 		FromBlock: 2, ToBlock: 6, SigningRate: 100,
 		BlocksProposed: 3, TotalBlocks: 5, ProposalRate: 60,
+		LastProposedBlock: 6, LastCommittedBlock: 6,
 	}, got)
 
 	for _, r := range [][2]uint64{{0, 9}, {1, 1}, {3, 8}, {5, 1000}, {1, math.MaxUint64}} {
@@ -94,6 +95,7 @@ func TestValidatorStatsCountProposedBlocks(t *testing.T) {
 	require.Equal(t, &ValidatorStats{
 		Address: first, TotalBlocks: 8, BlocksProposed: 4,
 		PreparesSigned: 8, CommitsSigned: 7, CommitsMissed: 1, ParticipationRate: 87.5,
+		LastProposedBlock: 8, LastCommittedBlock: 8, LastSeenBlock: 8,
 	}, one)
 	all, err := cs.GetAllValidatorStats(t.Context(), 1, 8, 10, 0)
 	require.NoError(t, err)

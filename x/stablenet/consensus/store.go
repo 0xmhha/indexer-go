@@ -136,11 +136,17 @@ func (s *Store) GetLatestEpochInfo(ctx context.Context) (*EpochInfo, error) {
 	return s.GetEpochInfo(ctx, epochNumber)
 }
 
+// proposals is what one proposer has among the blocks of a range.
+type proposals struct {
+	count uint64
+	last  uint64 // the highest block proposed
+}
+
 // proposerCounts counts the stored blocks in [from, to] by proposer
-// (coinbase), reading no height above the latest one. It returns the
-// context's error once ctx ended.
-func (s *Store) proposerCounts(ctx context.Context, from, to uint64) (map[common.Address]uint64, error) {
-	counts := make(map[common.Address]uint64)
+// (coinbase), reading no height above the latest one. A height without a
+// stored block is left out. It returns the context's error once ctx ended.
+func (s *Store) proposerCounts(ctx context.Context, from, to uint64) (map[common.Address]proposals, error) {
+	counts := make(map[common.Address]proposals)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -156,8 +162,12 @@ func (s *Store) proposerCounts(ctx context.Context, from, to uint64) (map[common
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if b, err := s.db.GetBlock(ctx, n); err == nil && b != nil {
-			counts[b.Miner]++
+		b, err := s.db.GetBlock(ctx, n)
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
+			return nil, fmt.Errorf("get block %d: %w", n, err)
+		}
+		if err == nil && b != nil {
+			counts[b.Miner] = proposals{count: counts[b.Miner].count + 1, last: n}
 		}
 		if n == to { // to may be the largest uint64
 			break
@@ -197,20 +207,22 @@ func (v *ValidatorSigningStats) count(activity *ValidatorSigningActivity) {
 	}
 	if activity.SignedCommit {
 		v.CommitSignCount++
+		v.LastCommittedBlock = max(v.LastCommittedBlock, activity.BlockNumber)
 	} else {
 		v.CommitMissCount++
 	}
 }
 
 // finish sets the rates once every record is counted.
-func (v *ValidatorSigningStats) finish(proposed uint64) {
+func (v *ValidatorSigningStats) finish(proposed proposals) {
 	if records := v.PrepareSignCount + v.PrepareMissCount; records > 0 {
 		v.SigningRate = float64(v.PrepareSignCount) / float64(records) * constants.PercentageMultiplier
 	}
 	v.TotalBlocks = blocksIn(v.FromBlock, v.ToBlock)
-	v.BlocksProposed = proposed
+	v.BlocksProposed = proposed.count
+	v.LastProposedBlock = proposed.last
 	if v.TotalBlocks > 0 {
-		v.ProposalRate = float64(proposed) / float64(v.TotalBlocks) * constants.PercentageMultiplier
+		v.ProposalRate = float64(proposed.count) / float64(v.TotalBlocks) * constants.PercentageMultiplier
 	}
 }
 
@@ -224,21 +236,23 @@ func blocksIn(from, to uint64) uint64 {
 }
 
 // scanActivity visits the signing records of a validator in [from, to] by
-// height until fn returns false. A record that cannot be read is skipped.
+// height until fn returns false. A record that does not decode ends the scan
+// with its error.
 func (s *Store) scanActivity(ctx context.Context, validator common.Address, from, to uint64, fn func(*ValidatorSigningActivity) bool) error {
 	if from > to {
 		return ctx.Err()
 	}
 	end := append(WBFTValidatorActivityKey(validator, to), 0) // just past the last record
-	err := s.db.Scan(ctx, WBFTValidatorActivityKey(validator, from), end, false, func(_, value []byte) bool {
+	var decodeErr error
+	err := s.db.Scan(ctx, WBFTValidatorActivityKey(validator, from), end, false, func(key, value []byte) bool {
 		var activity ValidatorSigningActivity
 		if err := json.Unmarshal(value, &activity); err != nil {
-			s.logger.Warn("failed to decode validator activity", zap.Error(err))
-			return true
+			decodeErr = fmt.Errorf("failed to decode validator activity %s: %w", key, err)
+			return false
 		}
 		return fn(&activity)
 	})
-	if err != nil {
+	if err := errors.Join(err, decodeErr); err != nil {
 		return fmt.Errorf("failed to iterate validator activities: %w", err)
 	}
 	return nil
@@ -261,11 +275,12 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 
 	// Scan all validator activity records to aggregate stats
 	statsMap := make(map[common.Address]*ValidatorSigningStats)
-	err := s.scanPrefix(ctx, WBFTValidatorActivityAllKeyPrefix(), false, func(_, value []byte) bool {
+	var decodeErr error
+	err := s.scanPrefix(ctx, WBFTValidatorActivityAllKeyPrefix(), false, func(key, value []byte) bool {
 		var activity ValidatorSigningActivity
 		if err := json.Unmarshal(value, &activity); err != nil {
-			s.logger.Warn("failed to decode validator activity", zap.Error(err))
-			return true
+			decodeErr = fmt.Errorf("failed to decode validator activity %s: %w", key, err)
+			return false
 		}
 		if activity.BlockNumber < fromBlock || activity.BlockNumber > toBlock {
 			return true
@@ -282,7 +297,7 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 		stats.count(&activity)
 		return true
 	})
-	if err != nil {
+	if err := errors.Join(err, decodeErr); err != nil {
 		return nil, fmt.Errorf("failed to iterate validator activities: %w", err)
 	}
 
@@ -363,16 +378,17 @@ func (s *Store) GetBlockSigners(ctx context.Context, blockNumber uint64) (prepar
 func (s *Store) GetEpochsList(ctx context.Context, limit, offset int) ([]*EpochInfo, int, error) {
 	// The latest epoch key lives under /meta/wbft/, outside this prefix.
 	var allEpochs []*EpochInfo
-	err := s.scanPrefix(ctx, WBFTEpochKeyPrefix(), true, func(_, value []byte) bool {
+	var decodeErr error
+	err := s.scanPrefix(ctx, WBFTEpochKeyPrefix(), true, func(key, value []byte) bool {
 		var info EpochInfo
 		if err := json.Unmarshal(value, &info); err != nil {
-			s.logger.Warn("failed to decode epoch info", zap.Error(err))
-			return true
+			decodeErr = fmt.Errorf("failed to decode epoch info %s: %w", key, err)
+			return false
 		}
 		allEpochs = append(allEpochs, &info)
 		return true
 	})
-	if err != nil {
+	if err := errors.Join(err, decodeErr); err != nil {
 		return nil, 0, fmt.Errorf("failed to iterate epochs: %w", err)
 	}
 

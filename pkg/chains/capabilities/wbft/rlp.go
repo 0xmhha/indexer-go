@@ -87,8 +87,8 @@ func (qst *ExtraRLP) DecodeRLP(s *rlp.Stream) error {
 	// without the tags every real header failed to decode and no WBFT data
 	// was stored. The tag has no effect on GasTip, because rlp decodes a
 	// *big.Int before it looks at pointer tags: an empty gas tip (0x80)
-	// decodes to a non-nil zero here, while the GasTip function returns nil
-	// for it. An empty list (0xc0) in that place is a decode error.
+	// decodes to a non-nil zero, here and in go-stablenet. An empty list
+	// (0xc0) in that place is a decode error.
 	var wbftExtra struct {
 		VanityData        []byte
 		RandaoReveal      []byte
