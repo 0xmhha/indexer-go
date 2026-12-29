@@ -36,11 +36,11 @@ func (f failingBackend) GetBlockSigners(ctx context.Context, number uint64) ([]c
 	return f.backend.GetBlockSigners(ctx, number)
 }
 
-func (f failingBackend) GetLatestEpochInfo(ctx context.Context) (*consensus.EpochInfo, error) {
-	if f.fail == "latest epoch" {
+func (f failingBackend) GetEpochInfoForBlock(ctx context.Context, number uint64) (*consensus.EpochInfo, error) {
+	if f.fail == "epoch of block" {
 		return nil, errRead
 	}
-	return f.backend.GetLatestEpochInfo(ctx)
+	return f.backend.GetEpochInfoForBlock(ctx, number)
 }
 
 func (f failingBackend) GetEpochInfo(ctx context.Context, number uint64) (*consensus.EpochInfo, error) {
@@ -68,7 +68,7 @@ func TestResolversReportAFailedRead(t *testing.T) {
 		args    map[string]interface{}
 	}{
 		{"signers", func(s *Schema) gql.FieldResolveFn { return s.resolveConsensusData }, map[string]interface{}{"blockNumber": "100"}},
-		{"latest epoch", func(s *Schema) gql.FieldResolveFn { return s.resolveConsensusData }, map[string]interface{}{"blockNumber": "100"}},
+		{"epoch of block", func(s *Schema) gql.FieldResolveFn { return s.resolveConsensusData }, map[string]interface{}{"blockNumber": "100"}},
 		{"block", func(s *Schema) gql.FieldResolveFn { return s.resolveEpochInfo }, map[string]interface{}{"epochNumber": "1"}},
 		{"previous epoch", func(s *Schema) gql.FieldResolveFn { return s.resolveEpochInfo }, map[string]interface{}{"epochNumber": "1"}},
 		{"block", func(s *Schema) gql.FieldResolveFn { return s.resolveLatestEpochInfo }, nil},

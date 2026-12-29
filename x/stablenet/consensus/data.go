@@ -38,7 +38,9 @@ type ConsensusData struct {
 	RandaoReveal []byte   `json:"randaoReveal,omitempty"` // BLS signature for randomness
 	GasTip       *big.Int `json:"gasTip,omitempty"`       // Governance gas tip
 
-	// Epoch information (only present at epoch boundaries)
+	// The epoch whose validator set applies to the block, and whether the
+	// block carries the epoch info of the next one. The data to save carries
+	// that next one in EpochInfo.
 	EpochInfo       *EpochData `json:"epochInfo,omitempty"`
 	IsEpochBoundary bool       `json:"isEpochBoundary"`
 

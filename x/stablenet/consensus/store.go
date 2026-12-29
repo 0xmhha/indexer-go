@@ -136,6 +136,42 @@ func (s *Store) GetLatestEpochInfo(ctx context.Context) (*EpochInfo, error) {
 	return s.GetEpochInfo(ctx, epochNumber)
 }
 
+// GetEpochInfoForBlock returns the epoch whose validator set applies to the
+// block: the one recorded in the last epoch block below it. It is
+// port.ErrNotFound when no stored epoch block is below the block, as for
+// genesis or a block before the one indexing started at.
+func (s *Store) GetEpochInfoForBlock(ctx context.Context, blockNumber uint64) (*EpochInfo, error) {
+	latest, err := s.GetLatestEpochInfo(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if latest.BlockNumber < blockNumber {
+		return latest, nil
+	}
+	// Epochs are numbered one after another as their blocks are indexed, so
+	// a binary search by number takes few reads. A number without a record
+	// is below the first stored epoch.
+	var found *EpochInfo
+	for low, high := uint64(0), latest.EpochNumber; low < high; {
+		mid := low + (high-low)/2
+		info, err := s.GetEpochInfo(ctx, mid)
+		switch {
+		case errors.Is(err, port.ErrNotFound):
+			low = mid + 1
+		case err != nil:
+			return nil, err
+		case info.BlockNumber < blockNumber:
+			found, low = info, mid+1
+		default:
+			high = mid
+		}
+	}
+	if found == nil {
+		return nil, port.ErrNotFound
+	}
+	return found, nil
+}
+
 // proposals is what one proposer has among the blocks of a range.
 type proposals struct {
 	count uint64
@@ -269,12 +305,32 @@ func clampLimit(limit int) int {
 	return limit
 }
 
-// GetAllValidatorsSigningStats returns signing statistics for all validators in a block range
+// GetAllValidatorsSigningStats returns signing statistics of the validators
+// with a signing record in a block range, by address.
 func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toBlock uint64, limit, offset int) ([]*ValidatorSigningStats, error) {
+	return s.validatorsStats(ctx, fromBlock, toBlock, false, limit, offset)
+}
+
+// GetActiveValidatorsStats is GetAllValidatorsSigningStats with the
+// validators that only proposed blocks in the range listed too.
+func (s *Store) GetActiveValidatorsStats(ctx context.Context, fromBlock, toBlock uint64, limit, offset int) ([]*ValidatorSigningStats, error) {
+	return s.validatorsStats(ctx, fromBlock, toBlock, true, limit, offset)
+}
+
+// validatorsStats gives a page of the validators' statistics by address.
+func (s *Store) validatorsStats(ctx context.Context, fromBlock, toBlock uint64, withProposers bool, limit, offset int) ([]*ValidatorSigningStats, error) {
 	limit = clampLimit(limit)
 
 	// Scan all validator activity records to aggregate stats
 	statsMap := make(map[common.Address]*ValidatorSigningStats)
+	statsOf := func(validator common.Address) *ValidatorSigningStats {
+		stats, ok := statsMap[validator]
+		if !ok {
+			stats = &ValidatorSigningStats{ValidatorAddress: validator, FromBlock: fromBlock, ToBlock: toBlock}
+			statsMap[validator] = stats
+		}
+		return stats
+	}
 	var decodeErr error
 	err := s.scanPrefix(ctx, WBFTValidatorActivityAllKeyPrefix(), false, func(key, value []byte) bool {
 		var activity ValidatorSigningActivity
@@ -282,19 +338,9 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 			decodeErr = fmt.Errorf("failed to decode validator activity %s: %w", key, err)
 			return false
 		}
-		if activity.BlockNumber < fromBlock || activity.BlockNumber > toBlock {
-			return true
+		if activity.BlockNumber >= fromBlock && activity.BlockNumber <= toBlock {
+			statsOf(activity.ValidatorAddress).count(&activity)
 		}
-		stats, ok := statsMap[activity.ValidatorAddress]
-		if !ok {
-			stats = &ValidatorSigningStats{
-				ValidatorAddress: activity.ValidatorAddress,
-				FromBlock:        fromBlock,
-				ToBlock:          toBlock,
-			}
-			statsMap[activity.ValidatorAddress] = stats
-		}
-		stats.count(&activity)
 		return true
 	})
 	if err := errors.Join(err, decodeErr); err != nil {
@@ -304,6 +350,13 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 	proposed, err := s.proposerCounts(ctx, fromBlock, toBlock)
 	if err != nil {
 		return nil, err
+	}
+	if withProposers {
+		for proposer := range proposed {
+			if proposer != (common.Address{}) { // a block without a proposer, as genesis
+				statsOf(proposer)
+			}
+		}
 	}
 	result := make([]*ValidatorSigningStats, 0, len(statsMap))
 	for _, stats := range statsMap {

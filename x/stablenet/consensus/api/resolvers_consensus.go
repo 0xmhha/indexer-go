@@ -28,49 +28,15 @@ func (s *Schema) resolveConsensusData(p gql.ResolveParams) (interface{}, error) 
 		return nil, fmt.Errorf("invalid block number format: %w", err)
 	}
 
-	// Get WBFT block extra - now available directly through Storage interface
-	wbftExtra, err := s.storage.GetWBFTBlockExtra(ctx, blockNumber)
+	data, err := consensus.NewConsensusStorage(s.storage, s.logger).GetConsensusData(ctx, blockNumber)
 	if err != nil {
 		if errors.Is(err, port.ErrNotFound) {
 			return nil, nil
 		}
-		s.logger.Error("failed to get WBFT block extra",
+		s.logger.Error("failed to get consensus data",
 			zap.Uint64("blockNumber", blockNumber),
 			zap.Error(err))
 		return nil, err
-	}
-
-	// Get block for proposer (coinbase)
-	block, err := s.storage.GetBlock(ctx, blockNumber)
-	if err != nil {
-		if errors.Is(err, port.ErrNotFound) {
-			return nil, nil
-		}
-		s.logger.Error("failed to get block",
-			zap.Uint64("blockNumber", blockNumber),
-			zap.Error(err))
-		return nil, err
-	}
-
-	// Get epoch info
-	latestEpoch, err := s.storage.GetLatestEpochInfo(ctx)
-	if err != nil && !errors.Is(err, port.ErrNotFound) {
-		return nil, fmt.Errorf("get latest epoch info: %w", err)
-	}
-	if err == nil && latestEpoch != nil {
-		wbftExtra.EpochInfo = latestEpoch
-	}
-
-	// Get block signers
-	prepareSigners, commitSigners, err := s.storage.GetBlockSigners(ctx, blockNumber)
-	if err != nil {
-		return nil, fmt.Errorf("get block signers: %w", err)
-	}
-
-	// Convert to ConsensusData
-	data, err := consensus.NewConsensusData(wbftExtra, block.Miner, prepareSigners, commitSigners)
-	if err != nil {
-		return nil, fmt.Errorf("get consensus data of block %d: %w", blockNumber, err)
 	}
 
 	return s.consensusDataToMap(data), nil

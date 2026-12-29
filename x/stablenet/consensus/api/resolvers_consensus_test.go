@@ -96,6 +96,14 @@ func TestResolveConsensusData(t *testing.T) {
 	err := pebbleStorage.SetBlock(context.Background(), modelBlock(block))
 	require.NoError(t, err)
 
+	// The set of block 100 is the one of the epoch block below it.
+	var applied consensus.EpochInfo
+	for i, v := range testData.Validators {
+		applied.Candidates = append(applied.Candidates, consensus.Candidate{Address: v})
+		applied.Validators = append(applied.Validators, uint32(i))
+	}
+	require.NoError(t, consensus.NewStore(pebbleStorage, zap.NewNop()).SaveEpochInfo(context.Background(), &applied))
+
 	err = consensusStorage.SaveConsensusData(context.Background(), testData)
 	require.NoError(t, err)
 
