@@ -77,6 +77,15 @@ func TestValidatorSigningStatsCountTheRecords(t *testing.T) {
 	require.Zero(t, reversed.TotalBlocks)
 }
 
+func TestBlocksIn(t *testing.T) {
+	for _, tc := range []struct{ from, to, want uint64 }{
+		{0, 0, 1}, {3, 5, 3}, {5, 3, 0},
+		{1, math.MaxUint64, math.MaxUint64}, {0, math.MaxUint64, math.MaxUint64},
+	} {
+		require.Equal(t, tc.want, blocksIn(tc.from, tc.to), "%d to %d", tc.from, tc.to)
+	}
+}
+
 func TestValidatorStatsCountProposedBlocks(t *testing.T) {
 	s, first, second := valuesStore(t)
 	cs := NewConsensusStorage(s, zap.NewNop())
@@ -97,7 +106,7 @@ func TestValidatorStatsReadEveryRecord(t *testing.T) {
 	db := newTestPebble(t)
 	defer func() { _ = db.Close() }()
 	s := NewStore(db, nil)
-	const n = 10_001
+	const n = 1_001 // one more than the largest page
 	v := common.Address{1}
 	activities := make([]*ValidatorSigningActivity, n)
 	for i := range activities {
