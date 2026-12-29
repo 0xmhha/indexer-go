@@ -33,7 +33,7 @@ Phase 0, 1, 2, 3A, 3B, 6은 끝났다. 남은 작업의 순서는 [roadmap](road
 | V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | DONE(미룬 항목 제외). 1 (#345), 2 (#352, #354), 3 (#361), 4 (#390), 6 (#386), 7 핵심 (#385, #394, #395, #397, #398), 8 (#349, #357), 9 (#362), 10 (#366), 11 (#381), 12 (#364), 13 (#344, #351), 14 (#348), 15 (#355), 16 (#374), 17 (#371), 18 (#387), 19 (#359, #388), 20 (#383), 21 (#358, #360, #368), 23 (#396), 24 (#367). 미룬 것: 5(v1 번역기), 7의 나머지 이름, 22. 3B 뒤에 다시 정한다. [마감 검증](v2-p6/closing-validation.md) |
 | V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | READY. [순서](roadmap.md) 3번과 5번 |
 | V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`), Pebble 열기 실패 때 디스크 검사 고루틴 정리(DONE #305, `82c256f`), `ChainInstance.Stop` 시간 초과 뒤 인덱서 닫기(DONE #307, `5d99d30`) | 이 README의 후속 목록 | DONE |
-| V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | 아직 없음 | HOLD (사용자 방향을 받으면 [순서](roadmap.md) 3번에서 한다) |
+| V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | [v2-post-1](v2-post-1/plan.md) | READY ([순서](roadmap.md) 3번) |
 | V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | READY. [순서](roadmap.md) 3번, 5번, 7번 |
 
 문서 PR #280(`docs: record refactoring v2 decisions and e4 design`, `2858a5b`)이 결정 기록과 e4 설계를 머지했다. 위 표는 2026-12-18 기준 main `e2d565e`까지 반영했다.
@@ -130,6 +130,7 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-23 D29: V2-P6에 남은 열린 질문을 정했다([plan §11](v2-p6/plan.md)). (1) v2 주소는 `/rpc/v2`이고 `/rpc`와 `/rpc/v1`은 지금 동작이다. 버전 헤더와 기본 버전 설정은 만들지 않는다. (2) v1 종료 날짜는 정하지 않는다. 릴리스 노트에서 v1을 deprecated로 알린 뒤 최소 마이너 릴리스 두 번 동안 유지한다. (3) v2 이름표를 정했고([method-names-v2](v2-p6/method-names-v2.md)), 이번에는 핵심 메서드만 만든다. v1 번역기(P6-5)와 나머지 이름은 3B 뒤로 둔다. (4) `graphql-ws` 서브프로토콜 광고를 뺀다. (5) 구독의 문자열 숫자와 필드 선택은 `connection_init`의 `payloadFormat: "graphql"`을 보낸 연결에만 적용한다. (6) 알림 스트림의 `?api_key=`는 다음 릴리스에서 경고하고 그다음 릴리스에서 거절한다. (7) `/ws` 허브는 지우고, 설정 키는 한 릴리스 동안 경고하며 받는다. (8) 검증 기록의 교체는 V2-P6에서 하지 않는다. (9) 페이지 개수인 `totalCount`와 위치를 보지 않는 `logs`의 `topics`는 그대로 두고 문서에 밝힌다.
 - 2026-12-24 D30: V2-P3B의 범위를 다시 나눴다([plan §13](v2-p3b/plan.md)). 뒤 단계가 요구하는 것은 `pkg/query`와 확장 마이그레이션뿐이다. (1) 목록 조회의 묶음 읽기, 작은 `pkg/query`, 필터 컬럼 네 개, 확장 마이그레이션의 형태만 한다. (2) 파티셔닝, `jsonb`, 내장 배열 제거, `undo_by_height` 확대, Capability 표, contract 단계는 조건을 적어 미룬다. (3) 코어의 `schema_migrations`는 그대로 두고 확장 기록만 따로 둔다. (4) `PostState`는 계속 거절한다(D9). (5) 가격이 없는 blob receipt는 가스를 낸 계정을 노드 잔액으로 맞춘다. 범위 (1), (2)는 같은 날 사용자가 확정했고 구현을 승인했다.
 - 2026-12-29 D31: 남은 작업 전체의 순서를 정했다([roadmap](roadmap.md)). 결함 수정(v0.4.1) → Phase 5, Phase 7의 앞부분, P8-3을 병렬로 → API v2 마무리(v0.5.0) → Phase 7의 나머지와 Phase 8(v0.6.0) → Phase 4(v0.7.0) → 종합 자격이다. Phase 4, 5, 7, 8의 열린 질문도 같은 문서에서 정했다. V2-POST-1의 방향, 새 외부 패키지, 실행기 저장소 주소, 게이트 한도는 사용자가 정한다.
+- 2026-12-29 D32: RPC로 읽은 블록은 저장하기 전에 `TxRoot`, `ReceiptRoot`, `Bloom`, `GasUsed`를 다시 계산해 헤더와 비교한다. 다르면 거부하고 아무것도 저장하지 않으며 같은 높이를 다시 시도한다. 규칙은 원본 인코딩 경로와 공유한다. 다른 노드에 묻는 것은 고르지 않았고 나중에 더할 수 있다. 경고만 남기고 저장하는 것은 고르지 않았다. 모르는 거래 유형이 있는 블록은 `stablenet`과 `arc`에서 거부하고, 일반 `evm` profile에서는 두 루트만 건너뛴다. 끄는 설정은 두지 않는다([plan](v2-post-1/plan.md)).
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
