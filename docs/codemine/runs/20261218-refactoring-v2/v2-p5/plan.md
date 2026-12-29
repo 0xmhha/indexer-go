@@ -165,7 +165,7 @@ func GetArtifact[T any](b *Block, k ArtifactKey[T]) (v T, ok bool)
 운영 쓰기 경로를 새로 만들지 않는 안을 추천한다(열린 질문 2).
 
 - 실행 모드(`source.execution`)에서는 `internalTransactions` 조회를 `ExecutionCallReader`에서 읽어 `port.InternalTransaction`으로 변환해 답한다. 정본이 하나다.
-- 그 외 모드에서는 빈 결과 대신 "수집하지 않음"을 낸다(`INTERNAL_NOT_COLLECTED` 확장 코드). 지금은 빈 배열이 "내부 호출 없음"과 구분되지 않는다. 조용히 비어 있는 상태를 없앤다.
+- 그 외 모드에서는 "수집하지 않음"을 알린다. 방법은 D31에서 정했다. v2 JSON-RPC는 `INTERNAL_NOT_COLLECTED` 오류로, GraphQL은 더한 필드로 알리고, 기존 응답의 빈 목록은 유지한다. 지금은 빈 배열이 "내부 호출 없음"과 구분되지 않는다. 조용히 비어 있는 상태를 없앤다.
 - 변환 규칙: `Internal=true` 프레임만, `Reverted`/`AncestorReverted`는 `Error` 문자열 대신 별도 필드로 낸다. 호출 값이 없는 STATICCALL은 `0`이 아니라 null이다(`EXECUTION_CALL_TRACES.md`). `port.InternalTransaction.Value`는 `*big.Int`이므로 null을 담을 수 있다.
 - 기존 `internal_transactions` 테이블과 Pebble 키는 지우지 않는다. 쓰는 곳이 없을 뿐이다. 제거는 Phase 3B의 정규화와 함께 판단한다.
 
