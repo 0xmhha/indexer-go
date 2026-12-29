@@ -579,32 +579,37 @@ type nativeCoinStore interface {
 func testHistNativeCoinBalance(t *testing.T, newStore NewStore) {
 	ctx := context.Background()
 	coin := addrC // the chain fixture's Transfer logs are of addrC
-	known := map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18}}
+	known := map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18, NativeView: true}}
 	amounts := func(t *testing.T, s nativeCoinStore, addr common.Address, tokenType string) map[common.Address]string {
 		t.Helper()
 		got, err := s.GetTokenBalances(ctx, addr, tokenType)
 		require.NoError(t, err)
 		out := map[common.Address]string{}
 		for _, b := range got {
+			require.NotContains(t, out, b.ContractAddress, "one entry per contract")
 			out[b.ContractAddress] = b.Balance.String()
 		}
 		return out
 	}
 	complete := port.FeatureState{Active: true}
-
-	t.Run("NotAToken", func(t *testing.T) {
+	// withCoin opens a store holding the chain fixture and told of coin.
+	withCoin := func(t *testing.T) nativeCoinStore {
+		t.Helper()
 		s := open[nativeCoinStore](t, newStore)
 		newChain(5).write(t, s)
 		s.SetNativeCoinContract(coin)
+		return s
+	}
+
+	t.Run("NotAToken", func(t *testing.T) {
+		s := withCoin(t)
 		require.NoError(t, s.SetFeatureState(ctx, "balance.native", complete))
 		require.NoError(t, s.SetBalance(ctx, addrA, 4, big.NewInt(1000)))
 		assert.Empty(t, amounts(t, s, addrA, ""), "the logs add up to 8, the balance is 1000")
 	})
 
 	t.Run("Token", func(t *testing.T) {
-		s := open[nativeCoinStore](t, newStore)
-		newChain(5).write(t, s)
-		s.SetNativeCoinContract(coin)
+		s := withCoin(t)
 		s.SetKnownTokens(known)
 		require.NoError(t, s.SetBalance(ctx, addrA, 4, big.NewInt(1000)))
 		require.NoError(t, s.SetBalance(ctx, addrB, 4, big.NewInt(500)))
@@ -629,6 +634,38 @@ func testHistNativeCoinBalance(t *testing.T, newStore NewStore) {
 		require.NotNil(t, got[0].Decimals)
 		assert.Equal(t, 18, *got[0].Decimals)
 		assert.Equal(t, string(port.TokenStandardERC20), got[0].TokenType)
+	})
+
+	// A token at 6 decimals that shows the native balance, beside a native
+	// coin contract that is no token.
+	t.Run("NativeView", func(t *testing.T) {
+		s := withCoin(t)
+		view := common.Address{0x36}
+		s.SetKnownTokens(map[common.Address]chains.KnownToken{view: {Name: "View", Symbol: "VW", Decimals: 6, NativeView: true}})
+		require.NoError(t, s.SetFeatureState(ctx, "balance.native", complete))
+		require.NoError(t, s.SetBalance(ctx, addrA, 4, big.NewInt(1_234_567_999_999_999_999)))
+		require.NoError(t, s.SetBalance(ctx, addrB, 4, big.NewInt(999_999_999_999)))
+		assert.Equal(t, map[common.Address]string{view: "1234567"}, amounts(t, s, addrA, ""))
+		assert.Empty(t, amounts(t, s, addrA, "ERC721"))
+		assert.Empty(t, amounts(t, s, addrB, ""), "below one unit")
+
+		got, err := s.GetTokenBalances(ctx, addrA, "ERC20")
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Equal(t, "View", got[0].Name)
+		require.NotNil(t, got[0].Decimals)
+		assert.Equal(t, 6, *got[0].Decimals)
+	})
+
+	// The view's own Transfer logs are not added up on a chain without a
+	// native coin contract either.
+	t.Run("NativeViewOwnLogs", func(t *testing.T) {
+		s := open[nativeCoinStore](t, newStore)
+		newChain(5).write(t, s)
+		s.SetKnownTokens(map[common.Address]chains.KnownToken{coin: {Decimals: 6, NativeView: true}})
+		require.NoError(t, s.SetFeatureState(ctx, "balance.native", complete))
+		require.NoError(t, s.SetBalance(ctx, addrA, 4, big.NewInt(2_000_000_000_000)))
+		assert.Equal(t, map[common.Address]string{coin: "2"}, amounts(t, s, addrA, ""))
 	})
 }
 

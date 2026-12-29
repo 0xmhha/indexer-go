@@ -385,12 +385,12 @@ var transferTopic = common.HexToHash(port.ERC20TransferTopic)
 
 // TokenBalances implements HistoricalReader.GetTokenBalances: the net amount
 // of the ERC-20 Transfer logs to and from addr per contract over every stored
-// block, positive balances only. The logs of native's contract are not added
-// up, since they miss gas, fee income, genesis allocations, mints and burns;
-// a chain that defines that contract as a token lists it last with the native
-// balance (NativeCoin). describe fills in the token's name, symbol, decimals,
-// type and metadata as the store knows them; the type filter applies after
-// it (ERC20 by default).
+// block, positive balances only. The logs of native's contract and of its
+// views are not added up, since they miss gas, fee income, genesis
+// allocations, mints and burns. Each view is listed last, in address order,
+// with the native balance at its decimals (NativeCoin). describe fills in the
+// token's name, symbol, decimals, type and metadata as the store knows them;
+// the type filter applies after it (ERC20 by default).
 func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType string, native NativeCoin, describe func(context.Context, *port.TokenBalance)) ([]port.TokenBalance, error) {
 	latest, err := s.GetLatestHeight(ctx)
 	if err != nil {
@@ -416,6 +416,9 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 	if native.Contract != (common.Address{}) {
 		delete(balances, native.Contract)
 	}
+	for _, view := range native.Views {
+		delete(balances, view.Contract)
+	}
 
 	result := make([]port.TokenBalance, 0, len(balances))
 	add := func(contract common.Address, balance *big.Int) {
@@ -437,14 +440,16 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 	for contract, balance := range balances {
 		add(contract, balance)
 	}
-	// The native entry has type ERC20, so another filter needs no read.
-	if native.Token && (tokenType == "" || tokenType == string(port.TokenStandardERC20)) {
+	// The views have type ERC20, so another filter needs no read.
+	if len(native.Views) > 0 && (tokenType == "" || tokenType == string(port.TokenStandardERC20)) {
 		balance, err := native.balance(ctx, addr)
 		if err != nil {
 			return nil, err
 		}
 		if balance != nil {
-			add(native.Contract, balance)
+			for _, view := range native.Views {
+				add(view.Contract, view.amount(balance))
+			}
 		}
 	}
 	return result, nil
@@ -626,16 +631,31 @@ type TokenMetadataStore interface {
 // metadata, from the first source that has them: known, the metadata the
 // store's chain profile defines (chains.KnownTokenProfile; nil for none),
 // the stored metadata, or the node through fetcher (when not nil), whose
-// answer is stored for later reads.
+// answer is stored for later reads. A known token without name and symbol
+// takes them, and its metadata, from the later sources; its decimals stay
+// the known ones, and a native view stays an ERC20.
 func DescribeToken(ctx context.Context, tb *port.TokenBalance, known map[common.Address]chains.KnownToken, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
-	contract := tb.ContractAddress
-	if t, ok := known[contract]; ok {
-		tb.Name = t.Name
-		tb.Symbol = t.Symbol
-		decimals := t.Decimals
-		tb.Decimals = &decimals
+	t, ok := known[tb.ContractAddress]
+	if !ok {
+		describeFromStoreOrNode(ctx, tb, store, fetcher, logger)
 		return
 	}
+	if t.Name == "" && t.Symbol == "" {
+		describeFromStoreOrNode(ctx, tb, store, fetcher, logger)
+		if t.NativeView {
+			tb.TokenType = string(port.TokenStandardERC20)
+		}
+	} else {
+		tb.Name, tb.Symbol = t.Name, t.Symbol
+	}
+	decimals := t.Decimals
+	tb.Decimals = &decimals
+}
+
+// describeFromStoreOrNode fills in tb from the stored metadata, or else from the node
+// (DescribeToken).
+func describeFromStoreOrNode(ctx context.Context, tb *port.TokenBalance, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
+	contract := tb.ContractAddress
 	if md, err := store.GetTokenMetadata(ctx, contract); err == nil && md != nil {
 		applyMetadata(tb, md)
 		return

@@ -302,9 +302,18 @@ PostgreSQL 실행 수집 모드에서 GraphQL query는 하나의 read snapshot �
 
 ### 토큰 잔액의 native coin
 
-`tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 그 컨트랙트를 토큰으로 정의하면(StableNet) 항목의 잔액은 `addressBalance`와 같은 값이다. 잔액이 0이거나 색인이 잔액을 알 수 없으면 항목이 없다.
+`tokenBalances`는 native coin 컨트랙트의 `Transfer` 로그를 합산하지 않는다. 체인이 native 잔액을 보여 주는 토큰을 정의하면 그 토큰의 항목은 로그 합이 아니라 native 잔액이다. 토큰의 decimals에 맞춰 0 쪽으로 버린다.
 
-색인이 잔액을 알 수 없는 것은 `balance.native`가 꺼져 있거나 backfill이 끝나지 않은 경우다. 실행 모드에서는 account journal이 다루지 않는 주소가 그렇다. native coin 컨트랙트를 토큰으로 정의하지 않는 체인(Arc)에는 이 항목이 없다. 잔액 기록이 없는 주소를 조회하면 `addressBalance`처럼 노드에서 genesis 잔액을 읽을 수 있다.
+| 체인 | 토큰 | decimals | 항목의 잔액 |
+| --- | --- | --- | --- |
+| StableNet | `0x0000000000000000000000000000000000001000` | 18 | `addressBalance`와 같다 |
+| Arc | `0x3600000000000000000000000000000000000000` (USDC) | 6 | `addressBalance`를 10^12로 나눈 몫 |
+
+몫이 0이거나 색인이 잔액을 알 수 없으면 항목이 없다. 그래서 Arc에서 `addressBalance`가 10^12보다 작으면 0이 아니어도 USDC 항목이 없다. Arc의 `erc20TransfersByToken`은 `0x3600..`의 전송을 그대로 보여 주지만, 그 합은 잔액과 다르다. native 전송과 gas는 `0x3600..` 로그를 남기지 않는다.
+
+Arc 항목의 `name`과 `symbol`은 저장된 토큰 metadata에서 읽고, 없으면 노드에 묻는다. 노드에는 컨트랙트 bytecode에서 토큰 표준을 알아낼 수 있을 때만 묻는다(proxy이면 알아내지 못할 수 있다). 값을 얻지 못하면 비어 있고 항목은 그대로 있다. `decimals`는 항상 6이고 `tokenType`은 `ERC20`이다.
+
+색인이 잔액을 알 수 없는 것은 `balance.native`가 꺼져 있거나 backfill이 끝나지 않은 경우다. 실행 모드에서는 account journal이 다루지 않는 주소가 그렇다. 잔액 기록이 없는 주소를 조회하면 `addressBalance`처럼 노드에서 genesis 잔액을 읽을 수 있다.
 
 ### 요청 상한과 오류 코드
 

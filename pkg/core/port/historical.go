@@ -240,8 +240,9 @@ type HistoricalReader interface {
 
 	// GetTokenBalances returns token balances for an address: the sum of each
 	// token's Transfer events. The logs of the chain's native coin contract
-	// are not added up; a chain that defines that contract as a token lists
-	// it with the native balance.
+	// are not added up. A token the chain defines as showing the native
+	// balance is listed with it at the token's decimals, not with the sum of
+	// its logs.
 	// If tokenType is not empty, filters by token type ("ERC20", "ERC721", "ERC1155")
 	GetTokenBalances(ctx context.Context, addr common.Address, tokenType string) ([]TokenBalance, error)
 

@@ -4,18 +4,26 @@ import "github.com/ethereum/go-ethereum/common"
 
 // KnownToken is token metadata a chain defines instead of the token
 // contract reporting it, such as a native coin exposed as a token contract.
+// Without Name and Symbol, those come from the stored metadata or the node.
 type KnownToken struct {
 	Name     string
 	Symbol   string
 	Decimals int
+	// NativeView reports that the token shows the account's native balance
+	// at the token's decimals (at most NativeDecimals), whatever its
+	// Transfer logs add up to.
+	NativeView bool
 }
+
+// NativeDecimals is the number of decimals of native balances.
+const NativeDecimals = 18
 
 // KnownTokenProfile is implemented by profiles that define the metadata of
 // some token contracts themselves. The application asks the selected
 // profile once it knows the node's chain id and gives the answer to its
 // store, so each chain's store sees only its own profile's definitions.
-// Defining the native coin contract (NativeCoinProfile) lists the native
-// balance under it in token balances.
+// A token defined with NativeView lists the native balance in token
+// balances.
 type KnownTokenProfile interface {
 	// KnownTokens returns the token metadata the profile defines on the
 	// chain chainID, keyed by token contract. The caller owns the map; nil
