@@ -68,6 +68,14 @@ func (m *mockWBFTStorage) GetLatestEpochInfo(ctx context.Context) (*consensus.Ep
 	return m.GetEpochInfo(ctx, 10)
 }
 
+func (m *mockWBFTStorage) GetEpochInfoForBlock(ctx context.Context, blockNumber uint64) (*consensus.EpochInfo, error) {
+	return m.GetEpochInfo(ctx, blockNumber/100)
+}
+
+func (m *mockWBFTStorage) GetActiveValidatorsStats(ctx context.Context, fromBlock, toBlock uint64, limit, offset int) ([]*consensus.ValidatorSigningStats, error) {
+	return m.GetAllValidatorsSigningStats(ctx, fromBlock, toBlock, limit, offset)
+}
+
 func (m *mockWBFTStorage) GetValidatorSigningStats(ctx context.Context, validator common.Address, fromBlock, toBlock uint64) (*consensus.ValidatorSigningStats, error) {
 	return &consensus.ValidatorSigningStats{
 		ValidatorAddress: validator,

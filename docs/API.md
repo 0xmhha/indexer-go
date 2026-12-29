@@ -377,6 +377,10 @@ JSON-RPC 실행 시간은 요청 본문을 읽은 뒤부터 센다. 배치의 �
 
 `validatorStats`와 `allValidatorStats`의 `lastProposedBlock`, `lastCommittedBlock`, `lastSeenBlock`은 요청한 범위 안의 값이다. `lastSeenBlock`은 제안했거나 commit에 서명한 마지막 블록이다. 해당하는 블록이 없으면 `null`이다.
 
+`allValidatorStats`는 요청한 범위에서 서명 기록이 있거나 블록을 제안한 검증자를 나열한다. 제안만 한 검증자의 `totalBlocks`는 0이다. `allValidatorsSigningStats`와 `getAllValidatorsSigningStats`는 서명 기록이 있는 검증자만 나열한다.
+
+`consensusData`의 `validators`와 `epochInfo`는 그 블록에 적용되는 epoch의 것이다. 블록 N에는 N-1 이하의 마지막 epoch 블록에 기록된 검증자 집합이 적용된다. epoch 블록 자신은 이전 집합을 보여 준다. `isEpochBoundary`는 다음 집합(epoch 정보)을 담은 블록에서만 `true`이다. 그 블록이 담은 정보는 `wbftBlockExtra`의 `epochInfo`로 읽는다. genesis와, 저장한 첫 epoch 블록까지의 블록(색인을 중간부터 시작한 경우)은 `epochInfo`가 `null`이고 `validators`가 비어 있다. 이때는 참여 정도를 알 수 없어 `participationRate`는 0, `isHealthy`는 `false`이고 `missedPrepare`와 `missedCommit`은 비어 있다.
+
 통계와 합의 데이터 query는 저장된 기록을 읽거나 해석하지 못하면 오류를 답한다. 그 기록을 뺀 값은 답하지 않는다.
 
 동작은 다음과 같다.

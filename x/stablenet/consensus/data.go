@@ -38,7 +38,9 @@ type ConsensusData struct {
 	RandaoReveal []byte   `json:"randaoReveal,omitempty"` // BLS signature for randomness
 	GasTip       *big.Int `json:"gasTip,omitempty"`       // Governance gas tip
 
-	// Epoch information (only present at epoch boundaries)
+	// The epoch whose validator set applies to the block, and whether the
+	// block carries the epoch info of the next one. The data to save carries
+	// that next one in EpochInfo.
 	EpochInfo       *EpochData `json:"epochInfo,omitempty"`
 	IsEpochBoundary bool       `json:"isEpochBoundary"`
 
@@ -87,10 +89,14 @@ func (cd *ConsensusData) ParticipationRate() float64 {
 }
 
 // IsHealthy returns true if consensus is operating normally
-// Healthy means: Round 0 and full participation (>= 2/3 validators)
+// Healthy means: Round 0 and full participation (>= 2/3 validators). Without
+// the validators of the block that is not known, so the answer is false.
 func (cd *ConsensusData) IsHealthy() bool {
 	if cd.Round > 0 {
 		return false // Round change indicates delay
+	}
+	if len(cd.Validators) == 0 {
+		return false
 	}
 
 	// Check if we have quorum (>= 2/3 of validators)

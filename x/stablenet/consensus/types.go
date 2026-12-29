@@ -94,11 +94,17 @@ type WBFTReader interface {
 	// GetLatestEpochInfo returns the most recent epoch information
 	GetLatestEpochInfo(ctx context.Context) (*EpochInfo, error)
 
+	// GetEpochInfoForBlock returns the epoch whose validator set applies to a block
+	GetEpochInfoForBlock(ctx context.Context, blockNumber uint64) (*EpochInfo, error)
+
 	// GetValidatorSigningStats returns signing statistics for a validator
 	GetValidatorSigningStats(ctx context.Context, validatorAddress common.Address, fromBlock, toBlock uint64) (*ValidatorSigningStats, error)
 
 	// GetAllValidatorsSigningStats returns signing statistics for all validators in a block range
 	GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toBlock uint64, limit, offset int) ([]*ValidatorSigningStats, error)
+
+	// GetActiveValidatorsStats also lists the validators that only proposed blocks
+	GetActiveValidatorsStats(ctx context.Context, fromBlock, toBlock uint64, limit, offset int) ([]*ValidatorSigningStats, error)
 
 	// GetValidatorSigningActivity returns detailed signing activity for a validator
 	GetValidatorSigningActivity(ctx context.Context, validatorAddress common.Address, fromBlock, toBlock uint64, limit, offset int) ([]*ValidatorSigningActivity, error)

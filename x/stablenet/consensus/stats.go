@@ -51,9 +51,8 @@ func (cs *ConsensusStorage) SaveConsensusData(ctx context.Context, data *Consens
 	}
 
 	// Save epoch info if this is an epoch boundary
-	if data.IsEpochBoundary && data.EpochInfo != nil {
-		epochInfo := cs.convertToEpochInfo(data.EpochInfo, data.BlockNumber)
-		if err := cs.storage.SaveEpochInfo(ctx, epochInfo); err != nil {
+	if wbftExtra.EpochInfo != nil {
+		if err := cs.storage.SaveEpochInfo(ctx, wbftExtra.EpochInfo); err != nil {
 			return fmt.Errorf("failed to save epoch info: %w", err)
 		}
 	}
@@ -90,15 +89,10 @@ func (cs *ConsensusStorage) GetConsensusData(ctx context.Context, blockNumber ui
 		return nil, fmt.Errorf("failed to get block: %w", err)
 	}
 
-	// Try to get epoch info for this block (it may not exist if this isn't an epoch boundary)
-	// We need to get the latest epoch to find validator information
-	latestEpoch, err := cs.storage.GetLatestEpochInfo(ctx)
+	// A block before the first stored epoch is answered without one.
+	applied, err := cs.storage.GetEpochInfoForBlock(ctx, blockNumber)
 	if err != nil && !errors.Is(err, port.ErrNotFound) {
-		return nil, fmt.Errorf("failed to get latest epoch info: %w", err)
-	}
-	if err == nil && latestEpoch != nil {
-		// Attach epoch info to wbftExtra for validator extraction
-		wbftExtra.EpochInfo = latestEpoch
+		return nil, fmt.Errorf("failed to get epoch info of block %d: %w", blockNumber, err)
 	}
 
 	// Get block signers
@@ -107,7 +101,7 @@ func (cs *ConsensusStorage) GetConsensusData(ctx context.Context, blockNumber ui
 		return nil, fmt.Errorf("failed to get block signers: %w", err)
 	}
 
-	return NewConsensusData(wbftExtra, block.Miner, prepareSigners, commitSigners)
+	return NewConsensusData(wbftExtra, applied, block.Miner, prepareSigners, commitSigners)
 }
 
 // GetValidatorStats retrieves validator statistics over a block range.
@@ -207,14 +201,14 @@ func (cs *ConsensusStorage) GetValidatorParticipation(
 }
 
 // GetAllValidatorStats retrieves statistics for all validators in a block
-// range, each as GetValidatorStats gives it.
+// range that signed or proposed, each as GetValidatorStats gives it.
 func (cs *ConsensusStorage) GetAllValidatorStats(
 	ctx context.Context,
 	fromBlock, toBlock uint64,
 	limit, offset int,
 ) (map[common.Address]*ValidatorStats, error) {
 	// Get all validators signing stats from storage
-	signingStatsList, err := cs.storage.GetAllValidatorsSigningStats(ctx, fromBlock, toBlock, limit, offset)
+	signingStatsList, err := cs.storage.GetActiveValidatorsStats(ctx, fromBlock, toBlock, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get all validators signing stats: %w", err)
 	}
@@ -265,6 +259,10 @@ func (cs *ConsensusStorage) convertToWBFTBlockExtra(data *ConsensusData) *WBFTBl
 		Timestamp:    data.Timestamp,
 	}
 
+	if data.IsEpochBoundary && data.EpochInfo != nil {
+		extra.EpochInfo = cs.convertToEpochInfo(data.EpochInfo, data.BlockNumber)
+	}
+
 	// Convert seals if present
 	if data.VanityData != nil {
 		extra.RandaoReveal = data.RandaoReveal
@@ -285,9 +283,12 @@ func (cs *ConsensusStorage) convertToWBFTBlockExtra(data *ConsensusData) *WBFTBl
 }
 
 // NewConsensusData gives the consensus data of a block from its stored WBFT
-// extra, proposer and signers. The validators are those of extra.EpochInfo.
+// extra, proposer and signers. applied is the epoch whose set applies to the
+// block (GetEpochInfoForBlock), nil when it is not known; extra.EpochInfo is
+// the epoch info the block carries, which makes it an epoch boundary.
 func NewConsensusData(
 	extra *WBFTBlockExtra,
+	applied *EpochInfo,
 	proposer common.Address,
 	prepareSigners, commitSigners []common.Address,
 ) (*ConsensusData, error) {
@@ -305,15 +306,16 @@ func NewConsensusData(
 		RandaoReveal:   extra.RandaoReveal,
 		GasTip:         extra.GasTip,
 		Timestamp:      extra.Timestamp,
+
+		IsEpochBoundary: extra.EpochInfo != nil,
 	}
 
-	if extra.EpochInfo != nil {
-		epochData, err := newEpochData(extra.EpochInfo)
+	if applied != nil {
+		epochData, err := newEpochData(applied)
 		if err != nil {
 			return nil, err
 		}
 		data.EpochInfo = epochData
-		data.IsEpochBoundary = true
 		for _, validator := range epochData.Validators {
 			data.Validators = append(data.Validators, validator.Address)
 		}
