@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"math/big"
 	"os"
+	"sync"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/storage"
 	"github.com/0xmhha/indexer-go/x/stablenet"
 )
@@ -62,4 +66,45 @@ func TestStatsCountFeeDelegationTxs(t *testing.T) {
 	require.Equal(t, uint64(1), payer.TxCount)
 	require.Equal(t, 0, fee.Cmp(payer.TotalFeesPaid))
 	require.InDelta(t, 100.0, payer.Percentage, 1e-9)
+}
+
+// testType is a transaction type whose sender is its fee payer.
+const testType = 0x70
+
+var registerTestScheme = sync.OnceFunc(func() {
+	chains.RegisterFeeDelegation(chains.FeeDelegationScheme{
+		Name: "test: the sender pays", Types: []uint8{testType},
+		Of: func(tx *model.Transaction) (*chains.FeeDelegation, bool) {
+			return &chains.FeeDelegation{Payer: tx.From}, tx.Type == testType
+		},
+	})
+})
+
+// TestTopFeePayersFollowOneOrder: fee payers of as many transactions are
+// listed by address, so a limit always cuts the same ones off.
+func TestTopFeePayersFollowOneOrder(t *testing.T) {
+	registerTestScheme()
+	b := &model.Block{Number: 1, Hash: common.Hash{1}}
+	want := []common.Address{{99}} // the one with two transactions
+	for i := range 21 {
+		payer := common.Address{99}
+		if i < 19 {
+			payer = common.Address{byte(i + 1)}
+			want = append(want, payer)
+		}
+		b.Transactions = append(b.Transactions, &model.Transaction{Hash: common.Hash{2, byte(i)}, Type: testType, From: payer})
+	}
+	db, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	require.NoError(t, db.SetBlock(t.Context(), b))
+	require.NoError(t, db.SetLatestHeight(t.Context(), 1))
+	top, total, err := NewStats(db).GetTopFeePayers(t.Context(), 10, 1, 1)
+	require.NoError(t, err)
+	require.EqualValues(t, 20, total)
+	var got []common.Address
+	for _, p := range top {
+		got = append(got, p.Address)
+	}
+	require.Equal(t, want[:10], got)
 }

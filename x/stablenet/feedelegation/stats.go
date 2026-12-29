@@ -4,10 +4,11 @@
 package feedelegation
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math/big"
-	"sort"
+	"slices"
 
 	"github.com/ethereum/go-ethereum/common"
 
@@ -180,9 +181,9 @@ func (s *Stats) GetTopFeePayers(ctx context.Context, limit int, fromBlock, toBlo
 		}
 		feePayers = append(feePayers, *stats)
 	}
-	// Sort by transaction count (descending)
-	sort.Slice(feePayers, func(i, j int) bool {
-		return feePayers[i].TxCount > feePayers[j].TxCount
+	// Most transactions first, by address among equals.
+	slices.SortFunc(feePayers, func(a, b FeePayerStats) int {
+		return cmp.Or(cmp.Compare(b.TxCount, a.TxCount), a.Address.Cmp(b.Address))
 	})
 	totalCount := uint64(len(feePayers))
 	if len(feePayers) > limit {

@@ -37,6 +37,10 @@ func (b *relationalBackend) GetBlockByHash(_ context.Context, h common.Hash) (*m
 	return nil, port.ErrNotFound
 }
 
+func (b *relationalBackend) GetLatestHeight(context.Context) (uint64, error) {
+	return 0, port.ErrNotFound
+}
+
 func TestGetWBFTBlockExtraByHashUsesBlockReader(t *testing.T) {
 	hash := common.HexToHash("0xabc")
 	extraJSON, err := json.Marshal(&WBFTBlockExtra{BlockNumber: 42, BlockHash: hash, Round: 3})

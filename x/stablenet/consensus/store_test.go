@@ -3,10 +3,13 @@ package consensus
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/stretchr/testify/require"
 
+	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
@@ -456,4 +459,78 @@ func TestPebbleStorage_WBFT_ClosedStorage(t *testing.T) {
 	if !errors.Is(err, port.ErrClosed) {
 		t.Errorf("SaveEpochInfo() on closed storage error = %v, want port.ErrClosed", err)
 	}
+}
+
+// countingBlocks counts the blocks a store is asked for.
+type countingBlocks struct {
+	Backend
+	reads int
+}
+
+func (b *countingBlocks) GetBlock(ctx context.Context, height uint64) (*model.Block, error) {
+	b.reads++
+	return b.Backend.GetBlock(ctx, height)
+}
+
+// TestSigningStatsRangeEndsAtTheLatestBlock: a range that ends past the
+// indexed blocks reads only those there are and answers for the whole range.
+func TestSigningStatsRangeEndsAtTheLatestBlock(t *testing.T) {
+	s, cleanup := setupTestStorage(t)
+	defer cleanup()
+	ctx := t.Context()
+	miner := common.Address{1}
+	blocks := &countingBlocks{Backend: s.db}
+	s.db = blocks
+	counts, err := s.proposerCounts(ctx, 0, 1000)
+	require.NoError(t, err)
+	require.Empty(t, counts, "nothing indexed")
+	require.Zero(t, blocks.reads)
+
+	w := blocks.Backend.(port.Writer)
+	for n := range uint64(4) {
+		require.NoError(t, w.SetBlock(ctx, &model.Block{Number: n, Hash: common.Hash{byte(n + 1)}, Miner: miner}))
+	}
+	require.NoError(t, w.SetLatestHeight(ctx, 3))
+	require.NoError(t, s.UpdateValidatorSigningStats(ctx, 2, []*ValidatorSigningActivity{{BlockNumber: 2, ValidatorAddress: miner}}))
+	for _, tc := range []struct {
+		from, to uint64
+		proposed uint64
+	}{{1, 1000, 3}, {1, math.MaxUint64, 3}, {1, 2, 2}, {2, 3, 2}} {
+		blocks.reads = 0
+		stats, err := s.GetAllValidatorsSigningStats(ctx, tc.from, tc.to, 10, 0)
+		require.NoError(t, err)
+		require.Len(t, stats, 1)
+		require.Equal(t, tc.proposed, stats[0].BlocksProposed)
+		require.Equal(t, tc.to-tc.from+1, stats[0].TotalBlocks)
+		require.EqualValues(t, tc.proposed, blocks.reads)
+	}
+	blocks.reads = 0
+	counts, err = s.proposerCounts(ctx, 4, 1000)
+	require.NoError(t, err)
+	require.Empty(t, counts)
+	require.Zero(t, blocks.reads, "the range starts past the latest block")
+}
+
+// TestAllSigningStatsPagesFollowOneOrder: the pages list each validator once,
+// by address.
+func TestAllSigningStatsPagesFollowOneOrder(t *testing.T) {
+	s, cleanup := setupTestStorage(t)
+	defer cleanup()
+	ctx := t.Context()
+	var want []common.Address
+	var activities []*ValidatorSigningActivity
+	for i := range 20 {
+		want = append(want, common.Address{byte(i + 1)})
+		activities = append(activities, &ValidatorSigningActivity{BlockNumber: 1, ValidatorAddress: want[i]})
+	}
+	require.NoError(t, s.UpdateValidatorSigningStats(ctx, 1, activities))
+	var got []common.Address
+	for offset := 0; offset < len(want); offset += 3 {
+		page, err := s.GetAllValidatorsSigningStats(ctx, 1, 1, 3, offset)
+		require.NoError(t, err)
+		for _, stats := range page {
+			got = append(got, stats.ValidatorAddress)
+		}
+	}
+	require.Equal(t, want, got)
 }

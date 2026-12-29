@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -22,6 +23,7 @@ import (
 type Backend interface {
 	port.KV
 	port.BlockReader
+	GetLatestHeight(ctx context.Context) (uint64, error)
 }
 
 // Store reads and writes WBFT consensus data.
@@ -135,9 +137,21 @@ func (s *Store) GetLatestEpochInfo(ctx context.Context) (*EpochInfo, error) {
 }
 
 // proposerCounts counts the stored blocks in [from, to] by proposer
-// (coinbase). It returns the context's error once ctx ended.
+// (coinbase), reading no height above the latest one. It returns the
+// context's error once ctx ended.
 func (s *Store) proposerCounts(ctx context.Context, from, to uint64) (map[common.Address]uint64, error) {
 	counts := make(map[common.Address]uint64)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	latest, err := s.db.GetLatestHeight(ctx)
+	if errors.Is(err, port.ErrNotFound) {
+		return counts, nil // nothing indexed
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get latest height: %w", err)
+	}
+	to = min(to, latest)
 	for n := from; n <= to; n++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -255,6 +269,11 @@ func (s *Store) GetAllValidatorsSigningStats(ctx context.Context, fromBlock, toB
 		}
 		result = append(result, stats)
 	}
+
+	// The map has no order: the pages follow the addresses.
+	slices.SortFunc(result, func(a, b *ValidatorSigningStats) int {
+		return a.ValidatorAddress.Cmp(b.ValidatorAddress)
+	})
 
 	// Apply pagination
 	if offset >= len(result) {

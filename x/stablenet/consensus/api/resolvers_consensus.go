@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
@@ -242,10 +244,10 @@ func (s *Schema) resolveAllValidatorStats(p gql.ResolveParams) (interface{}, err
 		return nil, err
 	}
 
-	// Convert map to list
+	// Convert map to list, by address
 	statsList := make([]interface{}, 0, len(statsMap))
-	for _, stats := range statsMap {
-		statsList = append(statsList, s.validatorStatsToMap(stats))
+	for _, addr := range slices.SortedFunc(maps.Keys(statsMap), common.Address.Cmp) {
+		statsList = append(statsList, s.validatorStatsToMap(statsMap[addr]))
 	}
 
 	return statsList, nil
