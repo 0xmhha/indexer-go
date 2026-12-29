@@ -417,8 +417,8 @@ func TestSplitAsksTheNodeOncePerAddressAndField(t *testing.T) {
 }
 
 // TestSplitDescribesTokensAfterTheSnapshot: the type filter counts what the
-// node says of a token, the store's metadata is not asked for again, and what
-// the node said is not stored.
+// node says of a token, the node is asked only about tokens without stored
+// metadata, and what it said is not stored.
 func TestSplitDescribesTokensAfterTheSnapshot(t *testing.T) {
 	node := newSplitNode(t, "")
 	h, store := splitHandler(t, node, true, Limits{})

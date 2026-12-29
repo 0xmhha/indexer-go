@@ -262,8 +262,9 @@ func TestDescribeTokenWithoutAKnownName(t *testing.T) {
 			// is the same.
 			ctx, later := port.WithLaterTokens(t.Context())
 			split := &port.TokenBalance{ContractAddress: contract, TokenType: string(port.TokenStandardERC20)}
-			DescribeToken(ctx, split, map[common.Address]chains.KnownToken{contract: c.known},
-				metadataStore{md: c.stored}, c.fetcher, zap.NewNop())
+			store := &metadataStore{md: c.stored}
+			DescribeToken(ctx, split, map[common.Address]chains.KnownToken{contract: c.known}, store, c.fetcher, zap.NewNop())
+			store.md = stored // since the snapshot
 			require.Equal(t, c.fetcher != nil && c.stored == nil, later.Has(contract))
 			later.Describe(t.Context(), split)
 			require.Equal(t, tb, split)

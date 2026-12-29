@@ -640,7 +640,7 @@ type TokenMetadataStore interface {
 // the known ones, and a native view stays an ERC20.
 //
 // With port.WithLaterTokens the node is not asked: a token that needs it is
-// left as it is and collected with this function, which then stores nothing.
+// left as it is and collected. Describing it then asks the node only.
 func DescribeToken(ctx context.Context, tb *port.TokenBalance, known map[common.Address]chains.KnownToken, store TokenMetadataStore, fetcher port.TokenMetadataFetcher, logger *zap.Logger) {
 	later := port.LaterTokensOf(ctx)
 	if later == nil || fetcher == nil {
@@ -649,7 +649,7 @@ func DescribeToken(ctx context.Context, tb *port.TokenBalance, known map[common.
 	}
 	if !describeToken(ctx, tb, known, store, nil, logger) {
 		later.Add(tb.ContractAddress, func(ctx context.Context, tb *port.TokenBalance) {
-			describeToken(ctx, tb, known, unstoredMetadata{store}, fetcher, logger)
+			describeToken(ctx, tb, known, nodeMetadata{}, fetcher, logger)
 		})
 	}
 }
@@ -675,12 +675,17 @@ func describeToken(ctx context.Context, tb *port.TokenBalance, known map[common.
 	return described
 }
 
-// unstoredMetadata is a store that keeps no metadata read from the node. A
-// query snapshot is read only, so what is read on its behalf is not stored
-// either.
-type unstoredMetadata struct{ TokenMetadataStore }
+// nodeMetadata is the store of a token described after the query snapshot that
+// left it for later. It has none: the snapshot had none, and what was stored
+// since is newer than the rest of the answer. It keeps none: a snapshot is
+// read only, so what is read on its behalf is not stored either.
+type nodeMetadata struct{ TokenMetadataStore }
 
-func (unstoredMetadata) SaveTokenMetadata(context.Context, *port.TokenMetadata) error {
+func (nodeMetadata) GetTokenMetadata(context.Context, common.Address) (*port.TokenMetadata, error) {
+	return nil, port.ErrNotFound
+}
+
+func (nodeMetadata) SaveTokenMetadata(context.Context, *port.TokenMetadata) error {
 	return port.ErrReadOnly
 }
 
