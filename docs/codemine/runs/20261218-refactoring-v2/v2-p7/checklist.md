@@ -72,12 +72,12 @@
 
 ## P7-7 `pkg/ai` 격리와 예산 (선행 없음)
 
-- [ ] RED: 제어문자와 2 KiB 문자열이 그대로 응답에 들어간다.
-- [ ] `Untrusted` 타입: C0/C1, 양방향 제어, 제로폭 문자 제거, UTF-8 경계 절단(1 KiB).
-- [ ] JSON 래퍼 `untrusted_onchain_data`, `truncated`.
-- [ ] 응답 타입을 훑어 `string` 필드를 거부하는 리플렉션 테스트.
-- [ ] 예산 직렬화: 우선순위 절단, 같은 입력 같은 결과, `truncated`와 버린 개수.
-- [ ] fuzz: 임의 바이트 입력에서 패닉 없음, 출력은 유효한 UTF-8과 JSON.
+- [x] RED: 제어문자와 2 KiB 문자열이 그대로 응답에 들어간다.
+- [x] `Untrusted` 타입: C0/C1, 양방향 제어, 제로폭 문자 제거, UTF-8 경계 절단(1 KiB).
+- [x] JSON 래퍼 `untrusted_onchain_data`, `truncated`.
+- [x] 응답 타입을 훑어 `string` 필드를 거부하는 리플렉션 테스트.
+- [x] 예산 직렬화: 우선순위 절단, 같은 입력 같은 결과, `truncated`와 버린 개수.
+- [x] fuzz: 임의 바이트 입력에서 패닉 없음, 출력은 유효한 UTF-8과 JSON.
 
 ## P7-8 `AgentDataFacade` (Phase 3B 선행)
 
