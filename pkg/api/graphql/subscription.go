@@ -1014,15 +1014,20 @@ func (c *subscriptionClient) failedMessage(sub *clientSubscription) []byte {
 }
 
 // endedMessage forgets the subscription the engine ended and returns the
-// "error" message that tells the client why.
+// "error" message that tells the client why, nil when the client completed it
+// meanwhile: the id may be that of another subscription since.
 func (c *subscriptionClient) endedMessage(f stream.Frame) []byte {
 	c.mu.Lock()
-	// The id may have been completed and used again since.
-	if sub, ok := c.subscriptions[f.Sub]; ok && sub == f.Tag {
+	sub, ok := c.subscriptions[f.Sub]
+	current := ok && sub == f.Tag
+	if current {
 		delete(c.subscriptions, f.Sub)
 		sub.cancelFunc()
 	}
 	c.mu.Unlock()
+	if !current {
+		return nil
+	}
 	c.logger.Warn("Ending a subscription", zap.String("conn", c.connID), zap.String("id", f.Sub), zap.Error(publicerror.Log(f.Err)))
 	message, code, ext := resumeError(f.Err)
 	msg := errorMessage(f.Sub, message, code, ext)

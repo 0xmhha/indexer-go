@@ -272,26 +272,46 @@ func (c *Conn) gone(s *subscription) bool { return c.err != nil || c.subs[s.id] 
 // subscriptions go on. The id stays in use until Take returns that frame.
 // s.next stays: if the connection fails before that, the client resumes from
 // there and is told again (lowestUndelivered).
-func (c *Conn) failSubscription(s *subscription, err error) { c.endSubscription(s, err, 0) }
-
-// failLive ends s, which the live event seq could not be delivered to. One
-// that is reading the outbox stops there; the position of any other becomes
-// seq, its last one being that of an event it received, however long ago.
-func (c *Conn) failLive(s *subscription, seq uint64) { c.endSubscription(s, ErrDelivery, seq) }
-
-// endSubscription is failSubscription and, with a live event, failLive.
-func (c *Conn) endSubscription(s *subscription, err error, live uint64) {
+func (c *Conn) failSubscription(s *subscription, err error) {
 	c.mu.Lock()
-	if c.gone(s) {
-		c.mu.Unlock()
-		return
+	ended := !c.gone(s)
+	if ended {
+		c.failLocked(s, err)
 	}
-	if !s.catching {
-		s.next = live
+	c.mu.Unlock()
+	if ended {
+		c.release(s)
 	}
+}
+
+// failLive ends s, which the live event seq could not be delivered to, unless
+// s has that event already. One that is reading the outbox stops there; the
+// position of any other becomes seq, its last one being that of an event it
+// received, however long ago.
+func (c *Conn) failLive(s *subscription, seq uint64) {
+	c.mu.Lock()
+	ended := !c.gone(s) && (seq == 0 || seq >= s.next)
+	if ended {
+		if !s.catching {
+			s.next = seq
+		}
+		c.failLocked(s, ErrDelivery)
+	}
+	c.mu.Unlock()
+	if ended {
+		c.release(s)
+	}
+}
+
+// failLocked marks s failed and queues the frame that says so. c.mu is held;
+// the caller calls release without it.
+func (c *Conn) failLocked(s *subscription, err error) {
 	s.failed, s.catching, s.pending = true, false, nil
 	c.queue = append(c.queue, Frame{Sub: s.id, Err: err, Tag: s.tag, sub: s})
-	c.mu.Unlock()
+}
+
+// release stops what works for a failed subscription and wakes the writer.
+func (c *Conn) release(s *subscription) {
 	if s.cancel != nil {
 		s.cancel()
 	}

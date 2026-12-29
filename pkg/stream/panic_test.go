@@ -247,32 +247,46 @@ func TestCatchUpStopsAfterALivePanic(t *testing.T) {
 	require.Equal(t, []uint64{0}, seqsOf(t, c))
 }
 
-// TestLivePanicAndCatchUpTellOnce runs the end of a catch-up against a live
-// event that ends the subscription: the client sees the events in order and
-// one error, whichever comes first.
+// TestLivePanicAndCatchUpTellOnce runs a catch-up against the live copy of its
+// last event, which cannot be delivered. A catch-up that gave the event before
+// goes on; else the subscription ends, once. The events are in order without
+// gaps either way.
 func TestLivePanicAndCatchUpTellOnce(t *testing.T) {
 	for range 50 {
 		ob := &fakeOutbox{}
 		ob.commit(t, 3)
 		e := newCatchUpEngine(t, EngineConfig{}, ob)
 		c := e.Connect()
-		require.NoError(t, c.SubscribeFrom(t.Context(), "a", "blocks", Selector{Match: secretEvents(4)}, 1))
-		ob.commit(t, 4)
-		e.Publish(blockEvent(4, 4))
-		before, failed := takeError(t, c)
-		require.Error(t, failed.Err)
-		for i, f := range before {
-			require.Equal(t, uint64(i+1), f.Seq)
+		live := blockEvent(4, 4)
+		require.NoError(t, c.SubscribeFrom(t.Context(), "a", "blocks", Selector{Match: func(ev events.Event) bool {
+			if ev == live {
+				panic("secret event value")
+			}
+			return true
+		}}, 1))
+		ob.commit(t, 1)
+		e.Publish(live)
+		var got []uint64
+		require.Eventually(t, func() bool {
+			got = append(got, seqsOf(t, c)...)
+			return len(got) > 0 && (got[len(got)-1] == 0 || got[len(got)-1] == 4)
+		}, 5*time.Second, 50*time.Microsecond)
+		want := []uint64{1, 2, 3, 4}
+		if ended := got[len(got)-1] == 0; ended {
+			want = append(slices.Clone(want[:len(got)-1]), 0)
+			require.Zero(t, e.Stats().Subscriptions)
+		} else {
+			require.Equal(t, 1, e.Stats().Subscriptions)
 		}
+		require.Equal(t, want, got)
 		require.Empty(t, seqsOf(t, c))
-		require.Zero(t, e.Stats().Subscriptions)
 		c.Close()
 	}
 }
 
 // TestLivePanicKeepsTheResumePosition: a client disconnected before it was
 // told resumes from the event that failed, not from the subscription's last
-// one, and a full queue still takes the error.
+// one.
 func TestLivePanicKeepsTheResumePosition(t *testing.T) {
 	const buffer = 2
 	e, _ := newPanicEngine(t, buffer, secretEvents(), secretEvents())
@@ -295,6 +309,39 @@ func TestLivePanicKeepsTheResumePosition(t *testing.T) {
 	var slow *SlowError
 	require.ErrorAs(t, err, &slow)
 	require.EqualValues(t, 1000, slow.ResumeFrom)
+}
+
+// TestLivePanicOfAnEventNotOwed: a subscription does not end for an event
+// before its position, and a full queue still takes the error of one that is
+// owed.
+func TestLivePanicOfAnEventNotOwed(t *testing.T) {
+	const buffer = 2
+	ob := &fakeOutbox{}
+	ob.commit(t, 3)
+	e := newCatchUpEngine(t, EngineConfig{Buffer: buffer}, ob)
+	c := e.Connect()
+	require.NoError(t, c.SubscribeFrom(t.Context(), "a", "blocks", Selector{Match: secretEvents(4, 7)}, 5))
+	require.Eventually(t, func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return !c.subs["a"].catching
+	}, 5*time.Second, time.Millisecond)
+	for n := uint64(4); n <= 7; n++ {
+		e.Publish(blockEvent(n, n))
+	}
+	require.Equal(t, []uint64{5, 6, 0}, seqsOf(t, c))
+}
+
+// TestFilterPanicsOfOneEventAreLoggedOnce whatever the number of subscriptions.
+func TestFilterPanicsOfOneEventAreLoggedOnce(t *testing.T) {
+	e, logs := newPanicEngine(t, 0, secretEvents(), secretEvents())
+	for range 3 {
+		require.NoError(t, e.Connect().Subscribe("a", "blocks", Selector{Match: secretEvents(1)}, 0))
+	}
+	e.Publish(blockEvent(1, 1))
+	requireOnePanicLog(t, logs)
+	require.EqualValues(t, 3, logs.All()[0].ContextMap()["subscriptions"])
+	require.Zero(t, e.Stats().Subscriptions)
 }
 
 // brokenEvent panics in the engine's own use of it.

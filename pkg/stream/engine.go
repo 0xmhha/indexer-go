@@ -316,10 +316,14 @@ func (e *Engine) Publish(ev events.Event) {
 		return
 	}
 	enc := encodings{engine: e, ev: ev}
+	var filterPanic error // the first one
+	filterPanics := 0
 	for _, s := range subs {
 		selected, err := s.selects(ev)
 		if err != nil {
-			e.logPanic("subscription filter panicked", err, zap.String("topic", s.topic))
+			if filterPanics++; filterPanics == 1 {
+				filterPanic = err
+			}
 			s.conn.failLive(s, seq)
 			continue
 		}
@@ -338,6 +342,9 @@ func (e *Engine) Publish(ev events.Event) {
 		if s.conn.deliver(s, f) {
 			e.frames.Add(1)
 		}
+	}
+	if filterPanic != nil { // once per event, however many subscriptions
+		e.logPanic("subscription filter panicked", filterPanic, zap.String("type", string(ev.Type())), zap.Int("subscriptions", filterPanics))
 	}
 }
 

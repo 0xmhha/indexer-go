@@ -47,7 +47,7 @@ type Selector struct {
 	// are tried.
 	Match func(events.Event) bool
 	// Tag is returned in the Err frame of a subscription that ended by
-	// itself (SubscribeFrom).
+	// itself.
 	Tag any
 }
 

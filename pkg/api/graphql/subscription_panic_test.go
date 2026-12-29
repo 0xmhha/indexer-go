@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/stream"
 )
 
 // The panicProbe subscription panics where its variables say.
@@ -215,4 +216,18 @@ func TestLivePanicEndsTheSubscription(t *testing.T) {
 	waitSubscribed(t, f.server, f.bus, 2)
 	f.publish(t)
 	require.Equal(t, "next", readWS(t, conn).Type)
+}
+
+// TestEndedSubscriptionOfAReusedID: the end of a subscription the client
+// completed is not told to the one that uses its id now.
+func TestEndedSubscriptionOfAReusedID(t *testing.T) {
+	ended := false
+	now := &clientSubscription{id: "a", cancelFunc: func() { ended = true }}
+	c := &subscriptionClient{logger: zap.NewNop(), subscriptions: map[string]*clientSubscription{"a": now}}
+	require.Nil(t, c.endedMessage(stream.Frame{Sub: "a", Err: stream.ErrDelivery, Tag: &clientSubscription{id: "a"}}))
+	require.Nil(t, c.endedMessage(stream.Frame{Sub: "b", Err: stream.ErrDelivery, Tag: &clientSubscription{id: "b"}}))
+	require.False(t, ended)
+	require.NotNil(t, c.endedMessage(stream.Frame{Sub: "a", Err: stream.ErrDelivery, Tag: now}))
+	require.True(t, ended)
+	require.Empty(t, c.subscriptions)
 }
