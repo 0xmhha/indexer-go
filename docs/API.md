@@ -367,6 +367,8 @@ JSON-RPC 실행 시간은 요청 본문을 읽은 뒤부터 센다. 배치의 �
 - StableNet JSON-RPC: `getValidatorSigningStats`, `getAllValidatorsSigningStats`, `getValidatorSigningActivity`
 - REST: `/v1/addresses/{address}/tokens`, `/v1/stats/miners`, `/v1/stats/network`
 
+검증자 통계의 목록(`allValidatorStats`, `allValidatorsSigningStats`, `getAllValidatorsSigningStats`)은 주소 순서다. `topFeePayers`는 거래 수가 많은 순서이고, 거래 수가 같으면 주소 순서다. `toBlock`이 최신 블록보다 높으면 제안한 블록은 최신 블록까지만 센다. `totalBlocks`와 `proposalRate`는 요청한 범위로 계산한다.
+
 동작은 다음과 같다.
 
 - 요청 하나는 통계 필드를 몇 개 고르든 자리 하나를 쓴다. `@skip`·`@include`는 계산하지 않고, 고른 필드는 모두 센다.

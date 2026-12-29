@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -72,4 +73,28 @@ func TestWBFTResolversWithData(t *testing.T) {
 
 func createBlock(number uint64, miner common.Address) *types.Block {
 	return types.NewBlockWithHeader(&types.Header{Number: new(big.Int).SetUint64(number), Coinbase: miner, Time: 1700000000})
+}
+
+// TestAllValidatorStatsFollowOneOrder: the validators are listed by address.
+func TestAllValidatorStatsFollowOneOrder(t *testing.T) {
+	db, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	var want []string
+	var activities []*consensus.ValidatorSigningActivity
+	for i := range 20 {
+		addr := common.Address{byte(i + 1)}
+		want = append(want, strings.ToLower(addr.Hex()))
+		activities = append(activities, &consensus.ValidatorSigningActivity{BlockNumber: 1, ValidatorAddress: addr})
+	}
+	require.NoError(t, consensus.NewStore(db, zap.NewNop()).UpdateValidatorSigningStats(t.Context(), 1, activities))
+	handler, err := graphql.NewHandler(db, zap.NewNop())
+	require.NoError(t, err)
+	result := handler.ExecuteQuery(`{ allValidatorStats(fromBlock: "1", toBlock: "1", pagination: {limit: 20}) { address } }`, nil)
+	require.Empty(t, result.Errors)
+	var got []string
+	for _, v := range result.Data.(map[string]interface{})["allValidatorStats"].([]interface{}) {
+		got = append(got, strings.ToLower(v.(map[string]interface{})["address"].(string)))
+	}
+	require.Equal(t, want, got)
 }
