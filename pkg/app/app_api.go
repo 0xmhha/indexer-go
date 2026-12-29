@@ -63,6 +63,7 @@ func (a *App) initAPIServer() error {
 
 		GraphQLMaxExecutionTime:              a.config.API.GraphQL.MaxExecutionTime,
 		JSONRPCMaxExecutionTime:              a.config.API.JSONRPC.MaxExecutionTime,
+		MaxConcurrentStatistics:              a.config.API.MaxConcurrentStatistics,
 		GraphQLMaxSubscriptionConnections:    a.config.API.GraphQL.MaxSubscriptionConnections,
 		GraphQLMaxSubscriptionsPerConnection: a.config.API.GraphQL.MaxSubscriptionsPerConnection,
 		SubscriptionMaxCatchUpReads:          a.config.API.SubscriptionMaxCatchUpReads,

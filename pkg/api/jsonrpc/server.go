@@ -407,6 +407,20 @@ func (s *Server) SetNotificationService(service notifications.Service) {
 // read. Call it before the server serves requests.
 func (s *Server) SetMaxOffset(n int) { s.handler.maxOffset = n }
 
+// SetStatisticGate sets the gate the calls of statistic methods pass; nil
+// means no limit. Call it before the server serves requests.
+func (s *Server) SetStatisticGate(g *middleware.StatisticGate) { s.handler.statistics = g }
+
+// Statistics returns every method the server serves in protocol p and whether
+// it is a statistic.
+func (s *Server) Statistics(p Protocol) map[string]bool {
+	out := map[string]bool{}
+	for name, spec := range s.handler.methods(p).registry {
+		out[name] = spec.Statistic
+	}
+	return out
+}
+
 // SetMaxExecutionTime sets how long the calls of one HTTP request may take
 // together (api.jsonrpc.max_execution_time; 0: no limit). Call it before the
 // server serves requests.

@@ -59,6 +59,10 @@ type APIConfig struct {
 	// read. Deeper pages are read with the after cursor. It must be
 	// positive.
 	MaxOffset int `yaml:"max_offset"`
+	// MaxConcurrentStatistics is how many statistic queries of one chain,
+	// those that read a block range or the whole chain, run at once over
+	// GraphQL, REST and JSON-RPC together. 0 means no limit.
+	MaxConcurrentStatistics int `yaml:"max_concurrent_statistics"`
 
 	// SubscriptionEngine delivers GraphQL subscriptions through the
 	// subscription engine (refactoring plan R3-3): events encoded once per
@@ -187,6 +191,9 @@ func (a *APIConfig) validate() error {
 	}
 	if a.JSONRPC.MaxExecutionTime < 0 {
 		return fmt.Errorf("api.jsonrpc.max_execution_time cannot be negative (0 turns the limit off)")
+	}
+	if a.MaxConcurrentStatistics < 0 {
+		return fmt.Errorf("api.max_concurrent_statistics cannot be negative (0 turns the limit off)")
 	}
 	if a.MaxOffset <= 0 {
 		return fmt.Errorf("api.max_offset must be positive (got %d); the default is %d", a.MaxOffset, constants.DefaultMaxOffset)

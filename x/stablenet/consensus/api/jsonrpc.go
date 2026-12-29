@@ -605,6 +605,13 @@ func newRPCHandler(d jsonrpc.MethodDeps) *rpcHandler {
 	return &rpcHandler{storage: s.storage, logger: s.logger}
 }
 
+// statisticMethods read signing records that grow with the chain.
+var statisticMethods = map[string]bool{
+	"getValidatorSigningStats":     true,
+	"getAllValidatorsSigningStats": true,
+	"getValidatorSigningActivity":  true,
+}
+
 func registerMethods() {
 	for name, method := range map[string]func(*rpcHandler, context.Context, json.RawMessage) (interface{}, *jsonrpc.Error){
 		"getWBFTBlockExtra":            (*rpcHandler).getWBFTBlockExtra,
@@ -616,8 +623,9 @@ func registerMethods() {
 		"getValidatorSigningActivity":  (*rpcHandler).getValidatorSigningActivity,
 		"getBlockSigners":              (*rpcHandler).getBlockSigners,
 	} {
-		jsonrpc.RegisterMethod(name, func(ctx context.Context, d jsonrpc.MethodDeps, params json.RawMessage) (interface{}, *jsonrpc.Error) {
-			return method(newRPCHandler(d), ctx, params)
-		})
+		jsonrpc.RegisterSpec(jsonrpc.Spec{Name: name, Access: jsonrpc.AccessRead, Statistic: statisticMethods[name],
+			Handler: func(ctx context.Context, d jsonrpc.MethodDeps, params json.RawMessage) (interface{}, *jsonrpc.Error) {
+				return method(newRPCHandler(d), ctx, params)
+			}})
 	}
 }

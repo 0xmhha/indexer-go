@@ -158,5 +158,9 @@ func (b *SchemaBuilder) WithAnalyticsQueries() *SchemaBuilder {
 		Resolve:     s.resolveAddressStats,
 	}
 
+	// Each reads a block range, the whole chain or an address's history.
+	b.schema.markStatistic("topMiners", "tokenBalances", "gasStats", "addressGasStats",
+		"topAddressesByGasUsed", "topAddressesByTxCount", "networkMetrics", "addressStats")
+
 	return b
 }

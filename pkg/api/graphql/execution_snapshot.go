@@ -72,6 +72,15 @@ func (h *Handler) executeParsed(ctx context.Context, schema graphql.Schema, doc 
 		ctx, cancel = context.WithTimeoutCause(ctx, limit, errExecutionTimeLimit)
 		defer cancel()
 	}
+	// The slot is taken before the snapshot: a waiting query holds no
+	// connection.
+	if h.schema.selectsStatistic(doc, name) {
+		release, err := h.statistics.Acquire(ctx)
+		if err != nil {
+			return h.refused(ctx, err, limit)
+		}
+		defer release()
+	}
 	var split *nodeSplit
 	if h.FreshSnapshotRequired() {
 		split = h.schema.splitNodeFields(doc, name)

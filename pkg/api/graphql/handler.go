@@ -8,6 +8,7 @@ import (
 	"time"
 
 	abiDecoder "github.com/0xmhha/indexer-go/internal/abi"
+	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
@@ -27,6 +28,8 @@ type Handler struct {
 	schema *Schema
 	logger *zap.Logger
 	limits Limits
+	// statistics is the gate of the statistic queries; nil for no limit.
+	statistics *apimiddleware.StatisticGate
 }
 
 // HandlerOptions contains optional configuration for the GraphQL handler
@@ -53,6 +56,10 @@ type HandlerOptions struct {
 	// an ABI set or removed through them takes effect here. Whoever made it
 	// has loaded the stored ABIs. Nil gives the handler a decoder of its own.
 	ABIDecoder *abiDecoder.Decoder
+	// Statistics bounds how many queries that select a statistic field run
+	// at once; it is shared with the other handlers of the same store. Nil
+	// means no limit.
+	Statistics *apimiddleware.StatisticGate
 }
 
 // NewHandler creates a new GraphQL handler
@@ -90,6 +97,7 @@ func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts *Hand
 	handler := &Handler{schema: schema, logger: logger}
 	if opts != nil {
 		handler.limits = opts.Limits
+		handler.statistics = opts.Statistics
 	}
 	return handler, nil
 }
@@ -196,4 +204,14 @@ func (h *Handler) ExecuteQuery(query string, variables map[string]interface{}) *
 func (h *Handler) ExecuteQueryJSON(query string, variables map[string]interface{}) ([]byte, error) {
 	result := h.ExecuteQuery(query, variables)
 	return json.Marshal(result)
+}
+
+// QueryStatistics returns every query field of the served schema and whether
+// it is a statistic, one whose work grows with a block range or the chain.
+func (h *Handler) QueryStatistics() map[string]bool {
+	out := map[string]bool{}
+	for name := range h.schema.schema.QueryType().Fields() {
+		out[name] = h.schema.statistics[name]
+	}
+	return out
 }

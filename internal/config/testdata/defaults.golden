@@ -88,6 +88,7 @@
       "MaxExecutionTime": 12000000000
     },
     "MaxOffset": 10000,
+    "MaxConcurrentStatistics": 2,
     "SubscriptionEngine": true,
     "SubscriptionMaxCatchUpReads": 2,
     "MaxSubscriptionConnectionsPerClient": 0,
@@ -294,6 +295,7 @@
       "MaxExecutionTime": 0
     },
     "MaxOffset": 0,
+    "MaxConcurrentStatistics": 0,
     "SubscriptionEngine": false,
     "SubscriptionMaxCatchUpReads": 0,
     "MaxSubscriptionConnectionsPerClient": 0,

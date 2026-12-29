@@ -20,6 +20,13 @@ import (
 // run; the API server starts with NewApp.
 func newAuthTestApp(t *testing.T, mutate func(cfg *config.Config)) string {
 	t.Helper()
+	var app *App
+	return newAuthTestAppWith(t, mutate, &app)
+}
+
+// newAuthTestAppWith is newAuthTestApp that also gives the App.
+func newAuthTestAppWith(t *testing.T, mutate func(cfg *config.Config), built **App) string {
+	t.Helper()
 	sc := testchain.BuildDefault()
 	srv := testchain.NewServer(sc.Chain)
 	t.Cleanup(srv.Close)
@@ -41,6 +48,7 @@ func newAuthTestApp(t *testing.T, mutate func(cfg *config.Config)) string {
 	app, err := NewApp(cfg, zap.NewNop(), false, "")
 	require.NoError(t, err)
 	t.Cleanup(app.Shutdown)
+	*built = app
 	base := fmt.Sprintf("http://127.0.0.1:%d", cfg.API.Port)
 	require.Eventually(t, func() bool {
 		resp, err := http.Get(base + "/health")

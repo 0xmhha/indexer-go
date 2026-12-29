@@ -171,6 +171,7 @@ func NewConfig() *Config {
 		MaxExecutionTime:    constants.DefaultJSONRPCMaxExecutionTime,
 	}
 	cfg.API.MaxOffset = constants.DefaultMaxOffset
+	cfg.API.MaxConcurrentStatistics = constants.DefaultMaxConcurrentStatistics
 	return cfg
 }
 

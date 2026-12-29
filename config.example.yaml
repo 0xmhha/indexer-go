@@ -103,6 +103,11 @@ api:
     # data are not cut once started.
     max_execution_time: 12s
 
+  # Statistic queries (those that read a block range or the whole chain) of
+  # one chain that run at once over GraphQL, REST and JSON-RPC. One over it
+  # waits up to 5s, then is told to retry later (0: no limit).
+  max_concurrent_statistics: 2
+
   # Reads of stored events that subscriptions resuming from a sequence run at
   # a time, of each chain (0: the default, 2)
   subscription_max_catch_up_reads: 2

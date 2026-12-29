@@ -76,6 +76,8 @@ INDEXER_API_JSONRPC_MAX_EXECUTION_TIME=soon
   invalid INDEXER_API_JSONRPC_MAX_EXECUTION_TIME: time: invalid duration "soon"
 INDEXER_API_MAX_OFFSET=far
   invalid INDEXER_API_MAX_OFFSET: strconv.Atoi: parsing "far": invalid syntax
+INDEXER_API_MAX_CONCURRENT_STATISTICS=two
+  invalid INDEXER_API_MAX_CONCURRENT_STATISTICS: strconv.Atoi: parsing "two": invalid syntax
 INDEXER_SYSTEM_CONTRACTS_ENABLED=maybe
   invalid INDEXER_SYSTEM_CONTRACTS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS=maybe

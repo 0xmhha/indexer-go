@@ -61,6 +61,10 @@
         "code": -32061,
         "message": "execution time limit exceeded"
       },
+      "ServerBusy": {
+        "code": -32062,
+        "message": "too many statistic queries are running"
+      },
       "SnapshotUnavailable": {
         "code": -32050,
         "message": "query snapshot unavailable"

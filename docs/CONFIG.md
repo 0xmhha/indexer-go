@@ -176,6 +176,7 @@ api:
     max_filters_per_client: 64          # 클라이언트 주소마다 활성 JSON-RPC 필터 상한 (1 이상, 환경 변수 INDEXER_API_JSONRPC_MAX_FILTERS_PER_CLIENT)
     max_execution_time: 12s             # HTTP 요청 하나의 호출 실행 시간 상한, 배치는 함께 쓴다 (0s = 제한 없음, 음수는 설정 오류). HTTP 쓰기 타임아웃 15s 이상이면 시작할 때 경고한다. 데이터를 바꾸는 메서드는 시작했으면 끊지 않는다. 환경 변수 INDEXER_API_JSONRPC_MAX_EXECUTION_TIME, 명령줄 플래그는 없다
     # 경로는 /rpc, /rpc/v1(v1), /rpc/v2(v2)다. 호출 수는 /metrics의 api_jsonrpc_calls_total{protocol,method}다 (API.md).
+  max_concurrent_statistics: 2          # 블록 범위나 체인 전체를 읽는 통계 query의 동시 실행 수 (체인마다, GraphQL·REST·JSON-RPC 합산, 0 = 제한 없음, 음수는 설정 오류). 환경 변수 INDEXER_API_MAX_CONCURRENT_STATISTICS, 명령줄 플래그는 없다. 대상 필드는 API.md
   subscription_engine: true             # GraphQL 구독을 구독 엔진으로 전달 (false = 이전 방식)
   subscription_max_catch_up_reads: 2    # fromSequence 재개가 동시에 실행하는 저장된 이벤트 읽기 수 (체인마다, 0 = 기본값 2)
   max_subscription_connections_per_client: 0 # 클라이언트 주소 하나의 구독 연결 상한 (0 = 제한 없음)

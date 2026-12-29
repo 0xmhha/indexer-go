@@ -49,6 +49,11 @@ func (e *Extension) Logger() *zap.Logger { return e.b.schema.logger }
 // AddQuery adds a query field. A name already used panics.
 func (e *Extension) AddQuery(name string, f *graphql.Field) { addField(e.b.queries, "query", name, f) }
 
+// MarkStatistic marks query fields that read and decode the blocks or records
+// of a range or of the whole chain: a request that selects one takes a
+// statistic slot. A field that only counts rows is not one.
+func (e *Extension) MarkStatistic(names ...string) { e.b.schema.markStatistic(names...) }
+
 // AddMutation adds a mutation field. A name already used panics.
 func (e *Extension) AddMutation(name string, f *graphql.Field) {
 	addField(e.b.mutations, "mutation", name, f)

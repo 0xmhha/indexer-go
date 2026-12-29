@@ -63,6 +63,9 @@ type chainSpec struct {
 	maxFiltersPerClient int
 	// jsonRPCMaxTime is the execution time of one JSON-RPC request.
 	jsonRPCMaxTime time.Duration
+	// statistics is the chain's own gate of statistic queries, shared by its
+	// handlers; nil for no limit.
+	statistics *apimiddleware.StatisticGate
 }
 
 // chainAPI holds one chain's API handlers. A handler the spec did not ask
@@ -95,6 +98,7 @@ func (spec chainSpec) newGraphQL() (*graphql.Handler, error) {
 		Limits:              spec.limits,
 		ExtensionsOnly:      spec.declaredOnly,
 		Verification:        spec.verification,
+		Statistics:          spec.statistics,
 		VerificationTimeout: spec.verificationTimeout,
 	}
 	if ob := spec.outbox(); ob != nil {
@@ -178,7 +182,7 @@ func (spec chainSpec) newSubscriptions() *graphql.SubscriptionServer {
 func (spec chainSpec) newREST(gql *graphql.Handler, decoder *abi.Decoder) http.Handler {
 	if gql == nil || spec.rpcProxy != nil {
 		var err error
-		opts := &graphql.HandlerOptions{ABIDecoder: decoder,
+		opts := &graphql.HandlerOptions{ABIDecoder: decoder, Statistics: spec.statistics,
 			Limits: graphql.Limits{MaxExecutionTime: spec.limits.MaxExecutionTime}}
 		if gql, err = graphql.NewHandlerWithOptions(spec.store, spec.logger, opts); err != nil {
 			spec.logger.Error("failed to create the REST API", zap.Error(err))
@@ -196,6 +200,7 @@ func (spec chainSpec) newJSONRPC(decoder *abi.Decoder) *jsonrpc.Server {
 	srv.SetMaxFiltersPerClient(spec.maxFiltersPerClient)
 	srv.SetMaxOffset(spec.limits.MaxOffset)
 	srv.SetMaxExecutionTime(spec.jsonRPCMaxTime)
+	srv.SetStatisticGate(spec.statistics)
 	if spec.notifier != nil {
 		srv.SetNotificationService(spec.notifier)
 	}

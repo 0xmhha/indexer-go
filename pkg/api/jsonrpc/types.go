@@ -44,6 +44,7 @@ const (
 	RateLimited       = -32005         // A batch asked for more work than the caller's rate limit allows
 	LimitExceeded     = -32060         // A query asks for more blocks, rows or filters than the server allows
 	RequestTimeout    = -32061         // The calls of the request reached the execution time limit
+	ServerBusy        = -32062         // Too many statistic queries are running; the call may be repeated
 
 	SnapshotUnavailable        = -32050 // The stored data cannot be read as one consistent view
 	ExecutionCallsNotCollected = -32051 // The calls of the asked range are not collected

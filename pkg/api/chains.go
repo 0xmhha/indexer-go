@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 
+	apimiddleware "github.com/0xmhha/indexer-go/internal/api/middleware"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/multichain"
 	"github.com/0xmhha/indexer-go/internal/notifications"
@@ -70,6 +71,8 @@ type chainRoutes struct {
 	// paths and the RPC proxy do not apply to chains.
 	spec chainSpec
 	now  func() time.Time // times how long a failed build is kept
+	// statisticGate makes the gate of one chain's statistic queries.
+	statisticGate func() *apimiddleware.StatisticGate
 	// version builds a chain's /version; hashSchema says the chain's GraphQL
 	// is served, so that the answer names its schema.
 	version    func(ChainDescription, string) http.HandlerFunc
@@ -139,6 +142,7 @@ func (s *Server) mountChainRoutes(chains ChainStores) {
 		now:            time.Now,
 		slots:          map[string]*chainSlot{},
 		version:        s.versionHandler,
+		statisticGate:  s.config.statisticGate,
 		hashSchema:     s.config.EnableGraphQL,
 	}
 	s.chainRoutes = cr
@@ -363,6 +367,7 @@ func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventB
 		desc, _ = cd.ChainDescription(id)
 	}
 	spec.chainID = desc.ChainID
+	spec.statistics = cr.statisticGate()
 	gql, err := spec.newGraphQL()
 	if err != nil {
 		spec.logger.Error("failed to create GraphQL handler", zap.Error(err))

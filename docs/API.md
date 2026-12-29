@@ -263,6 +263,7 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 | `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
 | `-32060` | `LimitExceeded` | 블록, 행, 필터 수 또는 배치 응답 크기가 상한을 넘는다 |
 | `-32061` | `RequestTimeout` | 요청의 호출들이 실행 시간 상한을 넘었다 |
+| `-32062` | `ServerBusy` | 통계 query가 상한만큼 실행 중이라 시작하지 못했다. 다시 보낼 수 있다 |
 
 ### 호출 메트릭
 
@@ -325,6 +326,7 @@ GraphQL 깊이·복잡도(`api.graphql.max_depth`, `max_complexity`), 속도 제
 | `/graphql` 본문 | 1 MiB | HTTP 413, `extensions.code: REQUEST_TOO_LARGE` |
 | GraphQL 깊이·복잡도 | `max_depth` 15, `max_complexity` 5000 | `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX` (HTTP 200) |
 | GraphQL query 실행 시간 (연결 대기 포함) | `api.graphql.max_execution_time`, 기본 12s (`0s` 제한 없음) | 데이터 없이 오류 1개, `extensions.code: QUERY_TIMEOUT`, `extensions.limit`(`"12s"` 형식) (HTTP 200, REST `/v1`은 HTTP 503). mutation과 구독에는 적용하지 않는다 |
+| 동시에 실행하는 통계 query (체인마다, GraphQL·REST·JSON-RPC 합산) | `api.max_concurrent_statistics`, 기본 2 (`0` 제한 없음) | 최대 5초 기다린 뒤 거절한다. 아래 "통계 query의 동시 실행" 참고 |
 | GraphQL 구독 연결 수 (서버 전체) | `max_subscription_connections`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |
 | 연결당 GraphQL 구독 수 | `max_subscriptions_per_connection`, 기본 0(제한 없음) | 그 id에 `error`, `TOO_MANY_SUBSCRIPTIONS` |
 | 클라이언트 주소마다 GraphQL 구독 연결 수 | `api.max_subscription_connections_per_client`, 기본 0(제한 없음) | HTTP 429, `{"code":"SUBSCRIPTION_REFUSED"}` |
@@ -351,6 +353,29 @@ JSON-RPC 실행 시간은 요청 본문을 읽은 뒤부터 센다. 배치의 �
 - 시간이 지나 id나 변경분을 답하지 못한 호출은 필터를 남기지 않고 읽은 위치도 옮기지 않는다. 다음 `eth_getFilterChanges`가 같은 변경분을 돌려준다. 필터를 이미 바꾼 호출은 늦어도 성공을 답한다.
 - `-32060`과 달리 요청이 너무 크다는 뜻은 아니다. 다시 보낼 수 있다. 배치는 나눠 보내고, 조회는 범위를 줄이면 시간 안에 끝날 가능성이 높아진다.
 - 클라이언트가 먼저 연결을 끊으면 전처럼 아무것도 쓰지 않는다.
+
+#### 통계 query의 동시 실행
+
+범위나 체인 전체의 블록 또는 기록을 읽어 계산하는 query를 통계 query라고 부른다. 페이지 크기와 상관없이 비용이 커지고, 실행하는 동안 DB 연결 하나를 잡는다. 행 수만 세는 필드(`tokenCount`, 목록의 `totalCount` 등)는 통계 query가 아니다. 그래서 체인마다 동시에 실행하는 수를 `api.max_concurrent_statistics`로 제한한다.
+
+대상은 다음과 같다.
+
+- GraphQL: `gasStats`, `addressGasStats`, `addressStats`, `topAddressesByGasUsed`, `topAddressesByTxCount`, `topMiners`, `networkMetrics`, `tokenBalances`
+- StableNet GraphQL: `feeDelegationStats`, `topFeePayers`, `feePayerStats`, `validatorStats`, `allValidatorStats`, `validatorSigningStats`, `allValidatorsSigningStats`, `validatorSigningActivity`, `validatorParticipation`, `epochs`
+- StableNet JSON-RPC: `getValidatorSigningStats`, `getAllValidatorsSigningStats`, `getValidatorSigningActivity`
+- REST: `/v1/addresses/{address}/tokens`, `/v1/stats/miners`, `/v1/stats/network`
+
+동작은 다음과 같다.
+
+- 요청 하나는 통계 필드를 몇 개 고르든 자리 하나를 쓴다. `@skip`·`@include`는 계산하지 않고, 고른 필드는 모두 센다.
+- JSON-RPC 배치는 통계 호출마다 자리를 하나씩 차례로 쓴다.
+- 자리가 없으면 최대 5초 기다린다. 기다리는 동안에는 DB 연결을 잡지 않는다. 기다리는 순서는 보장하지 않는다.
+- 기다리는 시간은 실행 시간 상한에 포함된다. 기다리다 상한에 닿으면 `QUERY_TIMEOUT`(JSON-RPC `-32061`)이다.
+- 거절 응답:
+  - GraphQL: HTTP 200, `data` 없이 오류 1개, `extensions.code: RETRY_LATER`, `extensions.retryAfterMs: 2000`
+  - REST: HTTP 503, `Retry-After: 2`, `Cache-Control: no-store`
+  - JSON-RPC: `-32062`, `data: {"code": "RETRY_LATER", "retryAfterMs": 2000}`
+- mutation, 구독, introspection, 통계 필드가 없는 query는 영향을 받지 않는다.
 
 v1의 `eth_getLogs`는 `toBlock`이 0이나 `earliest`이면 최신 높이까지로 본다. 10,000블록을 넘는 체인에서는 `fromBlock`을 주어야 한다. `fromBlock`이 `toBlock`보다 크면 오류 `-32000`("invalid block range params")이다(`eth_newFilter`도 같다). 색인된 블록이 없으면 빈 결과다. `eth_getFilterChanges`는 이 상한을 받지 않는다.
 
