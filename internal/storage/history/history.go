@@ -5,6 +5,7 @@
 package history
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"maps"
 	"math/big"
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -63,18 +63,39 @@ func checkRange(fromBlock, toBlock uint64) error {
 }
 
 // eachBlock calls fn with every stored block in [fromBlock, toBlock] and its
-// receipts; blocks or receipts that cannot be read are skipped. It returns the
-// context's error once ctx ended, as what fn saw is then incomplete.
+// receipts; a block or receipts that are not stored or do not decode are
+// skipped (leftOut). Another failed read is returned, and the context's error
+// once ctx ended, as what fn saw is then incomplete.
 func eachBlock(ctx context.Context, s Source, fromBlock, toBlock uint64, fn func(height uint64, block *model.Block, receipts []*model.Receipt)) error {
-	return eachHeight(ctx, s, fromBlock, toBlock, true, func(g *heightGroup, height uint64) {
+	return eachHeight(ctx, s, fromBlock, toBlock, true, func(g *heightGroup, height uint64) error {
 		block, err := g.block(ctx, height)
 		if err != nil {
-			return
+			return blockFailure(height, err)
 		}
-		if receipts, err := g.receiptsOf(ctx, height); err == nil {
-			fn(height, block, receipts)
+		receipts, err := g.receiptsOf(ctx, height)
+		if err != nil {
+			return receiptsFailure(height, err)
 		}
+		fn(height, block, receipts)
+		return nil
 	})
+}
+
+// blockFailure returns the failure a failed read of the block at height is to
+// a statistic, nil when the block is left out.
+func blockFailure(height uint64, err error) error {
+	if leftOut(err) {
+		return nil
+	}
+	return fmt.Errorf("failed to get block %d: %w", height, err)
+}
+
+// receiptsFailure is blockFailure for the receipts of the block at height.
+func receiptsFailure(height uint64, err error) error {
+	if leftOut(err) {
+		return nil
+	}
+	return fmt.Errorf("failed to get the receipts of block %d: %w", height, err)
 }
 
 // eachPaid calls fn with every transaction of txs that has its receipt, the
@@ -114,19 +135,19 @@ func GasStatsByBlockRange(ctx context.Context, s Source, fromBlock, toBlock uint
 	totalGasPrice := big.NewInt(0)
 	gasPriceCount := uint64(0)
 
-	err := eachHeight(ctx, s, fromBlock, toBlock, true, func(g *heightGroup, height uint64) {
+	err := eachHeight(ctx, s, fromBlock, toBlock, true, func(g *heightGroup, height uint64) error {
 		block, err := g.block(ctx, height)
 		if err != nil {
-			return
+			return blockFailure(height, err)
 		}
 		stats.BlockCount++
 		stats.TotalGasLimit += block.GasLimit
 		stats.TotalGasUsed += block.GasUsed
 
-		// A block without readable receipts still counts.
+		// A block whose receipts are left out still counts.
 		receipts, err := g.receiptsOf(ctx, height)
 		if err != nil {
-			return
+			return receiptsFailure(height, err)
 		}
 		stats.TransactionCount += uint64(len(receipts))
 		eachPaid(block.Transactions, receipts, func(tx *model.Transaction, _ *model.Receipt) {
@@ -135,6 +156,7 @@ func GasStatsByBlockRange(ctx context.Context, s Source, fromBlock, toBlock uint
 				gasPriceCount++
 			}
 		})
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -184,7 +206,7 @@ func GasStatsByAddress(ctx context.Context, s Source, addr common.Address, fromB
 }
 
 // TopAddressesByGasUsed implements HistoricalReader.GetTopAddressesByGasUsed:
-// senders by gas used, most first.
+// senders by gas used, most first, equal ones in address order.
 func TopAddressesByGasUsed(ctx context.Context, s Source, limit int, fromBlock, toBlock uint64) ([]port.AddressGasStats, error) {
 	if limit <= 0 {
 		limit = DefaultLimit
@@ -215,7 +237,9 @@ func TopAddressesByGasUsed(ctx context.Context, s Source, limit int, fromBlock, 
 		}
 		result = append(result, *stats)
 	}
-	sort.SliceStable(result, func(i, j int) bool { return result[i].TotalGasUsed > result[j].TotalGasUsed })
+	slices.SortFunc(result, func(a, b port.AddressGasStats) int {
+		return cmp.Or(cmp.Compare(b.TotalGasUsed, a.TotalGasUsed), a.Address.Cmp(b.Address))
+	})
 	if len(result) > limit {
 		result = result[:limit]
 	}
@@ -223,7 +247,7 @@ func TopAddressesByGasUsed(ctx context.Context, s Source, limit int, fromBlock, 
 }
 
 // TopAddressesByTxCount implements HistoricalReader.GetTopAddressesByTxCount:
-// senders by transactions sent, most first.
+// senders by transactions sent, most first, equal ones in address order.
 func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, toBlock uint64) ([]port.AddressActivityStats, error) {
 	if limit <= 0 {
 		limit = DefaultLimit
@@ -254,7 +278,9 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 	for _, stats := range bySender {
 		result = append(result, *stats)
 	}
-	sort.SliceStable(result, func(i, j int) bool { return result[i].TransactionCount > result[j].TransactionCount })
+	slices.SortFunc(result, func(a, b port.AddressActivityStats) int {
+		return cmp.Or(cmp.Compare(b.TransactionCount, a.TransactionCount), a.Address.Cmp(b.Address))
+	})
 	if len(result) > limit {
 		result = result[:limit]
 	}
@@ -267,7 +293,7 @@ func TopAddressesByTxCount(ctx context.Context, s Source, limit int, fromBlock, 
 // the range (all blocks when both bounds are 0; the range stops at the
 // head), their share, the last block, and the fees paid in their blocks (gas
 // used * price paid; how a chain shares them out is not considered), most
-// blocks first.
+// blocks first, equal ones in address order.
 func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint64) ([]port.MinerStats, error) {
 	latest, err := s.GetLatestHeight(ctx)
 	if err != nil {
@@ -286,10 +312,10 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 
 	byMiner := make(map[common.Address]*port.MinerStats)
 	totalBlocks := uint64(0)
-	err = eachHeight(ctx, s, fromBlock, end, true, func(g *heightGroup, height uint64) {
+	err = eachHeight(ctx, s, fromBlock, end, true, func(g *heightGroup, height uint64) error {
 		block, err := g.block(ctx, height)
 		if err != nil {
-			return
+			return blockFailure(height, err)
 		}
 		totalBlocks++
 		stats, ok := byMiner[block.Miner]
@@ -302,7 +328,7 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 			stats.LastBlockNumber = height
 			stats.LastBlockTime = block.Time
 		}
-		addBlockFees(ctx, g, block, stats)
+		return addBlockFees(ctx, g, block, stats)
 	})
 	if err != nil {
 		return nil, err
@@ -316,7 +342,9 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 		stats.Percentage = float64(stats.BlockCount) / float64(totalBlocks) * 100.0
 		result = append(result, *stats)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].BlockCount > result[j].BlockCount })
+	slices.SortFunc(result, func(a, b port.MinerStats) int {
+		return cmp.Or(cmp.Compare(b.BlockCount, a.BlockCount), a.Address.Cmp(b.Address))
+	})
 	if len(result) > limit {
 		result = result[:limit]
 	}
@@ -325,10 +353,10 @@ func TopMiners(ctx context.Context, s Source, limit int, fromBlock, toBlock uint
 
 // addBlockFees adds the fees of a block's transactions (gas used * price
 // paid, ReceiptGasPrice) to the miner's rewards.
-func addBlockFees(ctx context.Context, g *heightGroup, block *model.Block, stats *port.MinerStats) {
+func addBlockFees(ctx context.Context, g *heightGroup, block *model.Block, stats *port.MinerStats) error {
 	receipts, err := g.receiptsOf(ctx, block.Number)
 	if err != nil {
-		return
+		return receiptsFailure(block.Number, err)
 	}
 	eachPaid(block.Transactions, receipts, func(tx *model.Transaction, receipt *model.Receipt) {
 		if gasPrice := ReceiptGasPrice(receipt, tx); gasPrice != nil && receipt.GasUsed > 0 {
@@ -336,6 +364,7 @@ func addBlockFees(ctx context.Context, g *heightGroup, block *model.Block, stats
 			stats.TotalRewards.Add(stats.TotalRewards, fee)
 		}
 	})
+	return nil
 }
 
 // ========== Network metrics ==========
@@ -404,13 +433,15 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 	}
 
 	balances := make(map[common.Address]*big.Int)
-	err = eachHeight(ctx, s, 0, latest, false, func(g *heightGroup, height uint64) {
+	err = eachHeight(ctx, s, 0, latest, false, func(g *heightGroup, height uint64) error {
 		receipts, err := g.receiptsOf(ctx, height)
-		if err == nil {
-			for _, receipt := range receipts {
-				addTransfers(receipt, addr, balances)
-			}
+		if err != nil {
+			return receiptsFailure(height, err)
 		}
+		for _, receipt := range receipts {
+			addTransfers(receipt, addr, balances)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -442,6 +473,9 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		}
 	}
 	for _, contract := range slices.SortedFunc(maps.Keys(balances), common.Address.Cmp) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		add(contract, balances[contract])
 	}
 	// The views have type ERC20, so another filter needs no read.
@@ -452,9 +486,16 @@ func TokenBalances(ctx context.Context, s Source, addr common.Address, tokenType
 		}
 		if balance != nil {
 			for _, view := range native.Views {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
 				add(view.Contract, view.amount(balance))
 			}
 		}
+	}
+	// A description cut short by the context is not an answer.
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }
@@ -529,8 +570,9 @@ func AddressStats(ctx context.Context, s TransactionBatchReader, addr common.Add
 }
 
 // addAddressGroup adds the transactions of entries to addr's statistics. A
-// transaction, receipt or block time that cannot be read is left out. It
-// returns the context's error once ctx ended.
+// transaction, receipt or block time that is not stored or does not decode is
+// left out (leftOut). Another failed read is returned, and the context's error
+// once ctx ended.
 func addAddressGroup(ctx context.Context, s TransactionBatchReader, addr common.Address, entries []AddressEntry,
 	stats *port.AddressStats, counterparties map[common.Address]bool) error {
 	group, err := readAddressGroup(ctx, s, entries)
@@ -541,12 +583,18 @@ func addAddressGroup(ctx context.Context, s TransactionBatchReader, addr common.
 	for i, e := range entries {
 		// The model keeps the sender and hash the chain reports, and the
 		// fee payer of fee delegation transactions.
-		tx, location, ok := group.transaction(ctx, i, e.Hash)
-		if !ok {
-			continue
+		tx, location, err := group.readTransaction(ctx, i, e.Hash)
+		if err != nil {
+			if leftOut(err) {
+				continue
+			}
+			return fmt.Errorf("failed to get transaction: %w", err)
 		}
 		receipt, err := group.receipt(ctx, i, e.Hash)
 		if err != nil {
+			if !leftOut(err) {
+				return fmt.Errorf("failed to get receipt: %w", err)
+			}
 			receipt = nil
 		}
 		addTransaction(stats, counterparties, addr, tx, receipt)
@@ -557,7 +605,13 @@ func addAddressGroup(ctx context.Context, s TransactionBatchReader, addr common.
 		ts, ok := times[location.BlockHeight]
 		if !ok {
 			block, err := s.GetBlock(ctx, location.BlockHeight)
-			if err != nil || block == nil {
+			if err != nil {
+				if err := blockFailure(location.BlockHeight, err); err != nil {
+					return err
+				}
+				continue
+			}
+			if block == nil {
 				continue
 			}
 			ts = block.Time

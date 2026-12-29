@@ -46,6 +46,15 @@ func (e *Extension) Storage() port.QueryStore { return e.b.schema.storage }
 // Logger returns the schema's logger.
 func (e *Extension) Logger() *zap.Logger { return e.b.schema.logger }
 
+// Failure returns the error an extension's resolver answers for err, which is
+// logged once, with message and fields: the resolver returns it, wrapped with
+// %w or as it is, and does not log err itself. A client reads "internal error"
+// for a store failure, as with a core field. A resolver may keep this method
+// from the time the schema is built.
+func (e *Extension) Failure(message string, err error, fields ...zap.Field) error {
+	return e.b.schema.resolveFailure(message, err, fields...)
+}
+
 // AddQuery adds a query field. A name already used panics.
 func (e *Extension) AddQuery(name string, f *graphql.Field) { addField(e.b.queries, "query", name, f) }
 

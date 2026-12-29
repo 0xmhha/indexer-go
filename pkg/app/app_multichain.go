@@ -140,7 +140,9 @@ func chainFeatures(shared, chain map[string]config.FeatureConfig) map[string]con
 // that belong to the process (API server, contract verification, RPC
 // archives) are off; the manager's App serves the API. Each chain runs its
 // own notification service over its own database, so a setting watches
-// the chain it was created under (/chains/{id}/).
+// the chain it was created under (/chains/{id}/). The result is a deep copy,
+// so no chain shares a map, pointer or slice with another or with the shared
+// settings.
 func (s *multiChainSupervisor) chainAppConfig(cc *config.ChainConfig) *config.Config {
 	cfg := *s.config
 	// The root App owns capacity monitoring and the halt latch.
@@ -181,7 +183,7 @@ func (s *multiChainSupervisor) chainAppConfig(cc *config.ChainConfig) *config.Co
 	cfg.API.Enabled = false // the manager's App serves every chain's API, notifications included
 	// Chains run no verifier; nothing of its settings is shared with them.
 	cfg.Verifier = config.VerifierConfig{}
-	return &cfg
+	return cfg.Clone()
 }
 
 // newChainIndexer builds one chain of multichain mode

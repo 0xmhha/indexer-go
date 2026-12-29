@@ -234,7 +234,8 @@ type HistoricalReader interface {
 	// GetTransactionCount returns the total number of indexed transactions
 	GetTransactionCount(ctx context.Context) (uint64, error)
 
-	// GetTopMiners returns the top miners by block count
+	// GetTopMiners returns the top miners by block count, equal ones in
+	// address order (ascending), so a limit always cuts the same ones.
 	// If fromBlock and toBlock are both 0, returns all-time statistics
 	GetTopMiners(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]MinerStats, error)
 
@@ -252,10 +253,12 @@ type HistoricalReader interface {
 	// GetGasStatsByAddress returns gas usage statistics for a specific address
 	GetGasStatsByAddress(ctx context.Context, addr common.Address, fromBlock, toBlock uint64) (*AddressGasStats, error)
 
-	// GetTopAddressesByGasUsed returns the top addresses by total gas used
+	// GetTopAddressesByGasUsed returns the top addresses by total gas used,
+	// equal ones in address order (ascending).
 	GetTopAddressesByGasUsed(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]AddressGasStats, error)
 
-	// GetTopAddressesByTxCount returns the top addresses by transaction count
+	// GetTopAddressesByTxCount returns the top addresses by transaction
+	// count, equal ones in address order (ascending).
 	GetTopAddressesByTxCount(ctx context.Context, limit int, fromBlock, toBlock uint64) ([]AddressActivityStats, error)
 
 	// GetNetworkMetrics returns network activity metrics for a time range,
