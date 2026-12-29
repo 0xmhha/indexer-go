@@ -24,8 +24,9 @@ const (
 )
 
 // inputError says why a configuration file is refused: which settings, on
-// which lines. It never repeats a value, which may be a password or a key.
-// It is a configfile.ErrInput.
+// which lines. It repeats nothing of the file but the names of settings that
+// exist: a value may be a password, and an API key a little out of place is
+// read as a name. It is a configfile.ErrInput.
 type inputError struct{ reason string }
 
 func (e *inputError) Error() string { return "invalid configuration file: " + e.reason }
@@ -67,10 +68,10 @@ func problemsError(found []problem) error {
 var yamlErrorLine = regexp.MustCompile(`line (\d+)`)
 
 // syntaxError keeps only the line of a parser's error, whose text may quote
-// the file.
+// the file. The line may be where the section around the error begins.
 func syntaxError(err error) error {
 	if m := yamlErrorLine.FindStringSubmatch(err.Error()); m != nil {
-		return &inputError{"line " + m[1] + ": not valid YAML"}
+		return &inputError{"line " + m[1] + " or later: not valid YAML"}
 	}
 	return &inputError{"not valid YAML"}
 }
@@ -82,44 +83,44 @@ type problemFinder struct{ found []problem }
 // decides about types and unknown keys; this only says where they are.
 func findProblems(root *yaml.Node, t reflect.Type) []problem {
 	var f problemFinder
-	f.walk(root, t, "", 0)
+	f.walk(root, t, "", root.Line, 0)
 	return f.found
 }
 
-func (f *problemFinder) add(n *yaml.Node, path, text string) {
-	f.found = append(f.found, problem{line: n.Line, path: path, text: text})
+func (f *problemFinder) add(line int, path, text string) {
+	f.found = append(f.found, problem{line: line, path: path, text: text})
 }
 
-func (f *problemFinder) refuse(n *yaml.Node, path, text string) {
-	f.found = append(f.found, problem{line: n.Line, path: path, text: text, structural: true})
+func (f *problemFinder) refuse(line int, path, text string) {
+	f.found = append(f.found, problem{line: line, path: path, text: text, structural: true})
 }
 
-// walk checks n, which is read into t. A nil t is a part no setting reads:
-// only its structure is checked.
-func (f *problemFinder) walk(n *yaml.Node, t reflect.Type, path string, depth int) {
+// walk checks n, which is read into t and named on line. A nil t is a part
+// no setting reads: only its structure is checked.
+func (f *problemFinder) walk(n *yaml.Node, t reflect.Type, path string, line, depth int) {
 	switch {
 	case depth > maxDepth:
-		f.refuse(n, path, "nested too deep")
+		f.refuse(line, path, "nested too deep")
 		return
 	case n.Kind == yaml.AliasNode:
-		f.refuse(n, path, "YAML aliases are not supported")
+		f.refuse(line, path, "YAML aliases are not supported")
 		return
 	case n.Kind == yaml.DocumentNode:
 		for _, child := range n.Content {
-			f.walk(child, t, path, depth+1)
+			f.walk(child, t, path, child.Line, depth+1)
 		}
 		return
 	case t != nil && n.Tag == "!!null":
 		if !nullable(t) {
-			f.refuse(n, path, "empty; remove it or give it a value")
+			f.refuse(line, path, "empty; remove it or give it a value")
 		}
-		return
+		t = nil // a list or a map may carry the tag too
 	}
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if want := expected(n, t); want != "" {
-		f.add(n, path, "expected "+want)
+		f.add(line, path, "expected "+want)
 		t = nil
 	}
 	switch n.Kind {
@@ -127,7 +128,7 @@ func (f *problemFinder) walk(n *yaml.Node, t reflect.Type, path string, depth in
 		f.mapping(n, t, path, depth)
 	case yaml.SequenceNode:
 		for i, child := range n.Content {
-			f.walk(child, elem(t), fmt.Sprintf("%s[%d]", path, i), depth+1)
+			f.walk(child, elem(t), fmt.Sprintf("%s[%d]", path, i), child.Line, depth+1)
 		}
 	}
 }
@@ -136,25 +137,28 @@ func (f *problemFinder) mapping(n *yaml.Node, t reflect.Type, path string, depth
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key, value := n.Content[i], n.Content[i+1]
-		child, known := elem(t), true
-		at := path
-		if t != nil && t.Kind() == reflect.Struct {
-			child, known = field(t, key.Value)
-			at = join(path, key.Value)
+		child, known, at := elem(t), true, path
+		switch {
+		case child != nil:
+			at += ".*" // the entry's name is the operator's own
+		case t != nil && t.Kind() == reflect.Struct:
+			if child, known = field(t, key.Value); child != nil {
+				at = strings.TrimPrefix(path+"."+key.Value, ".")
+			}
 		}
 		switch {
 		case key.Kind != yaml.ScalarNode:
-			f.refuse(key, path, "a name must be plain text")
+			f.refuse(key.Line, path, "a name must be plain text")
 		case key.Value == mergeKey:
-			f.refuse(key, path, "YAML merge keys are not supported")
+			f.refuse(key.Line, path, "YAML merge keys are not supported")
 			continue
 		case seen[key.Value]:
-			f.refuse(key, at, "given twice")
+			f.refuse(key.Line, at, "given twice")
 		case !known:
-			f.add(key, at, "unknown setting")
+			f.add(key.Line, at, "unknown setting")
 		}
 		seen[key.Value] = true
-		f.walk(value, child, at, depth+1)
+		f.walk(value, child, at, key.Line, depth+1)
 	}
 }
 
@@ -236,18 +240,4 @@ func field(t reflect.Type, name string) (reflect.Type, bool) {
 		}
 	}
 	return nil, t == featureType || t == removedType
-}
-
-var settingName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
-
-// join appends a setting's name to the path of its section. Text that is no
-// name is left out: it may be a value in the wrong place.
-func join(path, name string) string {
-	switch {
-	case !settingName.MatchString(name):
-		return path
-	case path == "":
-		return name
-	}
-	return path + "." + name
 }
