@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
@@ -829,7 +831,8 @@ func (s *Store) StoreAuthorizedAccountEvent(ctx context.Context, event *Authoriz
 	return nil
 }
 
-// GetAuthorizedAccounts returns list of authorized accounts by replaying add/remove events
+// GetAuthorizedAccounts returns the authorized accounts, by address, replaying
+// the add and remove events.
 func (s *Store) GetAuthorizedAccounts(ctx context.Context) ([]common.Address, error) {
 	// Scan all authorized account events for GovCouncil contract and replay to derive current state
 	keyPrefix := AuthorizedAccountEventKeyPrefix(GovCouncilAddress)
@@ -858,11 +861,8 @@ func (s *Store) GetAuthorizedAccounts(ctx context.Context) ([]common.Address, er
 		return nil, fmt.Errorf("iterator error: %w", err)
 	}
 
-	accounts := make([]common.Address, 0, len(accountSet))
-	for addr := range accountSet {
-		accounts = append(accounts, addr)
-	}
-
+	accounts := slices.AppendSeq(make([]common.Address, 0, len(accountSet)), maps.Keys(accountSet))
+	slices.SortFunc(accounts, common.Address.Cmp)
 	return accounts, nil
 }
 

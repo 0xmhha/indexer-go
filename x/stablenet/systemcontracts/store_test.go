@@ -529,3 +529,20 @@ func TestPebbleStorage_AuthorizedAccountEvent(t *testing.T) {
 		assert.Equal(t, acct2, accounts[0])
 	})
 }
+
+// TestAuthorizedAccountsFollowOneOrder: the accounts are listed by address,
+// whatever order they were added in.
+func TestAuthorizedAccountsFollowOneOrder(t *testing.T) {
+	db, cleanup := setupTestStorage(t)
+	defer cleanup()
+	var want []common.Address
+	for i := range 20 {
+		want = append(want, common.Address{byte(i + 1)})
+		require.NoError(t, db.StoreAuthorizedAccountEvent(t.Context(), &AuthorizedAccountEvent{
+			Contract: GovCouncilAddress, BlockNumber: uint64(100 - i), Account: want[i], ProposalID: big.NewInt(1), Action: "added",
+		}))
+	}
+	got, err := db.GetAuthorizedAccounts(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+}
