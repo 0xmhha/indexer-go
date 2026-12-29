@@ -18,7 +18,7 @@
 
 | 지금 쓰는 것 | 바뀐 점과 할 일 |
 | --- | --- |
-| 모르는 키, 오타, `indexer:`처럼 값이 없는 절이 있는 설정 파일 | v0.3.x는 무시했다. v0.4.0은 시작하지 않는다. v0.3.x의 `config.example.yaml`과 `configs/config-devnet.yaml`에 있던 `storage` 절을 지운다. YAML의 별칭(`*name`)과 병합 키(`<<`)도 쓸 수 없다 |
+| 모르는 키, 오타, `indexer:`처럼 값이 없는 절이 있는 설정 파일 | v0.3.x는 대부분 무시했다. v0.4.0은 시작하지 않는다. v0.3.x의 `config.example.yaml`과 `configs/config-devnet.yaml`에 있던 `storage` 절을 지운다. YAML의 별칭(`*name`)과 병합 키(`<<`)도 쓸 수 없다 |
 | `log.format: json`과 함께 쓰는 `log.level` | v0.3.x는 `level`을 무시하고 항상 `info`로 남겼다. v0.4.0은 적용한다. `warn`이면 `info` 로그가 더는 남지 않는다 |
 | `/ws` 구독 | 없앴다(404). `/graphql/ws`를 쓴다. 설정 `api.enable_websocket`과 `--websocket`은 경고만 남기며 다음 릴리스에서 없앤다. 켜진 API가 이것뿐이면 시작하지 않는다 |
 | subprotocol `graphql-ws`만 제안하는 구독 클라이언트 | 브라우저에서 연결이 실패한다. `graphql-transport-ws`를 쓴다. [Frontend integration](FRONTEND_MIGRATION.md) |
@@ -27,7 +27,7 @@
 | `/v1/subscriptions/stream?api_key=` | v0.4.0은 받고 경고를 남긴다. 다음 릴리스는 거절한다. 브라우저는 [일회용 티켓](API.md#브라우저의-stream-연결), 그 밖의 클라이언트는 헤더를 쓴다 |
 | 10,000을 넘는 목록 `offset` | 거절한다. `after` 커서로 넘기거나 `api.max_offset`을 올린다 |
 | 범위가 넓은 `eth_getLogs` | 10,000블록이나 10,000행을 넘으면 `-32060`이다. v0.3.x는 Pebble에서만 블록 수를 제한했고 오류는 `-32603`이었다. 범위를 나눈다. `fromBlock`을 생략하면 0이므로, 블록이 그보다 많은 체인에서는 `fromBlock`을 준다 |
-| 필터를 여러 개 쓰는 JSON-RPC 클라이언트 | 클라이언트 주소마다 64개다. 프록시 뒤에서 `api.trusted_proxies`를 비워 두면 모든 클라이언트가 이 수를 함께 쓴다 |
+| 필터를 여러 개 쓰는 JSON-RPC 클라이언트 | 클라이언트 주소마다 64개다(`api.jsonrpc.max_filters_per_client`). 프록시 뒤에서 `api.trusted_proxies`를 비워 두면 모든 클라이언트가 이 수를 함께 쓴다 |
 | 순서대로 커지는 JSON-RPC 필터 id | 무작위 128비트 값이다. 받은 문자열을 그대로 쓴다 |
 | JSON-RPC 배치 | 항목마다 속도 제한 토큰을 1개 쓴다. 큰 배치를 보내는 클라이언트가 있으면 `api.rate_limit`을 확인한다. 응답의 합은 32 MiB까지다 |
 | 페이지 크기를 생략한 GraphQL 목록 | 복잡도를 1행이 아니라 기본 페이지 크기(대부분 10행)로 계산한다. 중첩한 조회가 `QUERY_TOO_COMPLEX`로 거절되면 `limit`을 줄여 적거나 조회를 나눈다 |
@@ -56,18 +56,18 @@
 
 ### 순서
 
-1. DB를 백업한다. PostgreSQL은 되돌리는 방법이 백업뿐이다.
-2. 설정을 위 표와 대조해 고친다. 설정만 따로 검사하는 명령은 없다. 모르는 키나 잘못된 값이 있으면 시작할 때 줄 번호를 알리는 오류로 끝난다. 모르는 키의 이름은 비밀번호나 API key일 수 있어 보이지 않는다. 예: `line 40: api: unknown setting`.
-3. 이 DB를 쓰는 이전 빌드를 모두 멈춘다. `node.role: api` 프로세스도 멈춘다. migration은 표의 잠금을 얻을 때까지 진행 중인 조회를 기다린다.
-4. 색인 프로세스(`all` 또는 `ingest`)를 먼저 시작한다. PostgreSQL migration은 이때 적용된다. 표를 다시 쓰지 않는다.
+1. 설정을 위 표와 대조해 새 설정 파일을 만든다. 설정만 따로 검사하는 명령은 없다. 모르는 키나 잘못된 값이 있으면 시작할 때 줄 번호를 알리는 오류로 끝난다. 모르는 키의 이름은 비밀번호나 API key일 수 있어 보이지 않는다. 예: `line 12: api: unknown setting`.
+2. 이 DB를 쓰는 이전 빌드를 모두 멈춘다. `node.role: api` 프로세스도 멈춘다. migration은 표의 잠금을 얻을 때까지 진행 중인 조회를 기다린다.
+3. DB를 백업하고, 이전 빌드와 이전 설정 파일도 함께 보관한다. Pebble은 프로세스를 멈춘 뒤에 폴더를 복사해야 한다. PostgreSQL은 되돌리는 방법이 백업뿐이다.
+4. 새 빌드로 바꾸고 색인 프로세스(`all` 또는 `ingest`)를 먼저 시작한다. PostgreSQL migration은 이때 적용된다. 표를 다시 쓰지 않는다.
 5. 색인이 이어지는지 확인한 뒤 `api` 프로세스를 시작한다. `api` 프로세스는 migration을 적용하지 않는다. 노드에서 체인을 확인하지 못하면 시작하지 않으므로 노드가 응답하는지 먼저 본다.
 6. `/version`의 `buildVersion`과 `gitCommit`에서 빌드를, 로그에서 `Unsupported setting ignored` 경고를 확인한다.
 
-PostgreSQL은 이미 저장한 행의 필터 컬럼을 수집과 함께 채운다. 끝나면 `info` 수준의 `Filter columns filled` 로그가 한 번 남는다. 읽을 수 없는 행이 있으면 남지 않는다. 어느 쪽이든 응답은 같다. [필터 컬럼](CONFIG.md#필터-컬럼-migration-26)
+PostgreSQL은 이미 저장한 행의 필터 컬럼을 수집과 함께 채운다. 끝나면 `info` 수준의 `Filter columns filled` 로그가 한 번 남는다. 채울 행이 없거나 읽을 수 없는 행이 있으면 남지 않는다. 어느 쪽이든 응답은 같다. [필터 컬럼](CONFIG.md#필터-컬럼-migration-26)
 
 ### 되돌리기
 
-v0.3.x는 schema 13까지만 연다. PostgreSQL은 v0.3.x 빌드와 함께 올리기 전의 백업을 복구한다. Pebble도 백업으로 되돌리기를 권한다. v0.3.x는 새 설정 키를 무시하고 시작한다. 새 키로 켠 제한과 권한은 적용되지 않는다. `features` 절에 새로 넣은 설정은 지운다.
+v0.3.x는 schema 13까지만 연다. PostgreSQL은 올리기 전의 백업을 복구한다. Pebble도 백업으로 되돌리기를 권한다. 빌드와 설정 파일도 보관해 둔 것으로 되돌린다. 새 설정 파일을 그대로 쓰면 v0.3.x는 새 키를 대부분 무시하므로 새 키로 켠 제한과 권한이 적용되지 않는다. `operations`와 `features` 절에 새 키가 있으면 시작하지 않는다.
 
 ### 재색인이 필요한 경우
 
