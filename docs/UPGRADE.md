@@ -1,0 +1,83 @@
+# 버전 업그레이드
+
+릴리스를 올릴 때 확인할 점과 순서다. 이 파일은 v0.3.x에서 v0.4.0으로 올리는 경우를 다룬다. 각 항목의 자세한 규칙은 연결한 문서에 있다.
+
+## v0.3.x에서 v0.4.0으로
+
+### 요약
+
+- 설정 파일은 대부분 그대로 쓴다. `api.enable_websocket: true`는 받지만 효과가 없다.
+- PostgreSQL schema는 버전 13에서 26으로 올라간다. 올린 DB는 v0.3.x가 열지 않는다. 올리기 전에 백업한다.
+- Pebble의 저장 형식 버전은 그대로다.
+- 기존 GraphQL 필드와 JSON-RPC 메서드는 남아 있다. 요청 상한과 권한은 더 엄격해졌다.
+- 일부 저장값은 재색인해야 바로잡힌다. 아래 "재색인이 필요한 경우"를 본다.
+
+### 올리기 전에 고칠 것
+
+해당하는 항목만 고친다.
+
+| 지금 쓰는 것 | 바뀐 점과 할 일 |
+| --- | --- |
+| `/ws` 구독 | 없앴다(404). `/graphql/ws`를 쓴다. 설정 `api.enable_websocket`과 `--websocket`은 경고만 남기며 다음 릴리스에서 없앤다 |
+| subprotocol `graphql-ws`만 제안하는 구독 클라이언트 | 브라우저에서 연결이 실패한다. `graphql-transport-ws`를 쓴다. [Frontend integration](FRONTEND_MIGRATION.md) |
+| key 없이 부르는 `setContractABI`, `deleteContractABI` | `api.keys`의 key와 `admin_abi` 스코프가 필요하다. [API 키 스코프](CONFIG.md#notifications) |
+| key 없이 부르는 `/subscribers` | `ops_admin` 스코프를 가진 key가 필요하다 |
+| `/v1/subscriptions/stream?api_key=` | v0.4.0은 받고 경고를 남긴다. 다음 릴리스는 거절한다. 브라우저는 [일회용 티켓](API.md#브라우저의-stream-연결), 그 밖의 클라이언트는 헤더를 쓴다 |
+| 10,000을 넘는 목록 `offset` | 거절한다. `after` 커서로 넘기거나 `api.max_offset`을 올린다 |
+| 범위가 10,000블록을 넘는 `eth_getLogs` | `-32060`으로 거절한다. 범위를 나눈다. v1에서 `fromBlock`을 생략하면 0이므로, 블록이 그보다 많은 체인에서는 `fromBlock`을 준다 |
+| 순서대로 커지는 JSON-RPC 필터 id | 무작위 128비트 값이다. 받은 문자열을 그대로 쓴다 |
+| JSON-RPC 배치 | 항목마다 속도 제한 토큰을 1개 쓴다. 큰 배치를 보내는 클라이언트가 있으면 `api.rate_limit`을 확인한다 |
+| 12초를 넘는 조회, 동시에 여러 개 실행하는 통계 조회 | 시간 상한과 동시 실행 상한(체인마다 2개)이 있다. 거절되면 잠시 뒤 다시 부른다. 설정은 `api.graphql.max_execution_time`, `api.jsonrpc.max_execution_time`, `api.max_concurrent_statistics`다 |
+| PostgreSQL 14 이하, 비밀번호에 특수문자가 있는 DSN | PostgreSQL 15 이상이 필요하다. DSN을 읽는 규칙이 바뀌었다. [PostgreSQL 설정](CONFIG.md)의 DSN 표와 대조한다 |
+| 비잔티움 이전 영수증이 있는 체인의 색인 | 틀린 `status`를 저장하지 않고 그 높이에서 색인을 멈춘다. [체인 계약](CHAIN_CUSTOMIZATION.md) |
+| 저장소의 Go 패키지를 import하는 코드 | 호환을 약속하지 않는다. 버전을 고정하고 다시 빌드한다. [확장 문서](EXTENDING.md) |
+
+모든 상한과 오류 코드는 [요청 상한과 오류 코드](API.md#요청-상한과-오류-코드)에 있다.
+
+### 응답이 달라지는 조회
+
+값이 바로잡히거나 채워진 것이다. 클라이언트가 이전 값에 기대고 있으면 확인한다.
+
+- GraphQL 목록의 `Transaction.receipt`: 전에는 `null`이던 곳에 영수증이 온다. REST의 주소 거래 목록도 같다.
+- `topMiners.totalRewards`: 실제로 낸 가스 가격으로 계산한다.
+- `tokenBalances`: 체인의 native 코인을 나타내는 토큰은 이동 로그의 합이 아니라 native 잔액을 보인다. 목록은 주소 순서이고 이 토큰은 맨 뒤에 온다. StableNet의 native 코인 컨트랙트와 Arc의 USDC 컨트랙트가 해당한다.
+- StableNet 검증자 통계: 제안한 블록 수를 채우고, 서명 통계는 저장된 서명 기록으로 계산하며, 주소 순서로 보인다.
+- StableNet `proposals`, `depositMintProposals`: 필터 값을 생략하면 전체를 뜻한다. 전에는 빈 목록이 올 수 있었다.
+- PostgreSQL의 `wbftBlockExtraByHash`, `getWBFTBlockExtraByHash`: 색인된 블록에서 `null`이 오던 문제를 고쳤다.
+- 노드와 저장소의 실패: 원문 대신 고정 문구로 답한다. 원인은 서버 로그에 있다. 문구가 아니라 오류 코드로 판단한다.
+- 컨트랙트 검증: 바이트코드가 비슷한 것으로는 통과하지 않고, 이미 검증된 컨트랙트는 덮어쓰지 않는다.
+
+### 순서
+
+1. DB를 백업한다. PostgreSQL은 되돌리는 방법이 백업뿐이다.
+2. 설정을 위 표와 대조해 고친다. 설정만 따로 검사하는 명령은 없다. 모르는 키나 잘못된 값이 있으면 시작할 때 오류로 끝난다.
+3. 이 DB를 쓰는 이전 빌드를 모두 멈춘다. `node.role: api` 프로세스도 멈춘다. migration은 표의 잠금을 얻을 때까지 진행 중인 조회를 기다린다.
+4. 색인 프로세스(`all` 또는 `ingest`)를 먼저 시작한다. PostgreSQL migration은 이때 적용된다. 표를 다시 쓰지 않는다.
+5. 색인이 이어지는지 확인한 뒤 `api` 프로세스를 시작한다. `api` 프로세스는 migration을 적용하지 않는다. 노드에서 체인을 확인하지 못하면 시작하지 않으므로 노드가 응답하는지 먼저 본다.
+6. `/version`에서 버전을, 로그에서 `Unsupported setting ignored` 경고를 확인한다.
+
+PostgreSQL은 이미 저장한 행의 필터 컬럼을 수집과 함께 채운다. 끝나면 `Filter columns filled` 로그가 한 번 남는다. 그전에도 응답은 같다. [필터 컬럼](CONFIG.md#필터-컬럼-migration-26)
+
+### 되돌리기
+
+v0.3.x는 schema 13까지만 연다. PostgreSQL은 v0.3.x 빌드와 함께 올리기 전의 백업을 복구한다. Pebble도 백업으로 되돌리기를 권한다. 새 설정 키를 추가했다면 지운다. v0.3.x는 모르는 키가 있으면 시작하지 않는다.
+
+### 재색인이 필요한 경우
+
+업그레이드는 저장된 값을 다시 계산하지 않는다. 아래 값이 필요하면 `--reindex`로 다시 색인한다. 컨트랙트 검증 정보와 ABI는 남는다. [재인덱싱](CONFIG.md#재인덱싱-reindex)
+
+- **Pebble의 native 잔액**: 이전 버전이 만든 DB는 genesis 잔액이 있는 계정의 최신 잔액이 틀릴 수 있다. GraphQL `addressBalance`를 노드의 `eth_getBalance`와 비교한다. 다르면 재색인한다. 재색인하지 않으면 틀린 값에서 계속 계산한다. PostgreSQL은 해당하지 않는다.
+- **컨트랙트 생성 기록의 `bytecodeSize`**: 이전 버전은 다른 길이를 저장했다. 새로 색인한 기록은 생성 입력의 길이다.
+- **토큰의 이름, 기호, URI와 이동 금액**: v0.3.1 이하가 저장한 값은 v0.3.2의 수정이 반영되지 않았다. v0.4.0의 길이 상한도 새로 색인한 값에만 적용된다.
+
+재색인은 시작 높이부터 노드의 상태를 읽는다. 노드에 그 상태가 남아 있는지 먼저 확인한다. [Configuration Guide](CONFIG.md)
+
+### 새로 쓸 수 있는 것
+
+- JSON-RPC 버전 2(`/rpc/v2`)와 OpenRPC 문서(`/openrpc.json`, `/rpc/v2/openrpc.json`). `/rpc`는 `/rpc/v1`과 같고 기존 응답 형식을 유지한다. [API 안내](API.md)
+- 표준 조회 메서드 `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`
+- 구독 메시지 묶음 전송(`batchIntervalMs`)과 GraphQL 형식의 구독 응답(`payloadFormat`)
+- 알림 payload 버전 2(`payloadVersion: v2`)와 브라우저용 stream 티켓
+- 컨트랙트 검증 등급(`matchGrade`)과 불변 변수 값(`immutables`)
+- `/version`의 빌드, 프로토콜, schema, 체인 정보
+- 노드의 실행 결과를 직접 받는 실행 수집 모드. 기본으로 꺼져 있고 운영 환경에서 검증하지 않았다. [운영 설정 준비 현황](OPERATIONS_READINESS.md)
