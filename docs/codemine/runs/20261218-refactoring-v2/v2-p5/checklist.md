@@ -37,12 +37,12 @@
 
 ## P5-3 `featuretest` 다섯 번째 경로
 
-- [ ] RED: 재편성 뒤 재색인 경로를 요구하는 호출이 `Check`에 없다.
-- [ ] `testchain.Chain.Reorg(keep)`(`pkg/testchain/chain.go:531`)로 10블록을 되돌리고 다른 블록으로 다시 쌓은 뒤 색인한다.
-- [ ] 같은 체인을 처음부터 색인한 결과와 키 공간이 같은지 비교한다.
-- [ ] 기존 네 경로의 동작은 바꾸지 않는다. 다섯 번째는 `Check` 필드로 켠다.
-- [ ] `agg.*`, `dex.trades`에 적용한다. 기존 소비자(`examples/receipts`) 테스트가 그대로 통과한다.
-- [ ] 문서 주석의 "재편성은 검사하지 않는다"를 고친다(`featuretest.go:55`).
+- [x] RED: 재편성 뒤 재색인 경로를 요구하는 호출이 `Check`에 없다.
+- [x] `testchain.Chain.Reorg(keep)`로 블록을 되돌리고 다른 블록으로 다시 쌓은 뒤 색인한다. 깊이는 호출자가 정한다(undo 창 128블록까지). "10블록" 고정은 두지 않았다([progress-3.md](progress-3.md)).
+- [x] 같은 체인을 처음부터 색인한 결과와 키 공간이 같은지 비교한다.
+- [x] 기존 네 경로의 동작은 바꾸지 않는다. 다섯 번째는 `Check` 필드로 켠다.
+- [x] `agg.*`, `dex.trades`에 적용한다. 기존 소비자(`examples/receipts`) 테스트가 그대로 통과한다.
+- [x] 문서 주석의 "재편성은 검사하지 않는다"를 고친다(`featuretest.go:55`).
 
 ## P5-4 `token.holders`
 

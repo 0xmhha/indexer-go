@@ -129,7 +129,14 @@ func init() {
 
 `pkg/feature/featuretest`가 두 가지를 확인한다.
 
-- `featuretest.RequireDeterministic(t, featuretest.Check{...})`: 시험 체인을 네 가지로 색인하고 `Prefixes` 아래 키가 모두 같은지 본다. 네 가지는 처음부터, 새 DB에 다시, 절반에서 멈췄다 재시작, `Features`를 head까지 색인한 뒤 켜서 backfill이다. 시계·난수(두 번째), 메모리 상태(세 번째), 순서나 live 입력 의존(네 번째)이 걸린다. declared 모드에서 `records`는 끌 수 없으므로 `Requires`에 둔다(`Features`가 없으면 네 번째는 건너뛴다). reorg는 확인하지 않는다. 블록 트랜잭션으로 쓴 것은 무엇이든 undo가 되돌린다.
+- `featuretest.RequireDeterministic(t, featuretest.Check{...})`: 시험 체인을 네 가지로 색인하고 `Prefixes` 아래 키가 모두 같은지 본다. 네 가지는 처음부터, 새 DB에 다시, 절반에서 멈췄다 재시작, `Features`를 head까지 색인한 뒤 켜서 backfill이다. 시계·난수(두 번째), 메모리 상태(세 번째), 순서나 live 입력 의존(네 번째)이 걸린다. declared 모드에서 `records`는 끌 수 없으므로 `Requires`에 둔다(`Features`가 없으면 네 번째는 건너뛴다).
+- `Check.Reorg`를 주면 다섯 번째 방식을 더한다. 기본은 꺼져 있다. 시험 체인을 reorg한 뒤 남은 분기만 색인한 새 DB와 키가 같은지 본다. 한 indexer는 실행 중에 live 루프에서 되돌리고, 다른 하나는 멈춰 있다가 다시 시작한 뒤에 되돌린다. 되돌린 뒤에도 메모리 상태를 쓰는 처리기가 걸린다.
+  - 블록 트랜잭션 밖에 쓰는 처리기는 새 분기가 같은 키를 다시 쓰지 않을 때만 걸린다. 블록 hash로 만든 키는 걸린다. 높이로 만든 키는 버린 높이 중 하나에서 새 블록이 아무것도 저장하지 않아야 걸린다. 거래나 로그만 저장하는 기능이라면 그 높이에 빈 블록을 쌓는다.
+  - 비교하는 것은 `Prefixes` 아래 키뿐이다. 처리기가 내는 이벤트(`OnRollback` 포함), `Prefixes`에 닿지 않는 상태, PostgreSQL의 되돌리기는 비교하지 않는다.
+  - `Reorg`는 `Chain.Reorg`로 블록을 버리고, 내용이 다르며 예전 head보다 높은 분기를 쌓는다. `func(*testchain.Chain) { sc.Fork() }`처럼 쓴다.
+  - 다음은 아무것도 증명하지 못하므로 거절한다. 버린 블록이 없을 때, 버린 블록이나 새 블록이 `Prefixes` 아래에 남긴 것이 없을 때다. 새 head가 예전 head 이하이거나, 버리는 블록이 undo 창(128블록)보다 많거나, finality가 `finalized`여도 거절한다. `confirmations`는 `Check`에 수를 정하는 필드가 없어 0으로 돈다.
+  - `Reorg` 안에서 여러 번 바꿀 때는 중간 분기가 마지막 분기보다 길면 안 된다. indexer가 그 분기를 색인하면 돌아오지 못하고 실패한다.
+  - 확인 뒤 시험 체인에는 새 분기가 남는다. 같은 `Check`를 다시 실행할 수 없다.
 - `featuretest.RequireNoForbiddenUses(t, dirs...)`: 패키지 소스(시험 파일 제외)에서 2, 3번 위반을 찾는다. 문법만 읽으므로 다른 패키지 안의 호출은 따라가지 않는다.
 
 예제는 `examples/receipts/determinism_test.go`다. indexer의 내장 기능 패키지도 `TestBuiltInFeaturesFollowTheRules`로 검사한다.
