@@ -130,9 +130,11 @@ func (m *MetaStore) FeePayerTxs(ctx context.Context, feePayer common.Address, pa
 	}
 	prefix := payerPrefix(feePayer)
 	lower := prefix
+	offset := page.Offset
 	if page.After != "" {
 		// Index keys never contain 0x00: start right after the cursor's key.
 		lower = append([]byte(string(prefix)+page.After), 0)
+		offset = 0 // ignored with a cursor (port.Page)
 	}
 	var (
 		out     []PayerTx
@@ -142,7 +144,7 @@ func (m *MetaStore) FeePayerTxs(ctx context.Context, feePayer common.Address, pa
 		bad     error
 	)
 	err := m.db.Scan(ctx, lower, storage.PrefixEnd(prefix), false, func(key, _ []byte) bool {
-		if skipped < page.Offset {
+		if skipped < offset {
 			skipped++
 			return true
 		}
