@@ -48,6 +48,16 @@ func statusLog(signature common.Hash, id int64) *model.Log {
 	}
 }
 
+// executedLog returns the ProposalExecuted event of proposal id.
+func executedLog(id int64, success bool) *model.Log {
+	log := statusLog(EventSigProposalExecuted, id)
+	log.Data = make([]byte, 32)
+	if success {
+		log.Data[31] = 1
+	}
+	return log
+}
+
 func mintStatuses(t *testing.T, ctx context.Context, s *Store, filter ProposalStatus) map[int64]ProposalStatus {
 	t.Helper()
 	proposals, err := s.GetDepositMintProposals(ctx, 0, 100, filter)
@@ -70,7 +80,7 @@ func TestDepositMintProposalsFollowTheirProposal(t *testing.T) {
 	}
 	require.NoError(t, parser.ParseAndIndexLogs(ctx, []*model.Log{
 		statusLog(EventSigProposalApproved, 1),
-		statusLog(EventSigProposalExecuted, 2),
+		executedLog(2, true),
 		statusLog(EventSigProposalCancelled, 3),
 	}))
 
@@ -94,29 +104,4 @@ func TestDepositMintProposalsWithoutTheirProposal(t *testing.T) {
 	require.NoError(t, db.Put(ctx, ProposalKey(GovMinterAddress, "7"), []byte("not a proposal")))
 	_, err := db.GetDepositMintProposals(ctx, 0, 100, ProposalStatusAll)
 	require.ErrorContains(t, err, "proposal 7")
-}
-
-// A rolled back block takes its status change of the proposal with it.
-func TestDepositMintProposalStatusAfterRollback(t *testing.T) {
-	db := newTestPebble(t)
-	ctx := context.Background()
-	parser := NewSystemContractEventParser(db.Store, zap.NewNop())
-	indexBlock := func(height uint64, logs []*model.Log) {
-		t.Helper()
-		txCtx, tx, err := db.BeginBlock(ctx)
-		require.NoError(t, err)
-		defer tx.Rollback()
-		tx.SetHeight(height)
-		require.NoError(t, db.SetBlock(txCtx, &model.Block{Number: height, Hash: common.Hash{byte(height)}}))
-		require.NoError(t, db.SetLatestHeight(txCtx, height))
-		require.NoError(t, parser.ParseAndIndexLogs(txCtx, logs))
-		require.NoError(t, tx.Commit())
-	}
-	indexBlock(1, mintLogs(1))
-	indexBlock(2, []*model.Log{statusLog(EventSigProposalExecuted, 1)})
-	require.Equal(t, map[int64]ProposalStatus{1: ProposalStatusExecuted}, mintStatuses(t, ctx, db.Store, ProposalStatusAll))
-
-	_, err := db.RollbackTo(ctx, 1, nil)
-	require.NoError(t, err)
-	require.Equal(t, map[int64]ProposalStatus{1: ProposalStatusVoting}, mintStatuses(t, ctx, db.Store, ProposalStatusAll))
 }

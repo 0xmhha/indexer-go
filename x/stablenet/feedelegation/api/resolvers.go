@@ -1,53 +1,68 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/ethereum/go-ethereum/common"
 	gql "github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
+
+// blockRange reads the block range of a statistics query. fromTime and toTime
+// override fromBlock and toBlock with the block the time index gives for them
+// (port.HistoricalReader); without any block they are ignored.
+func (s *Schema) blockRange(p gql.ResolveParams) (fromBlock, toBlock uint64, err error) {
+	number := func(name string) (uint64, bool) {
+		arg, ok := p.Args[name].(string)
+		if !ok || arg == "" {
+			return 0, false
+		}
+		n, ok := new(big.Int).SetString(arg, 10)
+		if !ok {
+			return 0, false
+		}
+		return n.Uint64(), true
+	}
+	fromBlock, _ = number("fromBlock")
+	toBlock, _ = number("toBlock")
+	if s.history == nil {
+		return fromBlock, toBlock, nil
+	}
+	for _, bound := range []struct {
+		arg   string
+		block *uint64
+	}{{"fromTime", &fromBlock}, {"toTime", &toBlock}} {
+		timestamp, ok := number(bound.arg)
+		if !ok {
+			continue
+		}
+		block, err := s.history.GetBlockByTimestamp(p.Context, timestamp)
+		if errors.Is(err, port.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return 0, 0, fmt.Errorf("failed to find the block of %s: %w", bound.arg, err)
+		}
+		if block != nil {
+			*bound.block = block.Number
+		}
+	}
+	return fromBlock, toBlock, nil
+}
 
 // resolveFeeDelegationStats handles the feeDelegationStats query
 func (s *Schema) resolveFeeDelegationStats(p gql.ResolveParams) (interface{}, error) {
 	ctx := p.Context
 
 	// Parse optional block range parameters
-	var fromBlock, toBlock uint64
-
-	if fromBlockArg, ok := p.Args["fromBlock"].(string); ok && fromBlockArg != "" {
-		if fb, success := new(big.Int).SetString(fromBlockArg, 10); success {
-			fromBlock = fb.Uint64()
-		}
-	}
-
-	if toBlockArg, ok := p.Args["toBlock"].(string); ok && toBlockArg != "" {
-		if tb, success := new(big.Int).SetString(toBlockArg, 10); success {
-			toBlock = tb.Uint64()
-		}
-	}
-
-	// Convert fromTime/toTime to block numbers (overrides fromBlock/toBlock)
-	if histStorage := s.history; histStorage != nil {
-		if fromTimeArg, ok := p.Args["fromTime"].(string); ok && fromTimeArg != "" {
-			if ft, success := new(big.Int).SetString(fromTimeArg, 10); success {
-				block, err := histStorage.GetBlockByTimestamp(ctx, ft.Uint64())
-				if err == nil && block != nil {
-					fromBlock = block.Number
-				}
-			}
-		}
-		if toTimeArg, ok := p.Args["toTime"].(string); ok && toTimeArg != "" {
-			if tt, success := new(big.Int).SetString(toTimeArg, 10); success {
-				block, err := histStorage.GetBlockByTimestamp(ctx, tt.Uint64())
-				if err == nil && block != nil {
-					toBlock = block.Number
-				}
-			}
-		}
+	fromBlock, toBlock, err := s.blockRange(p)
+	if err != nil {
+		return nil, err
 	}
 
 	// Fee delegation statistics
@@ -84,38 +99,9 @@ func (s *Schema) resolveTopFeePayers(p gql.ResolveParams) (interface{}, error) {
 		limit = limitArg
 	}
 
-	var fromBlock, toBlock uint64
-
-	if fromBlockArg, ok := p.Args["fromBlock"].(string); ok && fromBlockArg != "" {
-		if fb, success := new(big.Int).SetString(fromBlockArg, 10); success {
-			fromBlock = fb.Uint64()
-		}
-	}
-
-	if toBlockArg, ok := p.Args["toBlock"].(string); ok && toBlockArg != "" {
-		if tb, success := new(big.Int).SetString(toBlockArg, 10); success {
-			toBlock = tb.Uint64()
-		}
-	}
-
-	// Convert fromTime/toTime to block numbers (overrides fromBlock/toBlock)
-	if histStorage := s.history; histStorage != nil {
-		if fromTimeArg, ok := p.Args["fromTime"].(string); ok && fromTimeArg != "" {
-			if ft, success := new(big.Int).SetString(fromTimeArg, 10); success {
-				block, err := histStorage.GetBlockByTimestamp(ctx, ft.Uint64())
-				if err == nil && block != nil {
-					fromBlock = block.Number
-				}
-			}
-		}
-		if toTimeArg, ok := p.Args["toTime"].(string); ok && toTimeArg != "" {
-			if tt, success := new(big.Int).SetString(toTimeArg, 10); success {
-				block, err := histStorage.GetBlockByTimestamp(ctx, tt.Uint64())
-				if err == nil && block != nil {
-					toBlock = block.Number
-				}
-			}
-		}
+	fromBlock, toBlock, err := s.blockRange(p)
+	if err != nil {
+		return nil, err
 	}
 
 	// Fee delegation statistics
@@ -164,38 +150,9 @@ func (s *Schema) resolveFeePayerStats(p gql.ResolveParams) (interface{}, error) 
 	address := common.HexToAddress(addressStr)
 
 	// Parse optional block range parameters
-	var fromBlock, toBlock uint64
-
-	if fromBlockArg, ok := p.Args["fromBlock"].(string); ok && fromBlockArg != "" {
-		if fb, success := new(big.Int).SetString(fromBlockArg, 10); success {
-			fromBlock = fb.Uint64()
-		}
-	}
-
-	if toBlockArg, ok := p.Args["toBlock"].(string); ok && toBlockArg != "" {
-		if tb, success := new(big.Int).SetString(toBlockArg, 10); success {
-			toBlock = tb.Uint64()
-		}
-	}
-
-	// Convert fromTime/toTime to block numbers (overrides fromBlock/toBlock)
-	if histStorage := s.history; histStorage != nil {
-		if fromTimeArg, ok := p.Args["fromTime"].(string); ok && fromTimeArg != "" {
-			if ft, success := new(big.Int).SetString(fromTimeArg, 10); success {
-				block, err := histStorage.GetBlockByTimestamp(ctx, ft.Uint64())
-				if err == nil && block != nil {
-					fromBlock = block.Number
-				}
-			}
-		}
-		if toTimeArg, ok := p.Args["toTime"].(string); ok && toTimeArg != "" {
-			if tt, success := new(big.Int).SetString(toTimeArg, 10); success {
-				block, err := histStorage.GetBlockByTimestamp(ctx, tt.Uint64())
-				if err == nil && block != nil {
-					toBlock = block.Number
-				}
-			}
-		}
+	fromBlock, toBlock, err := s.blockRange(p)
+	if err != nil {
+		return nil, err
 	}
 
 	// Fee delegation statistics

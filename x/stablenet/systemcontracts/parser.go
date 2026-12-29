@@ -548,18 +548,23 @@ func (p *SystemContractEventParser) parseProposalExecutedEvent(ctx context.Conte
 		return fmt.Errorf("invalid ProposalExecuted event: expected 3 topics, got %d", len(log.Topics))
 	}
 
-	proposalID := new(big.Int).SetBytes(log.Topics[1].Bytes())
-	executor := common.BytesToAddress(log.Topics[2].Bytes())
-
-	// Parse success from data
-	var success bool
-	if len(log.Data) >= 32 {
-		success = new(big.Int).SetBytes(log.Data[0:32]).Uint64() != 0
+	if len(log.Data) != 32 {
+		return fmt.Errorf("invalid ProposalExecuted event: expected 32 bytes data, got %d", len(log.Data))
 	}
 
-	// Update proposal status to Executed with current block number as execution time
-	if err := p.storage.UpdateProposalStatus(ctx, log.Address, proposalID, ProposalStatusExecuted, log.BlockNumber); err != nil {
-		return storageFailure(fmt.Errorf("failed to update proposal status: %w", err))
+	proposalID := new(big.Int).SetBytes(log.Topics[1].Bytes())
+	executor := common.BytesToAddress(log.Topics[2].Bytes())
+	success := new(big.Int).SetBytes(log.Data).Sign() != 0
+
+	// A failed action leaves the proposal Approved in the contract, to be
+	// executed again, so only success changes the stored status. A failure
+	// under executeWithFailure does end the proposal as Failed, but the event
+	// is the same and the call may come through another contract, so such a
+	// proposal stays Approved here.
+	if success {
+		if err := p.storage.UpdateProposalStatus(ctx, log.Address, proposalID, ProposalStatusExecuted, log.BlockNumber); err != nil {
+			return storageFailure(fmt.Errorf("failed to update proposal status: %w", err))
+		}
 	}
 
 	// Publish event to events.EventBus

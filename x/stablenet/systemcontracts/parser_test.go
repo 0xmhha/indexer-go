@@ -708,6 +708,7 @@ func TestParseProposalExecutedEvent(t *testing.T) {
 	log := &model.Log{
 		Address:     GovValidatorAddress,
 		Topics:      []common.Hash{EventSigProposalExecuted, common.BytesToHash(proposalID.Bytes()), common.BytesToHash(common.Address{}.Bytes())},
+		Data:        common.BigToHash(big.NewInt(1)).Bytes(),
 		BlockNumber: 900,
 	}
 
