@@ -28,7 +28,7 @@
 | `tokenBalances` | 처음부터 최신까지의 모든 블록 |
 | `addressStats` | 주소의 트랜잭션 전체 |
 | `feeDelegationStats`, `topFeePayers`, `feePayerStats` | 범위의 모든 블록 |
-| `validatorStats`, `allValidatorStats`, `validatorSigningStats`, `allValidatorsSigningStats`, `validatorSigningActivity`, `validatorParticipation` | 서명 기록과 제안 블록 수 |
+| `validatorStats`, `allValidatorStats`, `validatorSigningStats`, `allValidatorsSigningStats`, `validatorSigningActivity`, `validatorParticipation` | 서명 기록. 이름에 `Signing`이 있는 통계 둘은 제안 블록 수도 센다 |
 | `epochs` | 모든 epoch 기록 |
 | JSON-RPC `getValidatorSigningStats`, `getAllValidatorsSigningStats`, `getValidatorSigningActivity` | 위의 같은 값 |
 
@@ -40,6 +40,10 @@
 - GraphQL 실행기는 시간 상한에서 먼저 답한다. 리졸버가 아직 실행 중이어도 자리는 그때 풀린다.
 - REST는 같은 요청을 하나로 합쳐 실행하므로 거절도 함께 받는다.
 - 실행 시간 상한이 없으면 JSON-RPC 배치는 통계 호출마다 5초까지 기다릴 수 있다.
+- 자리를 클라이언트별로 나누지 않는다. 한 클라이언트가 자리를 모두 쓰면 다른 클라이언트의 통계 query가 거절된다. 실행 시간 상한이 자리를 돌려받는 시간을 정한다.
+- REST 요청은 클라이언트가 연결을 끊어도 자리를 기다렸다가 실행된다. 같은 요청을 합쳐 실행하기 때문이다.
+- 통계 필드와 노드에 묻는 필드를 한 query에 함께 고르면 노드의 응답을 기다리는 동안에도 자리를 쓴다.
+- `gasTipHistory`, `depositMintProposals`, `authorizedAccounts`는 시스템 컨트랙트 이벤트를 모두 읽지만 넣지 않았다. 거버넌스 이벤트라 수가 적다고 보았고 측정하지는 않았다.
 - 체인이 다시 뜨면 게이트를 새로 만든다. 이전 요청이 남아 있으면 잠깐 상한을 넘을 수 있다.
 - 표시하지 않았지만 큰 목록을 읽을 수 있는 것이 있다. 행 수를 세는 필드(PostgreSQL은 `count(*)`), `search`, `searchTokens`, 필터가 있는 `logs`, `transactionsByAddressFiltered`다.
 - 메트릭은 추가하지 않았다. 거절은 Debug 로그로만 남는다.

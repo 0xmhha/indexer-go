@@ -9,9 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
+	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
@@ -105,6 +109,24 @@ func TestStatisticSlotsAreSharedByTheAPIs(t *testing.T) {
 
 	store.release()
 	assert.NotContains(t, receive(t, held, "the held query").Body.String(), "errors")
+	assertServed(t, s, "")
+}
+
+// With a node proxy REST reads through a GraphQL handler of its own, which
+// passes the same gate.
+func TestRESTWithANodeProxySharesTheStatisticSlots(t *testing.T) {
+	client, err := rpc.Dial("http://127.0.0.1:1")
+	require.NoError(t, err)
+	t.Cleanup(client.Close)
+	proxy := rpcproxy.NewProxy(ethclient.NewClient(client), client, nil, rpcproxy.DefaultConfig(), zap.NewNop())
+	store := newMinersStore()
+	s := asmServer(t, statConfig(1), store, &ServerOptions{RPCProxy: proxy})
+	t.Cleanup(store.release)
+
+	held := holdSlot(t, s, store, "")
+	assertRefused(t, s, "")
+	store.release()
+	receive(t, held, "the held query")
 	assertServed(t, s, "")
 }
 

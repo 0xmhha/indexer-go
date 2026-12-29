@@ -81,8 +81,19 @@ func TestAStatisticCallWaitsForASlot(t *testing.T) {
 
 func TestABatchTakesASlotPerStatisticCall(t *testing.T) {
 	srv, probe := statServer(t, 1)
-	body := postCall(t, srv, context.Background(), "["+statCall+","+statCall+"]")
+	free := false
+	srv.handler.registry["test_plain"] = &Spec{Name: "test_plain", Access: AccessRead,
+		builtin: func(_ *Handler, ctx context.Context, _ json.RawMessage) (interface{}, *Error) {
+			release, err := probe.gate.Acquire(ctx)
+			if free = err == nil; free {
+				release()
+			}
+			return 0, nil
+		}}
+	plain := `{"jsonrpc":"2.0","id":2,"method":"test_plain"}`
+	body := postCall(t, srv, context.Background(), "["+statCall+","+plain+","+statCall+"]")
 	assert.NotContains(t, body, "error")
+	assert.True(t, free, "a call that is no statistic runs without the slot")
 	assert.Equal(t, 2, probe.reads)
 	assert.Equal(t, 2, probe.held)
 }
