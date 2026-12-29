@@ -40,6 +40,22 @@ func (e *TradeEvent) Source() (common.Address, string, uint64) {
 	return e.Trade.Market.Address, string(e.Trade.Venue), e.Trade.BlockNumber
 }
 
+// TradesKey is the artifact dex.trades leaves in a block: the trades it
+// recorded, as BlockTrades returns them. It leaves none when the store would
+// list them otherwise.
+var TradesKey = feature.NewArtifactKey[[]*port.DexTrade](TradesName)
+
+// BlockTrades returns the trades of b in log order, for the features that
+// run after dex.trades: the ones it handed over, or the stored ones when it
+// did not (a backfill of another feature alone). The caller must not change
+// them.
+func BlockTrades(ctx context.Context, b *feature.Block, store port.DexReader) ([]*port.DexTrade, error) {
+	if trades, ok := feature.GetArtifact(b, TradesKey); ok {
+		return trades, nil
+	}
+	return store.ListDexTradesInBlock(ctx, b.Model.Number)
+}
+
 type tradesFeature struct{}
 
 func (tradesFeature) Name() string       { return TradesName }
@@ -73,6 +89,7 @@ type trades struct {
 
 // HandleBlock implements feature.BlockHandler.
 func (t *trades) HandleBlock(ctx context.Context, b *feature.Block) error {
+	var recorded []*port.DexTrade
 	for _, receipt := range b.Receipts {
 		found, err := t.receiptTrades(ctx, b, receipt)
 		if err != nil {
@@ -86,8 +103,25 @@ func (t *trades) HandleBlock(ctx context.Context, b *feature.Block) error {
 				t.publish(&TradeEvent{Trade: *tr})
 			}
 		}
+		recorded = append(recorded, found...)
 	}
-	return nil
+	// Hand over only what reading the block back would return; otherwise the
+	// features that follow read the store.
+	if !asStored(recorded, b.Model.Number) {
+		return nil
+	}
+	return feature.PutArtifact(b, TradesKey, recorded)
+}
+
+// asStored reports whether the store lists trades of block number as they
+// are: it keys a trade by its log's block and index and lists by log index.
+func asStored(trades []*port.DexTrade, number uint64) bool {
+	for i, tr := range trades {
+		if tr.BlockNumber != number || (i > 0 && tr.LogIndex <= trades[i-1].LogIndex) {
+			return false
+		}
+	}
+	return true
 }
 
 // HandleRollback implements feature.RollbackHandler: the trades of a block

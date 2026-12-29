@@ -93,7 +93,7 @@ type candleKey struct {
 // HandleBlock merges the block's trades (recorded by dex.trades) into their
 // candles, each candle read and written once.
 func (c *candles) HandleBlock(ctx context.Context, b *feature.Block) error {
-	trades, err := c.store.ListDexTradesInBlock(ctx, b.Model.Number)
+	trades, err := dex.BlockTrades(ctx, b, c.store)
 	if err != nil || len(trades) == 0 {
 		return err
 	}

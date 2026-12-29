@@ -13,27 +13,27 @@
 
 ## P5-1 `ArtifactBag` 코어 (선행 없음)
 
-- [ ] RED: 같은 키 `Put` 뒤 `Get`이 값을 돌려주는 테스트가 컴파일되지 않는다(타입이 없다).
-- [ ] `ArtifactKey[T]`, `NewArtifactKey`, `PutArtifact`, `GetArtifact`. `Block`에 비공개 필드.
-- [ ] 같은 키 두 번 `Put`은 오류(패닉 아님).
-- [ ] `Put`하지 않은 키의 `Get`은 `ok=false`. 빈 슬라이스를 `Put`하면 `ok=true`.
-- [ ] 키 타입이 다르면 컴파일 오류(제네릭). 같은 이름 다른 타입 키를 쓰면 `Get`이 `ok=false`.
-- [ ] 한 `Block`이 한 고루틴에서만 쓰인다는 doc comment. `BlockPreparer`가 가방을 쓰지 않음을 테스트로 고정.
-- [ ] 새 `Block`은 빈 가방이다(트랜잭션 재시도는 `featureBlock()`을 다시 부른다, `fetched.go:135`).
-- [ ] `go test -race ./pkg/feature/...`.
+- [x] RED: 같은 키 `Put` 뒤 `Get`이 값을 돌려주는 테스트가 컴파일되지 않는다(타입이 없다).
+- [x] `ArtifactKey[T]`, `NewArtifactKey`, `PutArtifact`, `GetArtifact`. `Block`에 비공개 필드.
+- [x] 같은 키 두 번 `Put`은 오류(패닉 아님).
+- [x] `Put`하지 않은 키의 `Get`은 `ok=false`. 빈 슬라이스를 `Put`하면 `ok=true`.
+- [x] 키 타입이 다르면 컴파일 오류(제네릭). 같은 이름 다른 타입 키를 쓰면 `Get`이 `ok=false`.
+- [x] 한 `Block`이 한 고루틴에서만 쓰인다는 doc comment. `BlockPreparer`가 가방을 쓰지 않음을 테스트로 고정. 준비 단계에서 넣은 값이 처리기에 닿지 않음을 고정했다([progress-1.md](progress-1.md)).
+- [x] 새 `Block`은 빈 가방이다(트랜잭션 재시도는 `featureBlock()`을 다시 부른다, `fetched.go:135`).
+- [x] `go test -race ./pkg/feature/...`.
 
 ## P5-2 `dex.trades` Put, `agg.*` Get
 
-- [ ] RED: `agg.candles` 블록 처리 중 `ListDexTradesInBlock`이 1회 이상 불린다(호출 횟수를 세는 저장소 래퍼).
-- [ ] RED: 거래 0건 블록에서 `agg`가 읽지 않는다(빈 목록과 "없음"의 구분).
-- [ ] `dex.TradesKey`와 `dex.trades`의 `PutArtifact`(거래 없어도 빈 목록).
-- [ ] `agg.candles`: `GetArtifact`가 `ok`이면 사용, 아니면 `ListDexTradesInBlock`.
-- [ ] `agg.timeseries`의 `dex` 시리즈도 같은 규칙.
-- [ ] 두 경로의 거래 목록이 같음(순서 포함)을 확인하는 테스트(Pebble, PostgreSQL).
-- [ ] 백필(`Only(name)`)에서 가방이 없어도 결과가 같다.
-- [ ] `Requires`, `After`는 그대로.
-- [ ] `RecomputeCandles`, `RecomputeSeries`와 동치 테스트가 그대로 통과한다.
-- [ ] 블록당 대기열 비움 횟수를 전후로 측정해 `progress.md`에 기록한다(`pending.go` flush 카운터 또는 `pgx.QueryTracer`, 게이트 아님).
+- [x] RED: `agg.candles` 블록 처리 중 `ListDexTradesInBlock`이 1회 이상 불린다(호출 횟수를 세는 저장소 래퍼).
+- [x] RED: 거래 0건 블록에서 `agg`가 읽지 않는다(빈 목록과 "없음"의 구분).
+- [x] `dex.TradesKey`와 `dex.trades`의 `PutArtifact`(거래 없어도 빈 목록).
+- [x] `agg.candles`: `GetArtifact`가 `ok`이면 사용, 아니면 `ListDexTradesInBlock`.
+- [x] `agg.timeseries`의 `dex` 시리즈도 같은 규칙.
+- [x] 두 경로의 거래 목록이 같음(순서 포함)을 확인하는 테스트(Pebble, PostgreSQL).
+- [x] 백필(`Only(name)`)에서 가방이 없어도 결과가 같다.
+- [x] `Requires`, `After`는 그대로.
+- [x] `RecomputeCandles`, `RecomputeSeries`와 동치 테스트가 그대로 통과한다.
+- [x] 블록당 대기열 비움 횟수를 전후로 측정해 `progress-1.md`에 기록한다(측정 결과 줄지 않았다)(`pending.go` flush 카운터 또는 `pgx.QueryTracer`, 게이트 아님).
 
 ## P5-3 `featuretest` 다섯 번째 경로
 

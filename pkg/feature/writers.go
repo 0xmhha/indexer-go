@@ -85,6 +85,7 @@ func (p *WriterPlan) Apply(ctx context.Context, b *Block, checkpoint func(contex
 	if checkpoint == nil {
 		return port.ErrInvalidData
 	}
+	b.resetArtifacts()
 	for _, writer := range p.writers {
 		for _, h := range writer.handlers {
 			if err := ctx.Err(); err != nil {

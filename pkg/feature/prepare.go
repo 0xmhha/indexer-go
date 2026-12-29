@@ -12,7 +12,8 @@ import (
 
 // BlockPreparer optionally acquires immutable, block-specific inputs outside
 // the writer. Calls for different blocks may overlap. It must not write storage,
-// publish events, or change the block. The returned handler runs in the usual
+// publish events, or change the block, and it has no use for artifacts: what it
+// puts is dropped. The returned handler runs in the usual
 // ordered block transaction. A nil Handler retains the original handler.
 type BlockPreparer interface {
 	PrepareBlock(context.Context, *Block) (PreparedHandler, error)
@@ -81,6 +82,7 @@ func (p *PreparedBlock) HandleBlock(ctx context.Context, b *Block) error {
 	if p.number != b.Model.Number || p.hash != b.Model.Hash {
 		return fmt.Errorf("prepared inputs do not belong to block %d (%s)", b.Model.Number, b.Model.Hash)
 	}
+	b.resetArtifacts()
 	for _, h := range p.handlers {
 		if err := h.h.HandleBlock(ctx, b); err != nil {
 			return fmt.Errorf("feature %q: %w", h.unit(), err)

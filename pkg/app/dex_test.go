@@ -21,6 +21,15 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/testchain"
 )
 
+// dexVenues are the dex.pools settings of the scenario's venues.
+func dexVenues(sc *testchain.DEXScenario) dex.Settings {
+	return dex.Settings{Venues: []dex.Venue{
+		{Type: string(port.DexUniswapV3), Factory: sc.V3Factory.Hex()},
+		{Type: string(port.DexUniswapV2), Factory: sc.V2Factory.Hex()},
+		{Type: string(port.DexPerpOrderBook), Engine: sc.Engine.Hex(), OrderManager: sc.OrderManager.Hex()},
+	}}
+}
+
 // startDEXApp starts the app on dir with dex.pools and dex.trades over the
 // scenario's venues; configure changes the configuration further.
 func startDEXApp(t *testing.T, srv *testchain.Server, dir string, sc *testchain.DEXScenario, configure ...func(*config.Config)) *App {
@@ -32,11 +41,7 @@ func startDEXApp(t *testing.T, srv *testchain.Server, dir string, sc *testchain.
 	cfg.API.Enabled = false
 	on := true
 	cfg.Features = map[string]config.FeatureConfig{dex.PoolsName: {Enabled: &on}, dex.TradesName: {Enabled: &on}}
-	require.NoError(t, cfg.SetFeatureSettings(dex.PoolsName, dex.Settings{Venues: []dex.Venue{
-		{Type: string(port.DexUniswapV3), Factory: sc.V3Factory.Hex()},
-		{Type: string(port.DexUniswapV2), Factory: sc.V2Factory.Hex()},
-		{Type: string(port.DexPerpOrderBook), Engine: sc.Engine.Hex(), OrderManager: sc.OrderManager.Hex()},
-	}}))
+	require.NoError(t, cfg.SetFeatureSettings(dex.PoolsName, dexVenues(sc)))
 	for _, c := range configure {
 		c(cfg)
 	}
