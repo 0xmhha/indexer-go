@@ -261,7 +261,7 @@ func (f *MetadataFetcher) callTokenURI(ctx context.Context, address common.Addre
 		return "", fmt.Errorf("contract call failed: %w", err)
 	}
 
-	return f.decodeURI(result)
+	return f.decodeString(result)
 }
 
 // callURI calls uri(uint256) for ERC1155
@@ -285,21 +285,21 @@ func (f *MetadataFetcher) callURI(ctx context.Context, address common.Address, t
 		return "", fmt.Errorf("contract call failed: %w", err)
 	}
 
-	return f.decodeURI(result)
+	return f.decodeString(result)
 }
 
 // tryFetchBaseURI tries to fetch base URI by calling tokenURI with token ID 0 or 1
 func (f *MetadataFetcher) tryFetchBaseURI(ctx context.Context, address common.Address) string {
 	// Try tokenURI(1) first (token 0 might not exist)
 	uri, err := f.callTokenURI(ctx, address, big.NewInt(1))
-	if err == nil && uri != "" {
-		return extractBaseURI(uri)
+	if base := boundURI(extractBaseURI(uri)); err == nil && base != "" {
+		return base
 	}
 
 	// Try tokenURI(0)
 	uri, err = f.callTokenURI(ctx, address, big.NewInt(0))
-	if err == nil && uri != "" {
-		return extractBaseURI(uri)
+	if base := boundURI(extractBaseURI(uri)); err == nil && base != "" {
+		return base
 	}
 
 	return ""
@@ -309,13 +309,13 @@ func (f *MetadataFetcher) tryFetchBaseURI(ctx context.Context, address common.Ad
 func (f *MetadataFetcher) tryFetchERC1155URI(ctx context.Context, address common.Address) string {
 	// Try uri(0) first
 	uri, err := f.callURI(ctx, address, big.NewInt(0))
-	if err == nil && uri != "" {
+	if uri = boundURI(uri); err == nil && uri != "" {
 		return uri
 	}
 
 	// Try uri(1)
 	uri, err = f.callURI(ctx, address, big.NewInt(1))
-	if err == nil && uri != "" {
+	if uri = boundURI(uri); err == nil && uri != "" {
 		return uri
 	}
 
@@ -350,23 +350,21 @@ func (f *MetadataFetcher) decodeString(data []byte) (string, error) {
 	return cleanText(data[start : start+length]), nil
 }
 
-// decodeURI decodes a URI, refusing one over maxURIBytes.
-func (f *MetadataFetcher) decodeURI(data []byte) (string, error) {
-	uri, err := f.decodeString(data)
-	if err != nil {
-		return "", err
-	}
+// boundURI is uri, or nothing when it is over maxURIBytes. It keeps no more
+// than the URI in memory.
+func boundURI(uri string) string {
 	if len(uri) > maxURIBytes {
-		return "", fmt.Errorf("URI of %d bytes, more than %d", len(uri), maxURIBytes)
+		return ""
 	}
-	return uri, nil
+	return strings.Clone(uri)
 }
 
-// cutText is text up to its first limit characters.
+// cutText is text up to its first limit characters. It keeps no more than
+// those in memory.
 func cutText(text string, limit int) string {
 	for i := range text {
 		if limit == 0 {
-			return text[:i]
+			return strings.Clone(text[:i])
 		}
 		limit--
 	}

@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -51,6 +52,12 @@ func TestMetadataTextIsBounded(t *testing.T) {
 
 	// A cut address would name something else, so a long one is left out and
 	// the other token is asked.
+	fetch721 := func(uri string) string {
+		return fetch(textContract{uris: map[int64]string{1: uri}}, StandardERC721).BaseURI
+	}
+	require.Equal(t, "https://a/", fetch721("https://a/1?"+strings.Repeat("q", 5000)), "only the base is kept")
+	require.Empty(t, fetch721("data:image/svg+xml;base64,"+strings.Repeat("ab/", 5000)))
+
 	longest := "ipfs://" + strings.Repeat("a", 2048-len("ipfs://")-1) + "/"
 	for _, tc := range []struct {
 		first, other, want string
@@ -62,4 +69,12 @@ func TestMetadataTextIsBounded(t *testing.T) {
 		require.Equal(t, tc.want, fetch(textContract{uris: map[int64]string{1: tc.first, 0: tc.other}}, StandardERC721).BaseURI)
 		require.Equal(t, tc.want, fetch(textContract{uris: map[int64]string{0: tc.first, 1: tc.other}}, StandardERC1155).BaseURI)
 	}
+}
+
+// TestBoundedTextKeepsOnlyItself: a part of a long answer does not hold the
+// rest of it in memory.
+func TestBoundedTextKeepsOnlyItself(t *testing.T) {
+	long := strings.Repeat("a", 1<<20)
+	require.NotSame(t, unsafe.StringData(long), unsafe.StringData(cutText(long, 256)))
+	require.NotSame(t, unsafe.StringData(long), unsafe.StringData(boundURI(long[:10])))
 }
