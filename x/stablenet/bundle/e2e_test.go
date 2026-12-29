@@ -69,6 +69,20 @@ func TestWBFTSigningFromCanonicalSeals(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, committers, "the head's seals arrive with the next block")
 
+	// One validator's statistics are its entry in the list of all.
+	all, err := r.GetAllValidatorsSigningStats(ctx, 1, head, 100, 0)
+	require.NoError(t, err)
+	require.Len(t, all, len(cfg.Candidates))
+	var proposed uint64
+	for _, want := range all {
+		got, err := r.GetValidatorSigningStats(ctx, want.ValidatorAddress, 1, head)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+		require.Equal(t, head-1, got.PrepareSignCount)
+		proposed += got.BlocksProposed
+	}
+	require.NotZero(t, proposed)
+
 	epochs, total, err := r.GetEpochsList(ctx, 100, 0)
 	require.NoError(t, err)
 	require.Equal(t, int(head/cfg.EpochLength)+1, total)
