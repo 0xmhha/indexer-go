@@ -179,6 +179,25 @@ func TestInjectKnownTokens(t *testing.T) {
 	}
 }
 
+// TestInjectKnownTokensRefusesViewDecimals: a token that shows the native
+// balance has at most as many decimals as the balance, so startup refuses
+// others and names the contract.
+func TestInjectKnownTokensRefusesViewDecimals(t *testing.T) {
+	contract := common.Address{0x36}
+	inject := func(token chains.KnownToken) error {
+		profile := knownTokenProfile{Profile: evm.New("view-decimals-test"),
+			tokens: map[common.Address]chains.KnownToken{contract: token}}
+		return injectKnownTokens(&storeTakingKnownTokens{}, profile, big.NewInt(testchain.DefaultChainID))
+	}
+	for _, decimals := range []int{-1, 19} {
+		require.ErrorContains(t, inject(chains.KnownToken{Decimals: decimals, NativeView: true}), contract.Hex(), "%d decimals", decimals)
+	}
+	for _, decimals := range []int{0, 6, 18} {
+		require.NoError(t, inject(chains.KnownToken{Decimals: decimals, NativeView: true}), "%d decimals", decimals)
+	}
+	require.NoError(t, inject(chains.KnownToken{Decimals: 24}), "another token keeps its decimals")
+}
+
 // TestInjectNativeCoin: the native coin contract reaches a store that takes
 // it; a store that cannot take it stops the startup of a chain that has one.
 func TestInjectNativeCoin(t *testing.T) {

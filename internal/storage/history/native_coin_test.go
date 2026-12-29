@@ -8,6 +8,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -26,7 +27,7 @@ func TestTokenBalancesNativeCoin(t *testing.T) {
 	}
 	logs := []*model.Log{transfer(coin, 10), transfer(token, 7)}
 	complete := map[string]port.FeatureState{balanceFeature: {Active: true}}
-	known := map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18}}
+	known := map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18, NativeView: true}}
 	broken := errors.New("broken")
 
 	type result = map[common.Address]string
@@ -104,6 +105,158 @@ func TestTokenBalancesNativeCoin(t *testing.T) {
 				}
 			}
 			require.Equal(t, c.want, amounts)
+		})
+	}
+}
+
+// TestTokenBalancesNativeView: a token the chain defines as a view of the
+// native balance lists that balance at its own decimals, truncated. Neither
+// its Transfer logs nor those of the native coin contract are added up.
+func TestTokenBalancesNativeView(t *testing.T) {
+	self, other := common.Address{1}, common.Address{2}
+	emitter, token := common.Address{3}, common.Address{4}
+	usd, wide := common.Address{5}, common.Address{6}
+	topic := func(a common.Address) common.Hash { return common.BytesToHash(a.Bytes()) }
+	transfer := func(contract common.Address, amount int64) *model.Log {
+		return &model.Log{Address: contract, Data: common.BigToHash(big.NewInt(amount)).Bytes(),
+			Topics: []common.Hash{transferTopic, topic(other), topic(self)}}
+	}
+	logs := []*model.Log{transfer(emitter, 10), transfer(token, 7), transfer(usd, 9), transfer(wide, 8)}
+	complete := map[string]port.FeatureState{balanceFeature: {Active: true}}
+	views := map[common.Address]chains.KnownToken{
+		usd:  {Decimals: 6, NativeView: true},
+		wide: {Decimals: 18, NativeView: true},
+	}
+	big18, ok := new(big.Int).SetString("1234567999999999999", 10)
+	require.True(t, ok)
+
+	type entry struct {
+		contract common.Address
+		balance  string
+	}
+	for name, c := range map[string]struct {
+		known   map[common.Address]chains.KnownToken
+		balance *big.Int // nil: the store cannot tell
+		want    []entry  // after the log-summed tokens
+		reads   int
+	}{
+		"truncated, views in address order": {known: views, balance: big18,
+			want: []entry{{usd, "1234567"}, {wide, "1234567999999999999"}}, reads: 1},
+		"one unit":            {known: views, balance: big.NewInt(1_000_000_000_000), want: []entry{{usd, "1"}, {wide, "1000000000000"}}, reads: 1},
+		"dust below one unit": {known: views, balance: big.NewInt(999_999_999_999), want: []entry{{wide, "999999999999"}}, reads: 1},
+		"zero":                {known: views, balance: new(big.Int), reads: 1},
+		"unknown balance":     {known: views, reads: 0},
+		"not a view keeps its logs": {
+			known:   map[common.Address]chains.KnownToken{usd: {Name: "U", Decimals: 6}, wide: views[wide]},
+			balance: big.NewInt(5_000_000_000_000),
+			want:    []entry{{wide, "5000000000000"}}, reads: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &blockSource{receipts: []*model.Receipt{{Logs: logs}}}
+			native := NewNativeCoin(emitter, c.known)
+			reads := 0
+			states := complete
+			if c.balance == nil {
+				states = nil
+			}
+			native.FeatureStates = func(context.Context) (map[string]port.FeatureState, error) { return states, nil }
+			native.Balance = func(context.Context, common.Address, uint64) (*big.Int, error) {
+				reads++
+				return new(big.Int).Set(c.balance), nil
+			}
+			got, err := TokenBalances(t.Context(), s, self, "", native, nil)
+			require.NoError(t, err)
+			require.Equal(t, c.reads, reads)
+
+			var listed []entry
+			logged := map[common.Address]string{}
+			for _, b := range got {
+				if k, ok := c.known[b.ContractAddress]; ok && k.NativeView {
+					listed = append(listed, entry{b.ContractAddress, b.Balance.String()})
+					continue
+				}
+				require.Empty(t, listed, "log-summed tokens come first")
+				logged[b.ContractAddress] = b.Balance.String()
+			}
+			want := map[common.Address]string{token: "7"}
+			if !c.known[usd].NativeView && c.known != nil {
+				want[usd] = "9"
+			}
+			require.Equal(t, want, logged)
+			require.Equal(t, c.want, listed)
+		})
+	}
+}
+
+// metadataStore is the stored metadata of DescribeToken.
+type metadataStore struct{ md *port.TokenMetadata }
+
+func (s metadataStore) GetTokenMetadata(context.Context, common.Address) (*port.TokenMetadata, error) {
+	if s.md == nil {
+		return nil, port.ErrNotFound
+	}
+	return s.md, nil
+}
+
+func (s metadataStore) ListTokensByStandard(context.Context, port.TokenStandard, port.Page) ([]*port.TokenMetadata, string, error) {
+	return nil, "", nil
+}
+
+func (s metadataStore) GetTokensCount(context.Context, port.TokenStandard) (int, error) {
+	return 0, nil
+}
+
+func (s metadataStore) SearchTokens(context.Context, string, int) ([]*port.TokenMetadata, error) {
+	return nil, nil
+}
+
+func (s metadataStore) SaveTokenMetadata(context.Context, *port.TokenMetadata) error { return nil }
+
+func (s metadataStore) DeleteTokenMetadata(context.Context, common.Address) error { return nil }
+
+type metadataFetcher struct {
+	md  *port.TokenMetadata
+	err error
+}
+
+func (f metadataFetcher) FetchTokenMetadata(context.Context, common.Address) (*port.TokenMetadata, error) {
+	return f.md, f.err
+}
+
+// TestDescribeTokenWithoutAKnownName: a known token without name and symbol
+// takes them from the stored metadata, then the node; its decimals stay the
+// known ones, and a native view stays an ERC20.
+func TestDescribeTokenWithoutAKnownName(t *testing.T) {
+	contract := common.Address{5}
+	stored := &port.TokenMetadata{Address: contract, Name: "Stored", Symbol: "ST", Decimals: 9, Standard: port.TokenStandardERC721}
+	fetched := &port.TokenMetadata{Address: contract, Name: "Node", Symbol: "ND", Decimals: 2, Standard: port.TokenStandardERC20}
+	unnamed := chains.KnownToken{Decimals: 6, NativeView: true}
+
+	for name, c := range map[string]struct {
+		known      chains.KnownToken
+		stored     *port.TokenMetadata
+		fetcher    port.TokenMetadataFetcher
+		wantName   string
+		wantSymbol string
+		wantType   string
+	}{
+		"stored":      {unnamed, stored, metadataFetcher{md: fetched}, "Stored", "ST", "ERC20"},
+		"node":        {unnamed, nil, metadataFetcher{md: fetched}, "Node", "ND", "ERC20"},
+		"node fails":  {unnamed, nil, metadataFetcher{err: errors.New("down")}, "", "", "ERC20"},
+		"no fetcher":  {unnamed, nil, nil, "", "", "ERC20"},
+		"named wins":  {chains.KnownToken{Name: "Coin", Symbol: "CN", Decimals: 6}, stored, nil, "Coin", "CN", "ERC20"},
+		"symbol only": {chains.KnownToken{Symbol: "CN", Decimals: 6}, stored, nil, "", "CN", "ERC20"},
+		"not a view":  {chains.KnownToken{Decimals: 6}, stored, nil, "Stored", "ST", "ERC721"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tb := &port.TokenBalance{ContractAddress: contract, TokenType: string(port.TokenStandardERC20)}
+			DescribeToken(t.Context(), tb, map[common.Address]chains.KnownToken{contract: c.known},
+				metadataStore{md: c.stored}, c.fetcher, zap.NewNop())
+			require.Equal(t, c.wantName, tb.Name)
+			require.Equal(t, c.wantSymbol, tb.Symbol)
+			require.Equal(t, c.wantType, tb.TokenType)
+			require.NotNil(t, tb.Decimals)
+			require.Equal(t, 6, *tb.Decimals)
 		})
 	}
 }

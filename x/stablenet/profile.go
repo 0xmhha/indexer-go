@@ -32,13 +32,14 @@ func Detect(info chains.NodeInfo) bool {
 
 // KnownTokens returns the token metadata StableNet defines on every
 // StableNet chain: its native coin, exposed as the NativeCoinAdapter token
-// contract (chains.KnownTokenProfile).
+// contract, which shows the native balance (chains.KnownTokenProfile).
 func KnownTokens(uint64) map[common.Address]chains.KnownToken {
 	return map[common.Address]chains.KnownToken{
 		NativeCoinAdapterAddress: {
-			Name:     constants.DefaultNativeTokenName,
-			Symbol:   constants.DefaultNativeTokenSymbol,
-			Decimals: constants.DefaultNativeTokenDecimals,
+			Name:       constants.DefaultNativeTokenName,
+			Symbol:     constants.DefaultNativeTokenSymbol,
+			Decimals:   constants.DefaultNativeTokenDecimals,
+			NativeView: true,
 		},
 	}
 }

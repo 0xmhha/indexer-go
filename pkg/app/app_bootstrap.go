@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/0xmhha/indexer-go/internal/client"
@@ -257,7 +259,8 @@ func (a *App) configureKnownTokens() error {
 // injectKnownTokens gives store the token metadata profile defines on the
 // chain chainID. A profile that defines none changes nothing. When it
 // defines some, a chain id over 64 bits or a store that cannot take them
-// is an error: the definitions would otherwise be lost without notice.
+// is an error: the definitions would otherwise be lost without notice. So
+// is a native view with decimals the native balance cannot be shown at.
 func injectKnownTokens(store storage.Storage, profile chains.Profile, chainID *big.Int) error {
 	if !chainID.IsUint64() {
 		if !chains.DefinesKnownTokens(profile) {
@@ -268,6 +271,12 @@ func injectKnownTokens(store storage.Storage, profile chains.Profile, chainID *b
 	known := chains.KnownTokensOf(profile, chainID.Uint64())
 	if len(known) == 0 {
 		return nil
+	}
+	for _, contract := range slices.SortedFunc(maps.Keys(known), common.Address.Cmp) {
+		if t := known[contract]; t.NativeView && (t.Decimals < 0 || t.Decimals > chains.NativeDecimals) {
+			return fmt.Errorf("chain profile %s: token %s shows the native balance with %d decimals, not 0 to %d",
+				profile.ID(), contract.Hex(), t.Decimals, chains.NativeDecimals)
+		}
 	}
 	s, ok := store.(storage.KnownTokensConfigurer)
 	if !ok {

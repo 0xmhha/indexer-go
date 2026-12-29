@@ -13,8 +13,9 @@ import (
 // chain profile says about token contracts: the metadata it defines
 // (chains.KnownTokenProfile) and the native coin contract
 // (chains.NativeCoinProfile), whose Transfer logs token balances do not add
-// up. The application calls the setters once, before the store serves reads;
-// the store keeps the map and does not change it.
+// up, nor those of a defined token that shows the native balance. The
+// application calls the setters once, before the store serves reads; the
+// store keeps the map and does not change it.
 type KnownTokensConfigurer interface {
 	SetKnownTokens(known map[common.Address]chains.KnownToken)
 	SetNativeCoinContract(contract common.Address)

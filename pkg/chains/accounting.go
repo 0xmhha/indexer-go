@@ -54,10 +54,10 @@ type AccountingProfile interface {
 
 // NativeCoinProfile is implemented by profiles whose native coin is also
 // exposed as a token contract that emits Transfer events for native value
-// moves (StableNet's NativeCoinAdapter). Those events are native transfers,
-// not token transfers. Token balances do not add them up; when the profile
-// also defines the contract in its known tokens (KnownTokenProfile), they
-// list it with the native balance.
+// moves (StableNet's NativeCoinAdapter, Arc's system emitter). Those events
+// are native transfers, not token transfers, and token balances do not add
+// them up. A contract that is also a token showing the native balance is
+// defined with KnownToken.NativeView (KnownTokenProfile).
 type NativeCoinProfile interface {
 	NativeCoinContract() (common.Address, bool)
 }

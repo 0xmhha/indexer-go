@@ -19,7 +19,7 @@ func TestExecutionNativeCoinBalanceComesFromTheJournal(t *testing.T) {
 	ctx := t.Context()
 	coin := common.Address{0xc0}
 	s.SetNativeCoinContract(coin)
-	s.SetKnownTokens(map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18}})
+	s.SetKnownTokens(map[common.Address]chains.KnownToken{coin: {Name: "Coin", Symbol: "CN", Decimals: 18, NativeView: true}})
 	require.NoError(t, s.SetLatestHeight(ctx, cfg.Anchor.Height))
 	states, err := s.FeatureStates(ctx)
 	require.NoError(t, err)
@@ -35,4 +35,13 @@ func TestExecutionNativeCoinBalanceComesFromTheJournal(t *testing.T) {
 	got, err = s.GetTokenBalances(ctx, common.Address{99}, "")
 	require.NoError(t, err)
 	require.Empty(t, got)
+
+	// A view at 6 decimals truncates the journal's balance.
+	s.SetKnownTokens(map[common.Address]chains.KnownToken{coin: {Decimals: 6, NativeView: true}})
+	want := new(big.Int).Quo(new(big.Int).SetBytes(a.Balance[:]), big.NewInt(1_000_000_000_000))
+	got, err = s.GetTokenBalances(ctx, common.Address(addr), "")
+	require.NoError(t, err)
+	require.Positive(t, want.Sign())
+	require.Len(t, got, 1)
+	require.Equal(t, want, got[0].Balance)
 }
