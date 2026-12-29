@@ -111,6 +111,10 @@ func (m *richMockStorage) GetRecentSetCodeAuthorizations(_ context.Context, _ in
 	}, nil
 }
 
+func (m *richMockStorage) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	return []common.Hash{common.HexToHash("0xsc4")}, nil
+}
+
 // ---- TokenHolder overrides for richMockStorage ----
 
 func (m *richMockStorage) offsetGetTokenHolders(_ context.Context, _ common.Address, _, _ int) ([]*port.TokenHolder, error) {
@@ -277,6 +281,10 @@ func (m *mockStorage) GetSetCodeTransactionCount(_ context.Context) (int, error)
 }
 func (m *mockStorage) GetRecentSetCodeAuthorizations(_ context.Context, _ int) ([]*port.SetCodeAuthorizationRecord, error) {
 	return []*port.SetCodeAuthorizationRecord{}, nil
+}
+
+func (m *mockStorage) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	return nil, nil
 }
 
 // ---- TokenHolderIndexReader implementation for mockStorage ----

@@ -466,9 +466,9 @@ func (s *deadlineStore) GetSetCodeAuthorizationsByBlock(ctx context.Context, _ u
 	return []*port.SetCodeAuthorizationRecord{{TxHash: common.Hash{1}}}, nil
 }
 
-func (s *deadlineStore) GetRecentSetCodeAuthorizations(ctx context.Context, _ int) ([]*port.SetCodeAuthorizationRecord, error) {
-	s.saw(ctx, "GetRecentSetCodeAuthorizations")
-	return []*port.SetCodeAuthorizationRecord{{TxHash: common.Hash{1}}}, nil
+func (s *deadlineStore) GetRecentSetCodeTransactionHashes(ctx context.Context, _ int) ([]common.Hash, error) {
+	s.saw(ctx, "GetRecentSetCodeTransactionHashes")
+	return []common.Hash{{1}}, nil
 }
 
 func TestEveryReadHasTheDeadline(t *testing.T) {
@@ -513,8 +513,8 @@ func (s *leavingStore) GetSetCodeAuthorizationsByBlock(context.Context, uint64) 
 	return s.records(), nil
 }
 
-func (s *leavingStore) GetRecentSetCodeAuthorizations(context.Context, int) ([]*port.SetCodeAuthorizationRecord, error) {
-	return s.records(), nil
+func (s *leavingStore) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	return []common.Hash{{1}, {2}, {3}}, nil
 }
 
 func (s *leavingStore) GetTransaction(ctx context.Context, _ common.Hash) (*model.Transaction, *port.TxLocation, error) {

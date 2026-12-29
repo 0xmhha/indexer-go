@@ -103,6 +103,14 @@ func (m *mockSetCodeStorage) GetRecentSetCodeAuthorizations(ctx context.Context,
 	return []*port.SetCodeAuthorizationRecord{}, nil
 }
 
+func (m *mockSetCodeStorage) GetRecentSetCodeTransactionHashes(context.Context, int) ([]common.Hash, error) {
+	var hashes []common.Hash
+	for _, r := range m.recentAuths {
+		hashes = append(hashes, r.TxHash)
+	}
+	return hashes, nil
+}
+
 // --- Tests ---
 
 func TestSetCodeMethods(t *testing.T) {

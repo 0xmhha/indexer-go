@@ -287,31 +287,16 @@ func (h *Handler) getSetCodeTransactionsInBlock(ctx context.Context, params json
 		return nil, InternalFailure(ctx, h.logger, "failed to get SetCode transactions", err, zap.Uint64("blockNumber", blockNumber))
 	}
 
-	// Collect unique transaction hashes
-	txHashes := make(map[common.Hash]bool)
+	// Each transaction once, in the order of the block, which the records
+	// are in.
+	txHashes := make([]common.Hash, 0, len(records))
 	for _, record := range records {
-		txHashes[record.TxHash] = true
-	}
-
-	// Fetch transactions
-	result := make([]interface{}, 0, len(txHashes))
-	for txHash := range txHashes {
-		tx, location, err := h.storage.GetTransaction(ctx, txHash)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, InternalFailure(ctx, h.logger, "failed to get SetCode transactions", ctxErr)
-		}
-		if err != nil {
-			h.logger.Warn("failed to get transaction",
-				zap.String("txHash", txHash.Hex()),
-				zap.Error(err))
-			continue
-		}
-		if tx != nil {
-			result = append(result, h.transactionToJSON(ctx, tx, location))
+		if n := len(txHashes); n == 0 || txHashes[n-1] != record.TxHash {
+			txHashes = append(txHashes, record.TxHash)
 		}
 	}
 
-	return result, nil
+	return h.setCodeTransactions(ctx, "failed to get SetCode transactions", txHashes)
 }
 
 // getRecentSetCodeTransactions returns recent SetCode transactions
@@ -329,44 +314,34 @@ func (h *Handler) getRecentSetCodeTransactions(ctx context.Context, params json.
 		limit = p.Limit
 	}
 
-	setCodeReader := h.storage
-
-	records, err := setCodeReader.GetRecentSetCodeAuthorizations(ctx, limit*2)
+	txHashes, err := h.storage.GetRecentSetCodeTransactionHashes(ctx, limit)
 	if err != nil {
 		return nil, InternalFailure(ctx, h.logger, "failed to get recent SetCode transactions", err)
 	}
 
-	// Collect unique transaction hashes (up to limit)
-	txHashes := make([]common.Hash, 0, limit)
-	seen := make(map[common.Hash]bool)
-	for _, record := range records {
-		if !seen[record.TxHash] {
-			seen[record.TxHash] = true
-			txHashes = append(txHashes, record.TxHash)
-			if len(txHashes) >= limit {
-				break
-			}
-		}
-	}
+	return h.setCodeTransactions(ctx, "failed to get recent SetCode transactions", txHashes)
+}
 
-	// Fetch transactions
+// setCodeTransactions reads the listed transactions, in the order of
+// txHashes. One that is not stored is left out; a read that fails, or a
+// context that ended, fails the list with message.
+func (h *Handler) setCodeTransactions(ctx context.Context, message string, txHashes []common.Hash) (interface{}, *Error) {
 	result := make([]interface{}, 0, len(txHashes))
 	for _, txHash := range txHashes {
 		tx, location, err := h.storage.GetTransaction(ctx, txHash)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, InternalFailure(ctx, h.logger, "failed to get recent SetCode transactions", ctxErr)
+			return nil, InternalFailure(ctx, h.logger, message, ctxErr)
+		}
+		if errors.Is(err, port.ErrNotFound) {
+			continue
 		}
 		if err != nil {
-			h.logger.Warn("failed to get transaction",
-				zap.String("txHash", txHash.Hex()),
-				zap.Error(err))
-			continue
+			return nil, InternalFailure(ctx, h.logger, message, err, zap.String("txHash", txHash.Hex()))
 		}
 		if tx != nil {
 			result = append(result, h.transactionToJSON(ctx, tx, location))
 		}
 	}
-
 	return result, nil
 }
 

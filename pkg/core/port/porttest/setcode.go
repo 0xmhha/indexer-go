@@ -183,6 +183,40 @@ func testSetCodeIndex(t *testing.T, newStore NewStore) {
 		}
 	})
 
+	// The limit counts transactions, however many authorizations each has.
+	t.Run("RecentTransactions", func(t *testing.T) {
+		s := open[setCodeStore](t, newStore)
+		hashes, err := s.GetRecentSetCodeTransactionHashes(ctx, 3)
+		require.NoError(t, err)
+		assert.Empty(t, hashes, "empty store")
+
+		var records []*port.SetCodeAuthorizationRecord
+		for _, tx := range []struct {
+			block, index uint64
+			auths        int
+		}{{1, 0, 1}, {2, 0, 300}, {3, 0, 2}, {3, 1, 7}, {4, 2, 1}} {
+			for i := range tx.auths {
+				records = append(records, setCodeRecord(tx.block, tx.index, i, setCodeAuthority, setCodeTarget))
+			}
+		}
+		require.NoError(t, s.SaveSetCodeAuthorizations(ctx, records))
+		want := []common.Hash{setCodeTxHash(4, 2), setCodeTxHash(3, 1), setCodeTxHash(3, 0), setCodeTxHash(2, 0), setCodeTxHash(1, 0)}
+		for limit, n := range map[int]int{0: 5, 1: 1, 3: 3, 4: 4, 5: 5, 6: 5} {
+			hashes, err = s.GetRecentSetCodeTransactionHashes(ctx, limit)
+			require.NoError(t, err)
+			assert.Equal(t, want[:n], hashes, "limit %d", limit)
+		}
+
+		var many []*port.SetCodeAuthorizationRecord
+		for b := range uint64(constants.DefaultMaxPaginationLimit + 5) {
+			many = append(many, setCodeRecord(10+b, 0, 0, setCodeAuthority, setCodeTarget))
+		}
+		require.NoError(t, s.SaveSetCodeAuthorizations(ctx, many))
+		hashes, err = s.GetRecentSetCodeTransactionHashes(ctx, constants.DefaultMaxPaginationLimit+1)
+		require.NoError(t, err)
+		assert.Len(t, hashes, constants.DefaultMaxPaginationLimit)
+	})
+
 	t.Run("NewestFirstAndPagination", func(t *testing.T) {
 		s := open[setCodeStore](t, newStore)
 		for b := uint64(1); b <= 5; b++ {
