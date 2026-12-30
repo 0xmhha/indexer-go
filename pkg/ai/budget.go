@@ -36,8 +36,25 @@ type answer struct {
 // The kept items stay in the order given. The same input gives the same bytes.
 // It fails, writing nothing, when an item cannot be encoded.
 func Marshal[T any](budget int, items []Ranked[T]) ([]byte, error) {
-	budget = min(max(budget, MinBudget), MaxBudget)
+	encoded, chosen, err := choose(budget, items)
+	if err != nil {
+		return nil, err
+	}
+	out := answer{Items: make([]json.RawMessage, 0, len(chosen)), Truncated: len(chosen) < len(items), DroppedItems: len(items) - len(chosen)}
+	for _, i := range chosen {
+		out.Items = append(out.Items, encoded[i])
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("encode answer: %w", err)
+	}
+	return data, nil
+}
 
+// choose returns every item encoded and the indexes, in order, of those that
+// Marshal keeps within budget.
+func choose[T any](budget int, items []Ranked[T]) ([]json.RawMessage, []int, error) {
+	budget = min(max(budget, MinBudget), MaxBudget)
 	// size is the length of an answer whose kept items and the commas between
 	// them take body bytes.
 	size := func(body, dropped int) (int, error) {
@@ -50,12 +67,12 @@ func Marshal[T any](budget int, items []Ranked[T]) ([]byte, error) {
 	for i, item := range items {
 		data, err := json.Marshal(item.Value)
 		if err != nil {
-			return nil, fmt.Errorf("encode item %d: %w", i, err)
+			return nil, nil, fmt.Errorf("encode item %d: %w", i, err)
 		}
 		encoded[i] = data
 		alone, err := size(len(data), len(items)-1)
 		if err != nil {
-			return nil, fmt.Errorf("encode answer: %w", err)
+			return nil, nil, fmt.Errorf("encode answer: %w", err)
 		}
 		if alone <= budget {
 			ranked = append(ranked, i)
@@ -73,7 +90,7 @@ func Marshal[T any](budget int, items []Ranked[T]) ([]byte, error) {
 		}
 		n, err := size(next, len(items)-kept-1)
 		if err != nil {
-			return nil, fmt.Errorf("encode answer: %w", err)
+			return nil, nil, fmt.Errorf("encode answer: %w", err)
 		}
 		if n > budget {
 			break
@@ -83,13 +100,5 @@ func Marshal[T any](budget int, items []Ranked[T]) ([]byte, error) {
 
 	chosen := ranked[:kept]
 	slices.Sort(chosen)
-	out := answer{Items: make([]json.RawMessage, 0, kept), Truncated: kept < len(items), DroppedItems: len(items) - kept}
-	for _, i := range chosen {
-		out.Items = append(out.Items, encoded[i])
-	}
-	data, err := json.Marshal(out)
-	if err != nil {
-		return nil, fmt.Errorf("encode answer: %w", err)
-	}
-	return data, nil
+	return encoded, chosen, nil
 }

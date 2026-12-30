@@ -278,11 +278,15 @@ PR 하나는 한 묶음만 다룬다. 기능 PR과 리팩토링 PR을 섞지 않
 | P7-5 | 워커, Reorg 무효화·조정, `anomaly.*` 이벤트, 설정 | P7-4, Phase 5 | 대 |
 | P7-6 | CEL `anomalyEnv`와 윈도우 함수, 비용 모델, 캐시 | Phase 3B | 중 |
 | P7-7 | `pkg/ai` `Untrusted`, 예산 직렬화, 필드 타입 린트 | 없음 | 소 |
-| P7-8 | `AgentDataFacade` 도시에, 자금 흐름 그래프 | P7-7, Phase 3B | 중 |
+| P7-8 | `AgentDataFacade` 도시에, 자금 흐름 그래프([progress-8.md](progress-8.md)) | P7-7, Phase 3B | 중 |
 | P7-9 | `pkg/mcp` 코어(JSON-RPC, 도구 레지스트리, 스키마 검증), stdio, `indexer mcp` 하위 명령 | 의존성 결정, Phase 0 인증 | 대 |
 | P7-10 | Streamable HTTP 전송, `agent_read` 인증, 쿼터, Origin 검증 | P7-9 | 대 |
 | P7-11 | 도구 10종, 리소스, 프롬프트 연결, 설정 검증(역할 제한) | P7-8, P7-10 | 대 |
 | P7-12 | 적대적·적합성·DB-only·연결 예산 검증, 홀드아웃 보고서 | 전부 | 중 |
+
+P7-10과 P7-11은 `AgentDataFacade`의 연결 사용을 전제로 정한다.
+실행 모드에서는 요청 하나가 풀 연결 하나를 끝까지 잡으므로 서버가 동시 요청 수를 제한해야 한다.
+요청 시간 제한(기본 10초)은 [progress-8.md](progress-8.md)에 있다.
 
 ## 9. RED와 GREEN
 
