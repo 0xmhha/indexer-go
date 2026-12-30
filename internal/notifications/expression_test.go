@@ -200,3 +200,34 @@ func TestExpressionCacheReusesCompiledProgram(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, a, b)
 }
+
+// bigCmp takes integers of at most maxIntegerLength characters: parsing a
+// longer one takes more work than the cost limit counts.
+func TestComparedIntegersAreBounded(t *testing.T) {
+	compare := func(digits string) error {
+		t.Helper()
+		x, err := compileExpressions(exprSetting(`bigCmp(tx.value, 1) > 0`, ""))
+		require.NoError(t, err)
+		_, _, err = x.evaluate(x.activation(1, &events.TransactionEvent{Value: digits}, nil))
+		return err
+	}
+	require.NoError(t, compare(new(big.Int).Lsh(big.NewInt(1), 256).String()))
+	require.NoError(t, compare("0x"+strings.Repeat("f", maxIntegerLength-2)))
+	require.NoError(t, compare(" "+strings.Repeat("9", maxIntegerLength)+" "))
+	tooLong := strings.Repeat("9", maxIntegerLength+1)
+	err := compare(tooLong)
+	require.ErrorContains(t, err, "longer than")
+	assert.NotContains(t, err.Error(), tooLong, "the error does not repeat the value")
+
+	// A string that the expression itself doubles eight times and compares a
+	// hundred times passes the check at registration.
+	list := `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]`
+	src := list + `.all(i, ` + list + `.all(j, bigCmp(s8, j) > 0))`
+	for n := 8; n > 0; n-- {
+		src = fmt.Sprintf(`[s%d + s%d].exists(s%d, %s)`, n-1, n-1, n, src)
+	}
+	x, err := compileExpressions(exprSetting(`["`+strings.Repeat("9", maxIntegerLength)+`"].exists(s0, `+src+`)`, ""))
+	require.NoError(t, err)
+	_, _, err = x.evaluate(x.activation(1, &events.TransactionEvent{}, nil))
+	require.ErrorContains(t, err, "longer than")
+}
