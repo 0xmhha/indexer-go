@@ -3793,6 +3793,954 @@
       "x-access": "read"
     },
     {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "stablenet_getMinterAllowance",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the minter",
+          "name": "minter",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "configuredAllowance": {
+                  "description": "what the minter was last configured with; minting does not lower it",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "minter": {
+                  "pattern": "^0x[0-9a-f]{40}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "minter",
+                "configuredAllowance"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "A minter's configuration; null when no event since indexing began configured it, or it was removed.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "stablenet_getProposal",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the governance contract",
+          "name": "contract",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the proposal number",
+          "name": "proposalId",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "actionType": {
+                  "pattern": "^0x[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "blockNumber": {
+                  "description": "the block that created it",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "callData": {
+                  "pattern": "^0x([0-9a-f]{2})*$",
+                  "type": "string"
+                },
+                "contract": {
+                  "pattern": "^0x[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                "executedBlockNumber": {
+                  "description": "left out when it was not executed",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "memberVersion": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "proposalId": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "proposer": {
+                  "pattern": "^0x[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                "requiredApprovals": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "approved may also be a proposal whose execution failed: the event does not tell",
+                  "enum": [
+                    "none",
+                    "voting",
+                    "approved",
+                    "executed",
+                    "cancelled",
+                    "expired",
+                    "failed",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                "timestamp": {
+                  "description": "the time of the creating block in seconds",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "transactionHash": {
+                  "pattern": "^0x[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contract",
+                "proposalId",
+                "proposer",
+                "actionType",
+                "callData",
+                "memberVersion",
+                "requiredApprovals",
+                "status",
+                "blockNumber",
+                "transactionHash"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "A governance proposal; null when no proposal of that number was created since indexing began.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "stablenet_listActiveMinters",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many minters a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "minters": {
+              "items": {
+                "properties": {
+                  "configuredAllowance": {
+                    "description": "what the minter was last configured with; minting does not lower it",
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "minter": {
+                    "pattern": "^0x[0-9a-f]{40}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "minter",
+                  "configuredAllowance"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "minters",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "The minters configured by events since indexing began and not removed, ordered by the checksum (EIP-55) form of the address. Minters of the genesis state are not listed.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "stablenet_listBlacklistedAddresses",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many addresses a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "addresses": {
+              "items": {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "addresses",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "The addresses blacklisted by events since indexing began, ordered by the checksum (EIP-55) form of the address. Addresses blacklisted in the genesis state are not listed.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "stablenet_listProposalVotes",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the governance contract",
+          "name": "contract",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the proposal number",
+          "name": "proposalId",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "votes": {
+              "description": "all votes, by voter address; one per voting member, at most 255",
+              "items": {
+                "properties": {
+                  "approval": {
+                    "type": "boolean"
+                  },
+                  "blockNumber": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "description": "the block time in seconds",
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "transactionHash": {
+                    "pattern": "^0x[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "voter": {
+                    "pattern": "^0x[0-9a-f]{40}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "voter",
+                  "approval",
+                  "blockNumber",
+                  "transactionHash"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "votes"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "The votes on a proposal; empty when no vote and no proposal of that number is stored. Votes of a proposal created before indexing began are refused with the index error: the earlier ones are missing.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "block not found"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "wbft_getBlockExtra",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the block; give this or blockHash",
+          "name": "blockNumber",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the block hash; null when no stored block has it",
+          "name": "blockHash",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "blockHash": {
+                  "pattern": "^0x[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "blockNumber": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "committedSeal": {
+                  "description": "of this block, as the node saw it",
+                  "properties": {
+                    "sealers": {
+                      "description": "a bitmap over the validators",
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    },
+                    "signature": {
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sealers",
+                    "signature"
+                  ],
+                  "type": "object"
+                },
+                "epoch": {
+                  "description": "on an epoch block",
+                  "properties": {
+                    "blockNumber": {
+                      "description": "the epoch block; the validators sign the blocks after it up to the next one",
+                      "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                      "type": "string"
+                    },
+                    "candidates": {
+                      "description": "in the order of the epoch block",
+                      "items": {
+                        "properties": {
+                          "address": {
+                            "pattern": "^0x[0-9a-f]{40}$",
+                            "type": "string"
+                          },
+                          "diligence": {
+                            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "address",
+                          "diligence"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "epochNumber": {
+                      "description": "left out when the index did not start at genesis",
+                      "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                      "type": "string"
+                    },
+                    "validators": {
+                      "description": "in the order of the bits of the seals",
+                      "items": {
+                        "properties": {
+                          "address": {
+                            "pattern": "^0x[0-9a-f]{40}$",
+                            "type": "string"
+                          },
+                          "blsPublicKey": {
+                            "pattern": "^0x([0-9a-f]{2})*$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "address"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "blockNumber",
+                    "validators",
+                    "candidates"
+                  ],
+                  "type": "object"
+                },
+                "gasTip": {
+                  "pattern": "^(0x0|-?0x[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "preparedSeal": {
+                  "description": "of this block, as the node saw it",
+                  "properties": {
+                    "sealers": {
+                      "description": "a bitmap over the validators",
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    },
+                    "signature": {
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sealers",
+                    "signature"
+                  ],
+                  "type": "object"
+                },
+                "prevCommittedSeal": {
+                  "description": "of the parent block",
+                  "properties": {
+                    "sealers": {
+                      "description": "a bitmap over the validators",
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    },
+                    "signature": {
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sealers",
+                    "signature"
+                  ],
+                  "type": "object"
+                },
+                "prevPreparedSeal": {
+                  "description": "of the parent block",
+                  "properties": {
+                    "sealers": {
+                      "description": "a bitmap over the validators",
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    },
+                    "signature": {
+                      "pattern": "^0x([0-9a-f]{2})*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sealers",
+                    "signature"
+                  ],
+                  "type": "object"
+                },
+                "prevRound": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "randaoReveal": {
+                  "pattern": "^0x([0-9a-f]{2})*$",
+                  "type": "string"
+                },
+                "round": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "timestamp": {
+                  "description": "the block time in seconds",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "blockNumber",
+                "blockHash",
+                "timestamp",
+                "round",
+                "prevRound",
+                "randaoReveal"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "The WBFT data of a block, by number or hash; null when the block carries none that could be read.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "block not found"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "wbft_getBlockSigners",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the block",
+          "name": "blockNumber",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "blockHash": {
+                  "pattern": "^0x[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "blockNumber": {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "committers": {
+                  "description": "by address; at most the validators of the epoch",
+                  "items": {
+                    "pattern": "^0x[0-9a-f]{40}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "preparers": {
+                  "description": "by address; at most the validators of the epoch",
+                  "items": {
+                    "pattern": "^0x[0-9a-f]{40}$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "blockNumber",
+                "blockHash",
+                "preparers",
+                "committers"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "The validators that signed a block, as recorded from the next one; null when none are recorded, as for block 0 and the newest block.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "wbft_getEpoch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the epoch; refused with the index error when the index did not start at genesis",
+          "name": "epochNumber",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "blockNumber": {
+                  "description": "the epoch block; the validators sign the blocks after it up to the next one",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "candidates": {
+                  "description": "in the order of the epoch block",
+                  "items": {
+                    "properties": {
+                      "address": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "diligence": {
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "address",
+                      "diligence"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "epochNumber": {
+                  "description": "left out when the index did not start at genesis",
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                "validators": {
+                  "description": "in the order of the bits of the seals",
+                  "items": {
+                    "properties": {
+                      "address": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "blsPublicKey": {
+                        "pattern": "^0x([0-9a-f]{2})*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "address"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "blockNumber",
+                "validators",
+                "candidates"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "An epoch, the latest when no number is given; null when there is none.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "block not found"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "wbft_getValidatorSigningStats",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the validator",
+          "name": "validatorAddress",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the first block of the range",
+          "name": "fromBlock",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the last block of the range",
+          "name": "toBlock",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "blocksProposed": {
+              "description": "blocks from fromBlock to toBlock it proposed",
+              "type": "integer"
+            },
+            "commitMissedCount": {
+              "description": "blocks of the range it was a validator of and did not commit",
+              "type": "integer"
+            },
+            "commitSignedCount": {
+              "description": "blocks of the range it committed",
+              "type": "integer"
+            },
+            "fromBlock": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "lastCommittedBlock": {
+              "description": "left out when it committed none",
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "lastProposedBlock": {
+              "description": "left out when it proposed none",
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "prepareMissedCount": {
+              "description": "blocks of the range it was a validator of and did not prepare",
+              "type": "integer"
+            },
+            "prepareSignedCount": {
+              "description": "blocks of the range it prepared",
+              "type": "integer"
+            },
+            "signingToBlock": {
+              "anyOf": [
+                {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the last block whose signers the counts include, null when they include none: nobody signs block 0, and the signers of a block come with the next one"
+            },
+            "toBlock": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "validatorAddress": {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "validatorAddress",
+            "fromBlock",
+            "toBlock",
+            "signingToBlock",
+            "prepareSignedCount",
+            "prepareMissedCount",
+            "commitSignedCount",
+            "commitMissedCount",
+            "blocksProposed"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "What a validator signed and proposed in a range of at most 10000 stored blocks. An address that was never a validator counts nothing.",
+      "x-access": "read"
+    },
+    {
       "name": "web3_clientVersion",
       "params": [],
       "result": {

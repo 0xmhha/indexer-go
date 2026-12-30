@@ -151,6 +151,16 @@ func failureParamsV2() map[string]string {
 		"idx_getContractABI":            `{"address":` + failAddress + `}`,
 		"idx_deleteContractABI":         `{"address":` + failAddress + `}`,
 		"idx_decodeLog":                 `{"address":` + failAddress + `,"topics":[` + failHash + `]}`,
+
+		"wbft_getBlockExtra": `{"blockNumber":"0x1"}`, "wbft_getEpoch": `{}`,
+		"wbft_getBlockSigners": `{"blockNumber":"0x1"}`,
+		"wbft_getValidatorSigningStats": `{"validatorAddress":` + failAddress +
+			`,"fromBlock":"0x1","toBlock":"0x2"}`,
+		"stablenet_listActiveMinters":        `{}`,
+		"stablenet_getMinterAllowance":       `{"minter":` + failAddress + `}`,
+		"stablenet_listBlacklistedAddresses": `{}`,
+		"stablenet_getProposal":              `{"contract":` + failAddress + `,"proposalId":"0x1"}`,
+		"stablenet_listProposalVotes":        `{"contract":` + failAddress + `,"proposalId":"0x1"}`,
 	}
 }
 

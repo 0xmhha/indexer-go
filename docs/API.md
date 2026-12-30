@@ -441,6 +441,44 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 - `idx_decodeLog`는 저장한 ABI를 읽는다. ABI가 없거나 topic이 없거나 첫 topic의 이벤트가 ABI에 없으면 `null`이다. anonymous 이벤트는 찾지 않는다. topic 수나 `data`가 그 이벤트에 맞지 않으면 `-32602`다.
 - `args`의 항목은 `name`, `type`, `indexed`, `hashed`, `value`다. 정수는 16진 수량(음수는 `"-0x..."`), 주소와 bytes는 소문자 hex, bool은 boolean, 배열은 배열, tuple은 구성원을 순서대로 담은 배열이다. 이름 없는 인자의 `name`은 `arg<위치>`(0부터)이고, `name`은 서로 같을 수 있다. indexed인 `string`, `bytes`, 배열, tuple은 로그에 hash만 있어 `hashed`가 `true`이고 `value`는 그 topic이다. UTF-8이 아닌 `string`은 대체 문자로 바뀐다.
 
+### `wbft_*`와 `stablenet_*` 메서드
+
+StableNet 바이너리(`indexer-stablenet`)의 v2에만 있고 파라미터를 이름으로만 받는다. 수량은 16진 문자열이다. 서비스가 센 개수는 JSON 정수다. `wbft_*`는 `stablenet.wbft`, `stablenet_*`는 `stablenet.system_contracts`가 색인한 블록을 모두 처리해야 답한다. 아니면 `-32054`다. 읽지 못한 기록이 있으면 일부를 빼지 않고 오류로 답한다.
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `wbft_getBlockExtra` | `blockNumber`, `blockHash` 중 정확히 하나 | 블록의 WBFT 데이터 또는 `null` |
+| `wbft_getEpoch` | `epochNumber`(선택, 기본 최신) | `{"epochNumber","blockNumber","validators","candidates"}` 또는 `null` |
+| `wbft_getBlockSigners` | `blockNumber` | `{"blockNumber","blockHash","preparers","committers"}` 또는 `null` |
+| `wbft_getValidatorSigningStats` | `validatorAddress`, `fromBlock`, `toBlock` | 서명과 제안 개수 |
+| `stablenet_listActiveMinters` | `after`, `limit`(1~100, 기본 20) | `{"minters":[{"minter","configuredAllowance"}],"nextCursor"}` |
+| `stablenet_getMinterAllowance` | `minter` | `{"minter","configuredAllowance"}` 또는 `null` |
+| `stablenet_listBlacklistedAddresses` | `after`, `limit`(1~100, 기본 20) | `{"addresses":[...],"nextCursor"}` |
+| `stablenet_getProposal` | `contract`, `proposalId` | proposal 또는 `null`. `null`은 색인을 시작한 뒤에 만든 그 번호의 proposal이 없다는 뜻이다 |
+| `stablenet_listProposalVotes` | `contract`, `proposalId` | `{"votes":[...]}` |
+
+#### WBFT
+
+- `wbft_getBlockExtra`와 `wbft_getBlockSigners`는 마지막 블록보다 크거나 저장돼 있지 않은 높이에 `-32000` `block not found`로 답한다. 저장한 블록이지만 읽을 수 있는 extra가 없으면 `wbft_getBlockExtra`는 `null`이다.
+- `preparedSeal`과 `committedSeal`은 노드가 본 그 블록의 seal이다. `prevPreparedSeal`과 `prevCommittedSeal`은 부모 블록의 것이다.
+- 블록 N의 validator는 N-1 이하의 마지막 epoch 블록이 정한다. `wbft_getEpoch`의 `validators`는 `blockNumber` 다음 블록부터 다음 epoch 블록까지 서명한다. 순서는 seal bitmap의 순서다.
+- 색인이 genesis에서 시작하지 않았으면 epoch 번호를 알 수 없다. `epochNumber`를 답에서 빼고, 번호로 묻는 요청은 `-32054`다. 색인이 genesis에서 시작했는데 genesis의 epoch을 읽지 못했으면 `-32603`이고 원인은 로그에 남는다.
+- 블록의 서명자는 다음 블록이 기록한다. 마지막 블록, 블록 0처럼 기록이 없으면 `wbft_getBlockSigners`는 `null`이다. 아무도 서명하지 않았다는 뜻이 아니다.
+- `wbft_getValidatorSigningStats`의 범위는 저장한 블록 10,000개까지다. 더 넓으면 `-32602`, 저장 범위 밖이면 `-32000`이다. `signingToBlock`은 서명 개수가 담은 마지막 블록이며 담은 것이 없거나 블록 0뿐이면 `null`이다. `blocksProposed`는 `toBlock`까지 센다. validator였던 적이 없는 주소는 모두 0이다.
+- 블록과 그 기록을 읽는 동안 블록이 바뀌면 다시 읽는다. 계속 바뀌면 `-32603`이다.
+
+#### 시스템 컨트랙트
+
+- 목록과 값은 색인을 시작한 뒤의 이벤트만 담는다. genesis 상태의 minter와 blacklist는 없다.
+- 두 목록의 순서는 EIP-55 표기 주소의 바이트 순서다.
+- `configuredAllowance`는 마지막으로 설정한 값이다. mint해도 줄지 않는다. 설정한 적이 없거나 제거한 minter는 `null`이다.
+- proposal의 `status`가 `approved`여도 실행에 실패해 체인에서는 `failed`일 수 있다. 이벤트가 구별하지 않는다. 찬성과 반대 개수는 저장된 값이 갱신되지 않아 답에 없다.
+- `stablenet_listProposalVotes`는 투표를 voter 주소순으로 모두 준다. 투표는 member당 하나라 255개를 넘지 않는다. 투표도 proposal도 저장돼 있지 않으면 빈 배열이다.
+- 색인을 시작하기 전에 만든 proposal의 투표가 저장돼 있으면 `-32054`(`stablenet.system_contracts`)다. 앞선 투표가 빠졌기 때문이다.
+- `executedBlockNumber`는 `status`가 `executed`일 때만 있다.
+- v0.4.0 이하로 색인한 데이터베이스는 실패한 실행을 `executed`로 저장했다. 다시 색인할 때까지 그렇게 답한다.
+- `stablenet_getTotalSupply`와 `stablenet_listActiveValidators`는 제공하지 않는다. 저장한 값이 이름이 뜻하는 것과 다르다.
+
 ### v2의 로그와 필터
 
 `eth_getLogs`, `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_uninstallFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`다. 파라미터는 순서로 받는다. v1의 응답과 인자 해석은 바뀌지 않는다.
