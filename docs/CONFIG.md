@@ -538,6 +538,9 @@ features:
         keys:               # 조회 키: 이벤트 인자 목록
           - [merchant, orderId]
     rebuild: []             # 정의가 호환되지 않게 바뀌면 지우고 처음부터 다시 채울 표 이름
+    v2: false               # true면 표마다 PostgreSQL 테이블 declared_<name>을 만든다
+    max_value_bytes: 65536      # v2 전용: string, bytes 값 하나의 길이 상한
+    max_array_elements: 256     # v2 전용: 한 행의 배열 원소 수 상한(중첩 포함)
 ```
 
 - 레코드는 로그 하나이고 (블록, log index)로 식별한다. 같은 범위를 두 번 색인해도 한 번만 저장된다. 필드는 이벤트 인자이고 주소·bytes는 소문자 0x hex, 정수는 10진수, indexed 동적 타입(string, bytes)은 topic hash다.
@@ -546,6 +549,26 @@ features:
 - `indexer.mode: declared`(`INDEXER_MODE`): 블록마다 헤더(`eth_getBlockByNumber`, 트랜잭션 없이)와 선언한 컨트랙트·이벤트의 로그(`eth_getLogs`)를 한 batch로 읽는다. `indexer.finality: finalized`와 함께 쓰면 확정된 블록은 reorg가 없으므로 1,000블록 범위를 `eth_getLogs` 한 번으로 읽고, 선언한 로그가 있는 블록의 헤더만 읽어 저장하며, 범위마다 한 트랜잭션으로 cursor를 범위 끝으로 옮긴다(노드가 범위를 거부하면 반으로 나눈다). 로그가 없는 블록은 저장하지 않는다. 기능을 나중에 켜면 declared 모드의 backfill은 저장소가 아니라 노드에서 로그를 범위로 다시 읽는다. `--gap-recovery`는 declared 모드에서 쓸 수 없다. 헤더(reorg 판정용)와 레코드만 저장하고 트랜잭션·영수증·로그는 저장하지 않는다. `LogsOnly` 기능(지금은 `records`)만 실행되고 다른 기능을 켜면 시작하지 않는다. API는 GraphQL 확장과 구독만 제공한다(탐색기 조회, REST, JSON-RPC, Etherscan API 없음). 멀티체인에서도 쓸 수 있다: 체인마다 `multichain.chains[].features.records`로 자기 소스와 표를 선언하고, 체인별 API(`/chains/<id>/graphql`)도 GraphQL 확장만 제공한다. `source.era_dir`를 주면 archive 범위의 블록은 era1 파일에서 선언한 로그만 걸러 읽고(노드를 부르지 않는다) 그 뒤는 노드에서 읽는다. 파일에는 주소·topic 색인이 없어 범위의 블록을 모두 decode하므로, 로그가 드문 컨트랙트는 노드의 `eth_getLogs`보다 느릴 수 있다. 멀티체인에서는 `source.era_dir`를 쓰지 않는다(체인 항목에 era 설정이 없다).
 - `full` 모드에서도 `records`를 켤 수 있다. 이때는 체인 전체와 함께 레코드를 저장한다.
 - 표마다 진행 상태를 따로 기록한다(`/meta/features/records/<표>`, 표 정의의 hash 포함). 색인된 DB에 표를 추가하면 그 표만 background로 backfill한다(다른 표는 다시 처리하지 않는다. declared 모드면 노드에서 1,000블록씩 로그를 다시 읽고, 시작 블록 아래는 읽지 않는다). 표를 지우면 그 표의 레코드는 지운 높이까지로 남고, 같은 정의로 다시 추가하면 이어서 채운다. 이미 색인한 표의 source에 컨트랙트 주소를 더하면(이벤트와 키는 그대로) 그 표를 처음부터 다시 채운다(online backfill, 이미 있는 레코드는 그대로 다시 쓰이고 더한 컨트랙트의 과거 로그가 들어온다). 그 밖의 정의 변경(이벤트, 인자 이름·타입·indexed, 키, 주소 삭제)은 기존 레코드가 옛 정의의 것이므로 시작하지 않는다. 표 이름을 바꿔 새 표로 색인하거나, 그 표를 `rebuild`에 적거나, `--reindex`한다. `rebuild`에 적은 표는 정의가 그렇게 바뀌었을 때만 레코드와 키 항목을 지우고(새 정의 기록과 같은 트랜잭션) 처음부터 다시 채운다(online backfill, declared 모드면 노드에서 다시 읽는다). 다시 채우는 동안 그 표의 조회는 일부만 돌려준다. 정의가 그대로면 적혀 있어도 아무 일도 하지 않으므로 다시 채운 뒤 지우지 않아도 된다. 같은 source를 쓰는 표는 주소 변경이 함께 적용되므로 함께 적어야 한다. 표 단위 기록 이전에 색인한 DB는 첫 시작 때 `records`의 상태를 각 표가 이어받는다.
+
+#### 선언 표 v2 (`features.records.v2`)
+
+`v2: true`면 선언한 표를 모두 PostgreSQL 테이블 `declared_<name>`에 저장한다. 레코드(v1)는 더 쓰지 않는다. 이미 저장한 v1 레코드는 지우지 않는다. 지금은 조회 API가 없다. GraphQL `records`는 v2 표를 거절하고, 행은 SQL이나 `port.DeclaredTableStore`로 읽는다.
+
+- 열은 `block_number`, `log_index`, `tx_hash`, `address`, `block_time`과 이벤트 인자다. 기본 키는 (`block_number`, `log_index`)이고 선언한 키마다 색인이 있다.
+- 정수는 `numeric(78,0)`, 주소와 bytes는 `bytea`, `bool`은 `boolean`, `string`은 `text`, 배열과 tuple은 `jsonb`다. indexed 동적 타입은 topic hash(`bytea`)다.
+- `jsonb` 안의 정수는 10진 문자열이고 주소와 bytes는 소문자 0x hex다. tuple은 필드 이름을 키로 하는 object다.
+- 표 이름은 42바이트까지다. `block_number`처럼 고정 열과 이름이 같은 인자는 쓸 수 없다.
+- PostgreSQL에서만 동작한다. Pebble과 `source.execution`에서는 시작하지 않는다.
+- 값이 상한을 넘거나 NUL 문자, 잘못된 UTF-8이 있는 로그는 행 전체를 건너뛴다. 색인은 계속된다. `indexer_declared_rows_skipped_total{table,reason}`가 세고, 표와 이유마다 경고를 한 번 남긴다.
+  - `reason`: `bytes_over_limit`, `elements_over_limit`, `nul_character`, `invalid_utf8`
+- 테이블은 색인 프로세스가 시작할 때 만든다. `node.role: api` 프로세스는 테이블이 없으면 시작하지 않는다.
+- v1에서 v2로 바꾸면 v2 테이블을 비우고 저장된 블록부터 backfill한다. `rebuild`에 적지 않아도 된다.
+- 컨트랙트를 더하거나 상한을 올리면 처음부터 다시 backfill한다. 이미 있는 행은 그대로 두고, 전에 건너뛴 로그가 들어온다.
+- 상한을 낮추거나, v2에서 v1로 되돌리거나, 그 밖에 정의를 바꾸면 시작하지 않는다. `rebuild`에 적으면 새 정의로 다시 채운다.
+  - 테이블 삭제, 재생성, 새 정의 기록은 트랜잭션 하나다. 그 전에 실패하면 옛 테이블이 그대로 남는다.
+  - 테이블을 읽는 다른 트랜잭션이 5초 안에 끝나지 않으면 시작이 실패한다. 다시 시작하면 다시 시도한다.
+- 설정에서 뺀 표는 테이블이 남는다. 재편성으로 되돌린 블록의 행은 계속 지워지고, 다시 넣으면 이어서 채운다.
+- 정의가 바뀌었는데 테이블에 행이 없으면, 색인 프로세스가 시작할 때 지금 정의로 테이블을 다시 만든다. `--reindex`로 비운 뒤에도 같다.
 
 ### Contract Verification
 
@@ -925,7 +948,7 @@ COMMIT;
 
 ### 확장 migration 원장 (migration 27)
 
-코어 릴리스와 따로 모양이 바뀌는 표는 소유자가 자기 migration으로 만든다. 적용한 기록은 `schema_extension_migrations`에 네임스페이스와 번호마다 남는다. 지금은 이 원장에 등록하는 기능이 없어 표가 비어 있다.
+코어 릴리스와 따로 모양이 바뀌는 표는 소유자가 자기 migration으로 만든다. 적용한 기록은 `schema_extension_migrations`에 네임스페이스와 번호마다 남는다. PostgreSQL에 저장하는 선언 표(`features.records`)가 표마다 한 줄을 남긴다. 그런 표가 없으면 비어 있다.
 
 - 코어 migration 다음에 네임스페이스, 번호 순서로 적용한다. 하나가 트랜잭션 하나다.
 - 기록한 migration의 이름이나 문장이 빌드의 것과 다르면 시작을 거절한다. 원장의 번호가 빌드보다 많아도 거절한다.

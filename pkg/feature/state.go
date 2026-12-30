@@ -53,6 +53,11 @@ const (
 	PartExtended
 	// PartIncompatible: the stored data is of another definition.
 	PartIncompatible
+	// PartReplaced: the current definition keeps its data apart from the
+	// stored one's, which stays. What the new place holds is removed
+	// (PartRebuilder, no permission needed) and the part is backfilled from
+	// the start.
+	PartReplaced
 )
 
 // PartEvolver is implemented by a feature whose parts can change
@@ -169,6 +174,8 @@ func ReconcileUnits(enabled []Unit, states map[string]port.FeatureState, latest 
 				known, reset = false, true // removed and backfilled from the start, below
 			case PartExtended:
 				known = false // backfilled again from the start, below
+			case PartReplaced:
+				known, reset = false, true
 			default:
 				st = define(u, st)
 				writes[n] = st

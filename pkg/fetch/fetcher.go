@@ -200,6 +200,8 @@ type Fetcher struct {
 	outbox *outboxState
 	// beforeCommitHook is a fault-injection point for tests.
 	beforeCommitHook func(height uint64) error
+	// beforeStateCommit is one for execState.
+	beforeStateCommit func() error
 
 	// declared is the declared ingest mode (SetDeclared); sparse its range
 	// ingest of finalized blocks (SetSparse, sparse.go).

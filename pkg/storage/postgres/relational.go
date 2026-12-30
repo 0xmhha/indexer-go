@@ -288,6 +288,8 @@ func scanRelational(ctx context.Context, run transactionQuery, q query.Query) ([
 			targets[i] = new(pgtype.Text)
 		case query.KindBool:
 			targets[i] = new(pgtype.Bool)
+		case query.KindText, query.KindJSON:
+			targets[i] = new(textTarget)
 		default:
 			return nil, "", fmt.Errorf("column %q.%q has no kind: %w", o.Ref.Table, o.Ref.Column, port.ErrInvalidData)
 		}
@@ -335,6 +337,10 @@ func scanRelational(ctx context.Context, run transactionQuery, q query.Query) ([
 	return rows, next, nil
 }
 
+// textTarget keeps a text column apart from a numeric one, which is also
+// scanned as text.
+type textTarget struct{ pgtype.Text }
+
 // relationalValue converts a scanned target. The bytes are the row's own.
 func relationalValue(target any) (port.RelationalValue, error) {
 	switch v := target.(type) {
@@ -353,6 +359,8 @@ func relationalValue(target any) (port.RelationalValue, error) {
 		return port.RelationalValue{Numeric: n}, nil
 	case *pgtype.Bool:
 		return port.RelationalValue{Null: !v.Valid, Bool: v.Bool}, nil
+	case *textTarget:
+		return port.RelationalValue{Null: !v.Valid, Text: v.String}, nil
 	}
 	return port.RelationalValue{}, port.ErrInvalidData
 }

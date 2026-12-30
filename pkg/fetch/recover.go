@@ -95,7 +95,7 @@ func (f *Fetcher) recoverFeatures(ctx context.Context, enabled []feature.Unit, b
 	for _, job := range jobs {
 		if job.Reset {
 			reset[job.Feature] = true
-			f.logger.Warn("Rebuilding a part whose definition changed: its data is removed and indexed again from the start",
+			f.logger.Warn("Rebuilding a part whose definition changed: the data of the new definition is removed and indexed again from the start",
 				zap.String("part", job.Feature))
 		}
 	}
@@ -106,17 +106,21 @@ func (f *Fetcher) recoverFeatures(ctx context.Context, enabled []feature.Unit, b
 		name, st := name, st
 		// A rebuilt part's data is removed in the transaction that records
 		// its new definition, so a restart never sees one without the other.
-		if err := f.Exec(ctx, "featureState", func(ctx context.Context) error {
+		exec := f.Exec
+		if reset[name] {
+			exec = f.execState
+		}
+		if err := exec(ctx, "featureState", func(ctx context.Context) error {
 			if reset[name] {
 				if err := backfill.ResetPart(ctx, name); err != nil {
 					return fmt.Errorf("reset %s: %w", name, err)
 				}
-				delete(reset, name)
 			}
 			return fs.SetFeatureState(ctx, name, st)
 		}); err != nil {
 			return err
 		}
+		delete(reset, name)
 	}
 	var online []feature.BackfillJob
 	for _, job := range jobs {
@@ -130,7 +134,7 @@ func (f *Fetcher) recoverFeatures(ctx context.Context, enabled []feature.Unit, b
 			// Backfill progress records the new definition, so a rebuild
 			// interrupted after its first block resumes instead of
 			// resetting again.
-			if err := f.Exec(ctx, "resetPart", func(ctx context.Context) error { return backfill.ResetPart(ctx, name) }); err != nil {
+			if err := f.execState(ctx, "resetPart", func(ctx context.Context) error { return backfill.ResetPart(ctx, name) }); err != nil {
 				return fmt.Errorf("reset %s: %w", name, err)
 			}
 		}

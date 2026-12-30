@@ -27,6 +27,7 @@ import (
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"github.com/0xmhha/indexer-go/pkg/startup"
 	"github.com/0xmhha/indexer-go/pkg/storage"
+	"github.com/0xmhha/indexer-go/pkg/storage/postgres"
 	"github.com/ethereum/go-ethereum/common"
 	"go.uber.org/zap"
 )
@@ -140,7 +141,15 @@ func (a *App) initStorageOnly(ctx context.Context) error {
 	if apiProcess && a.config.Notifications.Enabled {
 		writable = notifications.KeyPrefixes() // the API process manages notification settings
 	}
-	baseStore, err := openStore(ctx, &a.config.Database, apiProcess, writable, a.logger)
+	var with []func(*postgres.Options)
+	tables, err := declaredTables(a.config, a.featureOverrides())
+	if err != nil {
+		return err
+	}
+	if tables != nil {
+		with = append(with, tables)
+	}
+	baseStore, err := openStore(ctx, &a.config.Database, apiProcess, writable, a.logger, with...)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}
@@ -597,6 +606,10 @@ func (a *App) initFetcher(ctx context.Context) error {
 		a.fetcher.SetBeforeCommitHook(backfillCommitHook)
 		defer a.fetcher.SetBeforeCommitHook(nil)
 	}
+	if resetCommitHook != nil {
+		a.fetcher.SetBeforeStateCommitHook(resetCommitHook)
+		defer a.fetcher.SetBeforeStateCommitHook(nil)
+	}
 	if err := a.fetcher.CheckFinality(ctx); err != nil {
 		return err
 	}
@@ -626,6 +639,9 @@ func (a *App) featureOverrides() map[string]bool {
 // read-only setting it refuses.
 func validateConfig(cfg *config.Config) error {
 	if _, err := databases(cfg); err != nil {
+		return err
+	}
+	if err := validateDeclaredTables(cfg); err != nil {
 		return err
 	}
 	if cfg.Database.ReadOnly {

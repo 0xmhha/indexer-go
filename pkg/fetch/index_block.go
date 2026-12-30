@@ -35,6 +35,10 @@ func (f *Fetcher) SetBeforeCommitHook(hook func(height uint64) error) {
 	f.beforeCommitHook = hook
 }
 
+// SetBeforeStateCommitHook is SetBeforeCommitHook for the transaction that
+// resets a part and records its new definition.
+func (f *Fetcher) SetBeforeStateCommitHook(hook func() error) { f.beforeStateCommit = hook }
+
 // publish sends an event, or buffers it while a block transaction is open so
 // that subscribers only see events for committed blocks.
 func (f *Fetcher) publish(ev events.Event) bool {

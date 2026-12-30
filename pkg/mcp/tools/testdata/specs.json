@@ -332,7 +332,7 @@
             "items": {
               "$ref": "#/$defs/column"
             },
-            "maxItems": 59,
+            "maxItems": 64,
             "minItems": 1,
             "type": "array"
           }
