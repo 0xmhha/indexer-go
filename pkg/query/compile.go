@@ -142,7 +142,7 @@ func (c *Catalog) Compile(spec Spec) (Query, error) {
 		b.list(n, ", ")
 		n++
 		col.write(b)
-		if col.Kind == KindNumeric {
+		if col.Kind == KindNumeric || col.Kind == KindJSON {
 			b.write("::text")
 		}
 	}

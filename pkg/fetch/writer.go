@@ -396,6 +396,31 @@ func (f *Fetcher) Exec(ctx context.Context, name string, fn func(ctx context.Con
 	return f.write().do(ctx, name, fn)
 }
 
+// execState runs fn on the writer inside a block transaction of its own,
+// which commits when fn succeeds, so a change of stored data and the state
+// that names it apply together. Without block transactions it is Exec.
+func (f *Fetcher) execState(ctx context.Context, name string, fn func(ctx context.Context) error) error {
+	return f.Exec(ctx, name, func(ctx context.Context) error {
+		if f.txr == nil {
+			return fn(ctx)
+		}
+		txCtx, tx, err := f.txr.BeginBlock(ctx)
+		if err != nil {
+			return fmt.Errorf("%s: begin: %w", name, err)
+		}
+		defer tx.Rollback() // no-op after Commit
+		if err := fn(txCtx); err != nil {
+			return err
+		}
+		if f.beforeStateCommit != nil {
+			if err := f.beforeStateCommit(); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	})
+}
+
 // writeSparse stores a range's blocks with declared logs and moves the
 // cursor to the range's end, in one transaction. No undo is recorded:
 // finalized blocks are not rolled back. A block already stored with the

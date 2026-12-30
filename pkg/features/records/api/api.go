@@ -93,6 +93,9 @@ func register(e *graphql.Extension) {
 			if !ok {
 				return nil, fmt.Errorf("no table %q is declared", name)
 			}
+			if table.Typed != nil {
+				return nil, records.ErrTypedNotServed
+			}
 			pg := graphql.Page(p, 0)
 			where, _ := p.Args["where"].([]interface{})
 			var (

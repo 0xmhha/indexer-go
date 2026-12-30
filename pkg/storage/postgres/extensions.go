@@ -41,6 +41,14 @@ type Extension struct {
 	// Namespace is a lower case identifier that is no core table's name.
 	Namespace  string
 	Migrations []ExtensionMigration
+	// Rebuildable, for a table that can be filled again: a recorded
+	// migration that differs is left as it is when the store opens, for
+	// ResetDeclaredTable to replace. A read-only store refuses it.
+	Rebuildable bool
+	// SingleTable says the extension is one table named as its namespace.
+	// While it holds no rows, a changed definition is no reason to refuse:
+	// Open creates the table again.
+	SingleTable bool
 }
 
 // ExtensionMigration is one change of an extension's tables.
@@ -142,9 +150,18 @@ func readLedger(ctx context.Context, q querier) (map[string][]recordedMigration,
 	return ledger, nil
 }
 
+// ledgerCheck is what a tolerated ledger asks of the store that opens it.
+type ledgerCheck struct {
+	unregistered []string    // recorded, not registered: left alone
+	stale        []string    // to be rebuilt by ResetDeclaredTable
+	empty        []Extension // differ and hold no rows: to be created again
+}
+
 // checkLedger compares every registered and every recorded namespace. It
-// returns the recorded namespaces that are not registered and are tolerated.
-func (s *Pool4Coordinator) checkLedger(ledger map[string][]recordedMigration) (unregistered []string, err error) {
+// asks q whether a table of another definition holds rows.
+func (s *Pool4Coordinator) checkLedger(ctx context.Context, q querier, ledger map[string][]recordedMigration) (check ledgerCheck, err error) {
+	var unregistered, stale []string
+	var empty []Extension
 	registered := map[string]bool{}
 	// A pending migration is reported after every namespace's ledger has
 	// been compared: a difference says more.
@@ -155,21 +172,40 @@ func (s *Pool4Coordinator) checkLedger(ledger map[string][]recordedMigration) (u
 		for i, r := range recorded {
 			switch {
 			case r.version > len(e.Migrations):
-				return nil, fmt.Errorf("postgres: extension %s has migration %d, this build has %d: the schema is newer than this build", e.Namespace, r.version, len(e.Migrations))
+				return check, fmt.Errorf("postgres: extension %s has migration %d, this build has %d: the schema is newer than this build", e.Namespace, r.version, len(e.Migrations))
 			case r.version != i+1:
-				return nil, fmt.Errorf("postgres: the ledger of extension %s skips migration %d", e.Namespace, i+1)
+				return check, fmt.Errorf("postgres: the ledger of extension %s skips migration %d", e.Namespace, i+1)
 			}
 			m := e.Migrations[i]
-			if r.name != m.Name || !bytes.Equal(r.checksum, checksum(m.Statements)) {
-				return nil, fmt.Errorf("postgres: extension %s migration %d differs from the applied one (%q)", e.Namespace, r.version, r.name)
+			if r.name == m.Name && bytes.Equal(r.checksum, checksum(m.Statements)) {
+				continue
 			}
+			differs := fmt.Errorf("postgres: extension %s migration %d differs from the applied one (%q)", e.Namespace, r.version, r.name)
+			recreate := false
+			if e.SingleTable {
+				if recreate, err = tableEmpty(ctx, q, e.Namespace); err != nil {
+					return check, err
+				}
+			}
+			switch {
+			case !recreate && !e.Rebuildable:
+				return check, differs
+			case s.readOnly:
+				return check, fmt.Errorf("%w: it is to be rebuilt (start an ingest process)", differs)
+			}
+			if recreate {
+				empty = append(empty, e)
+			} else {
+				stale = append(stale, e.Namespace)
+			}
+			break
 		}
 		if s.readOnly && len(recorded) < len(e.Migrations) && pending == nil {
 			pending = fmt.Errorf("postgres: extension %s migration %d is not applied (start an ingest process to migrate)", e.Namespace, len(recorded)+1)
 		}
 	}
 	if pending != nil {
-		return nil, pending
+		return check, pending
 	}
 	for _, namespace := range slices.Sorted(maps.Keys(ledger)) {
 		if registered[namespace] {
@@ -177,11 +213,11 @@ func (s *Pool4Coordinator) checkLedger(ledger map[string][]recordedMigration) (u
 		}
 		owned := slices.ContainsFunc(s.owned, func(p string) bool { return strings.HasPrefix(namespace, p) })
 		if !owned && !s.readOnly {
-			return nil, fmt.Errorf("postgres: the database has extension %q, which this process does not know", namespace)
+			return check, fmt.Errorf("postgres: the database has extension %q, which this process does not know", namespace)
 		}
 		unregistered = append(unregistered, namespace)
 	}
-	return unregistered, nil
+	return ledgerCheck{unregistered: unregistered, stale: stale, empty: empty}, nil
 }
 
 // migrateExtensions checks the whole ledger and then, unless the store is
@@ -192,9 +228,19 @@ func (s *Pool4Coordinator) migrateExtensions(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	unregistered, err := s.checkLedger(ledger)
+	check, err := s.checkLedger(ctx, s.pool, ledger)
 	if err != nil {
 		return err
+	}
+	for _, namespace := range check.stale {
+		s.stale.Store(namespace, true)
+	}
+	// An empty table has nothing to keep: it is created again at once, as it
+	// is registered now.
+	for _, e := range check.empty {
+		if err := s.inDDLTx(ctx, func(tx pgx.Tx) error { return s.recreateEmpty(ctx, tx, e) }); err != nil {
+			return fmt.Errorf("postgres: create %s again: %w", e.Namespace, err)
+		}
 	}
 	if !s.readOnly {
 		ordered := slices.SortedFunc(slices.Values(s.extensions), func(a, b Extension) int {
@@ -208,9 +254,56 @@ func (s *Pool4Coordinator) migrateExtensions(ctx context.Context) error {
 			}
 		}
 	}
-	if len(unregistered) > 0 {
+	if len(check.unregistered) > 0 {
 		s.logger.Warn("Extension tables in the database are dormant: they are not registered and are left alone",
-			zap.Strings("namespaces", unregistered))
+			zap.Strings("namespaces", check.unregistered))
+	}
+	return nil
+}
+
+// tableEmpty reports whether a table holds no rows.
+func tableEmpty(ctx context.Context, q querier, name string) (empty bool, err error) {
+	table, err := query.QuoteIdentifier(name)
+	if err != nil {
+		return false, err
+	}
+	if err := q.QueryRow(ctx, "SELECT NOT EXISTS (SELECT 1 FROM "+table+")").Scan(&empty); err != nil {
+		return false, fmt.Errorf("postgres: look for rows of %s: %w", name, err)
+	}
+	return empty, nil
+}
+
+// recreateEmpty creates an empty table again. It fails if rows were written
+// since the table was found empty; the next Open then compares again.
+func (s *Pool4Coordinator) recreateEmpty(ctx context.Context, tx pgx.Tx, e Extension) error {
+	table, err := query.QuoteIdentifier(e.Namespace)
+	if err != nil {
+		return err
+	}
+	if err := lockForDDL(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE"); err != nil {
+		return err
+	}
+	empty, err := tableEmpty(ctx, tx, e.Namespace)
+	if err != nil {
+		return err
+	}
+	if !empty {
+		return fmt.Errorf("another process writes its rows")
+	}
+	return s.recreateExtension(ctx, tx, e)
+}
+
+// lockForDDL takes the migration lock for the rest of tx, which then waits
+// for the readers of a table at most declaredResetLockTimeout.
+func lockForDDL(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('lock_timeout', $1, true)", declaredResetLockTimeout); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", migrateLock); err != nil {
+		return fmt.Errorf("lock migrations: %w", err)
 	}
 	return nil
 }
@@ -228,7 +321,7 @@ func (s *Pool4Coordinator) applyExtensionMigration(ctx context.Context, namespac
 		if err != nil {
 			return err
 		}
-		if _, err := s.checkLedger(ledger); err != nil {
+		if _, err := s.checkLedger(ctx, tx, ledger); err != nil {
 			return err
 		}
 		if len(ledger[namespace]) >= m.Version {

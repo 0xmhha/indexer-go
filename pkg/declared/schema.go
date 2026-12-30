@@ -8,6 +8,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 
+	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/query"
 )
 
@@ -58,10 +59,10 @@ type TableSchema struct {
 }
 
 // TablePrefix begins the name of every declared table's database table.
-const TablePrefix = tablePrefix
+const TablePrefix = port.DeclaredTablePrefix
 
 const (
-	tablePrefix = "declared_"
+	tablePrefix = TablePrefix
 	// undoSuffix ends the name of the index undo_by_height_track creates.
 	undoSuffix = "_undo_height"
 	// maxTableName keeps that index name, the longest one derived from the

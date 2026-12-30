@@ -10,8 +10,9 @@ import (
 const (
 	// MaxTables is the number of tables one query reads.
 	MaxTables = 3
-	// MaxSelect is the number of selected columns.
-	MaxSelect = 64
+	// MaxSelect is the number of selected columns: the five fixed columns of
+	// a declared table and its at most 64 event arguments.
+	MaxSelect = 69
 	// MaxFilters is the number of filters, those of Filters and AnyOf
 	// together.
 	MaxFilters = 16

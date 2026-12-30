@@ -108,18 +108,18 @@
 
 - [x] 선행: 확장 원장(`schema_extension_migrations`)이 있다. 없으면 이 작업이 [3B 계획 7장](../v2-p3b/plan.md)의 표대로 만든다.
 - [x] 원장: 체크섬이 다르면 거절, 모르는 네임스페이스는 쓰기만 거절, 중복 등록 거절, reindex와 부트스트랩이 원장을 데이터로 보지 않음, 되돌리는 SQL 테스트.
-- [ ] RED: 범위 조회와 코어 테이블 JOIN이 불가능하다.
-- [ ] `port.DeclaredTableStore`(선택 포트)와 PostgreSQL 구현. 값은 모두 바인딩.
-- [ ] 테이블 생성 직후 `undo_by_height_track`을 호출한다.
-- [ ] `SaveDeclaredRow`: `ON CONFLICT (block_number, log_index) DO UPDATE`. 같은 높이 교체가 가드를 통과한다.
-- [ ] 백필(높이 NULL) 교체가 가드를 통과한다. 지금 `records`와 같은 동작을 고정한다.
-- [ ] 128블록 재편성에서 라이브 행이 지워진다. 백필 행은 남는다(현행과 같음).
-- [ ] 복합 인덱스 범위, 정렬 조회.
-- [ ] `blocks`/`transactions`와 SQL JOIN 조회 테스트.
-- [ ] `string` NUL 입력은 행을 건너뛰고 센다(RED 먼저).
-- [ ] `bytes`/배열 상한(질문 3 결정).
-- [ ] `TestEveryTableIsUndoTracked`에 `declared_*`가 포함된다.
-- [ ] `porttest`에 선택 포트 계약을 추가한다.
+- [x] RED: 범위 조회와 코어 테이블 JOIN이 불가능하다.
+- [x] `port.DeclaredTableStore`(선택 포트)와 PostgreSQL 구현. 값은 모두 바인딩.
+- [x] 테이블 생성 직후 `undo_by_height_track`을 호출한다.
+- [x] `SaveDeclaredRow`: `ON CONFLICT (block_number, log_index) DO NOTHING`(D35). 처음 저장한 행이 남는다.
+- [x] 백필(높이 NULL)이 라이브 행을 다시 써도 행이 바뀌지 않고 가드에 걸리지 않는다(D35).
+- [x] 128블록 재편성에서 라이브 행이 지워진다. 백필 행은 남는다(현행과 같음).
+- [x] 복합 인덱스 범위, 정렬 조회.
+- [x] `blocks`/`transactions`와 SQL JOIN 조회 테스트.
+- [x] `string` NUL 입력은 행을 건너뛰고 센다(RED 먼저).
+- [x] `bytes`/배열 상한(질문 3 결정).
+- [x] `TestEveryTableIsUndoTracked`에 `declared_*`가 포함된다.
+- [x] `porttest`에 선택 포트 계약을 추가한다.
 
 ## P5-11 v2 진화와 재빌드
 

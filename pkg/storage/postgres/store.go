@@ -83,6 +83,7 @@ type Store struct {
 	*OutboxRepo
 	*ExecutionRepo
 	*RelationalRepo
+	*DeclaredRepo
 }
 
 // Pool4Coordinator owns the single connection pool (max_conns 4) and the
@@ -107,6 +108,8 @@ type Pool4Coordinator struct {
 	// extensions and owned are Options.Extensions and OwnedPrefixes.
 	extensions []Extension
 	owned      []string
+	// stale are the namespaces whose table awaits ResetDeclaredTable.
+	stale sync.Map
 
 	logger *zap.Logger
 
@@ -156,6 +159,7 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 	reads := blockReads{BlockRepo: blocks, TxReceiptLogRepo: receipts}
 	s.RelationalRepo = &RelationalRepo{Pool4Coordinator: c, catalog: opts.Catalog, gate: make(relationalGate, c.relationalSlots())}
 	receipts.relational = briefRelational{s.RelationalRepo}
+	s.DeclaredRepo = &DeclaredRepo{Pool4Coordinator: c, relational: s.RelationalRepo}
 	s.AddressRepo = &AddressRepo{Pool4Coordinator: c, blocks: reads, tokens: tokens, execution: s.ExecutionRepo,
 		relational: briefRelational{s.RelationalRepo}, features: s.KVRepo, columns: receipts}
 	// Search reads blocks, transactions and receipts through the same
@@ -214,11 +218,16 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	if err := s.migrateExtensions(ctx); err != nil {
+	if err := s.loadExecutionMode(ctx); err != nil {
 		pool.Close()
 		return nil, err
 	}
-	if err := s.loadExecutionMode(ctx); err != nil {
+	// Execution mode rewinds past undo_block, which extension tables rely on.
+	if len(opts.Extensions) > 0 && s.executionMode.Load() {
+		pool.Close()
+		return nil, fmt.Errorf("postgres: a database in execution mode takes no extension tables")
+	}
+	if err := s.migrateExtensions(ctx); err != nil {
 		pool.Close()
 		return nil, err
 	}

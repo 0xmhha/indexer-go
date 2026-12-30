@@ -98,6 +98,9 @@ type TablePlan struct {
 	// Keys are the table's lookups, each a list of argument names in the
 	// declared order; KeyID names one.
 	Keys [][]string
+	// Typed is set for a table stored as a typed database table (version
+	// 2), with the limits of the values it holds; nil is version 1.
+	Typed *Limits
 }
 
 // KeyID is the name of a key: its arguments joined with ",".
@@ -119,12 +122,20 @@ func (t *TablePlan) Definition() string {
 }
 
 // TableDefinition is what a table stores: its event, its contracts (sorted,
-// lower case) and its keys.
+// lower case) and its keys. A version 2 table also has its version and the
+// limits of its values; a version 1 definition has none of them, so its text
+// is the one stored before version 2.
 type TableDefinition struct {
-	Event     string   `json:"event"`
-	Addresses []string `json:"addresses"`
-	Keys      []string `json:"keys"`
+	Event       string   `json:"event"`
+	Addresses   []string `json:"addresses"`
+	Keys        []string `json:"keys"`
+	Version     int      `json:"version,omitempty"`
+	MaxBytes    int      `json:"maxBytes,omitempty"`
+	MaxElements int      `json:"maxElements,omitempty"`
 }
+
+// typedVersion is the TableDefinition.Version of a typed table.
+const typedVersion = 2
 
 func (t *TablePlan) definition() TableDefinition {
 	d := TableDefinition{Event: t.Event.String(), Addresses: make([]string, len(t.Addresses)), Keys: make([]string, len(t.Keys))}
@@ -134,6 +145,9 @@ func (t *TablePlan) definition() TableDefinition {
 	sort.Strings(d.Addresses)
 	for i, k := range t.Keys {
 		d.Keys[i] = KeyID(k)
+	}
+	if t.Typed != nil {
+		d.Version, d.MaxBytes, d.MaxElements = typedVersion, t.Typed.Bytes, t.Typed.Elements
 	}
 	return d
 }
@@ -146,17 +160,24 @@ func (d TableDefinition) legacyDefinition() string {
 }
 
 // DefinitionChange compares a table's stored definition with its current
-// one (Definition): unchanged (also when stored in the earlier hash form),
-// extended (the same event and keys over more contracts, so every record
-// stored is still a record of the table and the logs of the added
-// contracts are missing), or incompatible.
+// one (Definition): unchanged (also when stored in the earlier hash form);
+// replaced (a version 1 table is now a typed table, which is stored apart
+// and holds nothing yet); extended (the same event and keys over more
+// contracts or, for a typed table, larger limits, so every record stored is
+// still a record of the table and some logs are missing); or incompatible.
 func (t *TablePlan) DefinitionChange(stored string) DefinitionChange {
 	return CompareDefinitions(stored, t.definition())
 }
 
 // CompareDefinitions is DefinitionChange for a current definition.
 func CompareDefinitions(stored string, cur TableDefinition) DefinitionChange {
-	if data, err := json.Marshal(cur); err == nil && stored == string(data) || stored == cur.legacyDefinition() {
+	if data, err := json.Marshal(cur); err == nil && stored == string(data) {
+		return DefinitionUnchanged
+	}
+	if stored == cur.legacyDefinition() {
+		if cur.Version == typedVersion {
+			return DefinitionReplaced
+		}
 		return DefinitionUnchanged
 	}
 	var old TableDefinition
@@ -172,6 +193,14 @@ func CompareDefinitions(stored string, cur TableDefinition) DefinitionChange {
 			return DefinitionIncompatible // a contract was removed: its records stay
 		}
 	}
+	switch {
+	case old.Version > cur.Version:
+		return DefinitionIncompatible
+	case old.Version < cur.Version:
+		return DefinitionReplaced
+	case cur.MaxBytes < old.MaxBytes || cur.MaxElements < old.MaxElements:
+		return DefinitionIncompatible // rows over the new limits stay
+	}
 	return DefinitionExtended
 }
 
@@ -182,6 +211,7 @@ const (
 	DefinitionUnchanged DefinitionChange = iota
 	DefinitionExtended
 	DefinitionIncompatible
+	DefinitionReplaced
 )
 
 // Fields are the table's fields: the event's arguments, in order.
@@ -488,6 +518,25 @@ func (p *Plan) Table(name string) (*TablePlan, bool) {
 // Indexed arguments of dynamic types (string, bytes, arrays) are the topic,
 // the hash of the value, as the chain keeps them.
 func (t *TablePlan) Decode(l *model.Log) (map[string]string, error) {
+	values, err := t.DecodeValues(l)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(values))
+	for _, a := range t.Event.Inputs {
+		s, err := Format(values[a.Name])
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", t.Event.Name, a.Name, err)
+		}
+		out[a.Name] = s
+	}
+	return out, nil
+}
+
+// DecodeValues returns the event's arguments in a log as the values the ABI
+// decoder makes of them; an indexed argument of a dynamic type is its topic
+// (common.Hash).
+func (t *TablePlan) DecodeValues(l *model.Log) (map[string]any, error) {
 	var indexed abi.Arguments
 	for _, a := range t.Event.Inputs {
 		if a.Indexed {
@@ -511,15 +560,7 @@ func (t *TablePlan) Decode(l *model.Log) (map[string]string, error) {
 			return nil, fmt.Errorf("decode %s topic %s: %w", t.Event.Sig, a.Name, err)
 		}
 	}
-	out := make(map[string]string, len(values))
-	for _, a := range t.Event.Inputs {
-		s, err := Format(values[a.Name])
-		if err != nil {
-			return nil, fmt.Errorf("%s.%s: %w", t.Event.Name, a.Name, err)
-		}
-		out[a.Name] = s
-	}
-	return out, nil
+	return values, nil
 }
 
 // dynamic reports whether an indexed argument of the type is stored as

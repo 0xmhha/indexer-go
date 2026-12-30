@@ -29,6 +29,8 @@ StableNet:
 - `token.holders`: 토큰 보유자와 잔액을 기록한다. 기본으로 꺼져 있고, 켜지 않으면 `tokenHolders` 계열 조회는 전처럼 빈 답을 준다. 켜면 시작할 때 저장된 블록을 모두 다시 읽어 채우고, 그동안 색인은 멈춘다. 잔액은 이벤트로 계산해 `balanceOf`와 다를 수 있다. [설정](CONFIG.md)의 "토큰 holder"
 - 저장소 포트로 보유자를 직접 기록해 온 Pebble DB는 켜기 전에 `--reindex`로 다시 색인한다. 옛 기록이 남으면 보유자가 두 번 보일 수 있다.
 
+선언한 표를 PostgreSQL 테이블로 저장하는 `features.records.v2`가 생겼다. 기본은 꺼져 있고 v1 레코드의 동작은 그대로다. 규칙은 [CONFIG.md](CONFIG.md)의 "선언 표 v2"에 있다.
+
 ### RPC로 읽는 블록의 검증
 
 **수집이 멈출 수 있다.** RPC로 읽은 블록은 `tx_root`, `receipt_root`, `bloom`, `gas_used`를 헤더와 비교한다. 맞지 않는 블록은 저장하지 않고 그 높이를 계속 다시 읽는다. gap recovery에서는 프로세스가 끝난다.

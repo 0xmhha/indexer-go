@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -24,6 +25,10 @@ const (
 	KindBytes
 	KindNumeric
 	KindBool
+	// KindText and KindJSON columns have values of any size: they are
+	// selected only (Opaque). JSON is read as its text.
+	KindText
+	KindJSON
 )
 
 // Column describes one column of a table.
@@ -180,7 +185,7 @@ func newTable(def Table) (*table, error) {
 		if err != nil {
 			return nil, err
 		}
-		if col.Kind < KindBigint || col.Kind > KindBool {
+		if col.Kind < KindBigint || col.Kind > KindJSON || (col.Kind >= KindText && !col.Opaque) {
 			return nil, fmt.Errorf("%w: %s.%s has no kind", ErrInvalidCatalog, name, id)
 		}
 		if _, ok := t.columns[col.Name]; ok {
@@ -223,6 +228,14 @@ func (c *Catalog) newJoin(def Join) (*join, error) {
 	}
 	j.oneLeft, j.oneRight = j.left.uniqueWithin(left), j.right.uniqueWithin(right)
 	return j, nil
+}
+
+// Extend returns a new catalog of c's tables and joins and the given ones.
+func (c *Catalog) Extend(tables []Table, joins []Join) (*Catalog, error) {
+	for _, name := range slices.Sorted(maps.Keys(c.joins)) {
+		joins = append(joins, c.joins[name].def)
+	}
+	return NewCatalog(append(c.Tables(), tables...), joins)
 }
 
 // Tables returns a copy of the catalog's tables, ordered by name.

@@ -45,10 +45,14 @@ func postgresOptions(db *config.DatabaseConfig, logger *zap.Logger) postgres.Opt
 // openStore opens the store db selects: for indexing, or read-only for an
 // API process (node.role api, PostgreSQL only), which still writes the
 // key-value prefixes in writable (its notification settings).
-func openStore(ctx context.Context, db *config.DatabaseConfig, readOnly bool, writable []string, logger *zap.Logger) (storage.Storage, error) {
+func openStore(ctx context.Context, db *config.DatabaseConfig, readOnly bool, writable []string, logger *zap.Logger,
+	with ...func(*postgres.Options)) (storage.Storage, error) {
 	if usesPostgres(db) {
 		opts := postgresOptions(db, logger)
 		opts.ReadOnly, opts.WritablePrefixes = readOnly, writable
+		for _, set := range with {
+			set(&opts)
+		}
 		s, err := postgres.Open(ctx, opts)
 		if err != nil {
 			return nil, err

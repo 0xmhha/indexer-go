@@ -31,16 +31,28 @@ type Spec struct {
 	// such a change stops startup. Queries of a table see only part of it
 	// until its rebuild completes.
 	Rebuild []string `yaml:"rebuild"`
+	// V2 stores every table as a database table with one column per event
+	// argument (declared_<name>), which needs PostgreSQL.
+	V2 bool `yaml:"v2"`
+	// MaxValueBytes and MaxArrayElements bound a row of such a table
+	// (declared.Limits); 0 is the default.
+	MaxValueBytes    int `yaml:"max_value_bytes"`
+	MaxArrayElements int `yaml:"max_array_elements"`
 }
 
 // Settings decodes the feature's settings and compiles them.
 func Settings(decode func(feature string, into any) error) (*declared.Plan, error) {
-	plan, _, err := settings(decode)
+	plan, _, err := Declaration(decode)
 	return plan, err
 }
 
-// settings is Settings with the tables that may be rebuilt.
-func settings(decode func(feature string, into any) error) (*declared.Plan, map[string]bool, error) {
+// ErrNeedPostgres is why version 2 tables do not start on another storage.
+var ErrNeedPostgres = errors.New("features.records: declared tables v2 need the PostgreSQL driver")
+
+// Declaration is Settings with the names of the tables that may be rebuilt.
+// With v2 every table of the plan is Typed and has a database schema
+// (declared.TablePlan.Schema).
+func Declaration(decode func(feature string, into any) error) (*declared.Plan, map[string]bool, error) {
 	var spec Spec
 	if err := decode(Name, &spec); err != nil {
 		return nil, nil, err
@@ -55,6 +67,27 @@ func settings(decode func(feature string, into any) error) (*declared.Plan, map[
 			return nil, nil, fmt.Errorf("features.%s.rebuild: table %q is not declared", Name, name)
 		}
 		rebuild[name] = true
+	}
+	limits := declared.Limits{Bytes: spec.MaxValueBytes, Elements: spec.MaxArrayElements}
+	switch {
+	case limits.Bytes < 0 || limits.Elements < 0:
+		return nil, nil, fmt.Errorf("features.%s: max_value_bytes and max_array_elements cannot be negative", Name)
+	case !spec.V2 && limits != (declared.Limits{}):
+		return nil, nil, fmt.Errorf("features.%s: max_value_bytes and max_array_elements need v2", Name)
+	case !spec.V2:
+		return plan, rebuild, nil
+	}
+	if limits.Bytes == 0 {
+		limits.Bytes = declared.DefaultMaxBytes
+	}
+	if limits.Elements == 0 {
+		limits.Elements = declared.DefaultMaxElements
+	}
+	for _, t := range plan.Tables {
+		if _, err := t.Schema(); err != nil {
+			return nil, nil, fmt.Errorf("features.%s: %w", Name, err)
+		}
+		t.Typed = &limits
 	}
 	return plan, rebuild, nil
 }
@@ -81,6 +114,8 @@ func (recordsFeature) EvolvePart(part, stored, current string) feature.PartChang
 		return feature.PartUnchanged
 	case declared.DefinitionExtended:
 		return feature.PartExtended
+	case declared.DefinitionReplaced:
+		return feature.PartReplaced
 	}
 	return feature.PartIncompatible
 }
@@ -95,9 +130,14 @@ func (recordsFeature) Register(r feature.Registrar) error {
 	if !ok {
 		return errors.New("storage does not support records")
 	}
-	plan, rebuild, err := settings(deps.DecodeSettings)
+	plan, rebuild, err := Declaration(deps.DecodeSettings)
 	if err != nil {
 		return err
+	}
+	typed := len(plan.Tables) > 0 && plan.Tables[0].Typed != nil
+	typedStore, ok := deps.Storage.(port.DeclaredTableStore)
+	if typed && !ok {
+		return ErrNeedPostgres
 	}
 	logger := deps.Logger
 	if logger == nil {
@@ -108,9 +148,20 @@ func (recordsFeature) Register(r feature.Registrar) error {
 	// unless it may be rebuilt.
 	if pr, ok := r.(feature.PartRegistrar); ok {
 		for _, t := range plan.Tables {
-			pr.OnPart(t.Name, t.Definition(), &handler{store: store, plan: plan, table: t, rebuild: rebuild[t.Name], logger: logger})
+			h := &handler{store: store, plan: plan, table: t, rebuild: rebuild[t.Name], logger: logger}
+			if typed {
+				schema, err := t.Schema()
+				if err != nil {
+					return err
+				}
+				h.typed, h.schema, h.warned = typedStore, schema, &sync.Map{}
+			}
+			pr.OnPart(t.Name, t.Definition(), h)
 		}
 		return nil
+	}
+	if typed {
+		return errors.New("records: declared tables v2 need a registry with parts")
 	}
 	r.OnBlock(&handler{store: store, plan: plan, logger: logger})
 	return nil
@@ -127,6 +178,11 @@ type handler struct {
 	// rebuild: the table is listed in features.records.rebuild.
 	rebuild bool
 	logger  *zap.Logger
+	// typed, when set, stores table as a version 2 table of schema; warned
+	// holds the refusals already logged.
+	typed  port.DeclaredTableStore
+	schema *declared.TableSchema
+	warned *sync.Map
 }
 
 // RebuildAllowed implements feature.PartRebuilder.
@@ -137,6 +193,10 @@ func (h *handler) RebuildAllowed() bool { return h.table != nil && h.rebuild }
 func (h *handler) ResetPart(ctx context.Context) error {
 	if h.table == nil {
 		return errors.New("records: only a table can be reset")
+	}
+	if h.typed != nil {
+		// The records of version 1 stay.
+		return h.typed.ResetDeclaredTable(ctx, h.table.Name)
 	}
 	return h.store.DeleteRecords(ctx, h.table.Name)
 }
@@ -152,7 +212,11 @@ func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
 				if h.table != nil && t != h.table {
 					continue
 				}
-				if err := h.save(ctx, b.Model, t, l); err != nil {
+				save := h.save
+				if h.typed != nil {
+					save = h.saveRow
+				}
+				if err := save(ctx, b.Model, t, l); err != nil {
 					return err
 				}
 			}
@@ -164,8 +228,7 @@ func (h *handler) HandleBlock(ctx context.Context, b *feature.Block) error {
 func (h *handler) save(ctx context.Context, b *model.Block, t *declared.TablePlan, l *model.Log) error {
 	fields, err := t.Decode(l)
 	if err != nil {
-		h.logger.Warn("Skipping a log that does not decode as its table's event",
-			zap.String("table", t.Name), zap.Uint64("block", l.BlockNumber), zap.Uint("log_index", l.Index), zap.Error(err))
+		h.skipUndecoded(t, l, err)
 		return nil
 	}
 	r := &port.Record{Table: t.Name, BlockNumber: l.BlockNumber, BlockTime: b.Time, TxHash: l.TxHash,
@@ -182,6 +245,15 @@ func (h *handler) save(ctx context.Context, b *model.Block, t *declared.TablePla
 	}
 	return nil
 }
+
+func (h *handler) skipUndecoded(t *declared.TablePlan, l *model.Log, err error) {
+	h.logger.Warn("Skipping a log that does not decode as its table's event",
+		zap.String("table", t.Name), zap.Uint64("block", l.BlockNumber), zap.Uint("log_index", l.Index), zap.Error(err))
+}
+
+// ErrTypedNotServed is returned for a lookup of a version 2 table: its rows
+// are read through port.DeclaredTableStore.
+var ErrTypedNotServed = errors.New("records: tables of v2 are not served as records yet")
 
 // Plans are found by the storage they are served from, so the API of a
 // chain finds its tables.
@@ -213,6 +285,9 @@ func LookupRecords(ctx context.Context, store any, table string, values map[stri
 	t, ok := tables.Table(table)
 	if !ok {
 		return nil, "", fmt.Errorf("records: no table %s is declared", table)
+	}
+	if t.Typed != nil {
+		return nil, "", ErrTypedNotServed
 	}
 	id, normalized, err := t.Lookup(values)
 	if err != nil {

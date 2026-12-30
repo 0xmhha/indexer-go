@@ -72,3 +72,7 @@ func (a *App) stopRPCArchive() {
 // backfillCommitHook is a fault-injection point for tests: it runs before
 // each block commits during startup recovery (Fetcher.Recover).
 var backfillCommitHook func(height uint64) error
+
+// resetCommitHook is another: it runs before the transaction that resets a
+// records table and records its new definition commits.
+var resetCommitHook func() error

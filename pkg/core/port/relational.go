@@ -26,14 +26,15 @@ type RelationalReader interface {
 type RelationalRow []RelationalValue
 
 // RelationalValue is one value of a row. The kind of its column in the catalog
-// decides which field is set: Int for bigint and integer, Bytes, Numeric or
-// Bool. With Null, none is.
+// decides which field is set: Int for bigint and integer, Bytes, Numeric,
+// Bool, or Text for text and JSON. With Null, none is.
 type RelationalValue struct {
 	Null    bool
 	Int     int64
 	Bytes   []byte
 	Numeric *big.Int
 	Bool    bool
+	Text    string
 }
 
 // ErrQueryTimeout is returned for a read the storage ended because it ran
