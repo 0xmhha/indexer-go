@@ -12,14 +12,14 @@
 
 ## P8-1 `docs/frontend/` 뼈대
 
-- [ ] `README.md`: 10초 프로토콜 결정 트리(현행 경로 열과 Phase 6 이후 열), 인증(공개, API 키), 멀티체인 경로 규칙, 에러와 부분 커버리지 처리 원칙.
-- [ ] `CONCEPTS.md`: Reorg, 최종성, 불투명 커서, `scannedThrough`, 부분 커버리지(빈 결과와 미수집 구분).
-- [ ] `CHEATSHEET.md`: `BigInt`, `Hash`, `Address`, 타임스탬프, 커서 규약 한 장.
-- [ ] `ERRORS.md`: `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX`, `UNAUTHENTICATED`, `SLOW_SUBSCRIBER`, `SEQUENCE_TOO_OLD`, `RESUME_UNSUPPORTED`, JSON-RPC `-32001` 등 코드별 원인과 조치. 코드는 소스에서 확인한 것만 쓴다.
-- [ ] `docs/API.md:87,97`의 "코드를 확인하라" 문장을 `docs/frontend/`와 스펙 링크로 바꾼다.
-- [ ] `docs/README.md`에 진입 항목 추가. `FRONTEND_MIGRATION.md` 안내를 새 위치로 연결(열린 질문 2 결정에 따름).
-- [ ] 비밀값, 내부 URL, 티켓 번호가 없다. 예제 키는 자리표시자다.
-- [ ] `python3 -B scripts/check_docs.py` 오류 0건.
+- [x] `README.md`: 10초 프로토콜 결정 트리(현행 경로만. Phase 6 이후 열은 뺐다, progress-1 참고), 인증(공개, API 키), 멀티체인 경로 규칙, 에러와 부분 커버리지 처리 원칙.
+- [x] `CONCEPTS.md`: Reorg, 최종성, 불투명 커서, `scannedThrough`, 부분 커버리지(빈 결과와 미수집 구분).
+- [x] `CHEATSHEET.md`: `BigInt`, `Hash`, `Address`, 타임스탬프, 커서 규약 한 장.
+- [x] `ERRORS.md`: `QUERY_TOO_DEEP`, `QUERY_TOO_COMPLEX`, `UNAUTHENTICATED`, `SLOW_SUBSCRIBER`, `SEQUENCE_TOO_OLD`, `RESUME_UNSUPPORTED`, JSON-RPC `-32001` 등 코드별 원인과 조치. 코드는 소스에서 확인한 것만 쓴다.
+- [x] `docs/API.md:87,97`의 "코드를 확인하라" 문장을 `docs/frontend/`와 스펙 링크로 바꾼다.
+- [x] `docs/README.md`에 진입 항목 추가. `FRONTEND_MIGRATION.md` 안내를 새 위치로 연결(열린 질문 2 결정에 따름).
+- [x] 비밀값, 내부 URL, 티켓 번호가 없다. 예제 키는 자리표시자다.
+- [x] `python3 -B scripts/check_docs.py` 오류 0건.
 
 ## P8-2 현행 동작 가이드
 

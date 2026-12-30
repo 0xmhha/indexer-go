@@ -1,6 +1,7 @@
 # Frontend integration
 
 The frontend guidance is under [docs/frontend](frontend/).
+Start with the [frontend integration guide](frontend/README.md) (Korean) to choose a protocol.
 [Frontend query migration](frontend/MIGRATION.md) lists every saved frontend document that no longer works and what to use instead.
 The backend contract is the current runtime schema and the [API reference](API.md).
 
