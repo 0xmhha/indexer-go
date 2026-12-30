@@ -18,6 +18,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/features/dex"
 	"github.com/0xmhha/indexer-go/internal/features/dex/orderbook"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/features/records"
 	"github.com/0xmhha/indexer-go/pkg/storage"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
@@ -271,7 +272,7 @@ func TestAPIProcessReusesItsRead(t *testing.T) {
 	assert.Equal(t, 1, store.reads)
 
 	// An API process serves the order books, which no record names.
-	a.orderBook = &orderbook.Service{}
+	a.services.add(feature.NamedService{Name: orderbook.Name, Service: &orderbook.Runner{}})
 	assert.Equal(t, []string{"address.index", orderbook.Name}, a.chainDescription().Features(context.Background()))
 }
 

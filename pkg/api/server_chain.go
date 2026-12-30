@@ -50,6 +50,7 @@ func (s *Server) rootSpec() chainSpec {
 	spec.rpcProxy = s.rpcProxy
 	spec.chainID = s.chain.ChainID
 	spec.notifier, spec.streams = s.notificationService, s.notificationStreams
+	spec.services = s.services
 	spec.graphQL = s.config.EnableGraphQL
 	spec.jsonRPC = s.config.EnableJSONRPC && !spec.declaredOnly
 	spec.rest = s.config.EnableREST && !spec.declaredOnly

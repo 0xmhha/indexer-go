@@ -15,6 +15,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/window"
 	"go.uber.org/zap"
 )
@@ -255,6 +256,16 @@ func (c chainStores) ChainDescription(id string) (api.ChainDescription, bool) {
 		return api.ChainDescription{}, false
 	}
 	return app.chainDescription(), true
+}
+
+// ChainServices gives a chain's GraphQL API the services of that chain's App
+// (api.ChainServices).
+func (c chainStores) ChainServices(id string) (func(name string) feature.Service, bool) {
+	app, ok := c.app(id)
+	if !ok {
+		return nil, false
+	}
+	return app.service, true
 }
 
 // chainNotifications serves, besides chainStores, each running chain's

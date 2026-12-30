@@ -85,13 +85,13 @@
 
 ## P5-8 `feature.Service`와 `dex.orderbook`
 
-- [ ] RED: `dex.orderbook`을 켜도 서비스 시작이 `pkg/app/orderbook.go`에만 있어서 `feature` 계약으로 시작할 수 없다.
-- [ ] `feature.Service`와 `ServiceRegistrar.OnService`. 레지스트라가 구현하지 않으면 등록 오류.
-- [ ] `dex.orderbook`의 `Register`가 서비스를 등록한다. `ingest` 역할에서는 시작하지 않는다.
-- [ ] `pkg/app/orderbook.go`의 로직을 시작 훅으로 옮긴다. 이벤트 구독, 시장 로드, 닫기 순서를 그대로 유지한다.
-- [ ] `orderbook.attached`, `Attach`, `Lookup`을 없애고 GraphQL 확장이 서비스를 주입받게 한다.
-- [ ] `internal/features/dex/orderbook`의 테스트가 기댓값 변경 없이 통과한다.
-- [ ] `goleak` 통과(서비스 `Close`가 고루틴을 모두 끝낸다).
+- [x] RED: `dex.orderbook`을 켜도 서비스 시작이 `pkg/app/orderbook.go`에만 있어서 `feature` 계약으로 시작할 수 없다.
+- [x] `feature.Service`와 `ServiceRegistrar.OnService`. 레지스트라가 구현하지 않으면 등록 오류.
+- [x] `dex.orderbook`의 `Register`가 서비스를 등록한다. `ingest` 역할에서는 시작하지 않는다.
+- [x] `pkg/app/orderbook.go`의 로직을 시작 훅으로 옮긴다. 이벤트 구독, 시장 로드, 닫기 순서를 그대로 유지한다.
+- [x] `orderbook.attached`, `Attach`, `Lookup`을 없애고 GraphQL 확장이 서비스를 주입받게 한다.
+- [x] `internal/features/dex/orderbook`의 테스트가 기댓값 변경 없이 통과한다.
+- [x] `goleak` 통과(서비스 `Close`가 고루틴을 모두 끝낸다).
 
 ## P5-9 `declared` v2 컴파일러 (DB 없음)
 

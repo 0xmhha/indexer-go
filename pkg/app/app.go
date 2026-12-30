@@ -14,8 +14,7 @@ import (
 	_ "github.com/0xmhha/indexer-go/internal/features/agg/api" // agg.candles, agg.timeseries and their GraphQL
 	_ "github.com/0xmhha/indexer-go/internal/features/balance" // balance.native feature
 	_ "github.com/0xmhha/indexer-go/internal/features/dex/api" // dex.pools, dex.trades, dex.orderbook and their GraphQL
-	"github.com/0xmhha/indexer-go/internal/features/dex/orderbook"
-	_ "github.com/0xmhha/indexer-go/internal/features/token" // token.transfers feature
+	_ "github.com/0xmhha/indexer-go/internal/features/token"   // token.transfers feature
 	"github.com/0xmhha/indexer-go/internal/notifications"
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/source/era"
@@ -77,8 +76,8 @@ type App struct {
 	// apiNode feeds the event bus of an API process from the change stream
 	// (node.role api, role.go); nil when the process has no change stream.
 	apiNode *apiNodeRuntime
-	// orderBook keeps the DEX order books (dex.orderbook), nil when off.
-	orderBook *orderbook.Service
+	// services are the running feature services (dex.orderbook).
+	services serviceSet
 
 	// ops watches the process's capacity and statistics and halts Run.
 	ops operations

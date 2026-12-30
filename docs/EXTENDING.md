@@ -74,6 +74,13 @@ func init() {
   - `HandleBlock`을 부른 goroutine에서만 쓴다. `BlockPreparer`와 처리기가 띄운 goroutine에서는 쓰지 않는다.
 - reorg: 쓴 데이터는 undo로 자동으로 되돌려진다. 내보낸 이벤트를 철회하려면 `r.OnRollback`으로 `feature.RollbackHandler`를 등록한다.
 - 설정이 부분(part)을 정의하는 기능은 `feature.PartRegistrar`(type assertion)로 부분마다 처리기를 등록한다. 더한 부분만 따로 backfill된다.
+- 블록 처리와 별개로 오래 도는 부분은 `feature.ServiceRegistrar`(type assertion)의 `OnService`로 `feature.Service`를 등록한다. 기능 하나에 서비스 하나이고 이름은 기능 이름이다. 두 번 등록하면 시작 오류다.
+  - 서비스는 API를 서빙하는 프로세스가 `Start`를 부르고 종료할 때 `Close`를 부른다. `node.role: ingest`에서는 시작하지 않는다.
+  - `node.role: api`와 `source.feed` 프로세스에는 블록 처리 pipeline이 없다. 여기서는 `feature.ServiceOnly`인 기능(서비스만 있는 기능)만 등록한다.
+  - 처리기와 서비스를 함께 가진 기능의 서비스는 그 두 프로세스에서 시작하지 않는다. `Register`도 부르지 않는다.
+  - pipeline이 없는 프로세스에서 `Register`는 `Deps`의 `Storage`, `Logger`, `Settings`만 받는다.
+  - `Start`는 `feature.ServiceDeps`(`Storage`, `Logger`, `Events`, `Contracts`)를 받는다. 실패하면 아무것도 돌고 있지 않아야 한다.
+  - GraphQL 확장은 `Extension.Service(기능 이름)`으로 그 체인의 서비스를 요청 시점에 얻는다. 없으면 nil이다.
 - 저장 키: `storage.RegisterKeyspace`로 등록한 prefix 아래는 그 기능의 것이다. indexer는 거기에 쓰지 않고, 재색인 때 지운다. indexer 자신의 키 형식은 바뀔 수 있으므로 port(`port.QueryStore`, `port.RecordReader`)로 읽는다.
 
 ## 3. 선언한 표 읽기

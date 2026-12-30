@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/0xmhha/indexer-go/internal/features/dex/orderbook"
 	"github.com/0xmhha/indexer-go/pkg/api"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
@@ -29,7 +28,7 @@ func apiBuildInfo(b BuildInfo) api.BuildInfo {
 // process that indexes names every feature it enables. An API process runs no
 // block handler, so it names the features the indexing process recorded in
 // the database, and those without a record that it serves itself
-// (dex.orderbook).
+// (dex.orderbook, a service).
 func (a *App) chainDescription() api.ChainDescription {
 	var d api.ChainDescription
 	if a.profile != nil {
@@ -43,10 +42,7 @@ func (a *App) chainDescription() api.ChainDescription {
 		names := a.features.Enabled()
 		d.Features = func(context.Context) []string { return names }
 	} else if states, ok := a.storage.(port.FeatureStateStore); ok {
-		var own []string
-		if a.orderBook != nil {
-			own = append(own, orderbook.Name)
-		}
+		own := a.services.names()
 		cache := &featureCache{
 			read: func(ctx context.Context) ([]string, error) {
 				return storedFeatures(ctx, states, own...)

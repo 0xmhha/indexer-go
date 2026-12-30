@@ -28,6 +28,9 @@ func (a *App) defaultFeatures(profile chains.Profile) []string {
 	if a.config.DeclaredMode() {
 		return nil
 	}
+	if profile == nil { // an API process whose node's profile was not detected
+		return feature.Defaults()
+	}
 	return append(feature.Defaults(), profile.Features()...)
 }
 

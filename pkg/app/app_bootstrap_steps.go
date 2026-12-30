@@ -145,7 +145,7 @@ func (a *App) ingestSteps() []bootstrapStep {
 // process or an indexing one.
 func (a *App) singleChainSteps() []bootstrapStep {
 	return []bootstrapStep{
-		{bootOrderBook, a.initOrderBook},
+		{bootOrderBook, a.startServices},
 		{bootRecords, func(context.Context) error { return a.initRecords() }},
 		{bootAttachProgress, func(context.Context) error {
 			if a.fetcher != nil {

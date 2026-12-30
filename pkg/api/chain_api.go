@@ -17,6 +17,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 )
 
 // chainSpec is what the API handlers of one chain are built from, for the
@@ -30,6 +31,8 @@ type chainSpec struct {
 	notifier notifications.Service
 	// streams are the chain's notification streams; nil serves none.
 	streams *notifications.Streams
+	// services finds the chain's running feature services; nil for none.
+	services func(name string) feature.Service
 	// verification serves verifyContract; only the root chain has one.
 	verification        *verification.Service
 	verificationTimeout time.Duration
@@ -100,6 +103,7 @@ func (spec chainSpec) newGraphQL() (*graphql.Handler, error) {
 		Verification:        spec.verification,
 		Statistics:          spec.statistics,
 		VerificationTimeout: spec.verificationTimeout,
+		Services:            spec.services,
 	}
 	if ob := spec.outbox(); ob != nil {
 		opts.Stream = ob

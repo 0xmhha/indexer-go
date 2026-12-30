@@ -388,6 +388,8 @@ type Pipeline struct {
 	deps      Deps
 	handlers  []namedHandler
 	rollbacks []namedRollback
+	services  []NamedService
+	misuse    error // a registrar call that cannot be honored
 	enabled   map[string]bool
 }
 
@@ -426,6 +428,9 @@ func Build(enabled []string, deps Deps) (*Pipeline, error) {
 		r := &registrar{p: p, feature: f.Name()}
 		if err := f.Register(r); err != nil {
 			return nil, fmt.Errorf("feature %q: %w", f.Name(), err)
+		}
+		if p.misuse != nil {
+			return nil, p.misuse
 		}
 	}
 	return p, nil

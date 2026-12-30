@@ -19,6 +19,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 )
 
 // ChainStores gives the API the chains of multichain mode, each indexed
@@ -37,6 +38,13 @@ type ChainStores interface {
 // chain's.
 type ChainNotifications interface {
 	ChainNotifications(id string) (notifications.Service, *notifications.Streams, bool)
+}
+
+// ChainServices is implemented by ChainStores whose chains run feature
+// services: each chain's GraphQL API finds that chain's.
+type ChainServices interface {
+	// ChainServices returns the lookup of a running chain's services.
+	ChainServices(id string) (func(name string) feature.Service, bool)
 }
 
 const (
@@ -361,6 +369,9 @@ func (cr *chainRoutes) open(id string, store port.QueryStore, bus *events.EventB
 		if svc, streams, ok := cn.ChainNotifications(id); ok {
 			spec.notifier, spec.streams = svc, streams
 		}
+	}
+	if cs, ok := cr.chains.(ChainServices); ok {
+		spec.services, _ = cs.ChainServices(id)
 	}
 	var desc ChainDescription
 	if cd, ok := cr.chains.(ChainDescriptions); ok {

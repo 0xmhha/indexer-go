@@ -101,9 +101,9 @@ func TestDEXReorg(t *testing.T) {
 	}
 	reorged := map[port.DexMarketKey]string{}
 	for k, done := range settled {
-		require.Eventually(t, func() bool { b, _ := app.orderBook.Book(k); return b != nil && done(b) }, 10*time.Second, 10*time.Millisecond,
+		require.Eventually(t, func() bool { b, _ := orderBooks(app).Book(k); return b != nil && done(b) }, 10*time.Second, 10*time.Millisecond,
 			"the book of %s/%d follows the new branch", k.Address.Hex(), k.ID)
-		b, _ := app.orderBook.Book(k)
+		b, _ := orderBooks(app).Book(k)
 		reorged[k] = bookState(t, b)
 	}
 	stop()

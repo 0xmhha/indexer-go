@@ -95,22 +95,87 @@ func (st Settings) config() (config, error) {
 
 // orderbookFeature makes dex.orderbook a feature: it is enabled and
 // configured like one and needs dex.pools, but keeps no data of its own and
-// has no block handler; the API process builds the books (Service).
+// has no block handler; the process serving queries builds the books
+// (Runner).
 type orderbookFeature struct{}
 
 func (orderbookFeature) Name() string       { return Name }
 func (orderbookFeature) Requires() []string { return []string{dex.PoolsName} }
+
+// ServiceOnly implements feature.ServiceOnly: an API process, which builds no
+// pipeline, registers the books too.
+func (orderbookFeature) ServiceOnly() bool { return true }
 
 func (orderbookFeature) Register(r feature.Registrar) error {
 	var st Settings
 	if err := r.Deps().DecodeSettings(Name, &st); err != nil {
 		return err
 	}
-	_, err := st.config()
-	return err
+	if _, err := st.config(); err != nil {
+		return err
+	}
+	services, ok := r.(feature.ServiceRegistrar)
+	if !ok {
+		return fmt.Errorf("%s: the registrar takes no services", Name)
+	}
+	services.OnService(&Runner{settings: st})
+	return nil
 }
 
 func init() { feature.Register(orderbookFeature{}) }
+
+// Runner is the feature.Service of dex.orderbook: it keeps the books from a
+// successful Start until Close.
+type Runner struct {
+	settings Settings
+	running  atomic.Pointer[Service]
+}
+
+// Start implements feature.Service: it follows the event bus, then loads
+// every market.
+func (r *Runner) Start(ctx context.Context, d feature.ServiceDeps) error {
+	store, ok := d.Storage.(Store)
+	if !ok {
+		return fmt.Errorf("%s: storage does not support DEX indexing", Name)
+	}
+	logger := d.Logger
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	svc, err := NewService(store, d.Contracts, r.settings, logger)
+	if err != nil {
+		return err
+	}
+	if d.Events != nil {
+		if err := svc.Follow(d.Events); err != nil {
+			svc.Close()
+			return fmt.Errorf("%s: %w", Name, err)
+		}
+	}
+	if err := svc.Start(ctx); err != nil {
+		svc.Close()
+		return fmt.Errorf("%s: %w", Name, err)
+	}
+	r.running.Store(svc)
+	logger.Info("DEX order books started", zap.Int("markets", len(svc.Books())))
+	return nil
+}
+
+// Close implements feature.Service.
+func (r *Runner) Close() {
+	if svc := r.running.Load(); svc != nil {
+		svc.Close()
+		r.running.Store(nil)
+	}
+}
+
+// Service returns the running books, nil when r is nil or not running.
+func (r *Runner) Service() *Service {
+	if r == nil {
+		return nil
+	}
+	return r.running.Load()
+}
 
 // Store is the storage the books are read from.
 type Store interface {
@@ -353,7 +418,6 @@ func (s *Service) Close() {
 	}
 	s.cancel()
 	s.wg.Wait()
-	detach(s)
 }
 
 // actor owns one market's book: every load and comparison of the market
@@ -481,29 +545,4 @@ func (s *Service) openOrders(ctx context.Context, key port.DexMarketKey) ([]*por
 		}
 		page = port.Page{After: next, Limit: page.Limit}
 	}
-}
-
-// Books are found by the storage they read, so the API extension of a
-// chain finds the books of that chain.
-var attached sync.Map // storage -> *Service
-
-// Attach makes svc the books of the storage store (what the GraphQL
-// extension's Storage returns).
-func Attach(store any, svc *Service) { attached.Store(store, svc) }
-
-// Lookup returns the books attached to store, nil when there are none.
-func Lookup(store any) *Service {
-	if v, ok := attached.Load(store); ok {
-		return v.(*Service)
-	}
-	return nil
-}
-
-func detach(svc *Service) {
-	attached.Range(func(k, v any) bool {
-		if v == svc {
-			attached.Delete(k)
-		}
-		return true
-	})
 }
