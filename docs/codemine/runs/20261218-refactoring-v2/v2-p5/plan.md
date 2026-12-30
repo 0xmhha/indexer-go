@@ -205,8 +205,8 @@ type Service interface {
 
 - 고정 열: `block_number bigint`, `log_index bigint`, `tx_hash bytea`, `address bytea`, `block_time bigint`. 기본키 `(block_number, log_index)`. 한 테이블이 한 이벤트라서 기존 `(tbl, block_number, log_index)`에서 `tbl`이 빠진다.
 - 선언한 키마다 복합 B-tree 인덱스를 만든다(키 필드 순서, 끝에 `block_number, log_index`).
-- 식별자는 `declared_<name>`과 열 이름 모두 `quoteIdent`로 인용하고, 화이트리스트 패턴(`namePattern`)을 통과한 이름만 쓴다. 이벤트 인자 이름은 사용자 입력이므로 예약어, 고정 열 이름과 충돌하면 컴파일 오류다. 값은 모두 바인딩이다(INV-6).
-- 테이블 이름 길이는 PostgreSQL 식별자 한도(63바이트)를 넘으면 컴파일 오류다. 접두사 `declared_`를 뺀 이름 한도를 `Compile`이 검사한다.
+- 식별자는 `declared_<name>`과 열 이름 모두 `quoteIdent`로 인용하고, 화이트리스트 패턴(`namePattern`)을 통과한 이름만 쓴다. 이벤트 인자 이름은 사용자 입력이므로 고정 열, 시스템 열 이름과 충돌하면 컴파일 오류다. SQL 예약어는 인용하므로 허용한다(`from`, `to`를 쓰는 `Transfer` 때문이다). 값은 모두 바인딩이다(INV-6).
+- 테이블 이름 길이는 PostgreSQL 식별자 한도(63바이트)를 넘으면 컴파일 오류다. 접두사 `declared_`를 뺀 이름 한도(42바이트)를 `TablePlan.Schema`가 검사한다.
 
 #### 5.7.2 되돌리기
 
