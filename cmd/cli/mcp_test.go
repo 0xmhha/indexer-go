@@ -106,13 +106,17 @@ log:
 		}
 		const meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
 		require.Contains(t, ask(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{`+meta+`}}`), "supportedVersions")
-		require.Equal(t, []any{}, ask(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{` + meta + `}}`)["tools"])
+		require.Len(t, ask(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{` + meta + `}}`)["tools"], 5)
+		// A database that has indexed nothing is a normal answer.
+		status := ask(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"indexer_get_status",` + meta + `}}`)
+		require.Equal(t, false, status["structuredContent"].(map[string]any)["found"])
+		require.EqualValues(t, 0, status["structuredContent"].(map[string]any)["height"])
 		require.Equal(t, "2025-06-18", ask(`{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`)["protocolVersion"])
 		_, err = io.WriteString(in, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")
 		require.NoError(t, err)
 		ask(`{"jsonrpc":"2.0","id":4,"method":"ping"}`)
-		require.Equal(t, []any{}, ask(`{"jsonrpc":"2.0","id":5,"method":"resources/list"}`)["resources"])
-		require.Equal(t, []any{}, ask(`{"jsonrpc":"2.0","id":6,"method":"prompts/list"}`)["prompts"])
+		require.Len(t, ask(`{"jsonrpc":"2.0","id":5,"method":"resources/list"}`)["resources"], 1)
+		require.Len(t, ask(`{"jsonrpc":"2.0","id":6,"method":"prompts/list"}`)["prompts"], 2)
 
 		if stop == "signal" {
 			require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))

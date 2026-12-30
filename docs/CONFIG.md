@@ -777,7 +777,7 @@ mcp:
   enabled: true           # 기본 false
   calls_per_minute: 60    # 최대 600
   concurrent_calls: 2     # 최대 8
-  max_answer_bytes: 65536 # 1024~65536
+  max_answer_bytes: 65536 # 4096~65536
 ```
 
 | 키 | 환경 변수 | 기본 | 뜻 |
@@ -785,10 +785,11 @@ mcp:
 | `enabled` | `INDEXER_MCP_ENABLED` | `false` | `/mcp`를 서빙한다 |
 | `calls_per_minute` | `INDEXER_MCP_CALLS_PER_MINUTE` | 60 (최대 600) | key 하나가 1분에 할 수 있는 `tools/call`, `resources/read`, `prompts/get` 수. 하나씩 다시 차고, 쉰 key는 1분치를 한꺼번에 쓸 수 있다 |
 | `concurrent_calls` | `INDEXER_MCP_CONCURRENT_CALLS` | 2 (최대 8) | key 하나가 동시에 실행하거나 대기시킬 수 있는 호출 수 |
-| `max_answer_bytes` | `INDEXER_MCP_MAX_ANSWER_BYTES` | 65536 (1024~65536) | 호출 응답의 크기. 넘는 응답은 자르지 않고 오류로 답한다 |
+| `max_answer_bytes` | `INDEXER_MCP_MAX_ANSWER_BYTES` | 65536 (4096~65536) | 호출 응답의 크기. 도구는 목록을 줄여 이 크기에 맞추고, 그래도 넘는 응답은 오류로 답한다. 20480보다 작으면 dossier 도구를 거절한다 |
 
 - 상한을 넘는 값과 음수는 낮추지 않고 시작할 때 거절한다. 0은 기본값이다.
 - `enabled: true`는 `node.role: api`(PostgreSQL, 단일 체인)에서만 받는다. 다른 역할과 멀티체인은 시작할 때 거절한다.
+- `indexer.mode: declared`도 거절한다. 도구는 블록 전체를 읽는다. 선언형으로 색인한 DB를 서빙하는 API 프로세스에는 같은 `indexer.mode`를 적는다.
 - `api.enabled`가 필요하다. `agent_read`를 가진 key가 `api.keys`에 없어도 시작을 거절한다.
 - `/mcp`는 `api.enable_api_key_auth`와 상관없이 항상 key를 요구한다. 인증은 정적 key이며 명세의 OAuth가 아니다.
 - TLS는 서버 앞단에서 종료한다. `api.rate_limit`은 `/mcp`에도 적용한다.
@@ -829,7 +830,7 @@ node:
 
 ```text
 indexer [flags]              색인하고 API를 서빙한다
-indexer mcp [flags]          표준 입출력으로 MCP를 서빙한다(HTTP는 `mcp.enabled`. `node.role: api`, PostgreSQL. 도구는 아직 없다)
+indexer mcp [flags]          표준 입출력으로 MCP를 서빙한다(HTTP는 `mcp.enabled`. `node.role: api`, PostgreSQL)
 indexer resume-check [flags] 용량 중단 뒤 재개 조건을 확인하고 halt latch를 지운다(색인은 하지 않는다)
 indexer version              버전을 출력한다(--version, -v도 같다)
 ```

@@ -52,7 +52,11 @@ func (f *Facade) creation(ctx context.Context, addr common.Address, height uint6
 	if !ok {
 		return nil, nil
 	}
-	c, err := r.GetContractCreation(ctx, addr)
+	var c *port.ContractCreation
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		c, err = r.GetContractCreation(ctx, addr)
+		return err
+	})
 	switch {
 	case errors.Is(err, port.ErrNotFound):
 		return nil, nil
@@ -65,8 +69,13 @@ func (f *Facade) creation(ctx context.Context, addr common.Address, height uint6
 }
 
 // listWindow is the last limit entries of addr's index.
-func listWindow(ctx context.Context, idx port.AddressTransactionsNewestFirst, addr common.Address, limit int) ([]common.Hash, bool, error) {
-	hashes, next, err := idx.GetTransactionsByAddressNewestFirst(ctx, addr, port.FirstPage(limit))
+func (f *Facade) listWindow(ctx context.Context, idx port.AddressTransactionsNewestFirst, addr common.Address, limit int) ([]common.Hash, bool, error) {
+	var hashes []common.Hash
+	var next string
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		hashes, next, err = idx.GetTransactionsByAddressNewestFirst(ctx, addr, port.FirstPage(limit))
+		return err
+	})
 	if err != nil {
 		return nil, false, fmt.Errorf("read the address index: %w", err)
 	}
@@ -83,7 +92,12 @@ func (f *Facade) readRecords(ctx context.Context, hashes []common.Hash, height u
 	if len(hashes) == 0 {
 		return w, nil
 	}
-	txs, locations, err := f.store.GetTransactions(ctx, hashes)
+	var txs []*model.Transaction
+	var locations []*port.TxLocation
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		txs, locations, err = f.store.GetTransactions(ctx, hashes)
+		return err
+	})
 	if err != nil && !errors.Is(err, port.ErrNotFound) {
 		return w, fmt.Errorf("read transactions: %w", err)
 	}
@@ -95,7 +109,11 @@ func (f *Facade) readRecords(ctx context.Context, hashes []common.Hash, height u
 	}
 	receipts := map[common.Hash]*model.Receipt{}
 	if len(wanted) > 0 {
-		found, err := f.store.GetReceipts(ctx, wanted)
+		var found []*model.Receipt
+		err := f.query(ctx, func(ctx context.Context) (err error) {
+			found, err = f.store.GetReceipts(ctx, wanted)
+			return err
+		})
 		if err != nil && !errors.Is(err, port.ErrNotFound) {
 			return w, fmt.Errorf("read receipts: %w", err)
 		}
@@ -113,7 +131,7 @@ func (f *Facade) readRecords(ctx context.Context, hashes []common.Hash, height u
 		if locations[i].BlockHeight > height {
 			continue
 		}
-		entry := indexedTx{tx: txs[i], block: locations[i].BlockHeight, receipt: receipts[hash],
+		entry := indexedTx{tx: txs[i], block: locations[i].BlockHeight, receipt: receiptOf(receipts[hash], locations[i]),
 			filtered: filtered && txs[i].To != nil}
 		if entry.receipt == nil && !entry.filtered {
 			w.missing++
@@ -121,6 +139,16 @@ func (f *Facade) readRecords(ctx context.Context, hashes []common.Hash, height u
 		w.txs = append(w.txs, entry)
 	}
 	return w, nil
+}
+
+// receiptOf is receipt if it is of the block location names. Without a
+// snapshot a reorganization can put the receipt of another block beside a
+// transaction; nil then.
+func receiptOf(receipt *model.Receipt, location *port.TxLocation) *model.Receipt {
+	if receipt == nil || receipt.BlockHash != (common.Hash{}) && receipt.BlockHash != location.BlockHash {
+		return nil
+	}
+	return receipt
 }
 
 // recipient is where the value of a transaction goes: its recipient, or the

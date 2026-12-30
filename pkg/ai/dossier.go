@@ -178,7 +178,7 @@ func (f *Facade) address(ctx context.Context, v view, addr common.Address, r *re
 // the transaction that created addr, which the index does not list.
 func (f *Facade) addressWindow(ctx context.Context, idx port.AddressTransactionsNewestFirst, addr common.Address,
 	creation *port.ContractCreation, height uint64) (window, error) {
-	hashes, more, err := listWindow(ctx, idx, addr, activityWindow)
+	hashes, more, err := f.listWindow(ctx, idx, addr, activityWindow)
 	if err != nil {
 		return window{}, err
 	}
@@ -340,7 +340,11 @@ func (f *Facade) tokens(ctx context.Context, sums map[common.Address]*tokenSum, 
 			token.In, token.Out = amount(&sum.in), amount(&sum.out)
 		}
 		if metadata != nil {
-			m, err := metadata.GetTokenMetadata(ctx, sum.address)
+			var m *port.TokenMetadata
+			err := f.query(ctx, func(ctx context.Context) (err error) {
+				m, err = metadata.GetTokenMetadata(ctx, sum.address)
+				return err
+			})
 			switch {
 			case errors.Is(err, port.ErrNotFound):
 			case err != nil:
@@ -454,7 +458,11 @@ func (f *Facade) balance(ctx context.Context, v view, states map[string]port.Fea
 			r.unavailable(SectionBalance, ReasonIncomplete)
 			return nil
 		}
-		recorded, err := records.HasBalanceRecord(ctx, addr)
+		var recorded bool
+		err := f.query(ctx, func(ctx context.Context) (err error) {
+			recorded, err = records.HasBalanceRecord(ctx, addr)
+			return err
+		})
 		if err != nil {
 			return fmt.Errorf("read the balance record: %w", err)
 		}
@@ -466,7 +474,11 @@ func (f *Facade) balance(ctx context.Context, v view, states map[string]port.Fea
 		// walk over the account's history.
 		height = 0
 	}
-	balance, err := reader.GetAddressBalance(ctx, addr, height)
+	var balance *big.Int
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		balance, err = reader.GetAddressBalance(ctx, addr, height)
+		return err
+	})
 	switch {
 	case errors.Is(err, port.ErrExecutionCoverage):
 		r.unavailable(SectionBalance, ReasonCoverage)
@@ -497,7 +509,11 @@ func (f *Facade) contract(ctx context.Context, v view, addr common.Address, crea
 		out.Creator, out.CreationTx, out.CreationBlock, found = &creator, &tx, &block, true
 	}
 	if hasVerifications {
-		c, err := verifications.GetContractVerification(ctx, addr)
+		var c *port.ContractVerification
+		err := f.query(ctx, func(ctx context.Context) (err error) {
+			c, err = verifications.GetContractVerification(ctx, addr)
+			return err
+		})
 		switch {
 		case errors.Is(err, port.ErrNotFound):
 		case err != nil:
@@ -521,7 +537,11 @@ func (f *Facade) anomalies(ctx context.Context, v view, subject anomaly.Subject,
 		r.unavailable(SectionAnomalies, ReasonNoReader)
 		return nil
 	}
-	found, err := f.opts.Anomalies.RecentAnomalies(ctx, subject, v.height, maxAnomalies)
+	var found []anomaly.Finding
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		found, err = f.opts.Anomalies.RecentAnomalies(ctx, subject, v.height, maxAnomalies)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("read anomalies: %w", err)
 	}
@@ -544,7 +564,12 @@ func (f *Facade) anomalies(ctx context.Context, v view, subject anomaly.Subject,
 }
 
 func (f *Facade) transaction(ctx context.Context, v view, hash common.Hash, r *report) error {
-	tx, location, err := f.store.GetTransaction(ctx, hash)
+	var tx *model.Transaction
+	var location *port.TxLocation
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		tx, location, err = f.store.GetTransaction(ctx, hash)
+		return err
+	})
 	if errors.Is(err, port.ErrNotFound) || err == nil && location.BlockHeight > v.height {
 		r.unavailable(SectionTransaction, ReasonNotRecorded)
 		return nil
@@ -552,12 +577,17 @@ func (f *Facade) transaction(ctx context.Context, v view, hash common.Hash, r *r
 	if err != nil {
 		return fmt.Errorf("read the transaction: %w", err)
 	}
-	receipt, err := f.store.GetReceipt(ctx, hash)
+	var receipt *model.Receipt
+	err = f.query(ctx, func(ctx context.Context) (err error) {
+		receipt, err = f.store.GetReceipt(ctx, hash)
+		return err
+	})
 	if errors.Is(err, port.ErrNotFound) {
 		receipt = nil
 	} else if err != nil {
 		return fmt.Errorf("read the receipt: %w", err)
 	}
+	receipt = receiptOf(receipt, location)
 
 	out := &Transaction{Hash: hash, Block: location.BlockHeight, Index: location.TxIndex, Type: tx.Type, Nonce: tx.Nonce,
 		From: tx.From, Value: amount(tx.Value), Status: txStatus(receipt)}

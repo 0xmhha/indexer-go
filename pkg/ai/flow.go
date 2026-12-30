@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -106,6 +107,9 @@ const (
 	// OmittedTimeout is nodes with a query that timed out, or that was not
 	// sent after too many did.
 	OmittedTimeout Omission = "query_timeout"
+	// OmittedSize is edges cut so that the answer fits a size, the deepest
+	// first, and the nodes no other edge reaches (Flow.Fit).
+	OmittedSize Omission = "answer_size"
 )
 
 // FlowLimits bounds a fund flow. The zero value follows outgoing transfers
@@ -234,6 +238,58 @@ func (f *Facade) FundFlow(ctx context.Context, root common.Address, limits FlowL
 		return nil, err
 	}
 	return out, nil
+}
+
+// Fit cuts edges from the end of the list, so from the greatest depth, until
+// the flow encodes to at most maxBytes, drops the nodes no kept edge
+// reaches and counts both under OmittedSize. The same flow is cut the same
+// way. A flow that fits is not changed; one too large without any edge is
+// left with none.
+func (f *Flow) Fit(maxBytes int) error {
+	data, err := json.Marshal(f)
+	if err != nil {
+		return fmt.Errorf("encode the fund flow: %w", err)
+	}
+	if len(data) <= maxBytes {
+		return nil
+	}
+	whole := *f
+	// fits keeps the longest prefix known to fit, or none.
+	low, high := 0, len(whole.Edges)-1
+	for low < high {
+		middle := (low + high + 1) / 2
+		data, err := json.Marshal(whole.cut(middle))
+		if err != nil {
+			return fmt.Errorf("encode the fund flow: %w", err)
+		}
+		if len(data) <= maxBytes {
+			low = middle
+		} else {
+			high = middle - 1
+		}
+	}
+	*f = whole.cut(low)
+	return nil
+}
+
+// cut is f with its first edges only.
+func (f Flow) cut(edges int) Flow {
+	edges = max(min(edges, len(f.Edges)), 0)
+	reached := map[common.Address]bool{f.Root: true}
+	for _, e := range f.Edges[:edges] {
+		reached[e.From], reached[e.To] = true, true
+	}
+	nodes := make([]Node, 0, len(f.Nodes))
+	for _, n := range f.Nodes {
+		if reached[n.Address] {
+			nodes = append(nodes, n)
+		}
+	}
+	left := Left{Reason: OmittedSize, Edges: len(f.Edges) - edges, Nodes: len(f.Nodes) - len(nodes)}
+	f.Edges, f.Nodes = f.Edges[:edges], nodes
+	f.Left = append(slices.Clone(f.Left), left)
+	f.Truncated = true
+	return f
 }
 
 type walk struct {
@@ -542,7 +598,7 @@ func (w *walk) readNative(ctx context.Context, node common.Address, out *nodeRea
 	var more bool
 	if w.relational == nil {
 		var err error
-		if hashes, more, err = listWindow(ctx, w.index, node, flowTransactionWindow); err != nil {
+		if hashes, more, err = w.f.listWindow(ctx, w.index, node, flowTransactionWindow); err != nil {
 			return err
 		}
 		w.native.answered = true
@@ -629,7 +685,12 @@ func (w *walk) readTransfers(ctx context.Context, node common.Address, out *node
 // in ascending order only. Amounts of zero take no place of the window, which
 // is filled from at most flowTransferScan transfers.
 func (w *walk) listTransfers(ctx context.Context, node common.Address, sent bool) ([]transferRow, bool, error) {
-	list, next, err := w.transfers.GetERC20TransfersByAddress(ctx, node, sent, port.FirstPage(flowTransferScan))
+	var list []*port.ERC20Transfer
+	var next string
+	err := w.f.query(ctx, func(ctx context.Context) (err error) {
+		list, next, err = w.transfers.GetERC20TransfersByAddress(ctx, node, sent, port.FirstPage(flowTransferScan))
+		return err
+	})
 	if err != nil {
 		return nil, false, fmt.Errorf("read token transfers: %w", err)
 	}

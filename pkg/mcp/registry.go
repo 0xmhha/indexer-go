@@ -42,6 +42,10 @@ type Tool interface {
 // ErrResourceNotFound is what Read returns for a resource that is not there.
 var ErrResourceNotFound = errors.New("resource not found")
 
+// ErrInvalidArguments, wrapped, is how Prompt.Get refuses the values of its
+// arguments; the client reads the text of the error.
+var ErrInvalidArguments = errors.New("invalid arguments")
+
 // ResourceSpec describes a resource.
 type ResourceSpec struct {
 	URI         string

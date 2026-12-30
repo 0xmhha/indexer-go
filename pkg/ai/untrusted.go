@@ -29,6 +29,12 @@ type Untrusted struct {
 // NewUntrusted cleans s and cuts it at MaxTextBytes.
 func NewUntrusted(s string) Untrusted { return newUntrusted(s, MaxTextBytes) }
 
+// CutUntrusted is NewUntrusted cut at limit bytes, at most MaxTextBytes, for
+// an answer with less room.
+func CutUntrusted(s string, limit int) Untrusted {
+	return newUntrusted(s, max(min(limit, MaxTextBytes), 0))
+}
+
 // newUntrusted is NewUntrusted with a limit of at most MaxTextBytes.
 func newUntrusted(s string, limit int) Untrusted {
 	var b strings.Builder
