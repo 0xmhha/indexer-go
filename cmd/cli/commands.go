@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
@@ -33,9 +35,48 @@ func (c *cli) command() *cobra.Command {
 	root.SetFlagErrorFunc(flagError)
 	c.global.Add(root.PersistentFlags())
 	c.local.Add(root.Flags())
-	root.AddCommand(c.resumeCommand(), c.versionCommand())
+	root.AddCommand(c.mcpCommand(), c.resumeCommand(), c.versionCommand())
 	c.setHelp(root)
 	return root
+}
+
+func (c *cli) mcpCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "mcp",
+		Short: "Serve MCP on standard input and output, read-only (no tools yet)",
+		Long: `mcp serves the Model Context Protocol to one client over standard input and
+output, until the input ends. It reads the PostgreSQL database another process
+indexes (node.role api), asks no node and listens on no port. It does not check
+which chain the database holds. Logs go to standard error. No tools, resources
+or prompts are served yet.`,
+		Args: noArgs,
+		RunE: c.runMCP,
+	}
+}
+
+func (c *cli) runMCP(cmd *cobra.Command, _ []string) error {
+	cfg, err := c.config(cmd, false)
+	if err != nil {
+		return err
+	}
+	if err := app.ValidateMCPConfig(cfg); err != nil {
+		return configError{err: fmt.Errorf("invalid configuration: %w", err)}
+	}
+	// Standard output carries the protocol only.
+	log, err := newLogger(cfg.Log, "stderr")
+	if err != nil {
+		return fmt.Errorf("failed to initialize logger: %w", err)
+	}
+	defer func() { _ = log.Sync() }()
+	// A client that closes standard output fails the next write, which ends
+	// the server as any failure does; the signal would end the process at once.
+	signal.Ignore(syscall.SIGPIPE)
+	return app.ServeMCP(cmd.Context(), cfg, log, app.MCPOptions{
+		In:           cmd.InOrStdin(),
+		Out:          cmd.OutOrStdout(),
+		Build:        app.BuildInfo{Name: c.name, Version: version, Commit: commit, Time: buildTime},
+		ChainChecked: c.chainCheck() != nil,
+	})
 }
 
 func (c *cli) resumeCommand() *cobra.Command {
@@ -156,9 +197,12 @@ func (c *cli) missingHint(err error, withLocal bool) string {
 	return b.String()
 }
 
-func newLogger(l config.LogConfig) (*zap.Logger, error) {
+// newLogger builds the logger of a command. The console format writes to
+// outputs, standard output without any; the json format writes to standard
+// error.
+func newLogger(l config.LogConfig, outputs ...string) (*zap.Logger, error) {
 	if l.Format == "json" || l.Format == "production" {
 		return logger.NewProductionWithLevel(l.Level)
 	}
-	return logger.NewWithConfig(&logger.Config{Level: l.Level, Encoding: "console", Development: true})
+	return logger.NewWithConfig(&logger.Config{Level: l.Level, Encoding: "console", Development: true, OutputPaths: outputs})
 }

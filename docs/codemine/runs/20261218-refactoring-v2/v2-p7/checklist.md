@@ -6,8 +6,8 @@
 ## 착수 전 (모든 하위 작업 공통)
 
 - [ ] 사용자가 [plan.md](plan.md)의 열린 질문 1~8에 답했다.
-- [ ] MCP 명세 최신 개정을 공식 문서에서 확인하고 plan.md §6.1의 가정을 갱신했다.
-- [ ] MCP SDK 사용 여부가 결정됐다. 새 의존성은 사용자 승인 뒤에만 `go.mod`에 들어간다.
+- [x] MCP 명세 최신 개정을 확인하고 plan.md §6.1의 가정을 갱신했다(2026-12-30, `2026-07-28`).
+- [x] MCP SDK 사용 여부가 결정됐다(자체 구현, [roadmap.md](../roadmap.md)). 새 의존성은 사용자 승인 뒤에만 `go.mod`에 들어간다.
 - [ ] 설계서 정정 9건이 설계서에 반영됐다(plan.md §3).
 - [ ] 선행 Phase(plan.md §7.1)의 진행 상태를 확인했다.
 
@@ -90,27 +90,32 @@ P7-2를 시작할 때 로그만으로는 부족하다고 정했다. 이유와 �
 
 ## P7-9 MCP 코어와 stdio
 
-- [ ] RED: `initialize` 없이 `tools/call`이 성공한다.
-- [ ] JSON-RPC 2.0 코어(배치 거부, 잘못된 id, 알 수 없는 메서드 오류 코드).
-- [ ] 도구 레지스트리와 입력 스키마 검증, `readOnlyHint`.
-- [ ] stdio 전송: 줄 단위 프레이밍, 로그는 stderr만, EOF에서 종료, 크기 상한.
-- [ ] `indexer mcp --config` 하위 명령(`cmd/cli`). 도움말 스냅샷(`testdata/help.txt`)을 갱신한다.
-- [ ] stdio 모드가 읽기 전용 DB 연결만 열고 노드 클라이언트를 만들지 않는다(`role.go:42-45`와 달리).
-- [ ] 고루틴 종료 경로, `goleak`.
+2026-12-30에 명세 개정(`2026-07-28`)에 맞춰 항목을 고쳤다. 기록은 [progress-9.md](progress-9.md)에 있다.
+
+- [x] RED: `indexer mcp` 명령이 없다. 핸드셰이크도 버전도 없는 `tools/call`은 거부된다.
+- [x] JSON-RPC 2.0 코어(배치 거부, 잘못된 id, 알 수 없는 메서드 오류 코드).
+- [x] 개정을 모르는 dispatcher와 시대별 adapter(`2026-07-28`, `2025-11-25`, `2025-06-18`).
+- [x] 도구·리소스·템플릿·프롬프트 레지스트리, 입력 스키마 검증, `readOnlyHint`.
+- [x] stdio 전송: 줄 단위 프레이밍, 로그는 stderr만, 취소, EOF에서 종료, 크기 상한.
+- [x] `indexer mcp --config` 하위 명령(`cmd/cli`). 도움말 스냅샷(`testdata/help.txt`)을 갱신한다.
+- [x] stdio 모드가 읽기 전용 DB 연결만 열고 노드 클라이언트를 만들지 않는다(API 프로세스와 달리).
+- [x] 고루틴 종료 경로, `goleak`.
 
 ## P7-10 Streamable HTTP, 인증, 쿼터
 
 - [ ] RED: 키 없는 `/mcp` 요청이 통과한다.
-- [ ] POST 처리, JSON과 SSE 응답, `Mcp-Session-Id`, `MCP-Protocol-Version`.
+- [ ] POST만 받고 `application/json`만 쓴다. SSE와 `Mcp-Session-Id`는 없다(2026-12-30).
+- [ ] `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` 헤더를 본문과 대조한다. 어긋나면 `-32020`.
 - [ ] `Origin` 검증. 허용 목록 없는 Origin은 거부.
 - [ ] `agent_read` 스코프 필수. 스코프 없는 키 403, 모르는 키 401, 키 없음 401. `?api_key=` 거부.
 - [ ] 키별 쿼터: 분당 호출, 동시 2, 응답 64 KiB, SQL 2초. 하드 상한은 설정으로 못 올린다.
-- [ ] 키별 상태 맵 LRU 상한. 세션 맵 상한과 TTL.
+- [ ] 키별 상태 맵 LRU 상한.
 - [ ] 새 동시성 케이스 `GOMAXPROCS=1 go test -race -count=200 -run`.
 
 ## P7-11 도구, 리소스, 프롬프트, 설정
 
 - [ ] 도구 10종 연결. `indexer_query_relational`은 `QuerySpec`만 받는다.
+- [ ] 도구의 구조화 결과는 본문 텍스트에도 실린다. 64 KiB 안에 두 벌이 들어가게 예산을 잡는다.
 - [ ] 리소스 6종, 프롬프트 4종. 프롬프트는 온체인 문자열을 직접 보간하지 않는다.
 - [ ] `mcp.*` 설정. `mcp.enabled` 기본 `false`. `ingest` 역할에서 `enabled: true`면 시작을 거부한다.
 - [ ] MCP 전체 동시 쿼리 상한 `max(1, MaxConns/2)`.
@@ -119,7 +124,7 @@ P7-2를 시작할 때 로그만으로는 부족하다고 정했다. 이유와 �
 
 ## P7-12 검증
 
-- [ ] 두 전송에서 MCP 표준 시퀀스 통과.
+- [ ] 두 전송에서 현행 개정과 이전 개정의 MCP 표준 시퀀스 통과(2026-12-30).
 - [ ] SEC-12: 악성 토큰명, 래퍼 구조, 쓰기 도구 0건.
 - [ ] 변이 요청 403, 응답 상한, SQL 2초 취소.
 - [ ] MCP 호출 중 노드 목 서버 RPC 요청 수 0.

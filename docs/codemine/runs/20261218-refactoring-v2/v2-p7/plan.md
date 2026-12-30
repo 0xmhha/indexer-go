@@ -184,11 +184,21 @@ HEAD(`1d6f8ee`)에서 파일을 열어 확인했고, `9b0b1223`에서 바뀐 행
 
 ### 5.4 `pkg/mcp`
 
+**개정.** (2026-12-30 결정) 명세의 현행 개정은 `2026-07-28`이다. 서버는 이 개정을 서빙한다.
+아직 옮겨 오지 않은 클라이언트를 위해 `2025-11-25`와 `2025-06-18`도 서빙한다.
+
+- 어느 개정에서도 세션과 SSE를 두지 않는다.
+- 개정을 모르는 dispatcher 하나가 `(ctx, principal, method, params) -> (result, error)`로 메서드를 실행한다.
+  시대별 얇은 adapter가 봉투만 읽고 쓴다. 도구 안에서는 버전을 검사하지 않는다.
+- 빼는 것: 구독, logging, sampling, roots, elicitation, tasks, 서버가 시작하는 요청.
+
 **전송.**
 
-- Streamable HTTP: 단일 엔드포인트 `/mcp`. POST로 요청을 받고 응답은 JSON 또는 SSE 스트림이다. `Mcp-Session-Id`와 `MCP-Protocol-Version` 헤더를 다룬다. `Origin` 검증을 한다(DNS 리바인딩 방어). 기본 비활성(`mcp.enabled: false`).
+- Streamable HTTP: 단일 엔드포인트 `/mcp`. POST만 받고 본문과 응답은 `application/json`만 쓴다.
+  `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` 헤더를 본문과 대조한다. `Origin` 검증을 한다(DNS 리바인딩 방어).
+  기본 비활성(`mcp.enabled: false`).
 - stdio: `indexer mcp --config <file>`. 표준 입력과 출력에 줄 단위 JSON-RPC를 쓴다. 로그는 stderr로만 보낸다. 표준 출력에 로그가 섞이면 프로토콜이 깨진다.
-- 두 전송은 같은 `Server` 코어를 쓴다. 전송별 코드는 프레이밍과 세션만 맡는다.
+- 두 전송은 같은 `Server` 코어를 쓴다. 전송별 코드는 프레이밍만 맡는다.
 
 **도구.** 모두 읽기 전용이고 `readOnlyHint: true`를 단다. 입출력은 JSON Schema로 선언하고 호출 전에 입력을 검증한다.
 
@@ -216,12 +226,17 @@ HEAD(`1d6f8ee`)에서 파일을 열어 확인했고, `9b0b1223`에서 바뀐 행
 
 ## 6. 명세와 의존성
 
-### 6.1 MCP 명세 버전 (가정, 구현 전 확인 필요)
+### 6.1 MCP 명세 버전 (2026-12-30 확인)
 
-내가 아는 가장 최근 MCP 명세 개정은 `2025-11-25`다. 이 값은 가정이다. 구현 착수 때 공식 명세 사이트에서 다시 확인한다. 이 문서가 기대는 사항은 다음과 같다.
+현행 개정은 `2026-07-28`이다. 처음 적었던 가정(`2025-11-25`)을 이 값으로 바꿨다.
+이 문서가 기대는 사항은 다음과 같다.
 
-- Streamable HTTP가 표준 HTTP 전송이다(`2025-03-26`에서 도입, 독립 HTTP+SSE 대체).
-- JSON-RPC 배치는 `2025-06-18`에서 제거됐다. 배치를 받지 않는다.
+- 요청은 스스로 완결한다. `params._meta`에 프로토콜 버전과 클라이언트 capability를 싣는다.
+  없으면 `-32602`, 지원하지 않는 버전이면 `-32022`다.
+- `server/discover`가 있다. `initialize`, `ping`, `logging/setLevel`은 이 개정에 없다.
+- 모든 결과에 `resultType`이 있고, 목록과 리소스 읽기에는 `ttlMs`와 `cacheScope`가 있다.
+- JSON-RPC 배치를 받지 않는다. id는 문자열이나 정수이고 null이 아니다.
+- 없는 리소스는 `-32602`다. 이전 개정에서는 `-32002`다.
 - 도구의 `outputSchema`와 `structuredContent`, 도구 주석(`readOnlyHint`)을 쓴다.
 - 명세의 인가 방식은 OAuth 2.1 기반이다. 이 문서는 정적 API 키(Bearer)를 쓰므로 명세 인가 절과 다르다. 클라이언트 호환성은 열린 질문 3이다.
 
@@ -298,7 +313,7 @@ P7-10과 P7-11은 `AgentDataFacade`의 연결 사용을 전제로 정한다.
 2. **Reorg 무효화.** 감지된 블록이 Reorg로 사라지면 `active`가 `invalidated_by_reorg`로 바뀌고 이벤트가 한 번만 발행된다. 조정을 두 번 돌려도 같은 결과다. 새 정규 블록의 재감지는 새 `id`다.
 3. **증거 무결성.** 존재하지 않는 `block_hash`나 다른 체인의 행을 가리키는 증거는 저장이 거부된다. 증거를 고치려는 쓰기는 거부된다.
 4. **규칙 감지기 단위 테스트.** 감지기마다 양성 픽스처와 음성 픽스처. 합성 코퍼스 여섯 가지(검증서 §4.6)를 `testchain` 시퀀스로 재현한다.
-5. **MCP 가드.** 프로토콜 시퀀스 통과(`initialize` → `tools/list` → `tools/call` → `resources/list` → `resources/read` → `prompts/get`, 두 전송 모두), 변이 요청과 `agent_read` 없는 키는 403, 응답 64 KiB 상한, SQL 2초 취소, RPC 요청 수 0, SEC-12.
+5. **MCP 가드.** 프로토콜 시퀀스 통과(두 전송 모두. 2026-12-30부터 `server/discover`로 시작하는 현행 개정과 `initialize`로 시작하는 이전 개정 둘 다. 이어서 `tools/list` → `tools/call` → `resources/list` → `resources/read` → `prompts/get`), 변이 요청과 `agent_read` 없는 키는 403, 응답 64 KiB 상한, SQL 2초 취소, RPC 요청 수 0, SEC-12.
 
 정밀도, 재현율, 오탐률은 게이트가 아니다. 튜닝용(dev) 픽스처와 평가용(holdout) 픽스처를 파일로 분리하고 holdout 결과를 `validation.md`에 보고한다. 임계값은 dev로만 조정한다. holdout을 보고 임계값을 바꾸면 그 사실을 기록한다.
 
@@ -324,9 +339,10 @@ P7-10과 P7-11은 `AgentDataFacade`의 연결 사용을 전제로 정한다.
 go test -race ./pkg/anomaly/... ./pkg/ai/... ./pkg/mcp/...
 make test-ci-postgres-short
 go test -count=1 -run '<새 케이스>' ./pkg/mcp ./pkg/anomaly   # GOMAXPROCS=1 -race -count=200 한 번
+bash scripts/test-postgres.sh -count=1 -run '^TestMCP' ./cmd/cli     # 2026-12-30: 명령을 프로세스로 실행
 ```
 
-새 동시성 코드(쿼터 맵, 세션 맵, 워커, stdio 루프)는 새 케이스만 `-run`으로 지정해 `GOMAXPROCS=1 go test -race -count=200`을 한 번 돌린다. `pkg/mcp`, `pkg/anomaly`, `pkg/ai`는 `goleak.VerifyTestMain`을 쓴다.
+새 동시성 코드(쿼터 맵, 워커, stdio 루프)는 새 케이스만 `-run`으로 지정해 `GOMAXPROCS=1 go test -race -count=200`을 한 번 돌린다. `pkg/mcp`, `pkg/anomaly`, `pkg/ai`는 `goleak.VerifyTestMain`을 쓴다.
 
 ## 10. 불변 계약 확인
 
