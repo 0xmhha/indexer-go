@@ -211,7 +211,6 @@ func captureEvents(t *testing.T, sc eventScenario, outbox bool) []string {
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = false
-	cfg.API.EnableWebSocket = false
 	enableTestChainFeatures(cfg)
 	for name, on := range features {
 		cfg.Features[name] = config.FeatureConfig{Enabled: &on}

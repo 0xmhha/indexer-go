@@ -37,7 +37,6 @@ func TestTokenBalancesReadMissingMetadataFromTheNode(t *testing.T) {
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = false
-	cfg.API.EnableWebSocket = false
 	enableTestChainFeatures(cfg)
 	off := false
 	cfg.Features[featuretoken.MetadataName] = config.FeatureConfig{Enabled: &off}

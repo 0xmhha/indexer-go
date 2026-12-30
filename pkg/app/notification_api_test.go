@@ -41,7 +41,6 @@ func TestNotificationAPINeedsAKeyAndRefusesInternalWebhooks(t *testing.T) {
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = true
-	cfg.API.EnableWebSocket = false
 	cfg.API.Keys = map[string]string{"ops": key}
 	cfg.Notifications.Enabled = true
 	cfg.Notifications.Webhook.Enabled = true
@@ -137,7 +136,6 @@ func TestNotificationSettingsAreSeparatedByKey(t *testing.T) {
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = true
-	cfg.API.EnableWebSocket = false
 	cfg.API.Keys = keys
 	cfg.Notifications.Enabled = true
 	cfg.Notifications.Webhook.Enabled = true
@@ -213,7 +211,6 @@ func TestNotificationOfOneDecodedEvent(t *testing.T) {
 	cfg.API.Host = "127.0.0.1"
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
-	cfg.API.EnableWebSocket = false
 	cfg.API.Keys = map[string]string{"trader": key}
 	cfg.Notifications.Enabled = true
 	cfg.Notifications.Webhook.Enabled = true

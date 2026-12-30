@@ -40,7 +40,6 @@ func newAuthTestAppWith(t *testing.T, mutate func(cfg *config.Config), built **A
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = true
-	cfg.API.EnableWebSocket = false
 	cfg.Notifications.Enabled = true
 	enableTestChainFeatures(cfg)
 	mutate(cfg)

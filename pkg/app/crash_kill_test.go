@@ -90,7 +90,6 @@ api:
   port: %d
   enable_graphql: true
   enable_jsonrpc: false
-  enable_websocket: false
 features:
   stablenet.system_contracts:
     enabled: true

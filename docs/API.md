@@ -681,9 +681,13 @@ API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 k
 
 ### 질의 인자의 key (`?api_key=`)
 
-`/v1/subscriptions/stream`(멀티체인은 `/chains/{id}/v1/subscriptions/stream`)의 `?api_key=`는 v0.4.0까지만 받는다. 그다음 릴리스는 이 경로에 한해 거절한다. 다른 경로의 `?api_key=`는 바뀌지 않는다. 브라우저는 아래 티켓을 쓰고, 그 밖의 클라이언트는 `X-API-Key` 또는 `Authorization: Bearer` 헤더를 쓴다.
+`/v1/subscriptions/stream`(멀티체인은 `/chains/{id}/v1/subscriptions/stream`)은 `?api_key=`를 받지 않는다(v0.5.0부터). 브라우저는 아래 티켓을 쓰고, 그 밖의 클라이언트는 `X-API-Key` 또는 `Authorization: Bearer` 헤더를 쓴다. 다른 경로의 `?api_key=`는 바뀌지 않는다.
 
-질의 인자의 key로 이 경로를 열려고 하면 서버는 key 라벨마다 한 번 경고 로그를 남긴다. 로그에는 라벨(`key_label`)과 대체 endpoint(`replacement`)만 있고 key와 질의 문자열은 없다. 한 번은 서버 프로세스 기준이라 재시작하면 다시 남는다. `X-API-Key` 헤더가 함께 있으면 헤더의 key를 쓰므로 경고하지 않는다.
+질의 인자에 `api_key`가 있으면 값을 보지 않고 upgrade 전에 `401`로 답한다. 유효한 key, 모르는 key, 빈 값의 응답이 같고, 헤더의 key나 티켓을 함께 보내도 거절한다. 거절한 요청의 티켓은 남는다. 본문은 다음과 같다.
+
+```json
+{"code":"UNAUTHENTICATED","error":"an API key is not accepted in the URL of this path: send it in X-API-Key or Authorization: Bearer, or exchange it for a ticket at POST /v1/auth/ws-ticket"}
+```
 
 ### 브라우저의 stream 연결
 
@@ -699,7 +703,7 @@ API key 알림은 `/v1/subscriptions/stream`을 사용한다. 설정은 만든 k
 | --- | --- |
 | 401 `UNAUTHENTICATED` | 발급: 헤더에 유효한 key가 없다. 연결: 모르는 티켓, 이미 쓴 티켓, 만료된 티켓 |
 | 403 `FORBIDDEN` | key에 `notify_write`가 없다 |
-| 400 `BAD_REQUEST` | 연결 요청에 티켓과 API key를 함께 보냈다. 티켓은 남는다 |
+| 400 `BAD_REQUEST` | 연결 요청에 티켓과 헤더의 API key를 함께 보냈다. 티켓은 남는다 |
 | 429 `TOO_MANY_TICKETS` | 아직 쓰지 않은 티켓이 key 라벨당 16개 또는 전체 4,096개다 |
 
 오류 본문은 `{"code":"...","error":"..."}`이다. 다만 모르는 key를 보낸 요청과, `enable_api_key_auth: true`에서 key 없이 보낸 요청은 인증 middleware가 먼저 거절하므로 `code`가 없는 `{"error":"unauthorized",...}`를 받는다.

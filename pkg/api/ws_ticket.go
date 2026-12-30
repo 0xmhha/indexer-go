@@ -18,6 +18,10 @@ import (
 // under /chains/{id}. A ticket is known only to the process that issued it.
 const TicketPath = "/v1/auth/ws-ticket"
 
+// queryKeyRefusal answers a request of a stream path with a key in its URL.
+const queryKeyRefusal = "an API key is not accepted in the URL of this path: send it in " +
+	apimiddleware.APIKeyHeader + " or Authorization: Bearer, or exchange it for a ticket at POST " + TicketPath
+
 // ticketResponse is the body of an issued ticket.
 type ticketResponse struct {
 	Ticket           string    `json:"ticket"`
@@ -38,12 +42,15 @@ func (s *Server) servesStream() bool {
 }
 
 // isStreamUpgrade reports whether r is a WebSocket upgrade of exactly a
-// stream endpoint of this server. It compares the string the router matches:
-// RawPath when it is set, else Path.
+// stream endpoint of this server.
 func (s *Server) isStreamUpgrade(r *http.Request) bool {
-	if r.Method != http.MethodGet || !gws.IsWebSocketUpgrade(r) {
-		return false
-	}
+	return r.Method == http.MethodGet && gws.IsWebSocketUpgrade(r) && s.isStreamPath(r)
+}
+
+// isStreamPath reports whether r names exactly a stream endpoint of this
+// server, with any method. It compares the string the router matches:
+// RawPath when it is set, else Path.
+func (s *Server) isStreamPath(r *http.Request) bool {
 	path := r.URL.RawPath
 	if path == "" {
 		path = r.URL.Path

@@ -36,7 +36,6 @@ func startAppWithAPI(t *testing.T, srv *testchain.Server, dir string) (*App, str
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = false
-	cfg.API.EnableWebSocket = false
 	enableTestChainFeatures(cfg)
 	app, err := NewApp(cfg, zap.NewNop(), false, "")
 	require.NoError(t, err)

@@ -114,7 +114,6 @@ func TestNotificationLatency(t *testing.T) {
 	cfg.API.Host = "127.0.0.1"
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
-	cfg.API.EnableWebSocket = false
 	cfg.API.RateLimit.Enabled = false
 	cfg.API.Keys = keys
 	cfg.Notifications.Enabled = true

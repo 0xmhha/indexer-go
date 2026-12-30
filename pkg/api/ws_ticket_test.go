@@ -154,7 +154,7 @@ func TestStreamTicketAndKeyTogether(t *testing.T) {
 	ticket := issueTicket(t, web, aliceKey)
 	path := SubscriptionStreamPath + "?ticket=" + ticket
 	assert.Equal(t, http.StatusBadRequest, dial(t, web, path, keyHeader(aliceKey)))
-	assert.Equal(t, http.StatusBadRequest, dial(t, web, path+"&api_key="+aliceKey, nil))
+	assert.Equal(t, http.StatusUnauthorized, dial(t, web, path+"&api_key="+aliceKey, nil))
 	assert.Equal(t, http.StatusUnauthorized, dial(t, web, path+"&ticket="+ticket, nil), "two tickets")
 	assert.Equal(t, http.StatusSwitchingProtocols, dial(t, web, path, nil))
 }
