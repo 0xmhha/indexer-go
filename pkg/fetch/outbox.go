@@ -165,13 +165,17 @@ func (f *Fetcher) stopRelay() {
 
 // rollbackHook returns the undo hook of a rollback. For each rolled-back
 // block it runs the features' rollback handlers, which read the block's
-// records before they are undone, and records the reorganization's events
+// records before they are undone, lowers the feature states that claim the
+// block (rollbackFeatureStates), and records the reorganization's events
 // and theirs in the outbox with the block. Without an outbox the handlers'
 // events are kept in withdrawn by height for publishReorg.
 func (f *Fetcher) rollbackHook(withdrawn map[uint64][]events.Event) port.UndoHook {
 	return func(txCtx context.Context, r *port.Reorg, ob *port.OrphanedBlock, first bool) error {
 		evs, err := f.features.HandleRollback(txCtx, ob)
 		if err != nil {
+			return err
+		}
+		if err := f.rollbackFeatureStates(txCtx, ob.Block.Number); err != nil {
 			return err
 		}
 		if f.outbox == nil {

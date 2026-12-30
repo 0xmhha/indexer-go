@@ -264,6 +264,7 @@ func TestNodeStateCheckedAtStartup(t *testing.T) {
 		_, err := startStateApp(t, srv, filepath.Join(t.TempDir(), "db"), false, nil)
 		require.ErrorContains(t, err, "keeps no state of block 0")
 		require.ErrorContains(t, err, "allow_pruned_state")
+		require.NotContains(t, err.Error(), "--reindex", "nothing is indexed yet")
 	})
 	t.Run("from genesis, allowed", func(t *testing.T) {
 		srv := testchain.NewServer(sc.Chain)
@@ -329,5 +330,6 @@ func TestNodeStateCheckedAtStartup(t *testing.T) {
 		srv.PruneStateBefore(pruned)
 		_, err = startStateApp(t, srv, dir, false, nil) // backfills from block 0
 		require.ErrorContains(t, err, "keeps no state of block 0")
+		require.ErrorContains(t, err, "--reindex", "start_height alone does not move a backfill")
 	})
 }

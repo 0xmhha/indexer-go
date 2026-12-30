@@ -15,13 +15,27 @@ import (
 // transaction after the handlers, so the caller can record how far the
 // backfill got atomically with the block's writes; a backfill stopped
 // half-way therefore resumes after the last committed block. It reads blocks
-// and receipts from storage, never from the node.
+// and receipts from storage, never from the node. Heights below the first
+// stored block are not read: indexing started there.
 func (f *Fetcher) Backfill(ctx context.Context, p *feature.Pipeline, from, to uint64, progress func(ctx context.Context, height uint64) error) error {
+	if !f.declared {
+		first, err := FirstStoredHeight(ctx, f.storage)
+		if err != nil {
+			return err
+		}
+		from = max(from, first)
+	}
+	return f.backfill(ctx, p, from, to, progress, nil)
+}
+
+// backfill is Backfill with admit (backfillBlock), for a from at or above
+// the first stored block.
+func (f *Fetcher) backfill(ctx context.Context, p *feature.Pipeline, from, to uint64, progress, admit func(ctx context.Context, height uint64) error) error {
 	if f.txr == nil {
 		return fmt.Errorf("backfill needs storage with block transactions")
 	}
 	if f.declared {
-		return f.backfillFromNode(ctx, p, from, to, progress)
+		return f.backfillFromNode(ctx, p, from, to, progress, admit)
 	}
 	mr := f.storage
 	for h := from; h <= to; h++ {
@@ -41,7 +55,7 @@ func (f *Fetcher) Backfill(ctx context.Context, p *feature.Pipeline, from, to ui
 			rs = append(rs, r)
 		}
 		fb := fetchedFromModel(b, rs)
-		if err := f.backfillBlock(ctx, p, fb, progress); err != nil {
+		if err := f.backfillBlock(ctx, p, fb, progress, admit); err != nil {
 			return err
 		}
 		if h%1000 == 0 || h == to {
@@ -61,7 +75,7 @@ type undoDropper interface {
 // The progress of the heights without logs is recorded with the range's
 // end, so a stopped backfill resumes after the last range it finished.
 // Heights below the start height are not read: ingest starts there.
-func (f *Fetcher) backfillFromNode(ctx context.Context, p *feature.Pipeline, from, to uint64, progress func(ctx context.Context, height uint64) error) error {
+func (f *Fetcher) backfillFromNode(ctx context.Context, p *feature.Pipeline, from, to uint64, progress, admit func(ctx context.Context, height uint64) error) error {
 	from = max(from, min(f.config.StartHeight, to))
 	for start := from; start <= to; {
 		end := min(to, start+LogRange-1)
@@ -71,7 +85,7 @@ func (f *Fetcher) backfillFromNode(ctx context.Context, p *feature.Pipeline, fro
 		}
 		last := start - 1
 		for _, fb := range blocks {
-			if err := f.backfillBlock(ctx, p, fb, progress); err != nil {
+			if err := f.backfillBlock(ctx, p, fb, progress, admit); err != nil {
 				return err
 			}
 			last = fb.height()

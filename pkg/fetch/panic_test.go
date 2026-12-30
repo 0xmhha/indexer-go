@@ -137,7 +137,7 @@ func TestSparseReadPanicIsAnError(t *testing.T) {
 	require.ErrorContains(t, err, "read blocks 0..5: panic: broken logs")
 	require.Equal(t, 1, stacks(logs))
 
-	err = h.f.backfillFromNode(t.Context(), nil, 0, 5, nil)
+	err = h.f.backfillFromNode(t.Context(), nil, 0, 5, nil, nil)
 	require.ErrorContains(t, err, "read blocks 0..5: panic: broken logs")
 	require.Equal(t, 2, stacks(logs))
 }

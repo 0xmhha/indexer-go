@@ -147,7 +147,9 @@ func (f *Fetcher) recoverFeatures(ctx context.Context, enabled []feature.Unit, b
 		}
 	}
 	if len(online) > 0 {
-		f.startOnlineBackfill(online, backfill, fs)
+		if err := f.startOnlineBackfill(ctx, online, backfill, fs); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -155,55 +157,107 @@ func (f *Fetcher) recoverFeatures(ctx context.Context, enabled []feature.Unit, b
 // startOnlineBackfill fills the gaps of order-independent features in the
 // background while ingest runs. Each block is one writer command, so live
 // indexing commands interleave with it. Progress is recorded with each
-// block; after a restart Recover resumes from the gap left. In the declared
-// mode a step is a LogRange of heights, read with one log request.
-func (f *Fetcher) startOnlineBackfill(jobs []feature.BackfillJob, backfill *feature.Pipeline, fs port.FeatureStateStore) {
+// block; after a restart Recover resumes from the gap left. The gap is read
+// from the stored state at every step, because a reorganization shortens it
+// (rolledBackState). In the declared mode a step is a LogRange of heights,
+// read with one log request.
+//
+// The first stored block is looked up once, before ingest starts. Blocks
+// stored below it later are handled by ingest, with the feature on, and a
+// rollback stops at a stored block, so it cannot take the first one away
+// without also ending the gap below it.
+func (f *Fetcher) startOnlineBackfill(setup context.Context, jobs []feature.BackfillJob, backfill *feature.Pipeline, fs port.FeatureStateStore) error {
+	var first uint64 // the declared mode reads the node, not stored blocks
+	if !f.declared {
+		var err error
+		if first, err = FirstStoredHeight(setup, f.storage); err != nil {
+			return err
+		}
+	}
 	ctx := f.background()
 	f.bgWG.Add(1)
 	go func() {
 		defer f.bgWG.Done()
 		for _, job := range jobs {
-			name, to, def := job.Feature, job.To, job.Definition
-			f.logger.Info("Backfilling feature online", zap.String("feature", name), zap.Uint64("from", job.From), zap.Uint64("to", to))
-			progress := func(ctx context.Context, h uint64) error {
-				st := port.FeatureState{Active: true, Definition: def}
-				if h < to {
-					st.Gap = &port.BlockRange{From: h + 1, To: to}
-				}
-				return fs.SetFeatureState(ctx, name, st)
+			if ctx.Err() != nil {
+				return
 			}
+			name := job.Feature
+			f.logger.Info("Backfilling feature online", zap.String("feature", name), zap.Uint64("from", job.From), zap.Uint64("to", job.To))
 			p := backfill.Only(name)
-			for h := job.From; h <= to; {
-				if ctx.Err() != nil {
-					return
+			for ctx.Err() == nil {
+				done, err := f.onlineBackfillStep(ctx, p, fs, name, first)
+				if done {
+					f.logger.Info("Online backfill done", zap.String("feature", name))
+					break
 				}
-				end := h
-				if f.declared {
-					end = min(to, h+LogRange-1)
-				}
-				if err := f.Backfill(ctx, p, h, end, progress); err != nil {
-					if ctx.Err() != nil {
-						return
-					}
-					f.logger.Warn("Online backfill failed; retrying", zap.String("feature", name), zap.Uint64("height", h), zap.Error(urlredact.Error(err)))
-					if sleepCtx(ctx, f.config.RetryDelay) != nil {
-						return
-					}
-					// A step of several blocks commits them one by one, so
-					// some may have committed before the failure: resume
-					// after the progress stored with them, processing no
-					// block twice (an order-independent feature may still
-					// count, as receipts.totals does).
-					if next, ok := storedGapStart(ctx, fs, name, to); ok && next > h {
-						h = next
-					}
+				if err == nil || errors.Is(err, errOutsideGap) || ctx.Err() != nil {
 					continue
 				}
-				h = end + 1
+				if errors.Is(err, errUnusableGap) {
+					f.logger.Error("Online backfill stopped; the feature stays incomplete", zap.String("feature", name), zap.Error(err))
+					break
+				}
+				f.logger.Warn("Online backfill failed; retrying", zap.String("feature", name), zap.Error(urlredact.Error(err)))
+				if sleepCtx(ctx, f.config.RetryDelay) != nil {
+					return
+				}
 			}
-			f.logger.Info("Online backfill done", zap.String("feature", name))
 		}
 	}()
+	return nil
+}
+
+// onlineBackfillStep backfills the next step of name's gap, reading no
+// block below first; done reports that no gap is left. A step of several
+// blocks commits them one by one, so after a failure the next step begins
+// after the progress stored with them, processing no block twice (an
+// order-independent feature may still count, as receipts.totals does).
+func (f *Fetcher) onlineBackfillStep(ctx context.Context, p *feature.Pipeline, fs port.FeatureStateStore, name string, first uint64) (done bool, err error) {
+	states, err := fs.FeatureStates(ctx)
+	if err != nil {
+		return false, err
+	}
+	gap := states[name].Gap
+	if gap == nil {
+		return true, nil
+	}
+	h := max(gap.From, first)
+	if h > gap.To {
+		// The step could not move the gap, and would be tried forever.
+		return false, fmt.Errorf("%w: gap %d..%d, first stored block %d", errUnusableGap, gap.From, gap.To, first)
+	}
+	end := h
+	if f.declared {
+		end = min(gap.To, h+LogRange-1)
+	}
+	admit := func(ctx context.Context, h uint64) error {
+		states, err := fs.FeatureStates(ctx)
+		if err != nil {
+			return err
+		}
+		if g := states[name].Gap; g == nil || h > g.To {
+			return errOutsideGap
+		}
+		return nil
+	}
+	progress := func(ctx context.Context, h uint64) error {
+		states, err := fs.FeatureStates(ctx)
+		if err != nil {
+			return err
+		}
+		st := states[name]
+		switch {
+		case st.Gap == nil:
+			return nil
+		case h >= st.Gap.To:
+			st.Gap = nil
+		default:
+			st.Gap = &port.BlockRange{From: h + 1, To: st.Gap.To}
+		}
+		return fs.SetFeatureState(ctx, name, st)
+	}
+	return false, f.backfill(ctx, p, h, end, progress, admit)
 }
 
 // background returns the context of the fetcher's background work, which
@@ -216,21 +270,3 @@ func (f *Fetcher) background() context.Context {
 // WaitBackground waits for background work (online backfill) to finish. It
 // is meant for tests and tooling.
 func (f *Fetcher) WaitBackground() { f.bgWG.Wait() }
-
-// storedGapStart returns the first height of the gap recorded for an
-// online backfill up to to, after the last committed block (to+1 when the
-// gap is filled); ok is false when it cannot be read.
-func storedGapStart(ctx context.Context, fs port.FeatureStateStore, name string, to uint64) (uint64, bool) {
-	states, err := fs.FeatureStates(ctx)
-	if err != nil {
-		return 0, false
-	}
-	st, ok := states[name]
-	switch {
-	case !ok || !st.Active:
-		return 0, false
-	case st.Gap == nil:
-		return to + 1, true
-	}
-	return st.Gap.From, true
-}

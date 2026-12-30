@@ -51,7 +51,7 @@ CLI 플래그는 명령줄에 실제로 준 것만 적용된다. 플래그의 �
 
 내장 EVM profile은 `evm`, `stablenet`, `arc`다. StableNet은 Tendermint/CometBFT 기반의 Stable과 다른 체인이며 후자는 현재 지원 범위 밖이다. 필요한 과거 상태와 시작 높이는 노드 유형의 이름이 아니라 활성 feature가 요청하는 데이터와 RPC의 실제 보존 범위로 정한다. archive가 없는 RPC에서도 필요한 상태가 남아 있는 구간은 수집할 수 있다.
 
-`balance.native`·`token.metadata` 같은 상태 읽기 기능은 처리할 첫 블록 직전 상태를 검사한다. 필요한 상태가 없으면 시작을 거부한다. `indexer.start_height`를 노드가 상태를 보관하는 최근 높이에 맞추거나 기능을 끄는 방침을 정해야 한다. `features.<name>.allow_pruned_state: true`는 상태를 복원하지 않으며 잔액은 0에서 시작하거나 메타데이터를 latest로 읽어 정확성/결정성이 떨어질 수 있다. 보존 기간을 고정된 블록 수로 가정하지 않는다.
+`balance.native`·`token.metadata` 같은 상태 읽기 기능은 처리할 첫 블록 직전 상태를 검사한다. 필요한 상태가 없으면 시작을 거부한다. `indexer.start_height`를 노드가 상태를 보관하는 최근 높이에 맞추거나 기능을 끄는 방침을 정해야 한다. 색인한 DB에서 늦게 켠 기능은 저장된 첫 블록부터 읽으므로, 시작 높이를 옮기려면 `--reindex`가 필요하다. `features.<name>.allow_pruned_state: true`는 상태를 복원하지 않으며 잔액은 0에서 시작하거나 메타데이터를 latest로 읽어 정확성/결정성이 떨어질 수 있다. 보존 기간을 고정된 블록 수로 가정하지 않는다.
 
 `allow_pruned_state: false`(기본값)는 **시작과 처리 중** 모두 적용된다. `balance.native`의 초기 잔액·잔액 보정 조회가 실패하거나 `token.metadata`에 필요한 과거 상태가 없으면 블록 전체를 취소한다. 블록·거래·영수증·기능 데이터·cursor·outbox를 함께 되돌리며, live loop는 같은 높이를 재시도한다. latest 상태나 0 잔액으로 대체하지 않는다. 계약 자체의 호출 revert는 상태 소실과 구분해 기존 토큰 판별에 사용한다.
 
@@ -374,6 +374,15 @@ generation fence를 재사용한다. 일반 facts 경로의 명시적1/2/기본0
 단일 체인 `node.role: all`에서 `database.postgres.max_conns: 4`를 명시하면 root API의 짧은 projection SQL에 최소1개를 예약한다. 같은 pool 안의 사용 가능한 일반 연결도 짧게 빌려 병렬 조회하므로 연결을 추가하지 않고 총4개를 유지한다. source/commit 검증은 원래 Store의 bound transaction을 우선 사용한다. API/ingest 전용 역할과1/2/default0·다른 예산은 자동 변경하지 않는다. read-only Store는 예약하지 않는다. SDK 직접 API 생성은 `api.Config.ReserveQueryReader`(기본 false)로 선택한다. source snapshot/멀티체인 route/무거운 조회와 추가 worker 예산은 별도 측정 대상이다. [계측·수명·측정 범위](SOURCE_FACTS.md#api-진단과-오류-판정)를 따른다.
 
 
+
+### 기능을 나중에 켜기
+
+색인한 DB에서 꺼져 있던 기능을 켜면 그 기능이 놓친 블록을 저장된 블록으로 backfill한다. 순서와 무관한 기능은 수집하면서 background로, 그 밖의 기능은 수집 전에 처리한다. declared 모드는 [선언형 수집](#선언형-수집-featuresrecords-indexermode)을 따른다.
+
+- backfill은 저장된 첫 블록부터 시작한다. `indexer.start_height`로 중간부터 색인한 DB도 같고, 그 뒤에 설정값을 바꿔도 같다. 상태를 읽는 기능의 노드 상태 검사도 같은 블록을 본다.
+- 저장된 범위 중간에 빈 블록이 있으면 건너뛰지 않는다. 수집 전 backfill은 시작을 멈추고, background backfill은 경고를 남기며 다시 시도한다.
+- 기능이 꺼져 있거나 backfill이 끝나기 전에 reorg가 일어나면 되돌린 블록은 처리한 것으로 치지 않는다. 새 블록은 켜 둔 수집 경로나 다음 backfill이 처리한다.
+- backfill한 블록은 되돌리기 기록을 지운다. 그래서 늦은 backfill 직후의 reorg가 그 블록까지 닿으면 indexer는 멈춘다(`reorganization deeper than the indexer can roll back`). 이때는 [재인덱싱](#재인덱싱-reindex)한다.
 
 ### Account Abstraction (EIP-4337)
 

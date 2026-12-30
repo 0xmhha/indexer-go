@@ -5,14 +5,17 @@ import (
 	"errors"
 	"math/big"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/stretchr/testify/require"
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
 	fdmeta "github.com/0xmhha/indexer-go/x/stablenet/feedelegation"
@@ -40,10 +43,12 @@ func (onlineFeature) Register(r feature.Registrar) error {
 	if err != nil {
 		return err
 	}
+	r.OnRollback(onlineRollback{})
 	r.OnBlock(feature.BlockHandlerFunc(func(ctx context.Context, b *feature.Block) error {
 		if int64(b.Model.Number) == onlineFailAt.Load() {
 			return errors.New("injected failure")
 		}
+		onlineSeen.Store(b.Model.Hash, onlineSeenCount(b.Model.Hash)+1)
 		for _, tx := range b.Model.Transactions {
 			if err := w.SetTxMeta(ctx, &fdmeta.TxMeta{
 				TxHash: tx.Hash, BlockNumber: b.Model.Number, OriginalType: tx.Type, FeePayer: tx.From,
@@ -55,6 +60,31 @@ func (onlineFeature) Register(r feature.Registrar) error {
 		return nil
 	}))
 	return nil
+}
+
+// onlineRollback fails the rollback of one block (onlineRollbackFailAt).
+type onlineRollback struct{}
+
+var (
+	onlineRollbackFailAt atomic.Int64 // block height; -1 = never
+	onlineSeen           sync.Map     // block hash -> times handled
+)
+
+func init() { onlineRollbackFailAt.Store(-1) }
+
+func onlineSeenCount(h common.Hash) int {
+	n, ok := onlineSeen.Load(h)
+	if !ok {
+		return 0
+	}
+	return n.(int)
+}
+
+func (onlineRollback) HandleRollback(_ context.Context, b *port.OrphanedBlock) ([]events.Event, error) {
+	if int64(b.Block.Number) == onlineRollbackFailAt.Load() {
+		return nil, errors.New("injected rollback failure")
+	}
+	return nil, nil
 }
 
 // extendChain adds n blocks with one transfer each.

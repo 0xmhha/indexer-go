@@ -106,3 +106,28 @@ func (s *PebbleStorage) HasBlock(ctx context.Context, height uint64) (bool, erro
 	_ = closer.Close()
 	return true, nil
 }
+
+var _ port.FirstBlockReader = (*PebbleStorage)(nil)
+
+// FirstBlockHeight implements port.FirstBlockReader: block keys hold the
+// zero-padded height, so the first of them is the lowest block. The time
+// index is not asked, because blocks stored by earlier releases are not in
+// it.
+func (s *PebbleStorage) FirstBlockHeight(ctx context.Context) (uint64, error) {
+	if err := s.ensureNotClosed(); err != nil {
+		return 0, err
+	}
+	prefix := []byte(prefixBlocks)
+	it, err := s.kv(ctx).NewIter(&pebble.IterOptions{LowerBound: prefix, UpperBound: prefixUpperBound(prefix)})
+	if err != nil {
+		return 0, fmt.Errorf("open block iterator: %w", err)
+	}
+	defer func() { _ = it.Close() }()
+	if !it.First() {
+		if err := it.Error(); err != nil {
+			return 0, err
+		}
+		return 0, port.ErrNotFound
+	}
+	return ParseBlockKey(it.Key())
+}
