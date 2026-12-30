@@ -19,8 +19,12 @@ import (
 // limits on their parts keep them below it (TestAnswersStayWithinTheLimit).
 const MaxAnswerBytes = 64 << 10
 
-// DefaultTimeout is how long one request may read.
-const DefaultTimeout = 10 * time.Second
+// DefaultTimeout is how long one request may read, and DefaultQueryTimeout
+// one query of the store within it.
+const (
+	DefaultTimeout      = 10 * time.Second
+	DefaultQueryTimeout = 2 * time.Second
+)
 
 var (
 	// ErrInvalidRequest is a request the facade does not read for.
@@ -96,6 +100,11 @@ type Options struct {
 	// execution mode a request holds one connection of the store until it
 	// ends, so a server also has to bound how many run at once.
 	Timeout time.Duration
+	// QueryTimeout is how long one read of a port may take; zero is
+	// DefaultQueryTimeout. A read that reaches it fails the request with
+	// port.ErrQueryTimeout. A structured query has the store's own limit
+	// instead, and the answer goes on without it.
+	QueryTimeout time.Duration
 }
 
 // Facade answers an agent from what a storage holds. It asks no node, writes
@@ -113,11 +122,14 @@ func New(store Store, opts Options) (*Facade, error) {
 		return nil, fmt.Errorf("%w: no store", ErrInvalidRequest)
 	case opts.Anomalies != nil && isNil(opts.Anomalies):
 		return nil, fmt.Errorf("%w: a nil anomaly reader", ErrInvalidRequest)
-	case opts.Timeout < 0:
+	case opts.Timeout < 0 || opts.QueryTimeout < 0:
 		return nil, fmt.Errorf("%w: negative timeout", ErrInvalidRequest)
 	}
 	if opts.Timeout == 0 {
 		opts.Timeout = DefaultTimeout
+	}
+	if opts.QueryTimeout == 0 {
+		opts.QueryTimeout = DefaultQueryTimeout
 	}
 	if opts.CoinContract != nil {
 		native := *opts.CoinContract
@@ -153,8 +165,13 @@ func (f *Facade) read(ctx context.Context, fn func(context.Context, view) error)
 	bounded, cancel := context.WithTimeout(ctx, f.opts.Timeout)
 	defer cancel()
 	err := port.WithQuerySnapshot(bounded, f.store, func(ctx context.Context) error {
-		height, err := f.store.GetLatestHeight(ctx)
-		if err != nil {
+		var height uint64
+		err := f.query(ctx, func(ctx context.Context) (err error) {
+			height, err = f.store.GetLatestHeight(ctx)
+			return err
+		})
+		// A store that has indexed no block answers at height zero.
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
 			return fmt.Errorf("read the latest height: %w", err)
 		}
 		return fn(ctx, view{height: height, snapshot: f.executionMode()})
@@ -167,6 +184,18 @@ func (f *Facade) read(ctx context.Context, fn func(context.Context, view) error)
 		return fmt.Errorf("%w: %w", ErrDeadline, context.DeadlineExceeded)
 	}
 	return fmt.Errorf("%w: %w: %w", ErrDeadline, context.DeadlineExceeded, err)
+}
+
+// query runs one read of the store within its own time limit.
+func (f *Facade) query(ctx context.Context, read func(context.Context) error) error {
+	bounded, cancel := context.WithTimeout(ctx, f.opts.QueryTimeout)
+	defer cancel()
+	err := read(bounded)
+	// The limit is this read's own unless the request's ended.
+	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %w", port.ErrQueryTimeout, context.DeadlineExceeded)
+	}
+	return err
 }
 
 // executionMode says that the store publishes generations, so that its read
@@ -183,7 +212,11 @@ func (f *Facade) features(ctx context.Context) (map[string]port.FeatureState, er
 	if !ok {
 		return nil, nil
 	}
-	states, err := r.FeatureStates(ctx)
+	var states map[string]port.FeatureState
+	err := f.query(ctx, func(ctx context.Context) (err error) {
+		states, err = r.FeatureStates(ctx)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("read the feature states: %w", err)
 	}

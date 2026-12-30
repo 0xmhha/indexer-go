@@ -94,6 +94,9 @@ func (c *Config) validateMCP() error {
 	if role := c.NodeRole(); role != RoleAPI {
 		return fmt.Errorf("mcp.enabled needs node.role %s, not %s: it serves a database another process indexes, one chain", RoleAPI, role)
 	}
+	if c.DeclaredMode() {
+		return fmt.Errorf("mcp.enabled does not apply to indexer.mode %s: its tools read whole blocks", ModeDeclared)
+	}
 	if !c.API.Enabled {
 		return fmt.Errorf("mcp.enabled needs api.enabled: /mcp is served by the API server")
 	}

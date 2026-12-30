@@ -236,9 +236,18 @@ func (a *App) configureNotificationsForChain() {
 	if !ok || a.profile == nil {
 		return
 	}
-	if addr, ok := chains.NativeCoinContract(a.profile); ok {
-		svc.SetNonTokenTransferContracts(addr)
+	if addr := coinContract(a.profile); addr != nil {
+		svc.SetNonTokenTransferContracts(*addr)
 	}
+}
+
+// coinContract is profile's contract for the chain's own coin, nil when it
+// has none or profile is nil.
+func coinContract(profile chains.Profile) *common.Address {
+	if addr, ok := chains.NativeCoinContract(profile); ok {
+		return &addr
+	}
+	return nil
 }
 
 // configureKnownTokens gives the store the chain profile's native coin

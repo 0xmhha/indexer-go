@@ -320,7 +320,8 @@ const (
 	DefaultMCPConcurrentCalls = 2
 	MaxMCPConcurrentCalls     = 8
 	// MaxMCPAnswerBytes is the largest answer of a call, the default too, and
-	// MinMCPAnswerBytes the smallest limit a setting may give.
+	// MinMCPAnswerBytes the smallest a setting may give: the fixed part of
+	// every answer but a dossier fits in it.
 	MaxMCPAnswerBytes = 64 << 10
-	MinMCPAnswerBytes = 1 << 10
+	MinMCPAnswerBytes = 4 << 10
 )

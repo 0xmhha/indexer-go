@@ -43,12 +43,12 @@ func (c *cli) command() *cobra.Command {
 func (c *cli) mcpCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
-		Short: "Serve MCP on standard input and output, read-only (no tools yet)",
+		Short: "Serve MCP on standard input and output, read-only",
 		Long: `mcp serves the Model Context Protocol to one client over standard input and
 output, until the input ends. It reads the PostgreSQL database another process
 indexes (node.role api), asks no node and listens on no port. It does not check
-which chain the database holds. Logs go to standard error. No tools, resources
-or prompts are served yet.`,
+which chain the database holds. Logs go to standard error. It serves tools,
+resources and prompts that read the indexed data.`,
 		Args: noArgs,
 		RunE: c.runMCP,
 	}
@@ -76,6 +76,7 @@ func (c *cli) runMCP(cmd *cobra.Command, _ []string) error {
 		Out:          cmd.OutOrStdout(),
 		Build:        app.BuildInfo{Name: c.name, Version: version, Commit: commit, Time: buildTime},
 		ChainChecked: c.chainCheck() != nil,
+		Chain:        c.chain,
 	})
 }
 

@@ -6,7 +6,7 @@
 
 ### 새 명령
 
-- `indexer mcp --config <file>`: 표준 입출력으로 MCP를 서빙한다. `node.role: api`와 PostgreSQL 설정이 필요하다. 아직 도구는 없고, 기존 명령과 설정의 동작은 바뀌지 않는다. [API 안내](API.md)
+- `indexer mcp --config <file>`: 표준 입출력으로 MCP를 서빙한다. `node.role: api`와 PostgreSQL 설정이 필요하다. 읽기 전용 도구, 리소스, 프롬프트를 서빙하며, 기존 명령과 설정의 동작은 바뀌지 않는다. [API 안내](API.md#7-mcp)
 
 ### 응답이 달라지는 조회
 

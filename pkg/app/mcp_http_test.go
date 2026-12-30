@@ -91,18 +91,18 @@ func TestMCPOverHTTPOfAnAPIProcess(t *testing.T) {
 			`"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`, headers, status)
 	}
 	require.Contains(t, modern("server/discover", "", "", 200), "supportedVersions")
-	require.Contains(t, modern("tools/list", "", "", 200), `"tools":[]`)
+	require.Contains(t, modern("tools/list", "", "", 200), `"name":"indexer_get_status"`)
 	require.Contains(t, modern("tools/call", `"name":"none"`, "none", 200), "unknown tool")
-	require.Contains(t, modern("resources/list", "", "", 200), `"resources":[]`)
+	require.Contains(t, modern("resources/list", "", "", 200), `"uri":"indexer://status"`)
 	require.Contains(t, modern("resources/read", `"uri":"test://none"`, "test://none", 200), "-32602")
 	require.Contains(t, modern("prompts/get", `"name":"none"`, "none", 200), "unknown prompt")
 
 	require.Contains(t, ask(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`, nil, 200), `"protocolVersion":"2025-06-18"`)
 	legacy := map[string]string{"MCP-Protocol-Version": "2025-06-18"}
 	require.Empty(t, ask(`{"jsonrpc":"2.0","method":"notifications/initialized"}`, legacy, 202))
-	require.Contains(t, ask(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, legacy, 200), `"tools":[]`)
-	require.Contains(t, ask(`{"jsonrpc":"2.0","id":3,"method":"resources/list"}`, legacy, 200), `"resources":[]`)
-	require.Contains(t, ask(`{"jsonrpc":"2.0","id":4,"method":"prompts/list"}`, legacy, 200), `"prompts":[]`)
+	require.Contains(t, ask(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, legacy, 200), `"name":"indexer_trace_fund_flow"`)
+	require.Contains(t, ask(`{"jsonrpc":"2.0","id":3,"method":"resources/list"}`, legacy, 200), `"uri":"indexer://status"`)
+	require.Contains(t, ask(`{"jsonrpc":"2.0","id":4,"method":"prompts/list"}`, legacy, 200), `"name":"audit_address_risk"`)
 
 	// The quota of the configuration is the server's.
 	require.Contains(t, ask(`{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"test://none"}}`, legacy, 429), "a minute")

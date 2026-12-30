@@ -11,26 +11,38 @@ import (
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
+	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/mcp"
+	"github.com/0xmhha/indexer-go/pkg/mcp/tools"
 )
 
 // MCP has two transports over one server core. The mcp command serves agents
 // from the database another process indexes, as an API process does (role.go),
 // over standard input and output and with the database only: no node client,
 // fetcher, event bus or HTTP server. An API process with mcp.enabled serves
-// POST /mcp on its API server. Both build their server from mcpConfig.
+// POST /mcp on its API server. Both build their server from mcpConfig and
+// add the tools with addMCPTools.
 
-// mcpConfig is what every MCP server of the engine is built from. Tools,
-// resources and prompts are registered here and nowhere else.
+// mcpConfig is what every MCP server of the engine is built from.
 func mcpConfig(build BuildInfo, log *zap.Logger) mcp.Config {
-	// The tools, resources and prompts that read the store are not there yet.
 	return mcp.Config{Name: build.Name, Version: build.Version, Logger: log}
+}
+
+// addMCPTools registers what every MCP server serves over store: tools,
+// resources and prompts are registered here and nowhere else. profile is the
+// chain's, nil when the process knows none; cfg has its limits set already.
+func addMCPTools(cfg *mcp.Config, store tools.Store, profile chains.Profile) error {
+	return tools.Register(cfg, store, tools.Options{MaxAnswerBytes: cfg.Limits.MaxAnswerBytes,
+		CoinContract: coinContract(profile)})
 }
 
 // httpMCPServer is the server of POST /mcp.
 func (a *App) httpMCPServer() (*mcp.Server, error) {
 	cfg, err := a.httpMCPConfig()
 	if err != nil {
+		return nil, err
+	}
+	if err := addMCPTools(&cfg, a.storage, a.profile); err != nil {
 		return nil, err
 	}
 	return mcp.New(cfg)
@@ -82,6 +94,9 @@ type MCPOptions struct {
 	// ChainChecked says that the binary refuses other chains when it
 	// indexes (StartOptions.CheckChain), which needs a node.
 	ChainChecked bool
+	// Chain is the profile id of the chain the binary is built for, empty for
+	// one that accepts any chain.
+	Chain string
 }
 
 // ValidateMCPConfig checks that a configuration ValidateConfig accepts is one
@@ -93,6 +108,9 @@ func ValidateMCPConfig(cfg *config.Config) error {
 	// Configuration validation already requires both of the role.
 	if !usesPostgres(&cfg.Database) || cfg.MultiChainMode() {
 		return fmt.Errorf("mcp needs one database with database.driver %s", config.DriverPostgres)
+	}
+	if cfg.DeclaredMode() {
+		return fmt.Errorf("mcp does not apply to indexer.mode %s: its tools read whole blocks", config.ModeDeclared)
 	}
 	return nil
 }
@@ -121,7 +139,13 @@ func ServeMCP(ctx context.Context, cfg *config.Config, log *zap.Logger, opts MCP
 	if opts.ChainChecked {
 		log.Warn("The chain of the database is not checked: mcp asks no node", zap.String("binary", opts.Build.Name))
 	}
-	server, err := mcp.New(mcpConfig(opts.Build, log))
+	serverConfig := mcpConfig(opts.Build, log)
+	// Nil for a binary of no chain.
+	profile, _ := chains.Lookup(opts.Chain)
+	if err := addMCPTools(&serverConfig, store, profile); err != nil {
+		return err
+	}
+	server, err := mcp.New(serverConfig)
 	if err != nil {
 		return err
 	}

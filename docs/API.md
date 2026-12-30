@@ -712,14 +712,50 @@ ERC-4337 클라이언트는 [현재 AA 목록·상세 쿼리](ACCOUNT_ABSTRACTIO
 ## 7. MCP
 
 [Model Context Protocol](https://modelcontextprotocol.io) 서버는 두 가지 전송을 가진다. 표준 입출력(`indexer mcp`)과 HTTP(`POST /mcp`)다.
-지금은 프로토콜만 있고 도구, 리소스, 프롬프트 목록은 비어 있다.
+두 전송은 같은 [도구, 리소스, 프롬프트](#도구-리소스-프롬프트)를 서빙한다. 모두 읽기 전용이고 노드에 요청하지 않는다.
 두 전송 모두 개정 `2026-07-28`, `2025-11-25`, `2025-06-18`을 받는다.
+
+### 도구, 리소스, 프롬프트
+
+| 도구 | 인자 | 답 |
+| --- | --- | --- |
+| `indexer_get_status` | 없음 | 마지막으로 색인한 블록과 기능별 색인 범위 |
+| `indexer_get_block` | `number`나 `hash` 중 하나. 둘 다 없으면 최신 블록 | 헤더와 트랜잭션 요약 |
+| `indexer_get_tx_bundle` | `hash` | 트랜잭션, receipt, 로그, 내부 호출 |
+| `indexer_get_address_dossier` | `address`나 `transaction` 중 하나, `budget`(4096~16384) | 잔액, 최근 활동, 토큰, 컨트랙트 기록이나 트랜잭션 요약 |
+| `indexer_trace_fund_flow` | `address`, `direction`(`out` 기본, `in`, `both`), `max_depth`(3까지), `max_edges`(100까지), `from_block`, `to_block` | 네이티브와 ERC-20 이동 그래프 |
+
+| 리소스 | 내용 |
+| --- | --- |
+| `indexer://status` | `indexer_get_status`와 같은 답 |
+| `indexer://contracts/{address}/abi` | 등록했거나 검증한 ABI. 없으면 리소스가 없다는 오류다 |
+
+프롬프트는 `investigate_exploit_tx`(`transaction`)와 `audit_address_risk`(`address`)다.
+첫 메시지는 고정한 지시문이고, 둘째 메시지는 확인한 인자를 담은 JSON이다. 형식이 틀린 인자는 `-32602`다.
+
+답의 공통 규칙은 다음과 같다.
+
+- `height`는 읽기 시작할 때의 최신 색인 블록이다. 그보다 높은 블록의 자료는 돌려주지 않는다.
+  `snapshot`은 모든 읽기가 같은 세대를 보았는지를 뜻하며 실행 모드에서만 참이다.
+- 자료가 없으면 오류가 아니라 `found: false`다. dossier에서는 `sections`에 읽을 수 없었던 부분이 있으면 자료가 없다는 뜻이 아니다.
+- 모르는 개수는 0으로 적지 않고 필드를 뺀다. receipt가 없으면 `log_count`가 없고, 수집하지 않은 호출에는 `total`이 없다.
+  가스를 썼는데 트랜잭션 없이 저장한 블록은 `transactions_state: "not_collected"`이고 `tx_count`가 없다.
+- 256비트 수는 10진 문자열이다.
+- 체인에서 온 자유 글(이름, 심볼, ABI, 호출 오류)은 `{"untrusted_onchain_data": true, "value", "truncated"}`로 감싼다.
+  제어 문자, 양방향 제어 문자, 제로폭 문자를 지우고 1 KiB에서 자른다. 감싸는 것은 데이터와 지시를 구분할 뿐이며 프롬프트 인젝션을 막는다는 보증은 아니다.
+- `input`, 로그 `data`, `extra`는 앞부분의 16진수와 원래 길이를 준다.
+- 도구 결과는 `structuredContent`와 `content`의 글로 두 번 실린다. 그래서 객체 하나는 20 KiB까지다.
+  응답 상한을 낮추면 (상한 - 2 KiB)의 3분의 1까지다. 넘는 목록은 자르고 뺀 개수를 적는다(`omitted_*`, `dropped_items`, `left_out`).
+- `indexer_get_address_dossier`는 `mcp.max_answer_bytes`가 20480보다 작으면 거절한다.
+- 내부 호출(`calls.state`)은 실행 모드의 DB에만 있다. `not_collected`는 호출이 없다는 뜻이 아니라 모른다는 뜻이다.
+- DB 조회 하나는 2초까지다. 넘으면 도구 오류다. 자금 흐름과 dossier의 토큰 목록은 예외로, 읽은 것만 답하고
+  `query_timeout`으로 표시한다.
 
 ### 표준 입출력
 
 `indexer mcp --config <file>`은 클라이언트 하나를 표준 입출력으로 상대한다.
 
-- 설정은 API 프로세스와 같다. `node.role: api`와 `database.driver: postgres`가 필요하고, 색인 프로세스가 스키마를 만든 뒤에 시작한다. DB는 읽기 전용으로 연다.
+- 설정은 API 프로세스와 같다. `node.role: api`와 `database.driver: postgres`가 필요하고 `indexer.mode: declared`는 거절한다. 색인 프로세스가 스키마를 만든 뒤에 시작한다. DB는 읽기 전용으로 연다.
 - 노드에 요청하지 않고 포트를 열지 않는다. 그래서 DB가 어느 체인의 것인지는 확인하지 않는다.
 - 이전 두 개정은 `initialize`로 시작한다.
 - 표준 출력에는 프로토콜 메시지만 쓰고 로그는 표준 오류로 보낸다.

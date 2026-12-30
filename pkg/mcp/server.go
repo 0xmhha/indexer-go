@@ -458,6 +458,9 @@ func (s *Server) getPrompt(ctx context.Context, p Principal, params map[string]a
 		messages, err = prompt.Get(ctx, p, args)
 		return err
 	})
+	if errors.Is(err, ErrInvalidArguments) {
+		return nil, invalidParams(publicerror.Text(err))
+	}
 	if err != nil {
 		return nil, s.protocolFailure(ctx, "prompt", name, err)
 	}
