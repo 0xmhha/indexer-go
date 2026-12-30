@@ -73,7 +73,7 @@ var statisticMethods = map[jsonrpc.Protocol][]string{
 		"getValidatorSigningStats",
 	},
 	// PostgreSQL in execution mode counts the rows.
-	jsonrpc.ProtocolV2: {"idx_countTransactions"},
+	jsonrpc.ProtocolV2: {"idx_countTransactions", "wbft_getValidatorSigningStats"},
 }
 
 var plainMethods = map[jsonrpc.Protocol][]string{
@@ -115,6 +115,9 @@ var plainMethods = map[jsonrpc.Protocol][]string{
 		"idx_getERC721Owner", "idx_getERC721Transfer", "idx_getSetCodeAuthorization", "idx_getSetCodeInfo",
 		"idx_listERC20Transfers", "idx_listERC721Transfers", "idx_listSetCodeAuthorizations",
 		"idx_listSetCodeTransactions", "idx_setContractABI",
+		"stablenet_getMinterAllowance", "stablenet_getProposal", "stablenet_listActiveMinters",
+		"stablenet_listBlacklistedAddresses", "stablenet_listProposalVotes", "wbft_getBlockExtra",
+		"wbft_getBlockSigners", "wbft_getEpoch",
 	},
 }
 

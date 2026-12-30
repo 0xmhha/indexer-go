@@ -37,6 +37,7 @@ func TestV2AnswersMatchTheirSchemas(t *testing.T) {
 		t.Run(name+" assets", func(t *testing.T) { checkV2AssetAnswers(t, scenario, covered) })
 	}
 	t.Run("fee delegation", checkV2FeeDelegationAnswers)
+	t.Run("stablenet methods", func(t *testing.T) { checkV2StableNetAnswers(t, covered) })
 	for _, method := range methods {
 		if executionOnly[method] {
 			continue

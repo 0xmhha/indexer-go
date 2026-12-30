@@ -143,3 +143,5 @@ D29에서 정한 이름이다. v1 이름 79개 전부의 v2 이름을 적었다.
 | `stablenet_listProposals` | 위와 같다 |
 | `stablenet_listMintEvents` | 위와 같다 |
 | `stablenet_listBurnEvents` | 위와 같다 |
+| `stablenet_getTotalSupply` | 저장한 값은 색인한 mint에서 burn을 뺀 합이다. genesis 공급량이 빠지고 거버넌스 burn은 두 번 빠진다 |
+| `stablenet_listActiveValidators` | 저장한 목록은 이벤트로 더해진 `GovValidator`의 거버넌스 member다. 합의 validator 주소가 아니다. `wbft_getEpoch`가 validator를 준다 |

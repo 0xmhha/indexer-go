@@ -52,6 +52,7 @@ func init() {
 	initTypes()
 	registerSubscriptions()
 	registerMethods()
+	registerV2Methods()
 	graphql.RegisterExtension(sc.KeyspaceOwner, func(e *graphql.Extension) {
 		s := newSchema(e.Storage(), e.Logger())
 		s.failure = e.Failure
