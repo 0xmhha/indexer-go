@@ -49,6 +49,8 @@ StableNet:
 
 블록의 시각을 보는 데에는 재색인이 필요 없다. 위의 조회 비용을 없애려면 `--reindex`로 다시 색인해 시각을 저장한다. [재인덱싱](CONFIG.md#재인덱싱-reindex)
 
+기능이 꺼진 동안 reorg가 일어난 뒤 다시 켠 DB, 또는 background backfill 중에 reorg가 일어난 DB는 그 기능의 자료가 틀릴 수 있다. 이전 버전에서 reorg를 처리한 뒤 아직 꺼 둔 기능도 같다. 올린 뒤에 켜도 바뀐 블록을 건너뛴다. 해당하면 `--reindex`로 DB를 다시 색인한다. [재인덱싱](CONFIG.md#재인덱싱-reindex)
+
 ## v0.4.0에서 v0.4.1로
 
 ### 요약

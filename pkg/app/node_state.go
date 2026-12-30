@@ -12,6 +12,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feature"
+	"github.com/0xmhha/indexer-go/pkg/fetch"
 )
 
 // checkNodeState refuses to start when an enabled feature reads the node's
@@ -87,12 +88,19 @@ func (a *App) checkStateReaders(ctx context.Context, units []feature.Unit, reade
 	case !errors.As(err, &answered):
 		return fmt.Errorf("check the node's state at block %d: %w", at, err)
 	}
+	// start_height moves the first block of an empty database only: a
+	// backfill begins at the first stored block.
+	advice := "start from a height whose state the node keeps (indexer.start_height)"
+	if _, latestErr := a.storage.GetLatestHeight(ctx); latestErr == nil {
+		advice = "reindex (--reindex) with indexer.start_height at a height whose state the node keeps " +
+			"(start_height alone does not move the start of a backfill)"
+	}
 	a.logger.Error("The node keeps no state of the block before the first block to index",
 		zap.Strings("features", readers), zap.Uint64("block", at), zap.Error(err))
 	return fmt.Errorf("%v read the node's state before each block, but the node keeps no state of block %d (%v): "+
-		"use an archive node, start from a height whose state the node keeps (indexer.start_height), disable the feature, "+
+		"use an archive node, %s, disable the feature, "+
 		"or set features.<name>.allow_pruned_state: true to go on without it (balance.native starts accounts the node cannot give from 0, "+
-		"token.metadata reads contracts at the latest state)", readers, at, err)
+		"token.metadata reads contracts at the latest state)", readers, at, err, advice)
 }
 
 // firstStateHeight is the lowest block one of the features will process:
@@ -121,14 +129,19 @@ func (a *App) firstStateHeight(ctx context.Context, units []feature.Unit, reader
 	if err != nil {
 		return 0, err
 	}
+	stored, err := fetch.FirstStoredHeight(ctx, a.storage)
+	if err != nil {
+		return 0, err
+	}
 	reads := map[string]bool{}
 	for _, name := range readers {
 		reads[name] = true
 	}
 	for _, job := range jobs {
 		if reads[feature.FeatureOf(job.Feature)] {
-			// The backfill starts no lower than the start height (fetch/backfill.go).
-			first = min(first, max(job.From, min(start, job.To)))
+			// The backfill starts no lower than the first stored block
+			// (fetch.Fetcher.Backfill).
+			first = min(first, max(job.From, stored))
 		}
 	}
 	return first, nil

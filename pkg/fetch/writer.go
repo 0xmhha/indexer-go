@@ -336,8 +336,15 @@ func (f *Fetcher) rollbackTo(ctx context.Context, rb port.Rollbacker, to uint64)
 }
 
 // backfillBlock runs a backfill pipeline for one stored block on the writer.
-func (f *Fetcher) backfillBlock(ctx context.Context, p *feature.Pipeline, fb *fetchedBlock, progress func(context.Context, uint64) error) error {
+// admit, when set, is asked on the writer, before anything is written,
+// whether the block is still to be backfilled.
+func (f *Fetcher) backfillBlock(ctx context.Context, p *feature.Pipeline, fb *fetchedBlock, progress, admit func(context.Context, uint64) error) error {
 	return f.write().do(ctx, "backfillBlock", func(ctx context.Context) error {
+		if admit != nil {
+			if err := admit(ctx, fb.height()); err != nil {
+				return err
+			}
+		}
 		return f.writeBackfillBlock(ctx, p, fb, progress)
 	})
 }
