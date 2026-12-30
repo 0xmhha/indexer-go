@@ -14,6 +14,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/rpcproxy"
 	"github.com/0xmhha/indexer-go/internal/token"
 	"github.com/0xmhha/indexer-go/pkg/feature"
+	"github.com/0xmhha/indexer-go/pkg/features/records"
 )
 
 // startServices starts the services of the enabled features (dex.orderbook's
@@ -63,8 +64,15 @@ func (a *App) featureServices() ([]feature.NamedService, error) {
 	return feature.RegisterServices(enabled, feature.Deps{Storage: a.storage, Logger: a.logger, Settings: a.config.FeatureSettings})
 }
 
-// service returns the running service of name, nil when there is none.
-func (a *App) service(name string) feature.Service { return a.services.get(name) }
+// service returns the running service of name, nil when there is none. The
+// declared tables are not in services: they run nothing, so they are neither
+// started, released nor listed as a served feature.
+func (a *App) service(name string) feature.Service {
+	if name == records.Name && a.tables != nil {
+		return a.tables
+	}
+	return a.services.get(name)
+}
 
 // serviceSet holds the running services. API requests read it while a chain
 // of multichain mode closes.

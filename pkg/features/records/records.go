@@ -255,34 +255,26 @@ func (h *handler) skipUndecoded(t *declared.TablePlan, l *model.Log, err error) 
 // are read through port.DeclaredTableStore.
 var ErrTypedNotServed = errors.New("records: tables of v2 are not served as records yet")
 
-// Plans are found by the storage they are served from, so the API of a
-// chain finds its tables.
-var attached sync.Map // storage -> *declared.Plan
+// Tables is the declared tables of one chain. The process that serves the
+// chain hands it to the GraphQL extension as the records feature's service
+// (graphql.Extension.Service). It runs nothing.
+type Tables struct{ Plan *declared.Plan }
 
-// Attach makes plan the tables served from store.
-func Attach(store any, plan *declared.Plan) { attached.Store(store, plan) }
+// Start implements feature.Service.
+func (*Tables) Start(context.Context, feature.ServiceDeps) error { return nil }
 
-// Lookup returns the tables served from store, nil when there are none.
-func Lookup(store any) *declared.Plan {
-	if v, ok := attached.Load(store); ok {
-		return v.(*declared.Plan)
-	}
-	return nil
-}
-
-// Detach removes the tables of store.
-func Detach(store any) { attached.Delete(store) }
+// Close implements feature.Service.
+func (*Tables) Close() {}
 
 // LookupRecords returns one page of a declared table's records whose fields
 // have the given values for one of the table's declared keys, oldest first.
-// Values are normalized as records store them. store is the storage the
-// tables are served from (a route's or GraphQL extension's).
-func LookupRecords(ctx context.Context, store any, table string, values map[string]string, page port.Page) ([]*port.Record, string, error) {
-	tables := Lookup(store)
-	if tables == nil {
+// Values are normalized as records store them. plan is the chain's declared
+// tables (Settings), nil when it has none, and store is the chain's storage.
+func LookupRecords(ctx context.Context, store any, plan *declared.Plan, table string, values map[string]string, page port.Page) ([]*port.Record, string, error) {
+	if plan == nil {
 		return nil, "", errors.New("records: no declared tables (features.records)")
 	}
-	t, ok := tables.Table(table)
+	t, ok := plan.Table(table)
 	if !ok {
 		return nil, "", fmt.Errorf("records: no table %s is declared", table)
 	}

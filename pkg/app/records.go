@@ -7,8 +7,8 @@ import (
 )
 
 // initRecords serves the declared tables (refactoring plan R6-1) when the
-// records feature is enabled: the plan compiled from features.records is
-// attached to the storage, where the GraphQL extension finds it.
+// records feature is enabled: the plan compiled from features.records is kept
+// on the App, whose service hands it to the GraphQL extension.
 func (a *App) initRecords() error {
 	if !a.featureOverrides()[records.Name] {
 		return nil
@@ -17,7 +17,7 @@ func (a *App) initRecords() error {
 	if err != nil {
 		return err
 	}
-	records.Attach(a.storage, plan)
+	a.tables = &records.Tables{Plan: plan}
 	a.logger.Info("Declared tables", zap.Int("tables", len(plan.Tables)), zap.Int("contracts", len(plan.Addresses())))
 	return nil
 }

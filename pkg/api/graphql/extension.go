@@ -44,9 +44,10 @@ func RegisterExtension(name string, fn func(*Extension)) {
 // Storage returns the schema's storage.
 func (e *Extension) Storage() port.QueryStore { return e.b.schema.storage }
 
-// Service returns the running service of the feature name on the schema's
-// chain, nil when the process runs none. A resolver asks at request time: a
-// service stops when its chain does.
+// Service returns what the process keeps for the feature name on the schema's
+// chain (dex.orderbook's running books, records' declared tables), nil when it
+// keeps nothing. A resolver asks at request time: a service stops when its
+// chain does.
 func (e *Extension) Service(name string) feature.Service {
 	if e.b.schema.services == nil {
 		return nil

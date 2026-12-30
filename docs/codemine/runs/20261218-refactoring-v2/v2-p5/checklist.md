@@ -123,30 +123,30 @@
 
 ## P5-11 v2 진화와 재빌드
 
-- [ ] RED: 확장(컨트랙트 추가) 뒤 새 컨트랙트의 과거 로그가 없다.
-- [ ] 확장: 같은 테이블, 처음부터 백필, 기존 행은 같은 값으로 덮인다.
-- [ ] 비호환: 시작 거부. `rebuild`에 이름이 있으면 `ResetPart` 뒤 처음부터 백필.
-- [ ] `ResetPart` 방식(`TRUNCATE` 또는 undo 끄기)을 RED 결과로 정하고 `progress.md`에 근거를 쓴다.
-- [ ] 재빌드가 첫 블록 뒤에 중단돼도 다시 지우지 않고 재개한다(`recover.go:105-135`와 같은 동작).
-- [ ] 재빌드 중 읽기 쪽이 `TRUNCATE` 락으로 오래 막히지 않는다(오프라인 구간에서만 실행).
-- [ ] 이벤트 인자 변경은 비호환이다.
-- [ ] 재빌드로 DDL이 바뀌면 원장의 체크섬도 달라진다. 표와 원장 행을 한 트랜잭션에서 바꾸는 절차를 정하고 테스트한다.
-- [ ] `records` v1의 진화, 재빌드 테스트가 그대로 통과한다.
+- [x] RED: 확장(컨트랙트 추가) 뒤 새 컨트랙트의 과거 로그가 없다. (`TestDeclaredTablesGainContract`)
+- [x] 확장: 같은 테이블, 처음부터 백필. 기존 행은 `DO NOTHING`이라 다시 쓰지 않는다(D35). (`TestDeclaredTablesGainContract`)
+- [x] 비호환: 시작 거부. `rebuild`에 이름이 있으면 `ResetPart` 뒤 처음부터 백필. (`TestDeclaredTablesRebuilt`, `TestRecordsTableRebuilt`)
+- [x] `ResetPart` 방식은 `DROP` 뒤 재생성으로 정했다. 근거는 [progress-11.md](progress-11.md)에 있다. (`TestDeclaredTableOfAnotherDefinition`)
+- [x] 재빌드가 첫 범위 뒤에 중단돼도 다시 지우지 않고 재개한다. (`TestRecordsRebuildResumes`, `TestDeclaredTablesReadDuringRebuild`)
+- [x] 테이블 교체는 시작할 때 하고 읽는 트랜잭션을 5초까지만 기다린다. 백필 중 읽기는 막히지 않고 일부 행을 받는다. (`TestDeclaredTablesRebuildWaitsForReaders`, `TestDeclaredTablesReadDuringRebuild`)
+- [x] 이벤트 인자 변경은 비호환이다. (`TestCompareDefinitions`, `TestDeclaredTablesRebuilt`)
+- [x] 재빌드로 DDL이 바뀌면 표, 원장 행, 새 상태를 한 트랜잭션에서 바꾼다. (`TestDeclaredTablesRebuilt`)
+- [x] `records` v1의 진화, 재빌드 테스트가 그대로 통과한다. (`TestRecordsTableGainsContract`, `TestRecordsTableRebuilt`, `TestRecordsTableAddedIsBackfilled`)
 
 ## P5-12 DI와 카탈로그
 
-- [ ] `records.attached`, `Attach`, `Lookup`, `Detach` 제거. 확장이 계획을 주입받는다.
-- [ ] `pkg/app/records.go`의 부착 코드를 주입으로 바꾼다.
-- [ ] 코어 표에 `declared_<name>`을 더한 `query.Catalog`를 만들어 `postgres.Options.Catalog`로 넘긴다. 전역 등록 훅은 만들지 않는다.
-- [ ] 스냅샷(`testdata/api/*`)이 바뀌지 않는다.
+- [x] `records.attached`, `Attach`, `Lookup`, `Detach` 제거. 확장이 계획을 주입받는다. (`TestMultiChainDeclaredMode`, `TestRecordsServedByAPIRole`)
+- [x] `pkg/app/records.go`의 부착 코드를 주입으로 바꾼다. (`TestRecordsFromDeclaredTables`)
+- [x] 코어 표에 `declared_<name>`을 더한 `query.Catalog`를 만들어 `postgres.Options.Catalog`로 넘긴다. 전역 등록 훅은 만들지 않는다. (`TestDeclaredTablesLookupRefused`)
+- [x] 스냅샷(`testdata/api/*`)이 바뀌지 않는다.
 
 ## P5-13 Pebble fail-closed
 
-- [ ] RED: v2를 켠 설정이 Pebble에서 조용히 v1로 동작한다.
-- [ ] v2 명시 설정 키(이름은 구현 때 정한다)와 시작 검증. 오류 문구 고정.
-- [ ] v2를 안 켠 설정은 Pebble과 PostgreSQL 모두 v1로 돈다.
-- [ ] v1 테이블은 범위, 정렬을 약속하지 않는다는 문서.
-- [ ] `config` strict YAML이 알 수 없는 키를 거부한다(기존 규칙).
+- [x] RED: v2를 켠 설정이 Pebble에서 조용히 v1로 동작한다. (`TestDeclaredTablesRefused/pebble`)
+- [x] v2 명시 설정 키 `features.records.v2`와 시작 검증. 오류 문구 고정. (`TestDeclaredTablesRefused`)
+- [x] v2를 안 켠 설정은 Pebble과 PostgreSQL 모두 v1로 돈다. (`TestRecordsFromDeclaredTables`, `TestDeclaredTablesAPIRole`)
+- [x] v1 테이블은 범위, 정렬을 약속하지 않는다는 문서. (`docs/CONFIG.md` "선언형 수집")
+- [x] `config` strict YAML이 알 수 없는 키를 거부한다(기존 규칙). (`TestFeatureSettings`)
 
 ## P5-14 `pkg/projection` 레지스트리
 

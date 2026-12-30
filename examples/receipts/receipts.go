@@ -42,8 +42,9 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/storage"
 )
 
-// Table is the declared table of PaymentSettled logs; it must declare the
-// key [merchant, orderId].
+// Table is the declared table of PaymentSettled logs. It must be a version 1
+// table (features.records.v2 off) with the key [merchant, orderId], in either
+// order: the receipt lookup reads that key.
 const Table = "receipts"
 
 // TotalsName is the feature keeping each merchant's totals.
@@ -103,7 +104,7 @@ func receiptRoute(store port.QueryStore, logger *zap.Logger) http.Handler {
 		}
 		// The earliest two logs of the order: one is the receipt, two mean
 		// the order settled twice.
-		recs, _, err := records.LookupRecords(r.Context(), store, Table, map[string]string{"merchant": merchant, "orderId": order}, port.Page{Limit: 2})
+		recs, err := receiptsOf(r.Context(), store, merchant, order)
 		if err != nil {
 			logger.Error("Receipt lookup failed", zap.Error(err))
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "INTERNAL"})
@@ -125,6 +126,61 @@ func receiptRoute(store port.QueryStore, logger *zap.Logger) http.Handler {
 			TxHashShort: Short(first.TxHash.Hex()), Duplicate: len(recs) > 1,
 		})
 	})
+}
+
+// receiptsOf reads the records of the table's [merchant, orderId] key; the
+// patterns above have checked the values. A route is given the storage and not
+// the configuration, so it takes the key from the definition the table is
+// indexed under. Where it cannot read the table it answers an error: an empty
+// answer would say that a settled order is not indexed.
+func receiptsOf(ctx context.Context, store port.QueryStore, merchant, order string) ([]*port.Record, error) {
+	reader, ok := store.(port.RecordReader)
+	if !ok {
+		return nil, errors.New("the storage keeps no records")
+	}
+	key, filling, err := receiptKey(ctx, store, normalize(merchant), normalize(order))
+	if err != nil {
+		return nil, err
+	}
+	recs, _, err := reader.ListRecordsByKey(ctx, Table, key, port.Page{Limit: 2})
+	if err == nil && len(recs) == 0 && filling {
+		return nil, fmt.Errorf("the table %q is still being filled", Table)
+	}
+	return recs, err
+}
+
+// receiptKey is the lookup key of the indexed table, in its declared order,
+// and whether earlier blocks of the table are still being filled.
+func receiptKey(ctx context.Context, store port.QueryStore, merchant, order string) (port.RecordKey, bool, error) {
+	var none port.RecordKey
+	states, ok := store.(port.FeatureStateStore)
+	if !ok {
+		return none, false, errors.New("the storage keeps no feature states")
+	}
+	all, err := states.FeatureStates(ctx)
+	if err != nil {
+		return none, false, err
+	}
+	state := all[records.Name+feature.PartSeparator+Table]
+	if !state.Active {
+		return none, false, fmt.Errorf("the table %q is not indexed (features.records)", Table)
+	}
+	var def declared.TableDefinition
+	if err := json.Unmarshal([]byte(state.Definition), &def); err != nil {
+		return none, false, fmt.Errorf("the definition of the table %q: %w", Table, err)
+	}
+	if def.Version != 0 {
+		return none, false, fmt.Errorf("the table %q is not of version 1", Table)
+	}
+	for _, id := range def.Keys {
+		switch id {
+		case declared.KeyID([]string{"merchant", "orderId"}):
+			return port.RecordKey{ID: id, Values: []string{merchant, order}}, state.Gap != nil, nil
+		case declared.KeyID([]string{"orderId", "merchant"}):
+			return port.RecordKey{ID: id, Values: []string{order, merchant}}, state.Gap != nil, nil
+		}
+	}
+	return none, false, fmt.Errorf("the table %q declares no key [merchant, orderId]", Table)
 }
 
 // checksum writes an address with the EIP-55 checksum, as P07 answers.
@@ -183,6 +239,12 @@ func (totals) Register(r feature.Registrar) error {
 	table, ok := tables.Table(Table)
 	if !ok {
 		return fmt.Errorf("%s needs the declared table %q", TotalsName, Table)
+	}
+	// The receipt lookup reads this table, so a start it could not serve is
+	// refused.
+	if _, ok := table.Key([]string{"merchant", "orderId"}); !ok || table.Typed != nil {
+		return fmt.Errorf("%s needs the table %q to be of version 1 (features.records.v2 off) with the key [merchant, orderId]",
+			TotalsName, Table)
 	}
 	kv, ok := deps.Storage.(port.KV)
 	if !ok {
@@ -258,9 +320,9 @@ func totalsRoute(store port.QueryStore, logger *zap.Logger) http.Handler {
 	})
 }
 
-// normalize writes an address as records store it (lower-case).
-func normalize(address string) string {
-	b := []byte(address)
+// normalize writes an address or a hash as records store it (lower-case).
+func normalize(hex string) string {
+	b := []byte(hex)
 	for i, c := range b {
 		if c >= 'A' && c <= 'F' {
 			b[i] = c + 'a' - 'A'

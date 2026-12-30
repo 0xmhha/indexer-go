@@ -84,7 +84,7 @@ func register(e *graphql.Extension) {
 			"pagination": {Type: graphql.PaginationInputType()},
 		},
 		Resolve: func(p gql.ResolveParams) (interface{}, error) {
-			plan := records.Lookup(store)
+			plan := planOf(e)
 			if plan == nil || reader == nil {
 				return nil, errUnsupported
 			}
@@ -122,6 +122,15 @@ func register(e *graphql.Extension) {
 			return map[string]interface{}{"nodes": nodes, "pageInfo": graphql.CursorPageInfo(pg, next)}, nil
 		},
 	})
+}
+
+// planOf returns the declared tables of the schema's chain, nil when the
+// process serves none.
+func planOf(e *graphql.Extension) *declared.Plan {
+	if tables, ok := e.Service(records.Name).(*records.Tables); ok {
+		return tables.Plan
+	}
+	return nil
 }
 
 // keyOf finds the declared key with the where fields and normalizes the

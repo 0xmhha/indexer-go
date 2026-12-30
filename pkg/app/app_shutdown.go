@@ -8,7 +8,6 @@ import (
 	"github.com/0xmhha/indexer-go/internal/constants"
 	"github.com/0xmhha/indexer-go/internal/source/replay"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
-	"github.com/0xmhha/indexer-go/pkg/features/records"
 	"github.com/0xmhha/indexer-go/pkg/fetch"
 	"go.uber.org/zap"
 )
@@ -121,7 +120,6 @@ func (a *App) releaseSteps() []releaseStep {
 		{stepOrderBook, a.services.opened, func(context.Context) { a.services.close() }},
 		{stepOperations, a.ops.opened, func(context.Context) { a.ops.close(a.logger) }},
 		{stepDetach, func() bool { return a.storage != nil }, func(context.Context) {
-			records.Detach(a.storage)
 			fetch.DetachProgress(a.storage)
 		}},
 		{stepFetcher, func() bool { return a.fetcher != nil }, func(context.Context) { a.fetcher.Close() }},

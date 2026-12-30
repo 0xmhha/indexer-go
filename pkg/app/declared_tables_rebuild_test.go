@@ -9,9 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
 
-	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/declared"
 	"github.com/0xmhha/indexer-go/pkg/features/records"
@@ -181,10 +179,10 @@ func TestDeclaredTablesLookupRefused(t *testing.T) {
 	defer app.Shutdown()
 	ctx := context.Background()
 	runLiveUntil(t, app, sc.Chain.Head())
-	_, _, err := records.LookupRecords(ctx, app.storage, "receipts",
+	_, _, err := records.LookupRecords(ctx, app.storage, app.tables.Plan, "receipts",
 		map[string]string{"merchant": sc.Merchants[0].Hex(), "orderId": sc.Payments[0].OrderID.Hex()}, port.FirstPage(10))
 	require.ErrorIs(t, err, records.ErrTypedNotServed)
-	h, err := graphql.NewHandler(app.storage, zap.NewNop())
+	h, err := appGraphQL(app)
 	require.NoError(t, err)
 	res := h.ExecuteQuery(`{ records(table: "receipts") { nodes { blockNumber } } }`, nil)
 	require.Len(t, res.Errors, 1)
