@@ -64,13 +64,13 @@ P7-2를 시작할 때 로그만으로는 부족하다고 정했다. 이유와 �
 
 ## P7-6 CEL 윈도우 함수 (Phase 3B 선행)
 
-- [ ] RED: `windowAvg`를 쓰는 식이 현재 환경에서 컴파일되지 않는다.
-- [ ] `anomalyEnv` 분리. `expressionEnv`와 알림 동작 스냅샷은 바뀌지 않는다.
-- [ ] `windowAvg`, `zScore`, `txCountInWindow`. 지표 허용 목록 열거형.
-- [ ] 윈도우 크기를 비용 추정에 반영. 상한 1,000 블록. 초과 식 등록 거부.
-- [ ] 읽기 높이를 평가 블록 높이로 고정(같은 입력 같은 결과).
-- [ ] 전용 LRU 컴파일 캐시. `indexer_dry_run_cel`용 무캐시 평가기.
-- [ ] 알림 fast 경로에서 윈도우 함수를 쓰는 식이 등록 시 거부된다.
+- [x] RED: `windowAvg`를 쓰는 식이 현재 환경에서 컴파일되지 않는다.
+- [x] `anomalyEnv` 분리. `expressionEnv`와 알림 동작 스냅샷은 바뀌지 않는다.
+- [x] `windowAvg`, `zScore`, `txCountInWindow`. 지표 허용 목록 열거형.
+- [x] 윈도우 크기를 비용 추정에 반영. 상한 1,000 블록. 초과 식 등록 거부.
+- [x] 읽기 높이를 평가 블록 높이로 고정(같은 입력 같은 결과).
+- [x] 전용 LRU 컴파일 캐시. `indexer_dry_run_cel`용 무캐시 평가기. 도구 연결은 P7-11이 한다([progress-6.md](progress-6.md)).
+- [x] 알림 fast 경로에서 윈도우 함수를 쓰는 식이 등록 시 거부된다.
 
 ## P7-7 `pkg/ai` 격리와 예산 (선행 없음)
 
