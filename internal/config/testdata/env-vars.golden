@@ -128,6 +128,14 @@ INDEXER_SYSTEM_CONTRACTS_SOURCE_PATH=/fake/contracts
   .SystemContracts.SourcePath: "" -> "/fake/contracts"
 INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS=true
   .SystemContracts.IncludeAbstracts: false -> true
+INDEXER_MCP_ENABLED=true
+  .MCP.Enabled: false -> true
+INDEXER_MCP_CALLS_PER_MINUTE=120
+  .MCP.CallsPerMinute: 60 -> 120
+INDEXER_MCP_CONCURRENT_CALLS=4
+  .MCP.ConcurrentCalls: 2 -> 4
+INDEXER_MCP_MAX_ANSWER_BYTES=4096
+  .MCP.MaxAnswerBytes: 65536 -> 4096
 INDEXER_NOTIFICATIONS_ENABLED=true
   .Notifications.Enabled: false -> true
 INDEXER_NOTIFICATIONS_WEBHOOK_ENABLED=true

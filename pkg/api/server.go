@@ -19,6 +19,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
+	"github.com/0xmhha/indexer-go/pkg/mcp"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -66,6 +67,8 @@ type Server struct {
 	chainRoutes *chainRoutes
 	queryReader port.QueryReaderLease
 	etherscan   *etherscan.Handler
+	// mcp answers MCPPath, nil when it is not served.
+	mcp *mcp.Server
 }
 
 // ServerOptions contains optional configuration for the API server
@@ -79,6 +82,9 @@ type ServerOptions struct {
 	// NotificationStreams, when set, are served at SubscriptionStreamPath:
 	// give them only where the notification service evaluates blocks.
 	NotificationStreams *notifications.Streams
+	// MCP, when set, is served at MCPPath to the API keys that hold
+	// agent_read.
+	MCP *mcp.Server
 	// Chains serves the chains of multichain mode under /chains/{id}/.
 	// The server then has no store of its own (store is nil) and serves no
 	// GraphQL, JSON-RPC or Etherscan API at the root.
@@ -179,6 +185,9 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 	if opts != nil {
 		s.build, s.chain = opts.Build, opts.Chain
 		s.services = opts.Services
+		if !config.HealthOnly {
+			s.mcp = opts.MCP
+		}
 	}
 
 	if s.servesStream() {
@@ -277,6 +286,13 @@ func (s *Server) setupMiddleware() {
 			zap.Float64("rate_per_second", s.config.RateLimitPerSecond),
 			zap.Int("burst", s.config.RateLimitBurst),
 		)
+	}
+
+	// MCPPath has its own origin, CORS and key rules, so it is answered
+	// here, under the rate limit and before those of the other paths.
+	if s.mcp != nil {
+		s.router.Use(s.mcpEndpoint)
+		s.logger.Info("MCP endpoint registered", zap.String("path", MCPPath))
 	}
 
 	// CORS answers a browser's preflight (which cannot carry an API key)
@@ -447,6 +463,7 @@ func (s *Server) Start() error {
 		zap.String("address", s.config.Address()),
 		zap.Bool("graphql", s.config.EnableGraphQL),
 		zap.Bool("jsonrpc", s.config.EnableJSONRPC),
+		zap.Bool("mcp", s.mcp != nil),
 	)
 
 	if err := s.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {

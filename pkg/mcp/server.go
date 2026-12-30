@@ -80,6 +80,8 @@ type Config struct {
 	Templates    []ResourceTemplate
 	Prompts      []Prompt
 	Limits       Limits
+	// Quota, when set, bounds the calls of each principal.
+	Quota Quota
 	// Logger receives the causes of failures; nil logs nothing.
 	Logger *zap.Logger
 }
@@ -91,6 +93,7 @@ type Server struct {
 	logger                      *zap.Logger
 	registry                    registry
 	slots                       chan struct{}
+	quota                       Quota
 }
 
 // New returns a server of what cfg registers.
@@ -108,6 +111,7 @@ func New(cfg Config) (*Server, error) {
 		name: cfg.Name, version: cfg.Version, instructions: cfg.Instructions,
 		limits: limits, logger: logger, registry: r,
 		slots: make(chan struct{}, limits.MaxConcurrent),
+		quota: cfg.Quota,
 	}, nil
 }
 
@@ -154,6 +158,13 @@ func (s *Server) dispatch(ctx context.Context, p Principal, method string, param
 	if !reachesBackend(method) {
 		return nil, &Error{Code: CodeMethodNotFound, Message: "method not found"}
 	}
+	if s.quota != nil {
+		release, refused := s.quota.Admit(p.Label)
+		if refused != nil {
+			return overQuota(method, *refused)
+		}
+		defer release()
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.limits.CallTimeout)
 	defer cancel()
 	select {
@@ -174,6 +185,19 @@ func (s *Server) dispatch(ctx context.Context, p Principal, method string, param
 	default:
 		return s.getPrompt(ctx, p, params)
 	}
+}
+
+// overQuota answers a refused call: a tool call with a failed result, which
+// the agent reads, and the other methods, whose results have no error form,
+// with an error.
+func overQuota(method string, r Refusal) (result, *Error) {
+	countRefusal(refusedQuota + r.Limit)
+	if method == methodToolsCall {
+		// Text only: structured content would have to match the output
+		// schema of the tool.
+		return toolResult(r.text(), nil), nil
+	}
+	return nil, &Error{Code: CodeLimitExceeded, Message: r.text(), Data: r.data(), retryAfter: r.seconds()}
 }
 
 // list answers a list method. The lists are whole, so no cursor was ever

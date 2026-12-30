@@ -21,6 +21,7 @@ func (c *Config) LoadFromEnv() error {
 		c.loadLogEnv,
 		c.loadIndexerEnv,
 		c.loadAPIEnv,
+		c.loadMCPEnv,
 		c.loadNotificationsEnv,
 		c.loadEventBusEnv,
 		c.loadNodeEnv,

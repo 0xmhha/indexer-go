@@ -37,6 +37,12 @@ func (o Origins) Allowed(origin string) bool {
 	return o.any || o.list[normalizeOrigin(origin)]
 }
 
+// Listed reports whether origin is listed by name. "*" lists nothing: this
+// is for endpoints a page of any site must not reach.
+func (o Origins) Listed(origin string) bool {
+	return o.list[normalizeOrigin(origin)]
+}
+
 // corsAllowHeaders are the request headers a cross-origin request may send.
 const corsAllowHeaders = "Accept, Authorization, Content-Type, X-API-Key, X-CSRF-Token"
 

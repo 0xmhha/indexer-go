@@ -125,6 +125,13 @@ func (a *App) initAPIServer() error {
 			serverOpts.Chains = chainNotifications{stores}
 		}
 	}
+	if a.config.MCP.Enabled {
+		server, err := a.httpMCPServer()
+		if err != nil {
+			return fmt.Errorf("failed to create MCP server: %w", err)
+		}
+		serverOpts.MCP = server
+	}
 	// The stream is served by the process that evaluates blocks: not by an
 	// API process, whose ingest process creates the notifications.
 	if svc, ok := a.notificationService.(*notifications.NotificationService); ok && a.config.NodeRole() != config.RoleAPI {

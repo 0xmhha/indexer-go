@@ -94,6 +94,12 @@
     "MaxSubscriptionConnectionsPerClient": 0,
     "SubscriptionInitTimeout": 0
   },
+  "MCP": {
+    "Enabled": false,
+    "CallsPerMinute": 60,
+    "ConcurrentCalls": 2,
+    "MaxAnswerBytes": 65536
+  },
   "SystemContracts": {
     "Enabled": false,
     "SourcePath": "",
@@ -300,6 +306,12 @@
     "SubscriptionMaxCatchUpReads": 0,
     "MaxSubscriptionConnectionsPerClient": 0,
     "SubscriptionInitTimeout": 0
+  },
+  "MCP": {
+    "Enabled": false,
+    "CallsPerMinute": 60,
+    "ConcurrentCalls": 2,
+    "MaxAnswerBytes": 65536
   },
   "SystemContracts": {
     "Enabled": false,

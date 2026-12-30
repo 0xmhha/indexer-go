@@ -18,6 +18,10 @@ const (
 	CodeMethodNotFound Code = -32601
 	CodeInvalidParams  Code = -32602
 	CodeInternal       Code = -32603
+	// CodeLimitExceeded answers a call over a quota. It is an application
+	// code, outside the range of JSON-RPC, where the specification takes no
+	// new codes, and equals the HTTP status.
+	CodeLimitExceeded Code = 429
 	// CodeHeaderMismatch is for an HTTP transport: a header that disagrees
 	// with the body.
 	CodeHeaderMismatch     Code = -32020
@@ -39,6 +43,10 @@ type Error struct {
 	Data    any    `json:"data,omitempty"`
 	// missingResource has its own code in the earlier revisions.
 	missingResource bool
+	// envelope marks a request refused before its method ran.
+	envelope bool
+	// retryAfter is the seconds of a quota refusal.
+	retryAfter int
 }
 
 // Error implements error.
@@ -90,7 +98,7 @@ func ParseMessage(data []byte) *Message {
 	if _, present := o["method"]; !present {
 		_, isResult := o["result"]
 		_, isError := o["error"]
-		if isResult || isError {
+		if (isResult || isError) && o["jsonrpc"] == jsonrpcVersion {
 			// This server asks nothing, so a response is not one of its own.
 			return &Message{silent: true}
 		}
@@ -150,14 +158,16 @@ func recoverID(data []byte) json.RawMessage {
 	return encodeID(v)
 }
 
-// Name is what the request names, params.name or params.uri, for a transport
-// that checks its headers against the body.
+// Name is what the request names, params.uri of resources/read and
+// params.name of the others, for a transport that checks its headers against
+// the body.
 func (m *Message) Name() string {
-	if name, ok := m.params["name"].(string); ok {
-		return name
+	key := "name"
+	if m.Method == methodResourcesRead {
+		key = "uri"
 	}
-	uri, _ := m.params["uri"].(string)
-	return uri
+	name, _ := m.params[key].(string)
+	return name
 }
 
 // meta returns params._meta, nil when it is absent.

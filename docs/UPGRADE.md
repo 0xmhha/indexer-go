@@ -25,6 +25,7 @@ StableNet:
 
 ### 새로 켤 수 있는 기능
 
+- `mcp.enabled`: API 프로세스가 `POST /mcp`를 서빙한다. 기본으로 꺼져 있고 `agent_read` 스코프의 key가 필요하다. [설정](CONFIG.md#mcp-mcp)
 - `token.holders`: 토큰 보유자와 잔액을 기록한다. 기본으로 꺼져 있고, 켜지 않으면 `tokenHolders` 계열 조회는 전처럼 빈 답을 준다. 켜면 시작할 때 저장된 블록을 모두 다시 읽어 채우고, 그동안 색인은 멈춘다. 잔액은 이벤트로 계산해 `balanceOf`와 다를 수 있다. [설정](CONFIG.md)의 "토큰 holder"
 - 저장소 포트로 보유자를 직접 기록해 온 Pebble DB는 켜기 전에 `--reindex`로 다시 색인한다. 옛 기록이 남으면 보유자가 두 번 보일 수 있다.
 

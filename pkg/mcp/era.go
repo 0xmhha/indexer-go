@@ -39,6 +39,15 @@ const (
 	discoverTTL = 3_600_000
 )
 
+// unsupportedVersion refuses a revision a request names.
+func unsupportedVersion(message, requested string) *Error {
+	return &Error{
+		Code:    CodeUnsupportedVersion,
+		Message: message,
+		Data:    result{"supported": supportedVersions(), "requested": fmt.Sprintf("%.64s", requested)},
+	}
+}
+
 // Reply is the answer to one message.
 type Reply struct {
 	// Data is one line of JSON, nil for a message nothing answers.
@@ -46,6 +55,12 @@ type Reply struct {
 	// Code is the protocol error of the answer, 0 for a result. A transport
 	// chooses its status by it.
 	Code Code
+	// RetryAfter is the seconds to wait after a CodeLimitExceeded.
+	RetryAfter int
+
+	// envelope marks a request refused before its method ran, and toolError
+	// a tool result that says the call failed.
+	envelope, toolError bool
 }
 
 type response struct {
@@ -93,19 +108,26 @@ func (s *Server) refuse(id json.RawMessage, failure *Error) Reply {
 		s.logger.Error("MCP: cannot encode an error", zap.Error(err))
 		data = []byte(`{"jsonrpc":"2.0","error":{"code":-32603,"message":"internal error"}}`)
 	}
-	return Reply{Data: data, Code: failure.Code}
+	return Reply{Data: data, Code: failure.Code, RetryAfter: failure.retryAfter, envelope: failure.envelope}
+}
+
+// refuseEnvelope is refuse for a request whose method never ran.
+func (s *Server) refuseEnvelope(id json.RawMessage, failure *Error) Reply {
+	failure.envelope = true
+	return s.refuse(id, failure)
 }
 
 // answer encodes a result within the size of an answer. A larger one is
 // refused whole, never cut; wrap adds what the era adds to a result.
 func (s *Server) answer(m *Message, out result, wrap func(result) result) Reply {
+	toolError := out["isError"] == true
 	data, err := encode(response{JSONRPC: jsonrpcVersion, ID: m.id, Result: ptr(wrap(out))})
 	if err != nil {
 		s.logger.Error("MCP: cannot encode a result", zap.String("method", m.Method), zap.Error(err))
 		return s.refuse(m.id, internalError())
 	}
 	if len(data) <= s.limits.MaxAnswerBytes || !reachesBackend(m.Method) {
-		return Reply{Data: data}
+		return Reply{Data: data, toolError: toolError}
 	}
 	tooLarge := fmt.Sprintf("the answer is larger than %d bytes; ask for less", s.limits.MaxAnswerBytes)
 	if m.Method != methodToolsCall {
@@ -115,7 +137,7 @@ func (s *Server) answer(m *Message, out result, wrap func(result) result) Reply 
 	if err != nil {
 		return s.refuse(m.id, internalError())
 	}
-	return Reply{Data: data}
+	return Reply{Data: data, toolError: true}
 }
 
 func (s *Server) capabilities() result {
@@ -129,17 +151,14 @@ func (s *Server) info() result { return result{"name": s.name, "version": s.vers
 func (s *Server) current(ctx context.Context, p Principal, m *Message) Reply {
 	version, _ := m.ProtocolVersion()
 	if _, isString := m.meta()[metaVersion].(string); !isString {
-		return s.refuse(m.id, invalidParams("_meta "+metaVersion+" must be a string"))
+		return s.refuseEnvelope(m.id, invalidParams("_meta "+metaVersion+" must be a string"))
 	}
 	if version != currentVersion {
-		return s.refuse(m.id, &Error{
-			Code:    CodeUnsupportedVersion,
-			Message: "unsupported protocol version; " + latestLegacy + " and " + oldestLegacy + " start with initialize",
-			Data:    result{"supported": supportedVersions(), "requested": fmt.Sprintf("%.64s", version)},
-		})
+		return s.refuse(m.id, unsupportedVersion(
+			"unsupported protocol version; "+latestLegacy+" and "+oldestLegacy+" start with initialize", version))
 	}
 	if _, ok := m.meta()[metaCapabilities].(map[string]any); !ok {
-		return s.refuse(m.id, invalidParams("_meta "+metaCapabilities+" must be an object"))
+		return s.refuseEnvelope(m.id, invalidParams("_meta "+metaCapabilities+" must be an object"))
 	}
 
 	var (
@@ -197,7 +216,7 @@ func (s *Server) legacy(ctx context.Context, p Principal, m *Message, initialize
 	case m.Method == methodPing:
 		return s.answer(m, result{}, asIs)
 	case !initialized:
-		return s.refuse(m.id, invalidParams("a request names its revision in _meta "+metaVersion+
+		return s.refuseEnvelope(m.id, invalidParams("a request names its revision in _meta "+metaVersion+
 			", or follows initialize"))
 	}
 	out, failure := s.dispatch(ctx, p, m.Method, m.params)

@@ -13,8 +13,8 @@ type Scope string
 const (
 	// ScopePublicRead covers the open read API. It needs no key.
 	ScopePublicRead Scope = "public_read"
-	// ScopeAgentRead is reserved for read access by agents (MCP). Nothing
-	// enforces it yet.
+	// ScopeAgentRead allows read access by agents (MCP); POST /mcp
+	// requires it.
 	ScopeAgentRead Scope = "agent_read"
 	// ScopeNotifyWrite allows the notification API (settings, streams).
 	ScopeNotifyWrite Scope = "notify_write"

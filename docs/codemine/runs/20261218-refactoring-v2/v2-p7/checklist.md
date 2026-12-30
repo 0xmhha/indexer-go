@@ -103,14 +103,14 @@ P7-2를 시작할 때 로그만으로는 부족하다고 정했다. 이유와 �
 
 ## P7-10 Streamable HTTP, 인증, 쿼터
 
-- [ ] RED: 키 없는 `/mcp` 요청이 통과한다.
-- [ ] POST만 받고 `application/json`만 쓴다. SSE와 `Mcp-Session-Id`는 없다(2026-12-30).
-- [ ] `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` 헤더를 본문과 대조한다. 어긋나면 `-32020`.
-- [ ] `Origin` 검증. 허용 목록 없는 Origin은 거부.
-- [ ] `agent_read` 스코프 필수. 스코프 없는 키 403, 모르는 키 401, 키 없음 401. `?api_key=` 거부.
-- [ ] 키별 쿼터: 분당 호출, 동시 2, 응답 64 KiB, SQL 2초. 하드 상한은 설정으로 못 올린다.
-- [ ] 키별 상태 맵 LRU 상한.
-- [ ] 새 동시성 케이스 `GOMAXPROCS=1 go test -race -count=200 -run`.
+- [x] RED: 키 없는 `/mcp` 요청이 통과한다.
+- [x] POST만 받고 `application/json`만 쓴다. SSE와 `Mcp-Session-Id`는 없다(2026-12-30).
+- [x] `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` 헤더를 본문과 대조한다. 어긋나면 `-32020`.
+- [x] `Origin` 검증. 허용 목록 없는 Origin은 거부.
+- [x] `agent_read` 스코프 필수. 스코프 없는 키 403, 모르는 키 401, 키 없음 401. `?api_key=` 거부.
+- [x] 키별 쿼터: 분당 호출, 동시 2, 응답 64 KiB. 하드 상한은 설정으로 못 올린다. SQL 2초는 `pkg/query`에 이미 있고 도구가 붙는 P7-11에서 확인한다.
+- [x] 키별 상태 맵 LRU 상한.
+- [x] 새 동시성 케이스 `GOMAXPROCS=1 go test -race -count=200 -run`.
 
 ## P7-11 도구, 리소스, 프롬프트, 설정
 
