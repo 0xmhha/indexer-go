@@ -395,6 +395,52 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 - 호출을 수집하지 않은 블록의 트랜잭션은 `-32051`이다. `idx_listExecutionCalls`는 범위의 한 블록이라도 빠지면 `-32051`이고 `data.missing`이 구간을 알려 준다(10진 문자열).
 - 커서는 되감기 뒤에 `-32052`가 된다. `idx_listExecutionCalls`의 커서는 `limit`을 바꿔도 `-32052`다.
 
+#### 토큰 전송
+
+전송은 `token.transfers`가 `Transfer` 로그에서 읽은 것이다. topic이 3개면 ERC-20, 4개면 ERC-721이다. 다섯 메서드 모두 이 기능이 색인한 블록을 다 처리해야 답하고 아니면 `-32054`다. 체인의 native coin 컨트랙트는 토큰 전송에 들어가지 않는다.
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `idx_getERC20Transfer` | `txHash`, `logIndex`(블록 안의 로그 번호) | 전송 또는 `null` |
+| `idx_listERC20Transfers` | `token`, `from`, `to` 중 정확히 하나, `after`, `limit` | `transfers`. 블록과 로그 순서이며 오래된 것부터다 |
+| `idx_getERC721Transfer` | `txHash`, `logIndex` | 전송 또는 `null` |
+| `idx_listERC721Transfers` | `token`, `from`, `to` 중 정확히 하나, `after`, `limit` | `transfers` |
+| `idx_getERC721Owner` | `token`, `tokenId`(256비트까지의 16진 수량) | 주소 또는 `null` |
+
+- 전송 객체는 `token`, `from`, `to`, `value`(ERC-721은 `tokenId`), `transactionHash`, `blockNumber`, `logIndex`, `timestamp`다.
+- `idx_getERC721Owner`는 마지막으로 색인한 블록의 소유자만 답한다. 컨트랙트에 묻지 않고 색인한 전송에서 얻는다. 태운 토큰은 zero 주소이고, 색인한 전송이 없는 토큰은 `null`이다.
+
+#### Set code (EIP-7702)
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `idx_getSetCodeAuthorization` | `txHash`, `authorizationIndex` | authorization 또는 `null` |
+| `idx_listSetCodeAuthorizations` | `txHash`, `target`, `authority` 중 정확히 하나, `after`, `limit` | `authorizations`. `txHash`는 목록에 적힌 순서, 나머지는 최신순이다 |
+| `idx_getSetCodeInfo` | `address` | `address`, `asTargetCount`, `asAuthorityCount`, `lastActivityBlock` |
+| `idx_listSetCodeTransactions` | `blockNumber`(필수), `after`, `limit` | `transactions`. 블록 안의 순서다 |
+
+- 앞의 세 메서드는 `aa.eip7702`가 필요하다(`-32054`). `idx_listSetCodeTransactions`는 저장한 블록에서 읽으므로 이 기능이 없어도 답한다. 마지막보다 높거나 저장돼 있지 않은 블록은 `-32000` `block not found`다.
+- authorization 객체는 `transactionHash`, `blockNumber`, `blockHash`, `transactionIndex`, `authorizationIndex`, `chainId`, `address`(위임 대상), `nonce`, `yParity`, `r`, `s`, `authority`, `error`, `timestamp`다. 서명자를 복원하지 못했으면 `authority`는 `null`이다.
+- v2는 authorization이 효력을 냈는지 답하지 않는다. 노드의 `eth_getCode`로 확인한다.
+- zero 주소는 서명하지 않으므로 `authority`가 zero 주소인 목록은 비어 있다. `target`의 zero 주소는 위임을 지우는 authorization이다.
+- `error`는 색인기가 하는 검사에서 걸린 이유(`recovery_failed`, `invalid_signature`, `nonce_overflow` 등)다. `null`이어도 효력을 냈다는 뜻은 아니다.
+- `asTargetCount`, `asAuthorityCount`는 효력과 상관없이 모두 센다. 활동이 없으면 `lastActivityBlock`은 `null`이다.
+- 전송 목록과 `target`, `authority` 목록의 커서는 만든 파라미터에만 쓸 수 있다. 다르면 `-32602`다.
+- 페이지에 담을 항목을 저장소에서 읽지 못하면 빼지 않고 오류로 답한다. 다만 Pebble의 주소별 목록과 전송 목록은 마지막 페이지에서 읽지 못한 항목을 알아내지 못한다.
+
+#### 컨트랙트 ABI
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `idx_setContractABI` | `address`, `abi`(JSON 배열을 담은 문자열) | `true` |
+| `idx_getContractABI` | `address` | `address`, `abi`, `events`, `functions` 또는 `null` |
+| `idx_deleteContractABI` | `address` | `true` |
+| `idx_decodeLog` | `address`, `topics`(4개까지), `data`(선택, 기본 빈 값) | `name`, `signature`, `args` 또는 `null` |
+
+- 저장과 삭제는 v1처럼 `admin_abi` 스코프의 key가 필요하다. 저장은 있는 ABI를 바꾸고, 없는 ABI를 지워도 오류가 아니다. 크기와 중첩의 상한은 v1과 같다(1 MiB). v2는 JSON 배열 하나가 아닌 문자열을 `-32602`로 거절한다. `idx_getContractABI`와 `idx_decodeLog`는 v1이 저장한 글에서 첫 JSON 값만 읽고 `null`은 빈 배열로 답한다.
+- `idx_decodeLog`는 저장한 ABI를 읽는다. ABI가 없거나 topic이 없거나 첫 topic의 이벤트가 ABI에 없으면 `null`이다. anonymous 이벤트는 찾지 않는다. topic 수나 `data`가 그 이벤트에 맞지 않으면 `-32602`다.
+- `args`의 항목은 `name`, `type`, `indexed`, `hashed`, `value`다. 정수는 16진 수량(음수는 `"-0x..."`), 주소와 bytes는 소문자 hex, bool은 boolean, 배열은 배열, tuple은 구성원을 순서대로 담은 배열이다. 이름 없는 인자의 `name`은 `arg<위치>`(0부터)이고, `name`은 서로 같을 수 있다. indexed인 `string`, `bytes`, 배열, tuple은 로그에 hash만 있어 `hashed`가 `true`이고 `value`는 그 topic이다. UTF-8이 아닌 `string`은 대체 문자로 바뀐다.
+
 ### v2의 로그와 필터
 
 `eth_getLogs`, `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_uninstallFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`다. 파라미터는 순서로 받는다. v1의 응답과 인자 해석은 바뀌지 않는다.

@@ -98,6 +98,7 @@
 - [x] `rpc_modules`. (`progress-7b.md`)
 - [x] 색인 데이터 메서드: `idx_countTransactions`, `idx_listBlocks`, `idx_listBalanceHistory`, `idx_getContractCreation`, `idx_listContracts`. (`progress-v2b.md`)
 - [x] 실행 데이터 메서드: `idx_listInternalTransactions`, `idx_listExecutionCalls`, `idx_getExecutionAccount`, `idx_getExecutionStorage`, `idx_getExecutionCode`. (`progress-v2b.md`)
+- [x] 토큰 전송, set code, ABI 메서드 13개. `idx_countSetCodeTransactions`, `idx_listContractABIs`, `blockNumber` 없는 `idx_listSetCodeTransactions`는 보류한다. (`progress-v2-assets.md`)
 - [x] `eth_getLogs`와 필터 메서드 6개를 v2에 올리고 배치 응답 크기를 32 MiB로 제한한다(`progress-7d.md`).
 - [x] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다. (`progress-7b.md`)
 - [ ] (미룸, 이름표의 나머지 메서드와 함께) 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).

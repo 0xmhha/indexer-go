@@ -34,6 +34,7 @@ func TestV2AnswersMatchTheirSchemas(t *testing.T) {
 		"stablenet": &testchain.BuildStableNet().Scenario,
 	} {
 		t.Run(name, func(t *testing.T) { methods = checkV2Answers(t, scenario, covered) })
+		t.Run(name+" assets", func(t *testing.T) { checkV2AssetAnswers(t, scenario, covered) })
 	}
 	t.Run("fee delegation", checkV2FeeDelegationAnswers)
 	for _, method := range methods {

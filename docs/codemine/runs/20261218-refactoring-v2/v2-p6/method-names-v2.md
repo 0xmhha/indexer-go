@@ -137,7 +137,7 @@ D29에서 정한 이름이다. v1 이름 79개 전부의 v2 이름을 적었다.
 | `idx_countBlocks` | 저장소는 마지막 높이에 1을 더해 답한다. `start_height`가 0보다 크면 틀린다 |
 | `idx_countSetCodeTransactions` | 정확한 카운터가 없어 전체를 훑어야 한다 |
 | `idx_listContractABIs` | 저장소에 커서와 범위 상한이 없다 |
-| `idx_listSetCodeTransactions`의 `blockNumber` 없는 호출 | 위와 같다 |
+| `idx_listSetCodeTransactions`의 `blockNumber` 없는 호출 | 위와 같다. 지금은 `blockNumber`가 필수이며 나중에 선택으로 바꾸는 것은 더하기다 |
 | `wbft_listValidatorSigningStats` | 위와 같다 |
 | `wbft_listValidatorSigningActivity` | 위와 같다 |
 | `stablenet_listProposals` | 위와 같다 |

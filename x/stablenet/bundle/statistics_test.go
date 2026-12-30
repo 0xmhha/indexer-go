@@ -111,6 +111,10 @@ var plainMethods = map[jsonrpc.Protocol][]string{
 		"idx_getReceipt", "idx_getTransaction", "idx_listBalanceHistory", "idx_listBlocks",
 		"idx_listContracts", "idx_listExecutionCalls", "idx_listInternalTransactions", "idx_listTransactions",
 		"net_version", "rpc.discover", "rpc_modules", "web3_clientVersion",
+		"idx_decodeLog", "idx_deleteContractABI", "idx_getContractABI", "idx_getERC20Transfer",
+		"idx_getERC721Owner", "idx_getERC721Transfer", "idx_getSetCodeAuthorization", "idx_getSetCodeInfo",
+		"idx_listERC20Transfers", "idx_listERC721Transfers", "idx_listSetCodeAuthorizations",
+		"idx_listSetCodeTransactions", "idx_setContractABI",
 	},
 }
 

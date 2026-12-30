@@ -418,5 +418,19 @@ func TestIdxDocument(t *testing.T) {
 		"idx_getExecutionAccount":      {"address"},
 		"idx_getExecutionStorage":      {"address", "slot"},
 		"idx_getExecutionCode":         {"address"},
+
+		"idx_getERC20Transfer":          {"txHash", "logIndex"},
+		"idx_listERC20Transfers":        {"token", "from", "to", "after", "limit"},
+		"idx_getERC721Transfer":         {"txHash", "logIndex"},
+		"idx_listERC721Transfers":       {"token", "from", "to", "after", "limit"},
+		"idx_getERC721Owner":            {"token", "tokenId"},
+		"idx_getSetCodeAuthorization":   {"txHash", "authorizationIndex"},
+		"idx_listSetCodeAuthorizations": {"txHash", "target", "authority", "after", "limit"},
+		"idx_getSetCodeInfo":            {"address"},
+		"idx_listSetCodeTransactions":   {"blockNumber", "after", "limit"},
+		"idx_setContractABI":            {"address", "abi"},
+		"idx_getContractABI":            {"address"},
+		"idx_deleteContractABI":         {"address"},
+		"idx_decodeLog":                 {"address", "topics", "data"},
 	}, params)
 }

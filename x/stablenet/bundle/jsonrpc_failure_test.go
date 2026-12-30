@@ -137,6 +137,20 @@ func failureParamsV2() map[string]string {
 		"idx_getExecutionStorage":      `{"address":` + failAddress + `,"slot":` + failHash + `}`,
 		"idx_getExecutionCode":         `{"address":` + failAddress + `}`,
 		"eth_getLogs":                  `[{}]`,
+
+		"idx_getERC20Transfer":          `{"txHash":` + failHash + `,"logIndex":"0x0"}`,
+		"idx_listERC20Transfers":        `{"token":` + failAddress + `}`,
+		"idx_getERC721Transfer":         `{"txHash":` + failHash + `,"logIndex":"0x0"}`,
+		"idx_listERC721Transfers":       `{"token":` + failAddress + `}`,
+		"idx_getERC721Owner":            `{"token":` + failAddress + `,"tokenId":"0x1"}`,
+		"idx_getSetCodeAuthorization":   `{"txHash":` + failHash + `,"authorizationIndex":"0x0"}`,
+		"idx_listSetCodeAuthorizations": `{"txHash":` + failHash + `}`,
+		"idx_getSetCodeInfo":            `{"address":` + failAddress + `}`,
+		"idx_listSetCodeTransactions":   `{"blockNumber":"0x1"}`,
+		"idx_setContractABI":            `{"address":` + failAddress + `,"abi":` + failABI + `}`,
+		"idx_getContractABI":            `{"address":` + failAddress + `}`,
+		"idx_deleteContractABI":         `{"address":` + failAddress + `}`,
+		"idx_decodeLog":                 `{"address":` + failAddress + `,"topics":[` + failHash + `]}`,
 	}
 }
 
