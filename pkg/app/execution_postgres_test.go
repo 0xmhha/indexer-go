@@ -73,7 +73,7 @@ func preparedExecutionDB(t *testing.T, f executionFrozen) (*postgres.Store, *con
 	cfg.Source.Execution.AnchorHeight = f.Baseline.Ref.Height
 	cfg.Source.Execution.AnchorHash = common.Hash(f.Baseline.Ref.Hash).Hex()
 	cfg.Source.Execution.AnchorRoot = common.Hash(f.Baseline.Root).Hex()
-	s, err := openPostgres(t.Context(), &cfg.Database)
+	s, err := openPostgres(t.Context(), &cfg.Database, zap.NewNop())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close(); dropTestSchemas(cfg.Database.Postgres.DSN, cfg.Database.Postgres.Schema) })
 	p, ok := chains.Lookup(f.Profile)

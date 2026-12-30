@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -54,3 +55,9 @@ func openTestStore(t *testing.T, schema string, readOnly bool) *Store {
 	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
+
+// testWait and testTick bound the waits for another session's lock.
+const (
+	testWait = 10 * time.Second
+	testTick = 5 * time.Millisecond
+)

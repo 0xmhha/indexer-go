@@ -15,6 +15,7 @@ import (
 	format "github.com/0xmhha/indexer-go/execwire/checkpoint"
 	"github.com/0xmhha/indexer-go/internal/client"
 	"github.com/0xmhha/indexer-go/pkg/chains"
+	"github.com/0xmhha/indexer-go/pkg/declared"
 	checkpoint "github.com/0xmhha/indexer-go/pkg/execution/checkpoint"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"github.com/0xmhha/indexer-go/pkg/storage/postgres"
@@ -91,7 +92,8 @@ func Run(ctx context.Context, o Options, p chains.HeaderCodec, out io.Writer) er
 	if o.Schema == "" || (o.Action == "import" && o.Schema == "public") || dsn == "" {
 		return fmt.Errorf("explicit schema (non-public for import) and private INDEXER_DB_POSTGRES_DSN required")
 	}
-	s, err := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: o.Schema, MaxConns: 4, ReadOnly: o.Action == "inspect"})
+	s, err := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: o.Schema, MaxConns: 4, ReadOnly: o.Action == "inspect",
+		OwnedPrefixes: []string{declared.TablePrefix}})
 	if err != nil {
 		return fmt.Errorf("cannot open checkpoint database (connection details redacted)")
 	}

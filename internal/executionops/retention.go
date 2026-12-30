@@ -15,6 +15,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/client"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/0xmhha/indexer-go/pkg/declared"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"github.com/0xmhha/indexer-go/pkg/storage/postgres"
 )
@@ -58,7 +59,8 @@ func RunRetention(ctx context.Context, o RetentionOptions, profile chains.Profil
 	if o.Schema == "" || dsn == "" {
 		return fmt.Errorf("explicit schema and private INDEXER_DB_POSTGRES_DSN required")
 	}
-	s, e := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: o.Schema, MaxConns: 4, ReadOnly: o.Action == "inspect"})
+	s, e := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: o.Schema, MaxConns: 4, ReadOnly: o.Action == "inspect",
+		OwnedPrefixes: []string{declared.TablePrefix}})
 	if e != nil {
 		return fmt.Errorf("cannot open retention database (connection details redacted)")
 	}

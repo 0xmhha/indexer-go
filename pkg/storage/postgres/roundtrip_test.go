@@ -155,7 +155,7 @@ func TestQueuedSiteRoundTrips(t *testing.T) {
 		}, 2},
 		{"ProcessERC20TransferForHolders", func(ctx context.Context, s *Store) error {
 			return s.ProcessERC20TransferForHolders(ctx, &port.ERC20Transfer{ContractAddress: common.Address{0x42}, From: common.Address{0x01}, To: common.Address{0x02}, Value: big.NewInt(3), BlockNumber: 1})
-		}, 5},
+		}, 3},
 	}
 	seed := newTestStore(t)
 	s, tracer := openCountingStore(t, seed)
