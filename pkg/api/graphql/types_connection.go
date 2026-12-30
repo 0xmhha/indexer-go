@@ -110,7 +110,7 @@ func (r *TypeRegistry) initConnectionTypes() {
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
 				Description: "With a block range: the number of matching logs in the blocks read (see scannedThrough). " +
-					"Without one: the matches found before the query stopped, a lower bound.",
+					"Without one: the matches found before the query stopped, a lower bound; with pagination.after it counts from the cursor.",
 			},
 			"pageInfo": &graphql.Field{
 				Type: graphql.NewNonNull(pageInfoType),

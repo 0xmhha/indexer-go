@@ -1,6 +1,7 @@
 package rpcproxy
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,16 +35,19 @@ type Proxy struct {
 	storage        port.ContractVerificationReader
 	cache          *Cache
 	keyBuilder     *CacheKeyBuilder
-	workerPool     *WorkerPool
 	circuitBreaker *CircuitBreaker
 	rateLimiter    *rate.Limiter
 	flight         singleflight.Group // one node request per key at a time
 	ipLimiters     sync.Map           // map[string]*rate.Limiter
 	mu             sync.RWMutex
 	started        bool
-	totalRequests  int64
 	latencySum     int64
 	latencyCount   int64
+
+	// Requests to the node: running now, answered and not answered.
+	nodeActive    atomic.Int64
+	nodeSucceeded atomic.Int64
+	nodeFailed    atomic.Int64
 }
 
 // NewProxy creates a new RPC proxy service
@@ -74,9 +78,6 @@ func NewProxy(
 		rateLimiter:    rate.NewLimiter(rate.Limit(config.RateLimit.RequestsPerSecond), config.RateLimit.BurstSize),
 	}
 
-	// Create worker pool with request handler
-	p.workerPool = NewWorkerPool(config.Worker, p.handleRequest, logger)
-
 	return p
 }
 
@@ -89,7 +90,6 @@ func (p *Proxy) Start() error {
 		return nil
 	}
 
-	p.workerPool.Start()
 	p.started = true
 
 	p.logger.Info("RPC Proxy service started")
@@ -106,7 +106,6 @@ func (p *Proxy) Stop() error {
 		return nil
 	}
 
-	p.workerPool.Stop()
 	p.cache.Close()
 	p.started = false
 
@@ -182,7 +181,11 @@ func (p *Proxy) ContractCall(ctx context.Context, req *ContractCallRequest) (*Co
 
 		// Execute call
 		start := time.Now()
-		result, err := p.ethClient.CallContract(ctx, msg, req.BlockNumber)
+		var result []byte
+		err = p.askNode(func() (err error) {
+			result, err = p.ethClient.CallContract(ctx, msg, req.BlockNumber)
+			return err
+		})
 		latency := time.Since(start)
 
 		p.recordLatency(latency)
@@ -245,7 +248,10 @@ func (p *Proxy) GetTransactionStatus(ctx context.Context, txHash common.Hash) (*
 		resp, ok := v.(*TransactionStatusResponse)
 		return ok && resp.Status != TxStatusPending
 	}
-	v, err := p.load(ctx, cacheKey, settled, func(ctx context.Context) (interface{}, time.Duration, error) {
+	// unanswered is a later call of the lookup that failed. The status is
+	// still given, and the request counts by this error.
+	var unanswered error
+	lookup := func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
 
 		// Get transaction
@@ -273,6 +279,7 @@ func (p *Proxy) GetTransactionStatus(ctx context.Context, txHash common.Hash) (*
 		receipt, err := p.ethClient.TransactionReceipt(ctx, txHash)
 		if err != nil {
 			// Transaction exists but receipt not yet available
+			unanswered = err
 			p.recordLatency(time.Since(start))
 			return &TransactionStatusResponse{TxHash: txHash, Status: TxStatusPending}, 5 * time.Second, nil
 		}
@@ -280,7 +287,7 @@ func (p *Proxy) GetTransactionStatus(ctx context.Context, txHash common.Hash) (*
 		// Get current block for confirmations
 		currentBlock, err := p.ethClient.BlockNumber(ctx)
 		if err != nil {
-			currentBlock = 0
+			currentBlock, unanswered = 0, err
 		}
 
 		blockNum := receipt.BlockNumber.Uint64()
@@ -318,6 +325,13 @@ func (p *Proxy) GetTransactionStatus(ctx context.Context, txHash common.Hash) (*
 		}
 		p.recordLatency(time.Since(start))
 		return response, ttl, nil
+	}
+	v, err := p.load(ctx, cacheKey, settled, func(ctx context.Context) (v interface{}, ttl time.Duration, err error) {
+		_ = p.askNode(func() error {
+			v, ttl, err = lookup(ctx)
+			return cmp.Or(err, unanswered)
+		})
+		return v, ttl, err
 	})
 	if err != nil {
 		return nil, err
@@ -337,7 +351,11 @@ func (p *Proxy) GetBalance(ctx context.Context, req *BalanceRequest) (*BalanceRe
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
 
-		value, err := p.ethClient.BalanceAt(ctx, req.Address, req.BlockNumber)
+		var value *big.Int
+		err := p.askNode(func() (err error) {
+			value, err = p.ethClient.BalanceAt(ctx, req.Address, req.BlockNumber)
+			return err
+		})
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
 			return nil, 0, fmt.Errorf("failed to get balance: %w", PublicError(err))
@@ -370,7 +388,11 @@ func (p *Proxy) GetNonce(ctx context.Context, req *NonceRequest) (*NonceResponse
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
 
-		value, err := p.ethClient.NonceAt(ctx, req.Address, req.BlockNumber)
+		var value uint64
+		err := p.askNode(func() (err error) {
+			value, err = p.ethClient.NonceAt(ctx, req.Address, req.BlockNumber)
+			return err
+		})
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
 			return nil, 0, fmt.Errorf("failed to get nonce: %w", PublicError(err))
@@ -403,7 +425,11 @@ func (p *Proxy) GetCode(ctx context.Context, req *CodeRequest) (*CodeResponse, e
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
 
-		value, err := p.ethClient.CodeAt(ctx, req.Address, req.BlockNumber)
+		var value []byte
+		err := p.askNode(func() (err error) {
+			value, err = p.ethClient.CodeAt(ctx, req.Address, req.BlockNumber)
+			return err
+		})
 		if err != nil {
 			p.circuitBreaker.RecordFailure()
 			return nil, 0, fmt.Errorf("failed to get code: %w", PublicError(err))
@@ -452,7 +478,11 @@ func (p *Proxy) Call(ctx context.Context, msg ethereum.CallMsg, block *big.Int) 
 
 	v, err := p.load(ctx, cacheKey, nil, func(ctx context.Context) (interface{}, time.Duration, error) {
 		start := time.Now()
-		data, err := p.ethClient.CallContract(ctx, msg, block)
+		var data []byte
+		err := p.askNode(func() (err error) {
+			data, err = p.ethClient.CallContract(ctx, msg, block)
+			return err
+		})
 		p.recordLatency(time.Since(start))
 		if err != nil {
 			var answered rpc.Error
@@ -482,8 +512,10 @@ func (p *Proxy) GetInternalTransactions(ctx context.Context, txHash common.Hash)
 
 		// Use debug_traceTransaction to get internal transactions
 		var traceResult map[string]interface{}
-		err := p.rpcClient.CallContext(ctx, &traceResult, "debug_traceTransaction", txHash, map[string]interface{}{
-			"tracer": "callTracer",
+		err := p.askNode(func() error {
+			return p.rpcClient.CallContext(ctx, &traceResult, "debug_traceTransaction", txHash, map[string]interface{}{
+				"tracer": "callTracer",
+			})
 		})
 
 		p.recordLatency(time.Since(start))
@@ -577,7 +609,9 @@ const latestBlockTTL = time.Second
 
 // responseBlock is the block number an account response reports: the
 // requested block, or the node's latest (0 when it cannot be read), read
-// at most once per latestBlockTTL by all callers together.
+// at most once per latestBlockTTL by all callers together. The read is
+// counted as a node request; it belongs to a lookup already admitted, so it
+// takes no rate limit token and does not report to the circuit breaker.
 func (p *Proxy) responseBlock(ctx context.Context, requested *big.Int) uint64 {
 	if requested != nil {
 		return requested.Uint64()
@@ -592,7 +626,11 @@ func (p *Proxy) responseBlock(ctx context.Context, requested *big.Int) uint64 {
 		}
 		// A panic is an error for every caller sharing this read, as in load.
 		v, _, err := p.guard(ctx, func(ctx context.Context) (interface{}, time.Duration, error) {
-			current, err := p.ethClient.BlockNumber(ctx)
+			var current uint64
+			err := p.askNode(func() (err error) {
+				current, err = p.ethClient.BlockNumber(ctx)
+				return err
+			})
 			return current, latestBlockTTL, err
 		})
 		if err != nil {
@@ -670,50 +708,6 @@ func (p *Proxy) parseTraceResult(trace map[string]interface{}, traceAddr []int) 
 	}
 
 	return result
-}
-
-// handleRequest is the worker pool request handler
-func (p *Proxy) handleRequest(ctx context.Context, req *Request) *Response {
-	atomic.AddInt64(&p.totalRequests, 1)
-
-	var data interface{}
-	var err error
-
-	switch req.Type {
-	case RequestTypeContractCall:
-		payload, ok := req.Payload.(*ContractCallRequest)
-		if !ok {
-			err = ErrInvalidRequest
-		} else {
-			data, err = p.ContractCall(ctx, payload)
-		}
-
-	case RequestTypeTransactionStatus:
-		payload, ok := req.Payload.(*TransactionStatusRequest)
-		if !ok {
-			err = ErrInvalidRequest
-		} else {
-			data, err = p.GetTransactionStatus(ctx, payload.TxHash)
-		}
-
-	case RequestTypeInternalTransaction:
-		payload, ok := req.Payload.(*InternalTransactionRequest)
-		if !ok {
-			err = ErrInvalidRequest
-		} else {
-			data, err = p.GetInternalTransactions(ctx, payload.TxHash)
-		}
-
-	default:
-		err = ErrInvalidRequest
-	}
-
-	return &Response{
-		ID:      req.ID,
-		Success: err == nil,
-		Data:    data,
-		Error:   err,
-	}
 }
 
 // errParamsDoNotFit answers parameters the ABI cannot encode.
@@ -819,6 +813,27 @@ func (p *Proxy) formatOutput(value interface{}) interface{} {
 	}
 }
 
+// askNode runs one request to the node and counts it for GetMetrics. A node
+// that answers, with data, "not found" or an error of its own (a revert),
+// succeeded; one that does not (connection, timeout, HTTP status, unreadable
+// answer) failed.
+func (p *Proxy) askNode(request func() error) error {
+	p.nodeActive.Add(1)
+	answered := false // stays false when request panics
+	defer func() {
+		p.nodeActive.Add(-1)
+		if answered {
+			p.nodeSucceeded.Add(1)
+		} else {
+			p.nodeFailed.Add(1)
+		}
+	}()
+	err := request()
+	var own rpc.Error
+	answered = err == nil || errors.Is(err, ethereum.NotFound) || errors.As(err, &own)
+	return err
+}
+
 // recordLatency records request latency for metrics
 func (p *Proxy) recordLatency(latency time.Duration) {
 	atomic.AddInt64(&p.latencySum, int64(latency))
@@ -827,7 +842,7 @@ func (p *Proxy) recordLatency(latency time.Duration) {
 
 // GetMetrics returns current proxy metrics
 func (p *Proxy) GetMetrics() *Metrics {
-	total, success, failed, active, queueDepth := p.workerPool.Stats()
+	success, failed := p.nodeSucceeded.Load(), p.nodeFailed.Load()
 	hits, misses, _, _ := p.cache.Stats()
 
 	avgLatency := time.Duration(0)
@@ -837,14 +852,13 @@ func (p *Proxy) GetMetrics() *Metrics {
 	}
 
 	return &Metrics{
-		TotalRequests:      total,
+		TotalRequests:      success + failed,
 		SuccessfulRequests: success,
 		FailedRequests:     failed,
 		CacheHits:          hits,
 		CacheMisses:        misses,
 		AverageLatency:     avgLatency,
-		QueueDepth:         queueDepth,
-		ActiveWorkers:      active,
+		ActiveWorkers:      int(p.nodeActive.Load()),
 		CircuitState:       p.circuitBreaker.State().String(),
 	}
 }

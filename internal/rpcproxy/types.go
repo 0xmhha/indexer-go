@@ -9,46 +9,6 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// Priority levels for request queue
-type Priority int
-
-const (
-	PriorityCritical Priority = iota // Transaction status checks (immediate)
-	PriorityHigh                     // Contract calls (fast)
-	PriorityNormal                   // Internal transactions (can wait)
-)
-
-// RequestType defines the type of RPC proxy request
-type RequestType string
-
-const (
-	RequestTypeContractCall        RequestType = "contract_call"
-	RequestTypeTransactionStatus   RequestType = "transaction_status"
-	RequestTypeInternalTransaction RequestType = "internal_transaction"
-	RequestTypeBalance             RequestType = "balance"
-)
-
-// Request represents an RPC proxy request
-type Request struct {
-	ID        string
-	Type      RequestType
-	Priority  Priority
-	Payload   interface{}
-	ResultCh  chan *Response
-	CreatedAt time.Time
-	Timeout   time.Duration
-}
-
-// Response represents an RPC proxy response
-type Response struct {
-	ID      string
-	Success bool
-	Data    interface{}
-	Error   error
-	Cached  bool
-	Latency time.Duration
-}
-
 // ContractCallRequest represents a contract call request
 type ContractCallRequest struct {
 	ContractAddress common.Address  `json:"contractAddress"`
@@ -63,11 +23,6 @@ type ContractCallResponse struct {
 	Result    interface{} `json:"result"`
 	RawResult string      `json:"rawResult"`
 	Decoded   bool        `json:"decoded"`
-}
-
-// TransactionStatusRequest represents a transaction status request
-type TransactionStatusRequest struct {
-	TxHash common.Hash `json:"txHash"`
 }
 
 // TransactionStatus represents the status of a transaction
@@ -89,11 +44,6 @@ type TransactionStatusResponse struct {
 	BlockHash     *common.Hash      `json:"blockHash,omitempty"`
 	Confirmations uint64            `json:"confirmations"`
 	GasUsed       *uint64           `json:"gasUsed,omitempty"`
-}
-
-// InternalTransactionRequest represents an internal transaction trace request
-type InternalTransactionRequest struct {
-	TxHash common.Hash `json:"txHash"`
 }
 
 // InternalTransaction represents a single internal transaction
@@ -183,31 +133,6 @@ func DefaultCacheConfig() *CacheConfig {
 	}
 }
 
-// WorkerConfig holds worker pool configuration
-type WorkerConfig struct {
-	// NumWorkers is the number of worker goroutines
-	NumWorkers int
-	// QueueSize is the size of the request queue buffer
-	QueueSize int
-	// RequestTimeout is the default timeout for requests
-	RequestTimeout time.Duration
-	// MaxRetries is the maximum number of retries for failed requests
-	MaxRetries int
-	// RetryDelay is the initial delay between retries (exponential backoff)
-	RetryDelay time.Duration
-}
-
-// DefaultWorkerConfig returns the default worker configuration
-func DefaultWorkerConfig() *WorkerConfig {
-	return &WorkerConfig{
-		NumWorkers:     10,
-		QueueSize:      1000,
-		RequestTimeout: 10 * time.Second,
-		MaxRetries:     3,
-		RetryDelay:     100 * time.Millisecond,
-	}
-}
-
 // RateLimitConfig holds rate limiting configuration
 type RateLimitConfig struct {
 	// RequestsPerSecond is the rate limit for requests
@@ -252,7 +177,6 @@ func DefaultCircuitBreakerConfig() *CircuitBreakerConfig {
 // Config holds the complete RPC proxy configuration
 type Config struct {
 	Cache          *CacheConfig
-	Worker         *WorkerConfig
 	RateLimit      *RateLimitConfig
 	CircuitBreaker *CircuitBreakerConfig
 }
@@ -261,7 +185,6 @@ type Config struct {
 func DefaultConfig() *Config {
 	return &Config{
 		Cache:          DefaultCacheConfig(),
-		Worker:         DefaultWorkerConfig(),
 		RateLimit:      DefaultRateLimitConfig(),
 		CircuitBreaker: DefaultCircuitBreakerConfig(),
 	}
@@ -269,15 +192,24 @@ func DefaultConfig() *Config {
 
 // Metrics holds RPC proxy metrics
 type Metrics struct {
-	TotalRequests      int64
+	// TotalRequests counts the finished requests to the node: successful
+	// and failed ones. Cached answers, callers sharing one request and
+	// requests the proxy refuses are not counted.
+	TotalRequests int64
+	// SuccessfulRequests counts the requests the node answered, with data,
+	// "not found" or an error of its own (a revert).
 	SuccessfulRequests int64
-	FailedRequests     int64
-	CacheHits          int64
-	CacheMisses        int64
-	AverageLatency     time.Duration
-	QueueDepth         int
-	ActiveWorkers      int
-	CircuitState       string
+	// FailedRequests counts the requests the node did not answer.
+	FailedRequests int64
+	CacheHits      int64
+	CacheMisses    int64
+	AverageLatency time.Duration
+	// QueueDepth is 0: the proxy refuses a request over its node rate limit
+	// instead of queueing it.
+	QueueDepth int
+	// ActiveWorkers is the number of requests to the node running now.
+	ActiveWorkers int
+	CircuitState  string
 }
 
 // RPCProxyService defines the interface for the RPC proxy service

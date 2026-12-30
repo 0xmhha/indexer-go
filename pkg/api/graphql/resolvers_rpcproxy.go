@@ -378,15 +378,15 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 		Fields: graphql.Fields{
 			"totalRequests": &graphql.Field{
 				Type:        graphql.NewNonNull(bigIntType),
-				Description: "Total number of requests",
+				Description: "Finished requests to the node, successful and failed. Cached answers, callers sharing one request and refused requests are not counted",
 			},
 			"successfulRequests": &graphql.Field{
 				Type:        graphql.NewNonNull(bigIntType),
-				Description: "Number of successful requests",
+				Description: "Requests the node answered, with data, not found or an error of its own such as a revert",
 			},
 			"failedRequests": &graphql.Field{
 				Type:        graphql.NewNonNull(bigIntType),
-				Description: "Number of failed requests",
+				Description: "Requests the node did not answer (connection, timeout, HTTP status or unreadable answer)",
 			},
 			"cacheHits": &graphql.Field{
 				Type:        graphql.NewNonNull(bigIntType),
@@ -402,11 +402,11 @@ func (b *schemaBuilder) buildRPCProxyQueries() {
 			},
 			"queueDepth": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Current queue depth",
+				Description: "Always 0: a request over the node rate limit is refused, not queued",
 			},
 			"activeWorkers": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),
-				Description: "Number of active workers",
+				Description: "Requests to the node running now",
 			},
 			"circuitState": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.String),

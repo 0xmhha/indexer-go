@@ -34,7 +34,7 @@ func TestFailedStartReleasesRPCProxy(t *testing.T) {
 	_, err := NewApp(cfg, zap.NewNop(), false, "")
 	require.ErrorContains(t, err, "failed to create API server")
 	// Closing the node ends the idle connections its client left behind;
-	// what remains would be the proxy's workers.
+	// what remains would be the proxy's cache cleanup.
 	srv.Close()
 	goleak.VerifyNone(t, opts)
 }

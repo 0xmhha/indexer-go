@@ -601,6 +601,13 @@ func (s *Schema) resolveLogs(p graphql.ResolveParams) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
+	var after *logCursor
+	if pagination.After != "" {
+		if after, err = parseLogCursor(pagination.After); err != nil {
+			return nil, err
+		}
+		pagination.Offset = 0 // a cursor replaces the offset, as in port.Page
+	}
 
 	// Get latest height
 	latestHeight, err := s.storage.GetLatestHeight(ctx)
@@ -613,7 +620,7 @@ func (s *Schema) resolveLogs(p graphql.ResolveParams) (interface{}, error) {
 
 	// Without a block range, read only as many blocks as the page needs.
 	if filter.BlockNumberFrom == 0 && filter.BlockNumberTo == 0 {
-		return s.earliestLogs(ctx, filter, pagination, latestHeight, decode)
+		return s.earliestLogs(ctx, filter, pagination, after, latestHeight, decode)
 	}
 
 	// Set default and validate block range
@@ -629,9 +636,12 @@ func (s *Schema) resolveLogs(p graphql.ResolveParams) (interface{}, error) {
 	}
 
 	totalCount := len(filteredLogs)
-	paginatedLogs := applyPagination(filteredLogs, pagination.Offset, pagination.Limit)
-
-	resp := s.buildLogConnectionResponse(paginatedLogs, totalCount, pagination)
+	if after != nil {
+		if filteredLogs, err = after.rest(filteredLogs); err != nil {
+			return nil, err
+		}
+	}
+	resp := s.buildLogConnectionResponse(filteredLogs, totalCount, pagination)
 	if cut != nil {
 		markScanStopped(resp, *cut)
 	}
@@ -682,12 +692,11 @@ func (s *Schema) collectLogsFromBlockRange(ctx context.Context, blockFrom, block
 	return filteredLogs, nil
 }
 
-// buildLogConnectionResponse builds the GraphQL connection response for logs
-func (s *Schema) buildLogConnectionResponse(logs []map[string]interface{}, totalCount int, pagination PaginationParams) map[string]interface{} {
-	end := pagination.Offset + pagination.Limit
-	if end > totalCount {
-		end = totalCount
-	}
+// buildLogConnectionResponse builds the GraphQL connection response of the
+// page pagination asks of matches: all the matches read, or with a cursor
+// those after it.
+func (s *Schema) buildLogConnectionResponse(matches []map[string]interface{}, totalCount int, pagination PaginationParams) map[string]interface{} {
+	logs := applyPagination(matches, pagination.Offset, pagination.Limit)
 
 	var startCursor, endCursor interface{}
 	if len(logs) > 0 {
@@ -698,8 +707,8 @@ func (s *Schema) buildLogConnectionResponse(logs []map[string]interface{}, total
 	return buildConnectionResponse(ConnectionResponse{
 		Nodes:           toInterfaceSlice(logs),
 		TotalCount:      totalCount,
-		HasNextPage:     end < totalCount,
-		HasPreviousPage: pagination.Offset > 0,
+		HasNextPage:     pagination.Offset+pagination.Limit < len(matches),
+		HasPreviousPage: pagination.After != "" || pagination.Offset > 0,
 		StartCursor:     startCursor,
 		EndCursor:       endCursor,
 	})
