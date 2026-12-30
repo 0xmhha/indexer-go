@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,7 +40,8 @@ func TestV2AnswersMatchTheirSchemas(t *testing.T) {
 	t.Run("fee delegation", checkV2FeeDelegationAnswers)
 	t.Run("stablenet methods", func(t *testing.T) { checkV2StableNetAnswers(t, covered) })
 	for _, method := range methods {
-		if executionOnly[method] {
+		// The notification methods need a key; TestV2Notify checks them.
+		if executionOnly[method] || strings.HasPrefix(method, "notify_") {
 			continue
 		}
 		assert.True(t, covered[method], "%s: no answer that is not null was checked", method)

@@ -1263,10 +1263,10 @@ func (s *NotificationService) CreateSetting(ctx context.Context, setting *Notifi
 	setting.UpdatedAt = time.Now()
 
 	if err := s.validateSetting(setting); err != nil {
-		return nil, err
+		return nil, refusedSetting{err}
 	}
 	if err := s.verifyDestinations(ctx, setting, nil); err != nil {
-		return nil, err
+		return nil, refusedSetting{err}
 	}
 
 	if err := s.storage.SaveSetting(ctx, setting); err != nil {
@@ -1302,10 +1302,10 @@ func (s *NotificationService) UpdateSetting(ctx context.Context, setting *Notifi
 	}
 
 	if err := s.validateSetting(setting); err != nil {
-		return nil, err
+		return nil, refusedSetting{err}
 	}
 	if err := s.verifyDestinations(ctx, setting, existing); err != nil {
-		return nil, err
+		return nil, refusedSetting{err}
 	}
 
 	if err := s.storage.SaveSetting(ctx, setting); err != nil {
@@ -1420,7 +1420,7 @@ func (s *NotificationService) TestSetting(ctx context.Context, id string) (*Deli
 	for _, channel := range setting.channels() {
 		handler, ok := s.handlers[channel]
 		if !ok {
-			return nil, fmt.Errorf("unsupported notification type: %s", channel)
+			return nil, refusedSetting{fmt.Errorf("unsupported notification type: %s", channel)}
 		}
 		r, err := handler.Deliver(ctx, s.testNotification(setting, channel), setting)
 		if err != nil || r == nil || !r.Success {

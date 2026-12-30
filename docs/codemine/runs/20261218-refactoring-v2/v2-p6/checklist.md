@@ -108,6 +108,8 @@
 - [x] 16진 수량과 해시 형식 검증(앞의 0, 길이). 오류 경로 table-driven.
 - [x] `eth_getBalance`는 `balance.native`가 켜진 경우만. 없으면 0이 아니라 오류. `idx_getBalance`도 같다. 실행 수집 모드는 실행 상태에서 답한다. (`progress-v2b.md`)
 - [x] 기존 `eth_*` 7개의 동작이 바뀌지 않는다.
+- [x] RED: v2의 `notify_*`가 `-32601`.
+- [x] `notification_*` 13개를 v2의 `notify_*`로 올린다. 결과를 설명하고 목록은 키셋 커서로 읽는다. v1과 GraphQL의 응답은 그대로다. (`progress-v2-notify.md`)
 - [ ] (미룸) 메서드 이전마다 v1과 v2 동치 테스트. `idx_*` 5개는 `pkg/app/rpc_idx_test.go`에 있다. 나머지는 이름을 옮길 때 더한다.
 
 ## P6-8 GraphQL 분해와 `TypeRegistry`

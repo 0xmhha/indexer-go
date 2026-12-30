@@ -36,8 +36,14 @@ func (emptyNotifications) GetSetting(context.Context, string) (*notifications.No
 func (emptyNotifications) ListSettings(context.Context, *notifications.SettingsFilter) ([]*notifications.NotificationSetting, error) {
 	return nil, nil
 }
-func (emptyNotifications) GetNotification(context.Context, string) (*notifications.Notification, error) {
-	return nil, nil
+func (emptyNotifications) GetNotification(_ context.Context, id string) (*notifications.Notification, error) {
+	// In a state the method changes: cancel takes a pending one, retry a
+	// failed one.
+	status := notifications.DeliveryStatusFailed
+	if id == pendingNotification {
+		status = notifications.DeliveryStatusPending
+	}
+	return &notifications.Notification{Status: status}, nil
 }
 func (emptyNotifications) ListNotifications(context.Context, *notifications.NotificationsFilter) ([]*notifications.Notification, error) {
 	return nil, nil
@@ -56,6 +62,8 @@ func (emptyNotifications) TestSetting(context.Context, string) (*notifications.D
 func (emptyNotifications) CheckExpressions(notifications.ExpressionCheck) (*notifications.ExpressionCheckResult, error) {
 	return &notifications.ExpressionCheckResult{}, nil
 }
+
+const pendingNotification = "pending"
 
 // sample returns a value the parameter accepts.
 func sample(p ParamDescriptor) any {
@@ -109,6 +117,15 @@ func minimalParams(spec Spec) any {
 	if spec.Name == methodIdxGetBlock {
 		return map[string]any{idxNumber: "0x1"}
 	}
+	// Params whose values the description does not list.
+	switch spec.Name {
+	case methodNotifyCreateSetting:
+		out := members(spec.Params)
+		out["eventTypes"] = []any{string(notifications.EventTypeBlock)}
+		return out
+	case methodNotifyCancel:
+		return map[string]any{"id": pendingNotification}
+	}
 	switch spec.ParamStructure {
 	case ParamsByName:
 		out := members(spec.Params)
@@ -132,7 +149,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 106)
+	require.Len(t, specs, 119)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -440,6 +457,19 @@ func TestBuiltinDispatchTable(t *testing.T) {
 		"notification_retry":                  {"retryNotification", notify, false},
 		"notification_test":                   {"testNotificationSetting", notify, false},
 		"notification_updateSetting":          {"updateNotificationSetting", notify, false},
+		"notify_cancelNotification":           {"notifyCancelNotification", notify, false},
+		"notify_checkExpressions":             {"notifyCheckExpressions", notify, false},
+		"notify_createSetting":                {"notifyCreateSetting", notify, false},
+		"notify_deleteSetting":                {"notifyDeleteSetting", notify, false},
+		"notify_getNotification":              {"notifyGetNotification", notify, false},
+		"notify_getSetting":                   {"notifyGetSetting", notify, false},
+		"notify_getStats":                     {"notifyGetStats", notify, false},
+		"notify_listDeliveryHistory":          {"notifyListDeliveryHistory", notify, false},
+		"notify_listNotifications":            {"notifyListNotifications", notify, false},
+		"notify_listSettings":                 {"notifyListSettings", notify, false},
+		"notify_retryNotification":            {"notifyRetryNotification", notify, false},
+		"notify_testSetting":                  {"notifyTestSetting", notify, false},
+		"notify_updateSetting":                {"notifyUpdateSetting", notify, false},
 		"rpc.discover":                        {"discover", "", false},
 		"setContractABI":                      {"", admin, false},
 

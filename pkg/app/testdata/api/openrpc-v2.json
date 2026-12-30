@@ -61,6 +61,10 @@
         "code": -32601,
         "message": "method not found"
       },
+      "NotificationsDisabled": {
+        "code": -32054,
+        "message": "notifications are not enabled"
+      },
       "ParseError": {
         "code": -32700,
         "message": "parse error"
@@ -3763,6 +3767,3282 @@
       },
       "summary": "Returns the chain id as a decimal string.",
       "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_cancelNotification",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "createdAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "eventType": {
+              "type": "string"
+            },
+            "failedAttempts": {
+              "description": "failed attempts since creation or the last retry",
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "nextRetryAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payload": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "blockHash": {
+                      "pattern": "^0x[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "blockNumber": {
+                      "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                      "type": "string"
+                    },
+                    "chainId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "data": {
+                      "description": "the event, in the form payloadVersion names"
+                    },
+                    "decoded": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "eventType": {
+                      "type": "string"
+                    },
+                    "payloadVersion": {
+                      "type": "string"
+                    },
+                    "result": {},
+                    "timestamp": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "payloadVersion",
+                    "chainId",
+                    "blockNumber",
+                    "blockHash",
+                    "timestamp",
+                    "eventType",
+                    "data",
+                    "decoded"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sentAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "settingId": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "settingId",
+            "type",
+            "eventType",
+            "status",
+            "failedAttempts",
+            "nextRetryAt",
+            "createdAt",
+            "sentAt",
+            "error",
+            "payload"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Cancels a pending or retrying notification.",
+      "x-access": "mutate",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_checkExpressions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the filter event signature",
+          "name": "event",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "condition",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payload",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "a sample log; not with transaction",
+          "name": "log",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "address": {
+                    "description": "an address: 20 bytes in hex",
+                    "minLength": 1,
+                    "pattern": "^0x[0-9a-fA-F]{40}$",
+                    "type": "string"
+                  },
+                  "data": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x([0-9a-fA-F]{2})*$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logIndex": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hex quantity"
+                  },
+                  "topics": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^0x[0-9a-fA-F]{64}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "transactionHash": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x[0-9a-fA-F]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hash: 32 bytes in hex"
+                  }
+                },
+                "required": [
+                  "address"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "a sample transaction; not with log",
+          "name": "transaction",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "from": {
+                    "description": "an address: 20 bytes in hex",
+                    "minLength": 1,
+                    "pattern": "^0x[0-9a-fA-F]{40}$",
+                    "type": "string"
+                  },
+                  "hash": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x[0-9a-fA-F]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hash: 32 bytes in hex"
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x[0-9a-fA-F]{40}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "an address: 20 bytes in hex"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hex quantity"
+                  }
+                },
+                "required": [
+                  "from"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the block of the sample",
+          "name": "block",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "hash": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x[0-9a-fA-F]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hash: 32 bytes in hex"
+                  },
+                  "number": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hex quantity"
+                  },
+                  "timestamp": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hex quantity"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "decoded": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "notify": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "null when no sample was given"
+            },
+            "result": {},
+            "valid": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "valid",
+            "notify",
+            "error"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Compiles a setting's expressions and evaluates them over a sample. Nothing is stored or sent.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        },
+        {
+          "code": -32060,
+          "message": "notification settings quota exceeded"
+        }
+      ],
+      "name": "notify_createSetting",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        {
+          "name": "type",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        {
+          "name": "eventTypes",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        {
+          "description": "true when a new setting leaves it out",
+          "name": "enabled",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "durable or fast; \"\" is durable",
+          "name": "delivery",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "v1 or v2; \"\" is v2, which a new setting without it gets",
+          "name": "payloadVersion",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "a CEL expression; \"\" removes it",
+          "name": "condition",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "a CEL expression; \"\" removes it",
+          "name": "payload",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "further channels besides type; [] removes them",
+          "name": "channels",
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "replaces the whole filter; {} is no filter",
+          "name": "filter",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "addresses": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^0x[0-9a-fA-F]{40}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "event": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "an event signature"
+                  },
+                  "minValue": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hex quantity"
+                  },
+                  "participants": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^0x[0-9a-fA-F]{40}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "topics": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "pattern": "^0x[0-9a-fA-F]{64}$",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "the options of each topic position"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "changes the members given; \"\" or [] removes one",
+          "name": "destination",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "emailSubject": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "emailTo": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slackChannel": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slackUsername": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slackWebhookURL": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "webhookSecret": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "webhookURL": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "channels": {
+              "description": "further channels besides type",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "createdAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "RFC 3339 in UTC"
+            },
+            "delivery": {
+              "type": "string"
+            },
+            "destination": {
+              "properties": {
+                "emailCC": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "emailSubject": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "emailTo": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "hasSlackWebhookURL": {
+                  "description": "the URL is a secret and is never answered",
+                  "type": "boolean"
+                },
+                "hasWebhookSecret": {
+                  "description": "the secret is never answered",
+                  "type": "boolean"
+                },
+                "hasWebhookURL": {
+                  "description": "the path and query of the URL are never answered",
+                  "type": "boolean"
+                },
+                "slackChannel": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "slackUsername": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "slackWebhookOrigin": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "scheme, host and port of the Slack webhook URL"
+                },
+                "webhookHeaderNames": {
+                  "description": "the values are never answered",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "webhookOrigin": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "scheme, host and port of the webhook URL"
+                }
+              },
+              "required": [
+                "hasWebhookURL",
+                "webhookOrigin",
+                "hasWebhookSecret",
+                "webhookHeaderNames",
+                "emailTo",
+                "emailCC",
+                "emailSubject",
+                "hasSlackWebhookURL",
+                "slackWebhookOrigin",
+                "slackChannel",
+                "slackUsername"
+              ],
+              "type": "object"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "eventTypes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "filter": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "addresses": {
+                      "items": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "event": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "minValue": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(0x0|-?0x[1-9a-f][0-9a-f]*)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "participants": {
+                      "items": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "topics": {
+                      "items": {
+                        "items": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "addresses",
+                    "topics",
+                    "minValue",
+                    "event",
+                    "participants"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "owner": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payload": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payloadVersion": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "type",
+            "channels",
+            "enabled",
+            "createdAt",
+            "updatedAt",
+            "eventTypes",
+            "filter",
+            "destination",
+            "owner",
+            "delivery",
+            "payloadVersion",
+            "condition",
+            "payload"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Creates a notification setting.",
+      "x-access": "mutate",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_deleteSetting",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "summary": "Deletes a setting.",
+      "x-access": "mutate",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_getNotification",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "createdAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "eventType": {
+                  "type": "string"
+                },
+                "failedAttempts": {
+                  "description": "failed attempts since creation or the last retry",
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "nextRetryAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "payload": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "blockHash": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "blockNumber": {
+                          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                          "type": "string"
+                        },
+                        "chainId": {
+                          "anyOf": [
+                            {
+                              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "data": {
+                          "description": "the event, in the form payloadVersion names"
+                        },
+                        "decoded": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "eventType": {
+                          "type": "string"
+                        },
+                        "payloadVersion": {
+                          "type": "string"
+                        },
+                        "result": {},
+                        "timestamp": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "payloadVersion",
+                        "chainId",
+                        "blockNumber",
+                        "blockHash",
+                        "timestamp",
+                        "eventType",
+                        "data",
+                        "decoded"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "sentAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "settingId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "settingId",
+                "type",
+                "eventType",
+                "status",
+                "failedAttempts",
+                "nextRetryAt",
+                "createdAt",
+                "sentAt",
+                "error",
+                "payload"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns a notification, or null when the key has none of the id.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_getSetting",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "channels": {
+                  "description": "further channels besides type",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "condition": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "RFC 3339 in UTC"
+                },
+                "delivery": {
+                  "type": "string"
+                },
+                "destination": {
+                  "properties": {
+                    "emailCC": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "emailSubject": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "emailTo": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "hasSlackWebhookURL": {
+                      "description": "the URL is a secret and is never answered",
+                      "type": "boolean"
+                    },
+                    "hasWebhookSecret": {
+                      "description": "the secret is never answered",
+                      "type": "boolean"
+                    },
+                    "hasWebhookURL": {
+                      "description": "the path and query of the URL are never answered",
+                      "type": "boolean"
+                    },
+                    "slackChannel": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "slackUsername": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "slackWebhookOrigin": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "scheme, host and port of the Slack webhook URL"
+                    },
+                    "webhookHeaderNames": {
+                      "description": "the values are never answered",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "webhookOrigin": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "scheme, host and port of the webhook URL"
+                    }
+                  },
+                  "required": [
+                    "hasWebhookURL",
+                    "webhookOrigin",
+                    "hasWebhookSecret",
+                    "webhookHeaderNames",
+                    "emailTo",
+                    "emailCC",
+                    "emailSubject",
+                    "hasSlackWebhookURL",
+                    "slackWebhookOrigin",
+                    "slackChannel",
+                    "slackUsername"
+                  ],
+                  "type": "object"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "eventTypes": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "addresses": {
+                          "items": {
+                            "pattern": "^0x[0-9a-f]{40}$",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "event": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "minValue": {
+                          "anyOf": [
+                            {
+                              "pattern": "^(0x0|-?0x[1-9a-f][0-9a-f]*)$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "participants": {
+                          "items": {
+                            "pattern": "^0x[0-9a-f]{40}$",
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "topics": {
+                          "items": {
+                            "items": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "addresses",
+                        "topics",
+                        "minValue",
+                        "event",
+                        "participants"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "owner": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "payload": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "payloadVersion": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "type",
+                "channels",
+                "enabled",
+                "createdAt",
+                "updatedAt",
+                "eventTypes",
+                "filter",
+                "destination",
+                "owner",
+                "delivery",
+                "payloadVersion",
+                "condition",
+                "payload"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns a setting, or null when the key has none of the id.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_getStats",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "settingId",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "lastFailedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "lastSentAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "settingId": {
+                  "type": "string"
+                },
+                "successRatePercent": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null when nothing was delivered or failed"
+                },
+                "totalFailed": {
+                  "type": "integer"
+                },
+                "totalSent": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "settingId",
+                "totalSent",
+                "totalFailed",
+                "lastSentAt",
+                "lastFailedAt",
+                "successRatePercent"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns the delivery counts of a setting, or null when the key has no setting of the id.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_listDeliveryHistory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "notificationId",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many attempts a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "attempts": {
+              "items": {
+                "properties": {
+                  "attempt": {
+                    "type": "integer"
+                  },
+                  "deliveredAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "durationMs": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "recordedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "statusCode": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "success": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "attempt",
+                  "recordedAt",
+                  "success",
+                  "statusCode",
+                  "error",
+                  "deliveredAt",
+                  "durationMs"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "attempts",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the delivery attempts of a notification, in order.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_listNotifications",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "settingId",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        {
+          "name": "status",
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventTypes",
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many notifications a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            },
+            "notifications": {
+              "items": {
+                "properties": {
+                  "createdAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "eventType": {
+                    "type": "string"
+                  },
+                  "failedAttempts": {
+                    "description": "failed attempts since creation or the last retry",
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "nextRetryAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "payload": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "blockHash": {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "blockNumber": {
+                            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                            "type": "string"
+                          },
+                          "chainId": {
+                            "anyOf": [
+                              {
+                                "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "data": {
+                            "description": "the event, in the form payloadVersion names"
+                          },
+                          "decoded": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "eventType": {
+                            "type": "string"
+                          },
+                          "payloadVersion": {
+                            "type": "string"
+                          },
+                          "result": {},
+                          "timestamp": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "payloadVersion",
+                          "chainId",
+                          "blockNumber",
+                          "blockHash",
+                          "timestamp",
+                          "eventType",
+                          "data",
+                          "decoded"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sentAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "settingId": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "settingId",
+                  "type",
+                  "eventType",
+                  "status",
+                  "failedAttempts",
+                  "nextRetryAt",
+                  "createdAt",
+                  "sentAt",
+                  "error",
+                  "payload"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "notifications",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the notifications of a setting, newest first. A page can be short or empty and still have a nextCursor.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_listSettings",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "settings with one of these channels",
+          "name": "types",
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "enabled",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many settings a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            },
+            "settings": {
+              "items": {
+                "properties": {
+                  "channels": {
+                    "description": "further channels besides type",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "condition": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "createdAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "RFC 3339 in UTC"
+                  },
+                  "delivery": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "properties": {
+                      "emailCC": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "emailSubject": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "emailTo": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "hasSlackWebhookURL": {
+                        "description": "the URL is a secret and is never answered",
+                        "type": "boolean"
+                      },
+                      "hasWebhookSecret": {
+                        "description": "the secret is never answered",
+                        "type": "boolean"
+                      },
+                      "hasWebhookURL": {
+                        "description": "the path and query of the URL are never answered",
+                        "type": "boolean"
+                      },
+                      "slackChannel": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "slackUsername": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "slackWebhookOrigin": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "scheme, host and port of the Slack webhook URL"
+                      },
+                      "webhookHeaderNames": {
+                        "description": "the values are never answered",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "webhookOrigin": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "scheme, host and port of the webhook URL"
+                      }
+                    },
+                    "required": [
+                      "hasWebhookURL",
+                      "webhookOrigin",
+                      "hasWebhookSecret",
+                      "webhookHeaderNames",
+                      "emailTo",
+                      "emailCC",
+                      "emailSubject",
+                      "hasSlackWebhookURL",
+                      "slackWebhookOrigin",
+                      "slackChannel",
+                      "slackUsername"
+                    ],
+                    "type": "object"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "eventTypes": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "filter": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "addresses": {
+                            "items": {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "event": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "minValue": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0x0|-?0x[1-9a-f][0-9a-f]*)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "participants": {
+                            "items": {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "topics": {
+                            "items": {
+                              "items": {
+                                "pattern": "^0x[0-9a-f]{64}$",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "addresses",
+                          "topics",
+                          "minValue",
+                          "event",
+                          "participants"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "payload": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "payloadVersion": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "type",
+                  "channels",
+                  "enabled",
+                  "createdAt",
+                  "updatedAt",
+                  "eventTypes",
+                  "filter",
+                  "destination",
+                  "owner",
+                  "delivery",
+                  "payloadVersion",
+                  "condition",
+                  "payload"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "settings",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the settings the key may see, in the order of their ids.",
+      "x-access": "read",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_retryNotification",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "createdAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "eventType": {
+              "type": "string"
+            },
+            "failedAttempts": {
+              "description": "failed attempts since creation or the last retry",
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "nextRetryAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payload": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "blockHash": {
+                      "pattern": "^0x[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    "blockNumber": {
+                      "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                      "type": "string"
+                    },
+                    "chainId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "data": {
+                      "description": "the event, in the form payloadVersion names"
+                    },
+                    "decoded": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "eventType": {
+                      "type": "string"
+                    },
+                    "payloadVersion": {
+                      "type": "string"
+                    },
+                    "result": {},
+                    "timestamp": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "payloadVersion",
+                    "chainId",
+                    "blockNumber",
+                    "blockHash",
+                    "timestamp",
+                    "eventType",
+                    "data",
+                    "decoded"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sentAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "settingId": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "settingId",
+            "type",
+            "eventType",
+            "status",
+            "failedAttempts",
+            "nextRetryAt",
+            "createdAt",
+            "sentAt",
+            "error",
+            "payload"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Queues a failed or cancelled notification for delivery again.",
+      "x-access": "mutate",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_testSetting",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "deliveredAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "durationMs": {
+              "type": "integer"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "statusCode": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "success": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "success",
+            "statusCode",
+            "error",
+            "deliveredAt",
+            "durationMs"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Sends a sample notification to the destinations of a setting.",
+      "x-access": "mutate",
+      "x-scope": "notify_write"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "notifications are not enabled"
+        }
+      ],
+      "name": "notify_updateSetting",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        {
+          "description": "not empty",
+          "name": "name",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "eventTypes",
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "true when a new setting leaves it out",
+          "name": "enabled",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "durable or fast; \"\" is durable",
+          "name": "delivery",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "v1 or v2; \"\" is v2, which a new setting without it gets",
+          "name": "payloadVersion",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "a CEL expression; \"\" removes it",
+          "name": "condition",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "a CEL expression; \"\" removes it",
+          "name": "payload",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "further channels besides type; [] removes them",
+          "name": "channels",
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "replaces the whole filter; {} is no filter",
+          "name": "filter",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "addresses": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^0x[0-9a-fA-F]{40}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "event": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "an event signature"
+                  },
+                  "minValue": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "a hex quantity"
+                  },
+                  "participants": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "pattern": "^0x[0-9a-fA-F]{40}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "topics": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "pattern": "^0x[0-9a-fA-F]{64}$",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "the options of each topic position"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "changes the members given; \"\" or [] removes one",
+          "name": "destination",
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "emailSubject": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "emailTo": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slackChannel": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slackUsername": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slackWebhookURL": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "webhookSecret": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "webhookURL": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "channels": {
+              "description": "further channels besides type",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "createdAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "RFC 3339 in UTC"
+            },
+            "delivery": {
+              "type": "string"
+            },
+            "destination": {
+              "properties": {
+                "emailCC": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "emailSubject": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "emailTo": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "hasSlackWebhookURL": {
+                  "description": "the URL is a secret and is never answered",
+                  "type": "boolean"
+                },
+                "hasWebhookSecret": {
+                  "description": "the secret is never answered",
+                  "type": "boolean"
+                },
+                "hasWebhookURL": {
+                  "description": "the path and query of the URL are never answered",
+                  "type": "boolean"
+                },
+                "slackChannel": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "slackUsername": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "slackWebhookOrigin": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "scheme, host and port of the Slack webhook URL"
+                },
+                "webhookHeaderNames": {
+                  "description": "the values are never answered",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "webhookOrigin": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "scheme, host and port of the webhook URL"
+                }
+              },
+              "required": [
+                "hasWebhookURL",
+                "webhookOrigin",
+                "hasWebhookSecret",
+                "webhookHeaderNames",
+                "emailTo",
+                "emailCC",
+                "emailSubject",
+                "hasSlackWebhookURL",
+                "slackWebhookOrigin",
+                "slackChannel",
+                "slackUsername"
+              ],
+              "type": "object"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "eventTypes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "filter": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "addresses": {
+                      "items": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "event": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "minValue": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(0x0|-?0x[1-9a-f][0-9a-f]*)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "participants": {
+                      "items": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "topics": {
+                      "items": {
+                        "items": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "addresses",
+                    "topics",
+                    "minValue",
+                    "event",
+                    "participants"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "owner": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payload": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "payloadVersion": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "type",
+            "channels",
+            "enabled",
+            "createdAt",
+            "updatedAt",
+            "eventTypes",
+            "filter",
+            "destination",
+            "owner",
+            "delivery",
+            "payloadVersion",
+            "condition",
+            "payload"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Changes the members given of a setting. A member left out or null stays as it is.",
+      "x-access": "mutate",
+      "x-scope": "notify_write"
     },
     {
       "name": "rpc.discover",
