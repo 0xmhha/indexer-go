@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/0xmhha/indexer-go/pkg/capture"
-	"github.com/0xmhha/indexer-go/pkg/chainfeed/evmlookup"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/source"
@@ -18,12 +17,12 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-const Summary = "execution.summary.v1"
-const summaryDefinition = "evm-commitments-summary-v1"
-
-func Supported(name string) bool {
-	return name == Summary || name == model.SourceLookupWorker || name == model.SourceSearchWorker
-}
+// Summary is the name of the summary worker and its cursor, and
+// SummaryDefinition is the definition that cursor is kept under.
+const (
+	Summary           = "execution.summary.v1"
+	SummaryDefinition = "evm-commitments-summary-v1"
+)
 
 type SummaryOutput struct {
 	Block             model.FeedBlock `json:"block"`
@@ -36,25 +35,21 @@ type SummaryOutput struct {
 	GasUsed           uint64          `json:"gasUsed"`
 }
 
-func Run(ctx context.Context, name string, store *capture.Store, profile chains.BinaryProfile, fresh source.CanonicalReader) error {
-	if !Supported(name) || store == nil || profile == nil || fresh == nil {
+// RunSummary writes one SummaryOutput per captured block until ctx ends or
+// it fails.
+func RunSummary(ctx context.Context, store *capture.Store, profile chains.BinaryProfile, fresh source.CanonicalReader) error {
+	if store == nil || profile == nil || fresh == nil {
 		return model.ErrCaptureInvalid
-	}
-	if name == model.SourceSearchWorker {
-		return evmlookup.RunSearch(ctx, store, profile)
-	}
-	if name == model.SourceLookupWorker {
-		return evmlookup.Run(ctx, store, profile)
 	}
 	for restarts := 0; ctx.Err() == nil; restarts++ {
 		if restarts > 64 {
 			return capture.ErrRebuildRequired
 		}
-		cursor, e := store.InitializeWorker(ctx, name, summaryDefinition)
+		cursor, e := store.InitializeWorker(ctx, Summary, SummaryDefinition)
 		if e != nil {
 			return e
 		}
-		src, e := facts.New(ctx, facts.Config{Store: store, Profile: profile, Canonical: fresh, Consumer: name})
+		src, e := facts.New(ctx, facts.Config{Store: store, Profile: profile, Canonical: fresh, Consumer: Summary})
 		if e == capture.ErrStale {
 			continue
 		}
@@ -64,7 +59,7 @@ func Run(ctx context.Context, name string, store *capture.Store, profile chains.
 		if src.Epoch() != cursor.Epoch {
 			continue
 		}
-		e = runEpoch(ctx, name, store, src, cursor)
+		e = runEpoch(ctx, store, src, cursor)
 		if e == capture.ErrStale || e == capture.ErrCanonical {
 			// Canonical mismatch is resolved only by the capture supervisor. Do not
 			// skip ahead, forge a new epoch or spin fresh RPCs on an obsolete fork.
@@ -101,7 +96,7 @@ func Run(ctx context.Context, name string, store *capture.Store, profile chains.
 	}
 	return ctx.Err()
 }
-func runEpoch(ctx context.Context, name string, store *capture.Store, src *facts.Source, cursor capture.WorkerCursor) error {
+func runEpoch(ctx context.Context, store *capture.Store, src *facts.Source, cursor capture.WorkerCursor) error {
 	if cursor.Through.Number == math.MaxUint64 {
 		return model.ErrCaptureInvalid
 	}
@@ -141,7 +136,7 @@ func runEpoch(ctx context.Context, name string, store *capture.Store, src *facts
 		if e != nil {
 			return e
 		}
-		if e = store.CommitWorker(ctx, name, summaryDefinition, src.Epoch(), in.Identity, data); e != nil {
+		if e = store.CommitWorker(ctx, Summary, SummaryDefinition, src.Epoch(), in.Identity, data); e != nil {
 			return e
 		}
 		if next == math.MaxUint64 {

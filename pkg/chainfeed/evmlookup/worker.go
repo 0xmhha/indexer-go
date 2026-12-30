@@ -23,6 +23,16 @@ func Run(ctx context.Context, s *capture.Store, p chains.BinaryProfile) error {
 func RunSearch(ctx context.Context, s *capture.Store, p chains.BinaryProfile) error {
 	return run(ctx, s, p, true)
 }
+
+// Cursor returns the name and the definition of a worker's cursor under the
+// chain profile: the search worker's if search is true, else the lookup
+// worker's.
+func Cursor(profile string, search bool) (name, definition string) {
+	if search {
+		return model.SourceSearchWorker, (model.SourceSearchDescriptor{Version: 1, Profile: profile}).Definition()
+	}
+	return model.SourceLookupWorker, (model.SourceLookupDescriptor{Version: 1, Profile: profile}).Definition()
+}
 func run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, search bool) (err error) {
 	if s == nil || p == nil {
 		return port.ErrInvalidData
@@ -33,11 +43,7 @@ func run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, search b
 		}
 	}()
 	d := model.SourceLookupDescriptor{Version: 1, Profile: p.ID()}
-	name, definition := model.SourceLookupWorker, d.Definition()
-	if search {
-		name = model.SourceSearchWorker
-		definition = (model.SourceSearchDescriptor{Version: 1, Profile: p.ID()}).Definition()
-	}
+	name, definition := Cursor(p.ID(), search)
 	if d.Validate() != nil {
 		return port.ErrInvalidData
 	}
