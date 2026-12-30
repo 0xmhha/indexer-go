@@ -106,7 +106,8 @@ Keep guides current by replacing superseded statements. Do not append PR timelin
 | Task | Guide |
 | --- | --- |
 | Scoped short checks and explicit full qualification | [CI checks for developers](CI.md) |
-| Integrate a client with the current backend contract | [Frontend integration](FRONTEND_MIGRATION.md) |
+| Choose a protocol and integrate a client | [Frontend 연동 안내](frontend/README.md) |
+| Follow the earlier frontend integration headings | [Frontend integration](FRONTEND_MIGRATION.md) |
 | Replace a frontend query that no longer works | [Frontend query migration](frontend/MIGRATION.md) |
 | Current task and previous functional contexts | [현재 작업과 다음 세션 시작점](SESSION_STATE.md) |
 | Resume/update protocol across sessions | [세션 재개와 인계 규약](SESSION_HANDOFF.md) |
