@@ -42,6 +42,17 @@ func (s *PebbleStorage) put(ctx context.Context, key, value []byte) error {
 	return s.store.Put(ctx, key, value)
 }
 
+// removeOld deletes an expired record without waiting for the disk when the
+// store can: the next cleanup repeats a delete that a system crash lost.
+func (s *PebbleStorage) removeOld(ctx context.Context, key []byte) error {
+	if u, ok := s.store.(interface {
+		DeleteUnsynced(ctx context.Context, key []byte) error
+	}); ok {
+		return u.DeleteUnsynced(ctx, key)
+	}
+	return s.store.Delete(ctx, key)
+}
+
 // get reads a key, nil if it is absent: the indexer's store reports an
 // absent key as port.ErrNotFound.
 func (s *PebbleStorage) get(ctx context.Context, key []byte) ([]byte, error) {
@@ -544,33 +555,32 @@ func (s *PebbleStorage) IncrementStats(ctx context.Context, settingID string, su
 	return s.put(ctx, key, data)
 }
 
-// CleanupOldHistory removes delivery history older than the given time.
+// CleanupOldHistory removes delivery history older than the given time. It
+// deletes while it reads, so a large backlog is not held in memory, and
+// stops at a failed delete or when ctx ends. The count is of the records
+// removed, also with an error.
 func (s *PebbleStorage) CleanupOldHistory(ctx context.Context, before time.Time) (int64, error) {
-	prefix := NotificationHistoryKeyPrefix("")
 	var count int64
-	var keysToDelete [][]byte
-
-	err := s.store.Iterate(ctx, prefix, func(key, value []byte) bool {
+	var stopped error
+	err := s.store.Iterate(ctx, []byte(prefixNotificationHistory), func(key, value []byte) bool {
+		if stopped = ctx.Err(); stopped != nil {
+			return false
+		}
 		var history DeliveryHistory
-		if err := json.Unmarshal(value, &history); err != nil {
+		if json.Unmarshal(value, &history) != nil || !history.Timestamp.Before(before) {
 			return true
 		}
-
-		if history.Timestamp.Before(before) {
-			keysToDelete = append(keysToDelete, key)
+		if stopped = s.removeOld(ctx, key); stopped != nil {
+			return false
 		}
+		count++
 		return true
 	})
-
+	if err == nil {
+		err = stopped
+	}
 	if err != nil {
-		return 0, fmt.Errorf("failed to iterate history: %w", err)
+		return count, fmt.Errorf("failed to remove old history: %w", err)
 	}
-
-	for _, key := range keysToDelete {
-		if err := s.store.Delete(ctx, key); err == nil {
-			count++
-		}
-	}
-
 	return count, nil
 }

@@ -375,6 +375,19 @@ func (s *PebbleStorage) Delete(ctx context.Context, key []byte) error {
 	return s.kv(ctx).Delete(key, pebble.Sync)
 }
 
+// DeleteUnsynced removes a key without waiting for the disk, as PutUnsynced
+// stores one: for records whose removal is repeated when a system crash
+// loses it, such as the cleanup of old records.
+func (s *PebbleStorage) DeleteUnsynced(ctx context.Context, key []byte) error {
+	if err := s.ensureNotClosed(); err != nil {
+		return err
+	}
+	if err := s.ensureNotReadOnly(); err != nil {
+		return err
+	}
+	return s.kv(ctx).Delete(key, pebble.NoSync)
+}
+
 // Iterate iterates over keys with the given prefix
 func (s *PebbleStorage) Iterate(ctx context.Context, prefix []byte, fn func(key, value []byte) bool) error {
 	if err := s.ensureNotClosed(); err != nil {

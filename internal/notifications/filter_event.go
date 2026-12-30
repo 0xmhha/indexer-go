@@ -2,7 +2,6 @@ package notifications
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -10,6 +9,8 @@ import (
 
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/declared"
+
+	"github.com/0xmhha/indexer-go/internal/lru"
 )
 
 // A filter's Event names one event by its human-readable signature with
@@ -20,13 +21,24 @@ import (
 // argument (topics after the first), such as the from or to of a token
 // Transfer.
 
-// filterEvents caches compiled event signatures.
-var filterEvents sync.Map // signature -> *declared.TablePlan
+// filterEvents caches the compiled event signatures used last, for every
+// service of the process. It has room for all the settings one service
+// loads, so matching a block's logs does not compile again; signatures that
+// requests only check do not accumulate.
+var filterEvents = newFilterEvents()
+
+func newFilterEvents() *lru.Cache[string, *declared.TablePlan] {
+	c, err := lru.New[string, *declared.TablePlan](maxLoadedSettings)
+	if err != nil {
+		panic(err) // the capacity is a positive constant
+	}
+	return c
+}
 
 // filterEvent returns the compiled event of a signature.
 func filterEvent(sig string) (*declared.TablePlan, error) {
-	if p, ok := filterEvents.Load(sig); ok {
-		return p.(*declared.TablePlan), nil
+	if p, ok := filterEvents.Get(sig); ok {
+		return p, nil
 	}
 	ev, err := declared.ParseEvent(sig)
 	if err != nil {
@@ -41,7 +53,7 @@ func filterEvent(sig string) (*declared.TablePlan, error) {
 		}
 	}
 	p := &declared.TablePlan{Name: ev.Name, Event: ev}
-	filterEvents.Store(sig, p)
+	filterEvents.Add(sig, p)
 	return p, nil
 }
 
