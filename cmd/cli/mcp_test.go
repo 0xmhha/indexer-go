@@ -106,7 +106,16 @@ log:
 		}
 		const meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
 		require.Contains(t, ask(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{`+meta+`}}`), "supportedVersions")
-		require.Len(t, ask(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{` + meta + `}}`)["tools"], 5)
+		// Which tools, resources and prompts there are is checked where
+		// they are registered (pkg/app); here one of each reaches the client.
+		names := func(result map[string]any, list, member string) (out []string) {
+			for _, item := range result[list].([]any) {
+				out = append(out, item.(map[string]any)[member].(string))
+			}
+			return out
+		}
+		tools := ask(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{` + meta + `}}`)
+		require.Contains(t, names(tools, "tools", "name"), "indexer_get_status")
 		// A database that has indexed nothing is a normal answer.
 		status := ask(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"indexer_get_status",` + meta + `}}`)
 		require.Equal(t, false, status["structuredContent"].(map[string]any)["found"])
@@ -115,8 +124,10 @@ log:
 		_, err = io.WriteString(in, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")
 		require.NoError(t, err)
 		ask(`{"jsonrpc":"2.0","id":4,"method":"ping"}`)
-		require.Len(t, ask(`{"jsonrpc":"2.0","id":5,"method":"resources/list"}`)["resources"], 1)
-		require.Len(t, ask(`{"jsonrpc":"2.0","id":6,"method":"prompts/list"}`)["prompts"], 2)
+		resources := ask(`{"jsonrpc":"2.0","id":5,"method":"resources/list"}`)
+		require.Contains(t, names(resources, "resources", "uri"), "indexer://status")
+		prompts := ask(`{"jsonrpc":"2.0","id":6,"method":"prompts/list"}`)
+		require.Contains(t, names(prompts, "prompts", "name"), "audit_address_risk")
 
 		if stop == "signal" {
 			require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
