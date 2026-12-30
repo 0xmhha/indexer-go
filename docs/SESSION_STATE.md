@@ -11,7 +11,7 @@ Git/PR/CI와 이 스냅샷을 대조한다. 이 파일은 runtime 상태나 운�
 | 구현 범위 | E1~E6 수용 범위·Arc N0~N6·MON-01~03 오프라인 구현 완료. 운영 입력/실행과 선택 확장은 남음 |
 | 활성 작업 | DOCS-01 / READY / REVIEW. 사용자 요청: 남은 작업 정본·문서 용도별 색인·최신 코드 기준 개발자 README. 과거 진행 기록을 현재 가이드에 쌓지 않음 |
 | 작업 기준·수용 조건 | base main `1ce1476f7e8380fb414dd2841d5617d60cfac0b6`, branch `docs/current-developer-guides`. root README는 제품 소개/시작/확장만, docs 색인은 목적별 전체 안내, backlog는 미완료만. 오래된 task/proposal·재개 안내를 정리하고 E1/first-import·최근 세 기능 정본은 보존 |
-| 리팩토링 v2 | 2026-12-28 기준 Phase 0, 1, 2, 3A, 3B, 6 완료(3B와 6은 미룬 항목 제외). 상태와 결정의 정본은 [작업 보드](codemine/runs/20261218-refactoring-v2/README.md)다. 남은 단계는 [정한 순서](codemine/runs/20261218-refactoring-v2/roadmap.md)대로 진행한다. v0.4.1까지 릴리스했고 3번을 진행하고 있다 |
+| 리팩토링 v2 | 2026-12-30 기준 Phase 0, 1, 2, 3A, 3B, 6 완료(3B와 6은 미룬 항목 제외). 상태와 결정의 정본은 [작업 보드](codemine/runs/20261218-refactoring-v2/README.md)다. 남은 단계는 [정한 순서](codemine/runs/20261218-refactoring-v2/roadmap.md)대로 진행한다. v0.4.1까지 릴리스했고 3번의 나머지와 4번(v0.5.0)을 함께 진행하고 있다 |
 | v0.4.0 릴리스 | 2026-12-29에 `dd803299`에 태그를 만들었다. 같은 커밋에서 전체 CI(run 52468610072)가 통과했다. 바뀐 점과 순서는 [버전 업그레이드](UPGRADE.md)에 있다 |
 | v0.4.1 릴리스 | 2026-12-30에 `63beed35`에 태그를 만들었다. 같은 커밋에서 전체 CI(run 52505894613)가 통과했다. 그 뒤 `main`에 들어간 #445부터는 v0.5.0에 넣는다 |
 | 현재 릴리스 기준 | MON-03 #267 / exact-head CI343 success / squash·clean main 확인. 현재 문서를 포함한 실제 후속 HEAD/CI는 Git/PR 정본 |
