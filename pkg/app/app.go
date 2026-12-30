@@ -26,6 +26,7 @@ import (
 	_ "github.com/0xmhha/indexer-go/pkg/chains/evm" // generic EVM chain profile
 	"github.com/0xmhha/indexer-go/pkg/events"
 	"github.com/0xmhha/indexer-go/pkg/feature"
+	"github.com/0xmhha/indexer-go/pkg/features/records"
 	_ "github.com/0xmhha/indexer-go/pkg/features/records/api" // records (declared tables) and its GraphQL
 	"github.com/0xmhha/indexer-go/pkg/fetch"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
@@ -78,6 +79,9 @@ type App struct {
 	apiNode *apiNodeRuntime
 	// services are the running feature services (dex.orderbook).
 	services serviceSet
+	// tables are the declared tables the APIs serve (initRecords); nil when
+	// the records feature is off.
+	tables *records.Tables
 
 	// ops watches the process's capacity and statistics and halts Run.
 	ops operations

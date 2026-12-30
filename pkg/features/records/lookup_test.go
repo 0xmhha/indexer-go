@@ -29,7 +29,7 @@ func (s *lookupStore) ListRecordsByKey(_ context.Context, table string, key port
 // declared are errors.
 func TestLookupRecords(t *testing.T) {
 	store := &lookupStore{}
-	_, _, err := LookupRecords(context.Background(), store, "receipts", nil, port.FirstPage(1))
+	_, _, err := LookupRecords(context.Background(), store, nil, "receipts", nil, port.FirstPage(1))
 	assert.ErrorContains(t, err, "no declared tables")
 
 	plan, err := declared.Compile(declared.Spec{
@@ -38,19 +38,16 @@ func TestLookupRecords(t *testing.T) {
 		Tables: []declared.Table{{Name: "receipts", Source: "s", Event: "Paid", Keys: [][]string{{"merchant", "orderId"}}}},
 	})
 	require.NoError(t, err)
-	Attach(store, plan)
-	defer Detach(store)
-
-	got, _, err := LookupRecords(context.Background(), store, "receipts",
+	got, _, err := LookupRecords(context.Background(), store, plan, "receipts",
 		map[string]string{"orderId": "0x10", "merchant": "0x00000000000000000000000000000000000000AB"}, port.FirstPage(1))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, []port.RecordKey{{ID: "merchant,orderId", Values: []string{"0x00000000000000000000000000000000000000ab", "16"}}}, store.asked)
 
-	_, _, err = LookupRecords(context.Background(), store, "refunds", map[string]string{"merchant": "0x01"}, port.FirstPage(1))
+	_, _, err = LookupRecords(context.Background(), store, plan, "refunds", map[string]string{"merchant": "0x01"}, port.FirstPage(1))
 	assert.ErrorContains(t, err, "no table refunds")
-	_, _, err = LookupRecords(context.Background(), store, "receipts", map[string]string{"merchant": "0x01"}, port.FirstPage(1))
+	_, _, err = LookupRecords(context.Background(), store, plan, "receipts", map[string]string{"merchant": "0x01"}, port.FirstPage(1))
 	assert.ErrorContains(t, err, "declares no key")
-	_, _, err = LookupRecords(context.Background(), store, "receipts", map[string]string{"merchant": "x", "orderId": "1"}, port.FirstPage(1))
+	_, _, err = LookupRecords(context.Background(), store, plan, "receipts", map[string]string{"merchant": "x", "orderId": "1"}, port.FirstPage(1))
 	assert.ErrorContains(t, err, "not an address")
 }

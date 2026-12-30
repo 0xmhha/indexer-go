@@ -99,6 +99,12 @@ func TestMultiChainDeclaredMode(t *testing.T) {
 		body := serve(t, router, http.MethodPost, "/chains/"+id+"/graphql", `{"query":"{ records(table: \"`+table+`\") { nodes { blockNumber } } }"}`)
 		assert.Contains(t, body, "blockNumber", "chain %s serves its records", id)
 		assert.NotContains(t, body, "errors")
+		for other, otherTable := range tables {
+			if other != id {
+				body = serve(t, router, http.MethodPost, "/chains/"+id+"/graphql", `{"query":"{ records(table: \"`+otherTable+`\") { nodes { blockNumber } } }"}`)
+				assert.Contains(t, body, "is declared", "chain %s knows no table of chain %s", id, other)
+			}
+		}
 		body = serve(t, router, http.MethodPost, "/chains/"+id+"/graphql", `{"query":"{ block(number: \"1\") { hash } }"}`)
 		assert.Contains(t, body, "errors", "chain %s serves no explorer queries", id)
 		for _, path := range []string{"/chains/" + id + "/rpc", "/chains/" + id + "/v1/blocks"} {

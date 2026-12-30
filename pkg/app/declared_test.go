@@ -114,7 +114,7 @@ func TestDeclaredModeStoresOnlyDeclaredData(t *testing.T) {
 	assert.Equal(t, head, target, "the head the live loop indexes to")
 
 	// Only the declared GraphQL is served.
-	h, err := graphql.NewHandlerWithOptions(app.storage, zap.NewNop(), &graphql.HandlerOptions{ExtensionsOnly: true})
+	h, err := graphql.NewHandlerWithOptions(app.storage, zap.NewNop(), &graphql.HandlerOptions{ExtensionsOnly: true, Services: app.service})
 	require.NoError(t, err)
 	res := h.ExecuteQuery(`{ records(table: "receipts") { nodes { blockNumber } } }`, nil)
 	require.Empty(t, res.Errors)

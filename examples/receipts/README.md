@@ -8,7 +8,10 @@ changes nothing in the indexer (refactoring plan R6-2 and R6-3).
   `indexer.finality: finalized` and a `receipts` table of the settlement
   contract's `PaymentSettled(address indexed merchant, bytes32 indexed
   orderId, address indexed device, uint256 amount, uint256 nonce)` with the
-  key `[merchant, orderId]` (see `helpers_test.go`).
+  key `[merchant, orderId]` (see `helpers_test.go`). The lookup needs this
+  table: version 1 (`features.records.v2` off) with that key, in either order.
+  With `receipts.totals` on, the indexer does not start otherwise; without it,
+  the lookup answers 500 rather than "not indexed".
 - `receipts.go` adds P07's API: `GET /receipts/{merchant}/{orderId}` (the
   earliest log, `duplicate` when the order settled more than once, 404
   `NOT_INDEXED`, 503 `RPC_STALE` while indexing is more than 60 blocks

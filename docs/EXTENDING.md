@@ -88,7 +88,10 @@ func init() {
 `features.records`로 선언한 표(docs/CONFIG.md "선언형 수집")의 레코드를 기능과 API에서 쓴다.
 
 - `records.Settings(deps.DecodeSettings)`: 등록할 때 표 정의(`*declared.Plan`)를 얻는다. `Match(log)`로 로그가 어느 표인지, `Decode(log)`로 필드를 얻는다.
-- `records.LookupRecords(ctx, store, table, map[string]string{...}, page)`: 선언된 키로 레코드를 찾는다. 가장 이른 것부터 돌려준다. 값은 저장할 때와 같이 정규화한다.
+- `records.LookupRecords(ctx, store, plan, table, map[string]string{...}, page)`: `plan`의 선언된 키로 레코드를 찾는다. 가장 이른 것부터 돌려준다. 값은 저장할 때와 같이 정규화한다.
+  - HTTP 경로(`api.RegisterRoute`)는 저장소만 받고 설정은 받지 않는다. 키를 코드가 알면 `port.RecordReader`의 `ListRecordsByKey`와 `declared.KeyID`로 읽는다(`examples/receipts`).
+    - `KeyID`의 필드 순서는 선언한 키의 순서다. 선언에 없는 키는 오류 없이 빈 목록이 나온다.
+    - 그러니 "없음"을 답하기 전에 `port.FeatureStateStore`의 `records/<표>` 상태를 확인한다. 상태가 active이고, 정의의 `keys`에 그 키가 있고, `version`이 없어야 한다.
 
 ## 4. API
 

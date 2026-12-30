@@ -58,6 +58,12 @@ func newRecordsApp(t *testing.T, srv *testchain.Server, dir string, sc *testchai
 	return NewApp(cfg, zap.NewNop(), false, "")
 }
 
+// appGraphQL is a GraphQL handler over app's storage given what the app's own
+// server is given of the chain's features.
+func appGraphQL(app *App) (*graphql.Handler, error) {
+	return graphql.NewHandlerWithOptions(app.storage, zap.NewNop(), &graphql.HandlerOptions{Services: app.service})
+}
+
 // requireReceipts checks the receipts table against the scenario's
 // payments: every payment of the settlement contract, in chain order, and
 // nothing else; a (merchant, orderId) lookup finds an order's logs, the
@@ -105,7 +111,7 @@ func TestRecordsFromDeclaredTables(t *testing.T) {
 
 	// GraphQL: values are normalized (address case, a hex integer order id
 	// padded to 32 bytes is the same order).
-	h, err := graphql.NewHandler(app.storage, zap.NewNop())
+	h, err := appGraphQL(app)
 	require.NoError(t, err)
 	q := `query($m: String!, $o: String!) { records(table: "receipts", where: [{field: "orderId", value: $o}, {field: "merchant", value: $m}]) {
 		nodes { blockNumber logIndex address transactionHash fields { name value } amount: field(name: "amount") } } }`
