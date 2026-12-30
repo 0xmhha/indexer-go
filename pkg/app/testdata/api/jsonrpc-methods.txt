@@ -2,6 +2,7 @@ decodeLog
 deleteContractABI
 eth_blockNumber
 eth_chainId
+eth_getBalance
 eth_getBlockByHash
 eth_getBlockByNumber
 eth_getFilterChanges

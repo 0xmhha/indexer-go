@@ -67,14 +67,18 @@ var plainQueries = []string{
 	"validatorHistory", "wbftBlock", "wbftBlockExtra", "wbftBlockExtraByHash",
 }
 
-var statisticMethods = []string{
-	"getAllValidatorsSigningStats", "getValidatorSigningActivity",
-	"getValidatorSigningStats",
+var statisticMethods = map[jsonrpc.Protocol][]string{
+	jsonrpc.ProtocolV1: {
+		"getAllValidatorsSigningStats", "getValidatorSigningActivity",
+		"getValidatorSigningStats",
+	},
+	// PostgreSQL in execution mode counts the rows.
+	jsonrpc.ProtocolV2: {"idx_countTransactions"},
 }
 
 var plainMethods = map[jsonrpc.Protocol][]string{
 	jsonrpc.ProtocolV1: {
-		"decodeLog", "deleteContractABI", "eth_blockNumber", "eth_chainId", "eth_getBlockByHash",
+		"decodeLog", "deleteContractABI", "eth_blockNumber", "eth_chainId", "eth_getBalance", "eth_getBlockByHash",
 		"eth_getBlockByNumber", "eth_getFilterChanges", "eth_getFilterLogs", "eth_getLogs",
 		"eth_getTransactionByHash", "eth_getTransactionReceipt", "eth_newBlockFilter", "eth_newFilter",
 		"eth_newPendingTransactionFilter", "eth_uninstallFilter", "getActiveMinters", "getActiveValidators",
@@ -99,12 +103,14 @@ var plainMethods = map[jsonrpc.Protocol][]string{
 		"rpc_modules", "setContractABI", "web3_clientVersion",
 	},
 	jsonrpc.ProtocolV2: {
-		"eth_blockNumber", "eth_chainId", "eth_getBlockByHash", "eth_getBlockByNumber",
+		"eth_blockNumber", "eth_chainId", "eth_getBalance", "eth_getBlockByHash", "eth_getBlockByNumber",
 		"eth_getFilterChanges", "eth_getFilterLogs", "eth_getLogs", "eth_getTransactionByHash",
 		"eth_getTransactionReceipt", "eth_newBlockFilter", "eth_newFilter",
-		"eth_newPendingTransactionFilter", "eth_uninstallFilter", "idx_getBlock", "idx_getLatestHeight",
-		"idx_getReceipt", "idx_getTransaction", "idx_listTransactions", "net_version", "rpc.discover",
-		"rpc_modules", "web3_clientVersion",
+		"eth_newPendingTransactionFilter", "eth_uninstallFilter", "idx_getBalance", "idx_getBlock", "idx_getContractCreation",
+		"idx_getExecutionAccount", "idx_getExecutionCode", "idx_getExecutionStorage", "idx_getLatestHeight",
+		"idx_getReceipt", "idx_getTransaction", "idx_listBalanceHistory", "idx_listBlocks",
+		"idx_listContracts", "idx_listExecutionCalls", "idx_listInternalTransactions", "idx_listTransactions",
+		"net_version", "rpc.discover", "rpc_modules", "web3_clientVersion",
 	},
 }
 
@@ -131,14 +137,7 @@ func TestEveryMethodIsClassifiedAsStatisticOrNot(t *testing.T) {
 
 	for _, p := range jsonrpc.Protocols() {
 		served := srv.Statistics(p)
-		statistics := slices.DeleteFunc(slices.Clone(statisticMethods), func(name string) bool {
-			_, ok := served[name]
-			return !ok
-		})
-		check(t, served, statistics, plainMethods[p])
-		if p == jsonrpc.ProtocolV1 {
-			assert.Len(t, statistics, len(statisticMethods), "every listed method is served")
-		}
+		check(t, served, statisticMethods[p], plainMethods[p])
 	}
 }
 

@@ -32,19 +32,21 @@ type Error struct {
 
 // Standard JSON-RPC 2.0 error codes
 const (
-	ParseError        = -32700
-	InvalidRequest    = -32600
-	MethodNotFound    = -32601
-	InvalidParams     = -32602
-	InternalError     = -32603
-	FilterNotFound    = -32000         // Custom error code for filter not found
-	InvalidBlockRange = FilterNotFound // -32000 as go-ethereum answers a from block after the to block
-	Unauthorized      = -32001         // A method that needs an API key was called without one
-	Forbidden         = -32002         // The API key lacks the scope the method needs
-	RateLimited       = -32005         // A batch asked for more work than the caller's rate limit allows
-	LimitExceeded     = -32060         // A query asks for more blocks, rows or filters than the server allows
-	RequestTimeout    = -32061         // The calls of the request reached the execution time limit
-	ServerBusy        = -32062         // Too many statistic queries are running; the call may be repeated
+	ParseError          = -32700
+	InvalidRequest      = -32600
+	MethodNotFound      = -32601
+	InvalidParams       = -32602
+	InternalError       = -32603
+	FilterNotFound      = -32000         // Custom error code for filter not found
+	InvalidBlockRange   = FilterNotFound // -32000 as go-ethereum answers a from block after the to block
+	BlockNotFound       = FilterNotFound // -32000: the block asked of a balance is not stored
+	BalanceNotAvailable = FilterNotFound // -32000: the store holds no balance to answer
+	Unauthorized        = -32001         // A method that needs an API key was called without one
+	Forbidden           = -32002         // The API key lacks the scope the method needs
+	RateLimited         = -32005         // A batch asked for more work than the caller's rate limit allows
+	LimitExceeded       = -32060         // A query asks for more blocks, rows or filters than the server allows
+	RequestTimeout      = -32061         // The calls of the request reached the execution time limit
+	ServerBusy          = -32062         // Too many statistic queries are running; the call may be repeated
 
 	SnapshotUnavailable        = -32050 // The stored data cannot be read as one consistent view
 	ExecutionCallsNotCollected = -32051 // The calls of the asked range are not collected

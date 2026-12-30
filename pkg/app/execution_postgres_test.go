@@ -9,6 +9,7 @@ import (
 	"fmt"
 	checkpointformat "github.com/0xmhha/indexer-go/execwire/checkpoint"
 	"github.com/0xmhha/indexer-go/internal/executionops"
+	"github.com/0xmhha/indexer-go/pkg/api/jsonrpc"
 	"math/big"
 	"net"
 	"net/http"
@@ -365,6 +366,7 @@ func TestExecutionAppFrozenWBFTIPCReorgRestartAndLostACK(t *testing.T) {
 	require.NoError(t, err)
 	defer reopened.Shutdown()
 	assertExecutionFrozen(t, t.Context(), reopened.storage.(*postgres.Store), fork, ref)
+	assertExecutionContractMethodsRefused(t, reopened)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	require.GreaterOrEqual(t, m.fresh, 5)
@@ -434,4 +436,27 @@ func TestCheckpointBootstrapToolThenExecutionPublication(t *testing.T) {
 	output.Reset()
 	require.NoError(t, executionops.Run(t.Context(), executionops.Options{Action: "inspect", Schema: schema}, p.(chains.HeaderCodec), &output))
 	require.Contains(t, output.String(), `"Coverage":"full"`)
+}
+
+// Execution mode records no feature states, so the methods that require
+// address.index refuse although the feature runs.
+func assertExecutionContractMethodsRefused(t *testing.T, a *App) {
+	t.Helper()
+	require.Contains(t, a.features.Features(), "address.index")
+	states, err := a.storage.(*postgres.Store).FeatureStates(t.Context())
+	require.NoError(t, err)
+	require.NotContains(t, states, "address.index")
+	server := jsonrpc.NewServer(a.storage, zap.NewNop())
+	defer server.Close()
+	address := common.Address{1}.Hex()
+	for method, params := range map[string]string{
+		"idx_getContractCreation": `{"address":"` + address + `"}`,
+		"idx_listContracts":       `{"creator":"` + address + `"}`,
+	} {
+		body := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":` + params + `}`
+		w := httptest.NewRecorder()
+		server.V2().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/rpc/v2", strings.NewReader(body)))
+		require.JSONEq(t, `{"jsonrpc":"2.0","id":1,"error":{"code":-32054,"message":"index is not complete","data":{"feature":"address.index"}}}`,
+			w.Body.String(), method)
+	}
 }

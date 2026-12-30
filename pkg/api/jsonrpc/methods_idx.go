@@ -80,20 +80,12 @@ func idxSpecs() []Spec {
 		p.Description, p.Nullable = text+"; give exactly one of number, hash and timestamp", true
 		return p
 	}
-	after := described(optional(paramAfter, ParamString), "the nextCursor of the previous page; leave it out for the first page")
-	after.Nullable = true
-	limit := described(optional(paramLimit, ParamInteger),
-		fmt.Sprintf("how many transactions a page holds; %d when left out", defaultPageLimit))
-	limit.Minimum, limit.Maximum, limit.Nullable = bound(1), bound(maxPageLimit), true
 	full := described(optional(idxFullTransactions, ParamBoolean), "true gives transaction objects, false (the default) their hashes")
 	full.Nullable = true
 	blockOrNull := nullableResult(refResult(shapeBlock))
 	transactionOrNull := nullableResult(refResult(shapeTransaction))
 	receiptOrNull := nullableResult(refResult(shapeReceipt))
-	page := objectResult(
-		always("transactions", arrayResult(refResult(shapeTransaction))),
-		told(always("nextCursor", nullableResult(stringResult(""))), "the after of the next page, null on the last page"),
-	)
+	page := listSchema("transactions", refResult(shapeTransaction))
 	return []Spec{
 		{Name: methodIdxGetLatestHeight, Summary: `Returns the latest indexed block height as a hex quantity, "0x0" when nothing is indexed.`,
 			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetLatestHeight, Result: &quantityResult},
@@ -112,11 +104,9 @@ func idxSpecs() []Spec {
 			Params: hash, ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetReceipt, Result: &receiptOrNull},
 		{Name: methodIdxListTransactions,
 			Summary: "Returns one page of the transactions of an address (as sender, recipient or fee payer), newest first, with the cursor of the next page.",
-			Params: []ParamDescriptor{
+			Params: append([]ParamDescriptor{
 				patterned(described(required(idxAddress, ParamAddress), "the address"), patternAddress),
-				after,
-				limit,
-			},
+			}, pageParamsV2("transactions")...),
 			Errors:         []ErrorDescriptor{{Code: AddressIndexIncomplete, Message: addressIndexIncompleteMessage}},
 			ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxListTransactions, Result: &page},
 	}

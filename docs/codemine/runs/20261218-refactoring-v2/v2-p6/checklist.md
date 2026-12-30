@@ -96,13 +96,15 @@
 - [x] 첫 커밋: 블록, 트랜잭션, receipt, 로그의 v2 JSON 인코딩을 `pkg/core/model` 아래 하위 패키지에 둔다. 체인 기준 타입(`0x16`)과 모델 hash를 골든으로 고정한다. `internal/notifications`와 `pkg/api/jsonrpc`가 함께 쓴다. (패키지 `pkg/core/model/jsonv2`와 시험만 만들었다. `progress-7a.md`. JSON-RPC는 P6-7이, 알림은 P6-23이 이어 썼다.)
 - [x] 핵심 메서드: `idx_getLatestHeight`, `idx_getBlock`, `idx_getTransaction`, `idx_getReceipt`, `idx_listTransactions`(`after`, `nextCursor`). (v2에만 있다. v1과 동치 테스트는 `pkg/app/rpc_idx_test.go`다. `progress-7c.md`)
 - [x] `rpc_modules`. (`progress-7b.md`)
+- [x] 색인 데이터 메서드: `idx_countTransactions`, `idx_listBlocks`, `idx_listBalanceHistory`, `idx_getContractCreation`, `idx_listContracts`. (`progress-v2b.md`)
+- [x] 실행 데이터 메서드: `idx_listInternalTransactions`, `idx_listExecutionCalls`, `idx_getExecutionAccount`, `idx_getExecutionStorage`, `idx_getExecutionCode`. (`progress-v2b.md`)
 - [x] `eth_getLogs`와 필터 메서드 6개를 v2에 올리고 배치 응답 크기를 32 MiB로 제한한다(`progress-7d.md`).
 - [x] 표준 메서드는 `/rpc`에도 더한다. 읽기 전용 일부만 제공한다는 것을 `docs/API.md`와 OpenRPC 문서에 쓴다. (`progress-7b.md`)
 - [ ] (미룸, 이름표의 나머지 메서드와 함께) 메서드마다 인라인 구조체를 이름 있는 `Req` 타입으로 꺼내 타입 핸들러로 옮긴다(기계적 변환, 메서드당 한 커밋 또는 묶음 커밋).
 - [x] `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, `net_version`, `web3_clientVersion`.
 - [x] 블록 태그 처리. 못 받는 태그는 `-32602`와 이유.
 - [x] 16진 수량과 해시 형식 검증(앞의 0, 길이). 오류 경로 table-driven.
-- [ ] (미룸, 이름표의 나머지 메서드와 함께) `eth_getBalance`는 `balance.native`가 켜진 경우만. 없으면 0이 아니라 오류.
+- [x] `eth_getBalance`는 `balance.native`가 켜진 경우만. 없으면 0이 아니라 오류. `idx_getBalance`도 같다. 실행 수집 모드는 실행 상태에서 답한다. (`progress-v2b.md`)
 - [x] 기존 `eth_*` 7개의 동작이 바뀌지 않는다.
 - [ ] (미룸) 메서드 이전마다 v1과 v2 동치 테스트. `idx_*` 5개는 `pkg/app/rpc_idx_test.go`에 있다. 나머지는 이름을 옮길 때 더한다.
 

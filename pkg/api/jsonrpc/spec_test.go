@@ -68,6 +68,9 @@ func sample(p ParamDescriptor) any {
 		if p.Name == "abi" {
 			return scopeTestABI
 		}
+		if p.Pattern == patternQuantity {
+			return "0x1"
+		}
 		if p.Pattern == patternBlockTag {
 			return tagLatest
 		}
@@ -120,7 +123,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 81)
+	require.Len(t, specs, 93)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -355,6 +358,18 @@ func TestBuiltinDispatchTable(t *testing.T) {
 		"web3_clientVersion":                  {"web3ClientVersion", "", false},
 		"deleteContractABI":                   {"", admin, false},
 		"idx_getBlock":                        {"idxGetBlock", "", true},
+		"eth_getBalance":                      {"ethGetBalance", "", true},
+		"idx_getBalance":                      {"idxGetBalance", "", true},
+		"idx_countTransactions":               {"idxCountTransactions", "", true},
+		"idx_getContractCreation":             {"idxGetContractCreation", "", true},
+		"idx_getExecutionAccount":             {"idxGetExecutionAccount", "", true},
+		"idx_getExecutionCode":                {"idxGetExecutionCode", "", true},
+		"idx_getExecutionStorage":             {"idxGetExecutionStorage", "", true},
+		"idx_listBalanceHistory":              {"idxListBalanceHistory", "", true},
+		"idx_listBlocks":                      {"idxListBlocks", "", true},
+		"idx_listContracts":                   {"idxListContracts", "", true},
+		"idx_listExecutionCalls":              {"idxListExecutionCalls", "", true},
+		"idx_listInternalTransactions":        {"idxListInternalTransactions", "", true},
 		"idx_getLatestHeight":                 {"idxGetLatestHeight", "", true},
 		"idx_getReceipt":                      {"idxGetReceipt", "", true},
 		"idx_getTransaction":                  {"idxGetTransaction", "", true},
