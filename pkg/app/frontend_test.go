@@ -112,6 +112,49 @@ func documentKey(d frontendDocument) (key string, subscription bool) {
 	return d.File + " " + strings.Join(names, ","), subscription
 }
 
+// readFrontendKnown returns the entries of known-invalid.txt.
+func readFrontendKnown(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(frontendKnown)
+	require.NoError(t, err)
+	var keys []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			keys = append(keys, line)
+		}
+	}
+	return keys
+}
+
+// frontendHandler serves the schema a single-chain process serves: with the
+// RPC proxy (it has a node); the dynamic contract group needs a contract
+// registration service, which no process wires. The chain extensions are
+// those this test binary links (chains_test.go).
+func frontendHandler(t *testing.T) *graphql.Handler {
+	t.Helper()
+	st, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	h, err := graphql.NewHandlerWithOptions(st, zap.NewNop(), &graphql.HandlerOptions{
+		RPCProxy: &rpcproxy.Proxy{},
+	})
+	require.NoError(t, err)
+	return h
+}
+
+// frontendFailures says why a document does not work; nil when it does.
+func frontendFailures(h *graphql.Handler, document string, subscription bool) []string {
+	if !subscription {
+		return h.Validate(document)
+	}
+	// The WebSocket server reads subscriptions by name; it does not
+	// validate them.
+	if graphql.SubscriptionKind(document) == "" {
+		return []string{"no subscription the server serves"}
+	}
+	return nil
+}
+
 func TestFrontendDocuments(t *testing.T) {
 	if *updateGolden {
 		dir := os.Getenv("INDEXER_FRONTEND_DIR")
@@ -130,38 +173,15 @@ func TestFrontendDocuments(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &docs))
 
 	known := map[string]bool{}
-	if raw, err := os.ReadFile(frontendKnown); err == nil {
-		for _, line := range strings.Split(string(raw), "\n") {
-			if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-				known[line] = true
-			}
-		}
+	for _, key := range readFrontendKnown(t) {
+		known[key] = true
 	}
-
-	// The schema a single-chain process serves: with the RPC proxy (it has
-	// a node); the dynamic contract group needs a contract registration
-	// service, which no process wires.
-	st, err := storage.NewPebbleStorage(storage.DefaultConfig(t.TempDir()))
-	require.NoError(t, err)
-	defer func() { _ = st.Close() }()
-	h, err := graphql.NewHandlerWithOptions(st, zap.NewNop(), &graphql.HandlerOptions{
-		RPCProxy: &rpcproxy.Proxy{},
-	})
-	require.NoError(t, err)
+	h := frontendHandler(t)
 
 	var invalid []string
 	for _, d := range docs {
 		key, subscription := documentKey(d)
-		var why string
-		if subscription {
-			// The WebSocket server reads subscriptions by name; it does not
-			// validate them.
-			if graphql.SubscriptionKind(d.Document) == "" {
-				why = "no subscription the server serves"
-			}
-		} else if msgs := h.Validate(d.Document); msgs != nil {
-			why = strings.Join(msgs, "; ")
-		}
+		why := strings.Join(frontendFailures(h, d.Document, subscription), "; ")
 		switch {
 		case why != "" && !known[key]:
 			t.Errorf("indexer-frontend %s no longer works: %s", key, why)

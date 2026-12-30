@@ -138,23 +138,26 @@ HEAD(`1d6f8ee`)에서 파일을 열어 확인했고, `9b0b1223`에서 바뀐 행
 
 ### 5.3 `MIGRATION.md` 26건
 
-현행 26건은 세 종류다.
+26건은 세 종류다. P8-3에서 실제 에러 메시지와 resolver를 읽어 항목마다 확정했다.
 
-| 종류 | 건수 | 내용 | 해결 방법 |
-| --- | --- | --- | --- |
-| 이름이 바뀐 필드 | 16 | AA 15건과 `rpcProxy.ts` 1건의 필드 이름 | 프론트엔드가 현행 이름으로 바꾼다. 대응은 `FRONTEND_MIGRATION.md`와 스키마에서 찾는다. |
-| 인자·응답 형태가 다른 것 | 5 | `GetDepositMintProposals`, `GetERC20Transfer`, `GetERC721Transfer`, `GetListModuleStats`, `GetModuleEventCount` | 인자와 필드를 바꾼다. 경우에 따라 필드가 없어 대체 질의가 필요하다. |
-| 서비스되지 않는 것 | 5 | 동적 컨트랙트 등록 질의·변이 4건(`RegisterContract`, `UnregisterContract`, `GetRegisteredContracts`, `GetRegisteredContract`)과 구독 `DynamicContractEvents` 1건 | 현행 백엔드는 등록 서비스를 배선하지 않는다. 대체 경로가 있는지 구현 때 확인하고 없으면 "미제공"으로 쓴다. |
+| 종류 | 건수 | 항목 |
+| --- | --- | --- |
+| 이름만 바뀜(`renamed`) | 2 | `GetUserOpCount`, `RPCProxyMetrics` |
+| 인자, 응답 형태, 제공 필드가 다름(`changed`) | 14 | AA 9건, 모듈 2건, 전송 2건, `GetDepositMintProposals` |
+| 같은 뜻의 필드가 없음(`not served`) | 10 | bundler, paymaster, 트랜잭션, 블록, factory로 찾는 AA 5건, 동적 컨트랙트 5건 |
 
-위 분류의 건수 16/5/5는 이 라운드에서 `known-invalid.txt` 주석을 읽고 나눈 초안이다. 정확한 분류(특히 인자와 필드가 함께 바뀐 항목의 경계)는 구현 때 실제 에러 메시지와 스키마로 항목마다 확인해 확정한다. 합계 26은 확인한 값이다. 분류 건수의 합은 16+5+5=26이다.
+처음 초안의 16/5/5는 틀렸다. 이름이 비슷한 현행 필드도 제공하는 값이 적고, `userOperations`의 필터는 `sender` 하나뿐이다.
 
-**표 형식.** 항목마다 한 행: 파일, 오퍼레이션 이름, 현행 에러 메시지, Before 문서(요약), After 문서, 비고(응답 필드 변화, 페이지네이션 방식 차이, 서비스 불가 사유). After 문서는 스키마에 대해 실제로 유효성 검증을 통과해야 한다(§5.4의 테스트가 확인).
+**표 형식.** 항목마다 한 행이다. 열은 파일, 오퍼레이션, 종류, 현행 에러, 지금 요청하는 것, 대신 쓸 문서, 비고다.
+대신 쓸 문서는 표 아래 `#### id` 절에 `graphql` 블록과 변수 `json` 블록으로 둔다. 여러 행이 한 문서를 함께 쓸 수 있다.
+`not served` 행의 대체 문서는 일부만 대신하는 다른 방법이고, 없으면 `none`이다.
 
-**대응 검사(`TestFrontendMigrationTable`).** 세 가지를 확인한다.
+**대응 검사(`TestFrontendMigrationTable`).**
 
-1. `known-invalid.txt`의 모든 `파일 오퍼레이션` 키가 `MIGRATION.md` 표에 정확히 한 번 있다.
-2. 표에 있는데 `known-invalid.txt`에 없는 행은 "해소됨"으로 표시됐을 때만 허용한다.
-3. 표의 After 문서가 현행 스키마에서 유효하다(서비스 불가 항목은 제외하고 사유를 표시).
+1. `known-invalid.txt`의 모든 `파일 오퍼레이션` 키가 표에 정확히 한 번 있다. 그 밖의 행은 실패다.
+2. 행의 현행 에러가 실제 에러와 같다. 순서가 바뀌는 "Did you mean" 제안은 뺀다.
+3. 모든 대체 문서가 서빙하는 스키마에서 유효하고, 변수의 이름과 타입이 문서의 선언과 맞는다. 쓰이지 않는 문서는 실패다.
+4. `renamed`와 `changed` 행은 같은 오퍼레이션 이름의 대체 문서를 하나는 가리킨다. 표 밖의 행은 알려진 항목을 적지 못한다.
 
 ### 5.4 `TestFrontendGuideSnippets`
 

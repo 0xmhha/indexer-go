@@ -7,7 +7,7 @@
 
 - [ ] 사용자가 [plan.md](plan.md)의 열린 질문 1~8에 답했다.
 - [ ] 설계서·검증서 정정 8건이 반영됐다(27 → 26, `MIGRATION_27.md` → `MIGRATION.md` 등).
-- [ ] `known-invalid.txt` 항목 수를 다시 센다(`grep -vc '^#'`). 26이 아니면 plan.md 숫자를 먼저 고친다.
+- [x] `known-invalid.txt` 항목 수를 다시 센다(`grep -vc '^#'`). 26이 아니면 plan.md 숫자를 먼저 고친다.
 - [ ] Phase 6 진행 상태를 확인한다(P8-7, P8-9의 선행).
 
 ## P8-1 `docs/frontend/` 뼈대
@@ -31,14 +31,14 @@
 
 ## P8-3 마이그레이션 표
 
-- [ ] RED: `TestFrontendMigrationTable`이 `MIGRATION.md` 부재로 26건 누락을 보고한다.
-- [ ] `MIGRATION.md` 26행: 파일, 오퍼레이션, 현행 에러, Before 요약, After 문서, 비고.
-- [ ] 분류(이름 변경, 인자·응답 변경, 미제공)를 항목마다 에러 메시지와 스키마로 확인해 확정한다. 초안 건수 16/5/5와 다르면 plan.md를 고친다.
-- [ ] After 문서가 현행 스키마에서 유효하다는 것을 테스트가 확인한다.
-- [ ] 서비스되지 않는 5건은 사유와 대체 경로 유무를 명시한다. 대체 경로를 추측하지 않는다.
-- [ ] 표 행과 `known-invalid.txt` 키가 1:1. 누락 0, 중복 0.
-- [ ] `TestFrontendDocuments` 기댓값과 `known-invalid.txt`를 바꾸지 않는다(남은 줄 수는 보고만).
-- [ ] `FRONTEND_MIGRATION.md` 정리와 기존 링크 유지.
+- [x] RED: `TestFrontendMigrationTable`이 `MIGRATION.md` 부재로 26건 누락을 보고한다.
+- [x] `MIGRATION.md` 26행: 파일, 오퍼레이션, 현행 에러, Before 요약, After 문서, 비고.
+- [x] 분류(이름 변경, 인자·응답 변경, 미제공)를 항목마다 에러 메시지와 스키마로 확인해 확정한다. 확정 건수는 2/14/10이고 plan.md를 고쳤다.
+- [x] After 문서가 현행 스키마에서 유효하다는 것을 테스트가 확인한다.
+- [x] 서비스되지 않는 10건은 사유와 대체 경로 유무를 명시한다. 대체 경로를 추측하지 않는다.
+- [x] 표 행과 `known-invalid.txt` 키가 1:1. 누락 0, 중복 0.
+- [x] `TestFrontendDocuments` 기댓값과 `known-invalid.txt`를 바꾸지 않는다(남은 줄 수는 보고만).
+- [x] `FRONTEND_MIGRATION.md` 정리와 기존 링크 유지.
 
 ## P8-4 `TestFrontendGuideSnippets`
 
