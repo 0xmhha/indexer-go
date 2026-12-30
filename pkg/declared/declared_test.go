@@ -117,19 +117,29 @@ func TestDecodeDynamicIndexed(t *testing.T) {
 
 func TestCompileRejects(t *testing.T) {
 	for name, change := range map[string]func(*Spec){
-		"no tables":        func(s *Spec) { s.Tables = nil },
-		"bad table name":   func(s *Spec) { s.Tables[0].Name = "Receipts" },
-		"duplicate table":  func(s *Spec) { s.Tables = append(s.Tables, s.Tables[0]) },
-		"unknown source":   func(s *Spec) { s.Tables[0].Source = "nope" },
-		"unknown event":    func(s *Spec) { s.Tables[0].Event = "Settled" },
-		"key not an arg":   func(s *Spec) { s.Tables[0].Keys = [][]string{{"merchant", "order"}} },
-		"empty key":        func(s *Spec) { s.Tables[0].Keys = [][]string{{}} },
-		"key field twice":  func(s *Spec) { s.Tables[0].Keys = [][]string{{"merchant", "merchant"}} },
-		"key twice":        func(s *Spec) { s.Tables[0].Keys = [][]string{{"merchant", "orderId"}, {"orderId", "merchant"}} },
-		"no address":       func(s *Spec) { s.Sources[0].Address = "" },
-		"bad address":      func(s *Spec) { s.Sources[0].Address = "0x12" },
-		"no events":        func(s *Spec) { s.Sources[0].Events = nil },
-		"bad signature":    func(s *Spec) { s.Sources[0].Events = []string{"PaymentSettled(address)"} },
+		"no tables":       func(s *Spec) { s.Tables = nil },
+		"bad table name":  func(s *Spec) { s.Tables[0].Name = "Receipts" },
+		"duplicate table": func(s *Spec) { s.Tables = append(s.Tables, s.Tables[0]) },
+		"unknown source":  func(s *Spec) { s.Tables[0].Source = "nope" },
+		"unknown event":   func(s *Spec) { s.Tables[0].Event = "Settled" },
+		"key not an arg":  func(s *Spec) { s.Tables[0].Keys = [][]string{{"merchant", "order"}} },
+		"empty key":       func(s *Spec) { s.Tables[0].Keys = [][]string{{}} },
+		"key field twice": func(s *Spec) { s.Tables[0].Keys = [][]string{{"merchant", "merchant"}} },
+		"key twice":       func(s *Spec) { s.Tables[0].Keys = [][]string{{"merchant", "orderId"}, {"orderId", "merchant"}} },
+		"no address":      func(s *Spec) { s.Sources[0].Address = "" },
+		"bad address":     func(s *Spec) { s.Sources[0].Address = "0x12" },
+		"no events":       func(s *Spec) { s.Sources[0].Events = nil },
+		"bad signature":   func(s *Spec) { s.Sources[0].Events = []string{"PaymentSettled(address)"} },
+		"argument twice": func(s *Spec) {
+			s.Sources[0].Events = []string{"Moved(uint256 value, address value)"}
+			s.Tables = []Table{{Name: "moves", Source: "settlement", Event: "Moved"}}
+		},
+		// The ABI parser names an unnamed argument after its position.
+		"argument takes a position's name": func(s *Spec) {
+			s.Sources[0].ABI = writeABI(t, `[{"type":"event","name":"Moved","inputs":[{"type":"uint256","name":""},{"type":"address","name":"arg0"}]}]`)
+			s.Sources[0].Events = []string{"Moved"}
+			s.Tables = []Table{{Name: "moves", Source: "settlement", Event: "Moved"}}
+		},
 		"duplicate source": func(s *Spec) { s.Sources = append(s.Sources, s.Sources[0]) },
 		"duplicate event":  func(s *Spec) { s.Sources[0].Events = append(s.Sources[0].Events, paymentSettled) },
 		"missing ABI file": func(s *Spec) { s.Sources[0].ABI = "/no/such/abi.json" },

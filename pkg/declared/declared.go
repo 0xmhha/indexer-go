@@ -330,6 +330,10 @@ func Compile(spec Spec) (*Plan, error) {
 			if a.Name == "" {
 				return nil, fmt.Errorf("%s: event %q has an unnamed argument", where, t.Event)
 			}
+			// Decode returns the fields by name: one of the two would be lost.
+			if args[a.Name] {
+				return nil, fmt.Errorf("%s: event %q has two arguments named %q", where, t.Event, a.Name)
+			}
 			args[a.Name] = true
 		}
 		seenKey := map[string]bool{}

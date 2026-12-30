@@ -516,7 +516,7 @@ features:
       - name: settlement
         address: "0x..."    # 또는 addresses: [...]
         start_block: 1200   # indexer.start_height가 없으면 declared 모드는 여기서 시작
-        events:             # 사람이 읽는 시그니처(인자 이름 필수) ...
+        events:             # 사람이 읽는 시그니처(인자마다 다른 이름 필수) ...
           - "PaymentSettled(address indexed merchant, bytes32 indexed orderId, address device, uint256 amount)"
       - name: vault
         address: "0x..."
