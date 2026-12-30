@@ -70,4 +70,4 @@
 
 - [x] 독립 검토가 plan.md 8.3을 확인했다.
 - [x] `validation.md`에 RED와 GREEN 출력, 확인하지 않은 범위를 적었다.
-- [ ] README 보드와 roadmap을 갱신했다.
+- [x] README 보드와 roadmap을 갱신했다.
