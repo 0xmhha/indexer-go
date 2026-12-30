@@ -16,6 +16,9 @@ const (
 	shapeAccessListEntry = "AccessListEntry"
 	shapeAuthorization   = "Authorization"
 	shapeWithdrawal      = "Withdrawal"
+	// shapeContractCreation is what the methods about contracts answer, not a
+	// shape of pkg/core/model/jsonv2.
+	shapeContractCreation = "ContractCreation"
 )
 
 // bloomPattern and blockNoncePattern are data of a fixed length.
@@ -189,6 +192,14 @@ func resultShapes() map[string]ResultSchema {
 			always("yParity", quantityResult),
 			sometimes("r", quantityResult),
 			sometimes("s", quantityResult),
+		),
+		shapeContractCreation: objectResult(
+			always("contractAddress", addressResult),
+			always("creator", addressResult),
+			always("transactionHash", hashResult),
+			always("blockNumber", quantityResult),
+			told(always("timestamp", quantityResult), "the time of the block in seconds"),
+			told(always("initCodeSize", quantityResult), "the length of the creation input in bytes"),
 		),
 		shapeWithdrawal: objectResult(
 			always("index", quantityResult),

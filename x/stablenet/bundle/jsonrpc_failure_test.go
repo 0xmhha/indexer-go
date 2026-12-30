@@ -110,8 +110,9 @@ func failureParams() map[string]string {
 		"getActiveValidators": `{}`, "getBlacklistedAddresses": `{}`,
 		"getProposal": proposal, "getProposals": `{"contract":` + failAddress + `}`, "getProposalVotes": proposal,
 		"getMintEvents": `{"fromBlock":1,"toBlock":2}`, "getBurnEvents": `{"fromBlock":1,"toBlock":2}`,
-		"rpc.discover": `[]`,
-		"eth_chainId":  `[]`, "eth_blockNumber": `[]`, "net_version": `[]`, "web3_clientVersion": `[]`, "rpc_modules": `[]`,
+		"rpc.discover":   `[]`,
+		"eth_getBalance": `[` + failAddress + `,"latest"]`,
+		"eth_chainId":    `[]`, "eth_blockNumber": `[]`, "net_version": `[]`, "web3_clientVersion": `[]`, "rpc_modules": `[]`,
 		"eth_getBlockByNumber": `["0x1",true]`, "eth_getBlockByHash": `[` + failHash + `,true]`,
 		"eth_getTransactionByHash": `[` + failHash + `]`, "eth_getTransactionReceipt": `[` + failHash + `]`,
 	}
@@ -124,8 +125,18 @@ func failureParamsV2() map[string]string {
 	return map[string]string{
 		"idx_getLatestHeight": `{}`, "idx_getBlock": `{"number":"0x1"}`,
 		"idx_getTransaction": hash, "idx_getReceipt": hash,
-		"idx_listTransactions": `{"address":` + failAddress + `}`,
-		"eth_getLogs":          `[{}]`,
+		"idx_listTransactions":  `{"address":` + failAddress + `}`,
+		"idx_countTransactions": `{}`, "idx_listBlocks": `{"fromTimestamp":"0x1","toTimestamp":"0x2"}`,
+		"idx_listBalanceHistory":       `{"address":` + failAddress + `}`,
+		"idx_getContractCreation":      `{"address":` + failAddress + `}`,
+		"idx_getBalance":               `{"address":` + failAddress + `}`,
+		"idx_listContracts":            `{"creator":` + failAddress + `}`,
+		"idx_listInternalTransactions": `{"txHash":` + failHash + `}`,
+		"idx_listExecutionCalls":       `{"address":` + failAddress + `,"fromBlock":"0x1","toBlock":"0x2"}`,
+		"idx_getExecutionAccount":      `{"address":` + failAddress + `}`,
+		"idx_getExecutionStorage":      `{"address":` + failAddress + `,"slot":` + failHash + `}`,
+		"idx_getExecutionCode":         `{"address":` + failAddress + `}`,
+		"eth_getLogs":                  `[{}]`,
 	}
 }
 

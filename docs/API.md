@@ -300,7 +300,7 @@ v2가 요청을 읽는 방식은 v1과 다르다.
 
 ### 표준 메서드
 
-표준 메서드는 Ethereum API의 읽기 전용 일부다. 색인한 데이터로만 답하며 `eth_call`이나 상태 조회는 없다. 모든 경로(`/rpc`, `/rpc/v1`, `/rpc/v2`, 체인별 경로)에서 같고 인자는 배열로 받는다.
+표준 메서드는 Ethereum API의 읽기 전용 일부다. 색인한 데이터로만 답하며 `eth_call`이나 노드의 상태 조회는 없다. 모든 경로(`/rpc`, `/rpc/v1`, `/rpc/v2`, 체인별 경로)에서 같고 인자는 배열로 받는다.
 
 | 메서드 | 인자 | 결과 |
 | --- | --- | --- |
@@ -311,6 +311,7 @@ v2가 요청을 읽는 방식은 v1과 다르다.
 | `eth_getBlockByHash` | `hash`, `full`(선택) | 블록 또는 `null` |
 | `eth_getTransactionByHash` | `hash` | 트랜잭션 또는 `null` |
 | `eth_getTransactionReceipt` | `hash` | receipt 또는 `null` |
+| `eth_getBalance` | `address`, `block` | 16진 수량. 색인한 잔액이다(아래 "잔액") |
 | `web3_clientVersion` | 없음 | `indexer-go/<빌드 버전>`, 버전이 없으면 `indexer-go/dev` |
 | `rpc_modules` | 없음 | 그 프로토콜의 네임스페이스. `eth`, `net`, `web3`, `rpc`는 `"1.0"`이고, v2만 그 밖의 네임스페이스를 `"2.0"`으로 더한다 |
 
@@ -330,11 +331,61 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 | `idx_getBlock` | `number`, `hash`, `timestamp` 중 정확히 하나, `fullTransactions`(기본 `false`) | 블록 또는 `null`. `timestamp`는 그 시각 이후의 첫 블록이고, 모든 블록이 더 앞서면 마지막 블록이다 |
 | `idx_getTransaction` | `hash` | 트랜잭션 또는 `null` |
 | `idx_getReceipt` | `hash` | receipt 또는 `null` |
+| `idx_getBalance` | `address`, `block`(선택, 기본 `latest`) | `{"address","balance","blockNumber","blockHash"}` |
 | `idx_listTransactions` | `address`, `after`, `limit`(1~100, 기본 20) | `{"transactions":[...],"nextCursor":"..."}`. 마지막 페이지의 `nextCursor`는 `null`이다 |
 
 - `idx_getBlock`의 선택자가 없거나 둘 이상이면 `-32602`다. OpenRPC는 이 제약을 표현하지 못해 설명 문장에 적는다.
 - `idx_listTransactions`는 주소가 sender, recipient, fee payer인 트랜잭션을 최신순으로 준다. v1의 `getTransactionsByAddressFiltered`는 오래된 순이고 fee payer만인 트랜잭션은 주지 않는다. `limit`이 범위를 벗어나면 줄이지 않고 `-32602`다. 저장소가 받지 않는 `after`도 `-32602`다.
 - `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했으면 일부만 담은 페이지를 주지 않고 `-32053`으로 답한다.
+
+#### 잔액
+
+`eth_getBalance`는 모든 경로에서, `idx_getBalance`는 v2에서 답한다. `block`은 16진 수량, `latest`, `earliest`(블록 0)이며 그 밖의 값은 `-32602`다. 저장한 것으로만 답한다. 노드에 묻지 않고 genesis 조회도 쓰지 않는다.
+
+- 값은 색인한 잔액이다. `balance.native`는 체인의 회계가 보는 변화를 따라간다. 일반 EVM은 내부 호출로 옮긴 값을 다시 읽기 전까지 보지 못한다. `allow_pruned_state`를 켰으면 근삿값이다.
+- 높이가 마지막으로 색인한 블록보다 크거나 저장돼 있지 않으면 `-32000` `block not found`다.
+- 색인한 어떤 블록도 바꾸지 않은 계정은 저장한 잔액이 없다. 0이 아니라 `-32000` `balance not available`이다.
+- 계정의 첫 기록보다 앞선 블록은 첫 기록의 값(첫 변화 전에 읽은 잔액)으로 답한다. 일반 EVM에서는 이 값에 첫 기록 전에 내부 호출로 받은 값이 이미 들어 있을 수 있다.
+- 실행 수집 모드가 아니면 `balance.native`가 색인한 블록을 모두 처리해야 한다. 아니면 `-32054`다.
+- 실행 수집 모드는 실행 상태에서 읽는다. anchor보다 앞선 블록이나 부분 상태가 담지 않는 계정은 `balance not available`이다.
+
+#### 블록, 잔액 이력, 컨트랙트
+
+목록은 `after`와 `limit`(1~100, 기본 20)을 받고 `{"<이름>":[...],"nextCursor":...}`로 답한다. 마지막 페이지의 `nextCursor`는 `null`이다. 저장소가 받지 않는 `after`는 `-32602`다. `idx_listBlocks`, `idx_listBalanceHistory`, `idx_listContracts`의 cursor는 만든 조회의 파라미터에만 쓸 수 있고(`limit`은 바꿔도 된다), 다른 파라미터에 주면 `-32602`다.
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `idx_countTransactions` | 없음 | 색인한 트랜잭션 수(16진 수량). 통계 query 상한을 함께 쓴다(`-32062`) |
+| `idx_listBlocks` | `fromTimestamp`, `toTimestamp`, `after`, `limit` | `blocks`. 양 끝을 포함하고 오래된 순이며 트랜잭션은 hash만 담는다 |
+| `idx_listBalanceHistory` | `address`, `fromBlock`(선택), `toBlock`(선택), `after`, `limit` | `entries`. 항목은 `blockNumber`, `balance`, `delta`, `transactionHash`(없으면 `null`)다 |
+| `idx_getContractCreation` | `address` | `contractAddress`, `creator`, `transactionHash`, `blockNumber`, `timestamp`, `initCodeSize` 또는 `null` |
+| `idx_listContracts` | `creator`, `after`, `limit` | `contracts`. 위와 같은 객체이며 생성 블록이 오래된 순이다 |
+
+- `initCodeSize`는 생성에 쓴 입력의 바이트 수다. v1이 `bytecodeSize`라고 부르는 값이다.
+- `idx_listBlocks`는 시간 색인이 생기기 전에 저장한 블록이 범위에 들 수 있으면 `-32054`(`time.index`)로 답한다. 이런 Pebble 데이터베이스는 reindex해야 한다. 이 검사는 가장 낮은 블록들이 빠진 경우만 알아낸다.
+- `idx_listBalanceHistory`는 `balance.native`가 색인한 블록을 모두 처리해야 답한다. 범위를 생략하면 색인한 전체다. `delta`가 음수면 `"-0x..."`다.
+- 실행 수집 모드의 잔액 이력은 실행 상태에서 읽는다. `fromBlock`을 생략하면 anchor 블록부터다. 상태가 담지 않는 범위는 `-32054`(`execution.state`)다.
+- `idx_getContractCreation`과 `idx_listContracts`는 `address.index`가 필요하다. 없으면 `-32054`다.
+- 실행 수집 모드에서 `idx_getContractCreation`과 `idx_listContracts`는 `-32054`로 답한다. 그 모드는 기능 상태를 기록하지 않는다.
+- `idx_listContracts`는 기록을 읽지 못한 컨트랙트를 빼지 않고 페이지 전체를 오류로 답한다.
+
+#### 실행 데이터
+
+아래 다섯 메서드는 PostgreSQL 실행 수집 모드의 저장소가 필요하다. 그 밖의 저장소에서 호출 목록 둘은 `-32051` `execution_calls_not_collected`, 상태를 읽는 셋은 `-32054`(`execution.state`)로 답한다.
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `idx_listInternalTransactions` | `txHash`, `after`, `limit` | `internalTransactions`. 모르는 트랜잭션은 `null`이고 내부 호출이 없으면 빈 배열이다 |
+| `idx_listExecutionCalls` | `address`, `fromBlock`, `toBlock`, `after`, `limit` | `calls`. 범위는 128블록까지다 |
+| `idx_getExecutionAccount` | `address` | `address`, `exists`, `nonce`, `balance`, `extra`, `codeHash`, `storageRoot` |
+| `idx_getExecutionStorage` | `address`, `slot`(32바이트) | `address`, `slot`, `value` |
+| `idx_getExecutionCode` | `address` | `address`, `code` |
+
+- 상태를 읽는 세 메서드의 결과에는 `blockNumber`, `blockHash`, `stateRoot`, `generation`이 함께 있다. 상태가 담지 않는 계정이나 slot은 `-32054`(`execution.state`)다. 되감는 중이면 `-32050`이다.
+- 호출 객체는 `index`, `parent`, `depth`, `type`, `from`, `to`, `value`, `gas`, `gasUsed`, `input`, `output`, `error`, `reverted`, `ancestorReverted`다. `idx_listExecutionCalls`는 `blockNumber`와 `transactionHash`를 더한다.
+- `index`는 블록 안의 순번이고 `parent`는 부른 호출의 `index`다. 트랜잭션의 첫 호출은 `parent`가 `null`이다. `idx_listInternalTransactions`는 첫 호출을 담지 않는다. v1 `getInternalTransactions`의 `index`는 트랜잭션 안의 순번이라 값이 다르다.
+- 호출을 수집하지 않은 블록의 트랜잭션은 `-32051`이다. `idx_listExecutionCalls`는 범위의 한 블록이라도 빠지면 `-32051`이고 `data.missing`이 구간을 알려 준다(10진 문자열).
+- 커서는 되감기 뒤에 `-32052`가 된다. `idx_listExecutionCalls`의 커서는 `limit`을 바꿔도 `-32052`다.
 
 ### v2의 로그와 필터
 
@@ -364,15 +415,17 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 | `-32603` | `InternalError` | 서버가 실패했다 |
 | `-32000` | `FilterNotFound` | 필터가 없다 |
 | `-32000` | `InvalidBlockRange` | 시작 블록이 끝 블록보다 크다 |
+| `-32000` | `BlockNotFound` | 잔액을 물은 블록이 마지막보다 크거나 저장돼 있지 않다 |
+| `-32000` | `BalanceNotAvailable` | 답할 잔액이 저장돼 있지 않다. 색인한 블록이 바꾼 적 없는 계정이거나 상태가 담지 않는다 |
 | `-32001` | `Unauthorized` | API key가 필요하다 |
 | `-32002` | `Forbidden` | API key에 필요한 스코프가 없다 |
 | `-32005` | `RateLimited` | 배치가 속도 제한을 넘는다 |
 | `-32050` | `SnapshotUnavailable` | 저장한 데이터를 한 시점으로 읽을 수 없다 |
 | `-32050` | `ExecutionCallsUnavailable` | 호출을 읽지 못했거나 다 읽기 전에 요청이 끝났다 |
-| `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았다 |
+| `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았거나 저장소가 실행 수집 모드가 아니다 |
 | `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
 | `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
-| `-32054` | `IndexIncomplete` | 메서드가 읽는 기능이 꺼져 있거나 색인한 블록을 모두 처리하지 못했다. `data.feature`가 기능 이름이다 |
+| `-32054` | `IndexIncomplete` | 메서드가 읽는 기능이나 색인이 꺼져 있거나 요청한 범위를 다 담지 못한다. `data.feature`가 이름이다 |
 | `-32060` | `LimitExceeded` | 블록, 행, 필터 수 또는 배치 응답 크기가 상한을 넘는다 |
 | `-32061` | `RequestTimeout` | 요청의 호출들이 실행 시간 상한을 넘었다 |
 | `-32062` | `ServerBusy` | 통계 query가 상한만큼 실행 중이라 시작하지 못했다. 다시 보낼 수 있다 |

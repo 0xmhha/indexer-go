@@ -5,6 +5,14 @@
         "code": -32053,
         "message": "address index is not complete"
       },
+      "BalanceNotAvailable": {
+        "code": -32000,
+        "message": "balance not available"
+      },
+      "BlockNotFound": {
+        "code": -32000,
+        "message": "block not found"
+      },
       "ExecutionCallCursorStale": {
         "code": -32052,
         "message": "execution_call_cursor_stale"
@@ -286,6 +294,45 @@
           "timestamp",
           "transactions",
           "uncles"
+        ],
+        "type": "object"
+      },
+      "ContractCreation": {
+        "properties": {
+          "blockNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "contractAddress": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "creator": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "initCodeSize": {
+            "description": "the length of the creation input in bytes",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "the time of the block in seconds",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "transactionHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contractAddress",
+          "creator",
+          "transactionHash",
+          "blockNumber",
+          "timestamp",
+          "initCodeSize"
         ],
         "type": "object"
       },
@@ -672,6 +719,59 @@
         }
       },
       "summary": "Returns the chain id as a hex quantity.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "block not found"
+        },
+        {
+          "code": -32000,
+          "message": "balance not available"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        },
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        }
+      ],
+      "name": "eth_getBalance",
+      "paramStructure": "by-position",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "a block number as a hex quantity, \"latest\" (the latest indexed block) or \"earliest\" (block 0)",
+          "name": "block",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^(latest|earliest|0x(0|[1-9a-fA-F][0-9a-fA-F]*))$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+          "type": "string"
+        }
+      },
+      "summary": "Returns the balance of an account after a block as a hex quantity. The balance is the indexed one: with balance.native it follows the changes the chain's accounting sees (generic EVM does not see value moved by internal calls until the balance is read again), and with allow_pruned_state it is approximate. \"balance not available\" means the store holds no balance to answer: no indexed block changed the account, or the execution state does not cover it.",
       "x-access": "read"
     },
     {
@@ -1133,6 +1233,106 @@
       "x-access": "read"
     },
     {
+      "errors": [
+        {
+          "code": -32062,
+          "message": "too many statistic queries are running; retry later"
+        }
+      ],
+      "name": "idx_countTransactions",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+          "type": "string"
+        }
+      },
+      "summary": "Returns how many transactions are indexed, a hex quantity.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "block not found"
+        },
+        {
+          "code": -32000,
+          "message": "balance not available"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        },
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        }
+      ],
+      "name": "idx_getBalance",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "a block number as a hex quantity, \"latest\" (the latest indexed block) or \"earliest\" (block 0)",
+          "name": "block",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^(latest|earliest|0x(0|[1-9a-fA-F][0-9a-fA-F]*))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "address": {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "balance": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "blockHash": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "blockNumber": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "address",
+            "balance",
+            "blockNumber",
+            "blockHash"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns the balance of an account after a block, and that block. The balance is the indexed one: with balance.native it follows the changes the chain's accounting sees (generic EVM does not see value moved by internal calls until the balance is read again), and with allow_pruned_state it is approximate. \"balance not available\" means the store holds no balance to answer: no indexed block changed the account, or the execution state does not cover it.",
+      "x-access": "read"
+    },
+    {
       "name": "idx_getBlock",
       "paramStructure": "by-name",
       "params": [
@@ -1213,6 +1413,286 @@
       "x-access": "read"
     },
     {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getContractCreation",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/ContractCreation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns how a contract was created, or null when the address is not one the index saw created.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getExecutionAccount",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "address": {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "balance": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "blockHash": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "blockNumber": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "codeHash": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "exists": {
+              "type": "boolean"
+            },
+            "extra": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "generation": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "nonce": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "stateRoot": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "storageRoot": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "address",
+            "exists",
+            "nonce",
+            "balance",
+            "extra",
+            "codeHash",
+            "storageRoot",
+            "blockNumber",
+            "blockHash",
+            "stateRoot",
+            "generation"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns an account of the visible execution state. Needs a store in execution mode.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getExecutionCode",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "address": {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "blockHash": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "blockNumber": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "code": {
+              "pattern": "^0x([0-9a-f]{2})*$",
+              "type": "string"
+            },
+            "generation": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "stateRoot": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "address",
+            "code",
+            "blockNumber",
+            "blockHash",
+            "stateRoot",
+            "generation"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns the code of an account in the visible execution state. Needs a store in execution mode.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getExecutionStorage",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the slot: 32 bytes in hex with 0x",
+          "name": "slot",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "address": {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "blockHash": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "blockNumber": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "generation": {
+              "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+              "type": "string"
+            },
+            "slot": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "stateRoot": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "value": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "address",
+            "slot",
+            "value",
+            "blockNumber",
+            "blockHash",
+            "stateRoot",
+            "generation"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns a storage slot of the visible execution state. Needs a store in execution mode.",
+      "x-access": "read"
+    },
+    {
       "name": "idx_getLatestHeight",
       "params": [],
       "result": {
@@ -1285,6 +1765,761 @@
         }
       },
       "summary": "Returns a transaction by hash, or null when there is none.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        },
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_listBalanceHistory",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the first block of the range, a hex quantity; left out, the first indexed block",
+          "name": "fromBlock",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the last block of the range, a hex quantity; left out, the last indexed block",
+          "name": "toBlock",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many entries a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "entries": {
+              "items": {
+                "properties": {
+                  "balance": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "blockNumber": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "delta": {
+                    "description": "the change, negative when the balance fell",
+                    "pattern": "^(0x0|-?0x[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "transactionHash": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x[0-9a-f]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null for a change no transaction made"
+                  }
+                },
+                "required": [
+                  "blockNumber",
+                  "balance",
+                  "delta",
+                  "transactionHash"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "entries",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the changes of an address's native balance in a block range, in the order they were recorded.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_listBlocks",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the first time of the range in seconds, a hex quantity",
+          "name": "fromTimestamp",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the last time of the range in seconds, a hex quantity, not before fromTimestamp",
+          "name": "toTimestamp",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many blocks a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "blocks": {
+              "items": {
+                "$ref": "#/components/schemas/Block"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "blocks",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the blocks of a time range, both ends included, oldest first, with transaction hashes.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_listContracts",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the account that created the contracts",
+          "name": "creator",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many contracts a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "contracts": {
+              "items": {
+                "$ref": "#/components/schemas/ContractCreation"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "contracts",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the contracts an account created, in the order of their creation blocks, oldest first.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32051,
+          "message": "execution_calls_not_collected"
+        },
+        {
+          "code": -32052,
+          "message": "execution_call_cursor_stale"
+        },
+        {
+          "code": -32050,
+          "message": "execution_calls_unavailable"
+        },
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        }
+      ],
+      "name": "idx_listExecutionCalls",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the first block of the range, a hex quantity",
+          "name": "fromBlock",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the last block of the range, a hex quantity, not before fromBlock; a range spans at most 128 blocks",
+          "name": "toBlock",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many calls a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "calls": {
+              "items": {
+                "properties": {
+                  "ancestorReverted": {
+                    "type": "boolean"
+                  },
+                  "blockNumber": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "depth": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "why the frame failed, null when it did not"
+                  },
+                  "from": {
+                    "pattern": "^0x[0-9a-f]{40}$",
+                    "type": "string"
+                  },
+                  "gas": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "gasUsed": {
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "index": {
+                    "description": "the place of the frame among the calls of its block",
+                    "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                    "type": "string"
+                  },
+                  "input": {
+                    "pattern": "^0x([0-9a-f]{2})*$",
+                    "type": "string"
+                  },
+                  "output": {
+                    "pattern": "^0x([0-9a-f]{2})*$",
+                    "type": "string"
+                  },
+                  "parent": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "the index of the calling frame, null for the call of the transaction"
+                  },
+                  "reverted": {
+                    "type": "boolean"
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null for a creation that made no contract"
+                  },
+                  "transactionHash": {
+                    "pattern": "^0x[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null for a frame that carries no value"
+                  }
+                },
+                "required": [
+                  "blockNumber",
+                  "transactionHash",
+                  "index",
+                  "parent",
+                  "depth",
+                  "type",
+                  "from",
+                  "to",
+                  "value",
+                  "gas",
+                  "gasUsed",
+                  "input",
+                  "output",
+                  "error",
+                  "reverted",
+                  "ancestorReverted"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "calls",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the collected calls from or to an address in a block range, in call order. Needs a store in execution mode that collected every block of the range. A cursor is good for the same params, limit included.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32051,
+          "message": "execution_calls_not_collected"
+        },
+        {
+          "code": -32052,
+          "message": "execution_call_cursor_stale"
+        },
+        {
+          "code": -32050,
+          "message": "query snapshot unavailable"
+        }
+      ],
+      "name": "idx_listInternalTransactions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the hash of the transaction",
+          "name": "txHash",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many calls a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "internalTransactions": {
+                  "items": {
+                    "properties": {
+                      "ancestorReverted": {
+                        "type": "boolean"
+                      },
+                      "depth": {
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      },
+                      "error": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "why the frame failed, null when it did not"
+                      },
+                      "from": {
+                        "pattern": "^0x[0-9a-f]{40}$",
+                        "type": "string"
+                      },
+                      "gas": {
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      },
+                      "gasUsed": {
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      },
+                      "index": {
+                        "description": "the place of the frame among the calls of its block",
+                        "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                        "type": "string"
+                      },
+                      "input": {
+                        "pattern": "^0x([0-9a-f]{2})*$",
+                        "type": "string"
+                      },
+                      "output": {
+                        "pattern": "^0x([0-9a-f]{2})*$",
+                        "type": "string"
+                      },
+                      "parent": {
+                        "anyOf": [
+                          {
+                            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "the index of the calling frame, null for the call of the transaction"
+                      },
+                      "reverted": {
+                        "type": "boolean"
+                      },
+                      "to": {
+                        "anyOf": [
+                          {
+                            "pattern": "^0x[0-9a-f]{40}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "null for a creation that made no contract"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "null for a frame that carries no value"
+                      }
+                    },
+                    "required": [
+                      "index",
+                      "parent",
+                      "depth",
+                      "type",
+                      "from",
+                      "to",
+                      "value",
+                      "gas",
+                      "gasUsed",
+                      "input",
+                      "output",
+                      "error",
+                      "reverted",
+                      "ancestorReverted"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "nextCursor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "the after of the next page, null on the last page"
+                }
+              },
+              "required": [
+                "internalTransactions",
+                "nextCursor"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns one page of the internal calls of a transaction in call order, or null when the transaction is unknown. Needs a store in execution mode that collected the calls of its block.",
       "x-access": "read"
     },
     {

@@ -35,7 +35,8 @@ type Spec struct {
 	NoSnapshot bool
 	// Statistic is of a reading method that reads and decodes the blocks or
 	// records of a range or of the whole chain: a call of it takes a statistic
-	// slot. A method that only counts rows is not one.
+	// slot. A method that only counts rows is not one, but for
+	// idx_countTransactions.
 	Statistic bool
 	// keepsLateAnswer is of a reading method that changes state in memory,
 	// after its reads, as its last step: a success that comes after the

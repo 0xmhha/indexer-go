@@ -406,5 +406,17 @@ func TestIdxDocument(t *testing.T) {
 		"idx_getTransaction":   {"hash"},
 		"idx_getReceipt":       {"hash"},
 		"idx_listTransactions": {"address", "after", "limit"},
+
+		"idx_countTransactions":        {},
+		"idx_getBalance":               {"address", "block"},
+		"idx_listBlocks":               {"fromTimestamp", "toTimestamp", "after", "limit"},
+		"idx_listBalanceHistory":       {"address", "fromBlock", "toBlock", "after", "limit"},
+		"idx_getContractCreation":      {"address"},
+		"idx_listContracts":            {"creator", "after", "limit"},
+		"idx_listInternalTransactions": {"txHash", "after", "limit"},
+		"idx_listExecutionCalls":       {"address", "fromBlock", "toBlock", "after", "limit"},
+		"idx_getExecutionAccount":      {"address"},
+		"idx_getExecutionStorage":      {"address", "slot"},
+		"idx_getExecutionCode":         {"address"},
 	}, params)
 }

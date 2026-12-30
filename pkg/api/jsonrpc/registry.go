@@ -107,6 +107,9 @@ func builtinSpecs() []Spec {
 	return slices.Concat(
 		coreSpecs(),
 		idxSpecs(),
+		idxDataSpecs(),
+		idxExecutionSpecs(),
+		balanceSpecs(),
 		executionSpecs(),
 		executionCallSpecs(),
 		historicalSpecs(),

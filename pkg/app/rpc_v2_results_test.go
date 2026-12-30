@@ -37,8 +37,19 @@ func TestV2AnswersMatchTheirSchemas(t *testing.T) {
 	}
 	t.Run("fee delegation", checkV2FeeDelegationAnswers)
 	for _, method := range methods {
+		if executionOnly[method] {
+			continue
+		}
 		assert.True(t, covered[method], "%s: no answer that is not null was checked", method)
 	}
+}
+
+// executionOnly names the methods that answer other than null only on a store
+// in execution mode. TestV2ExecutionMethodsPostgres of pkg/api checks their
+// answers against the served document.
+var executionOnly = map[string]bool{
+	"idx_getExecutionAccount": true, "idx_getExecutionCode": true, "idx_getExecutionStorage": true,
+	"idx_listExecutionCalls": true, "idx_listInternalTransactions": true,
 }
 
 // checkV2Answers marks the methods that answered other than null in covered
@@ -96,7 +107,7 @@ func checkV2Answers(t *testing.T, sc *testchain.Scenario, covered map[string]boo
 	answered("eth_getLogs", []any{map[string]any{"blockHash": common.Hash{}.Hex()}})
 
 	for _, method := range []string{"eth_chainId", "eth_blockNumber", "net_version", "web3_clientVersion",
-		"rpc_modules", "idx_getLatestHeight"} {
+		"rpc_modules", "idx_getLatestHeight", "idx_countTransactions"} {
 		answered(method, nil)
 	}
 	transactions := 0
@@ -126,10 +137,27 @@ func checkV2Answers(t *testing.T, sc *testchain.Scenario, covered map[string]boo
 		}
 	}
 	require.Positive(t, transactions)
+	answered("idx_listBlocks", map[string]any{"fromTimestamp": "0x0", "toTimestamp": "0xffffffffff", "limit": 100})
+	contracts := 0
 	for address := range addresses {
 		answered("idx_listTransactions", map[string]any{"address": address, "limit": 1})
 		answered("idx_listTransactions", map[string]any{"address": address, "limit": 100})
+		answered("idx_listBalanceHistory", map[string]any{"address": address})
+		answered("eth_getBalance", []any{address, "earliest"})
+		answered("idx_getBalance", map[string]any{"address": address})
+		var page struct {
+			Contracts []struct {
+				ContractAddress string `json:"contractAddress"`
+			} `json:"contracts"`
+		}
+		require.NoError(t, json.Unmarshal(answered("idx_listContracts", map[string]any{"creator": address}), &page))
+		for _, contract := range page.Contracts {
+			contracts++
+			require.NotEqual(t, "null", string(answered("idx_getContractCreation",
+				map[string]any{"address": contract.ContractAddress})))
+		}
 	}
+	t.Logf("%d contract creations checked", contracts)
 	return document.Methods()
 }
 
