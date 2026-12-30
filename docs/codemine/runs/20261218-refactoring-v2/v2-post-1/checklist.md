@@ -5,7 +5,7 @@
 
 ## 착수 전
 
-- [ ] plan.md의 파일:줄이 착수 시점의 main과 맞는지 확인했다.
+- [x] plan.md의 파일:줄이 착수 시점의 main과 맞는지 확인했다.
 
 ## T1 공유 규칙
 
@@ -27,16 +27,23 @@
 
 ## T3 RPC 소스
 
-- [ ] `pkg/testchain/tamper.go` proxy(단일 호출과 배치).
-- [ ] RED: `TestSourceRefusesAlteredBlock`의 다섯 사례가 두 영수증 경로에서 오류 없이 통과한다.
-- [ ] 배치 경로, `decodeReceipts`, 빈 블록의 두 조기 반환에서 검증한다. `decodeBlock`에는 넣지 않는다.
-- [ ] `chains.CommitmentProfile`, `evm.WithCommitmentCheck`. 꺼진 profile은 시작할 때 경고한다.
-- [ ] `chains.KnownTxTypesProfile`, `evm.WithUnknownTxTypesRefused`. `stablenet`과 `arc`만 켠다. 기본값은 건너뛰기다.
-- [ ] `examples/chainprofile`에 인터페이스 확인 줄을 더하고 `make test-examples`를 통과했다.
-- [ ] 빈 블록, 영수증 타입 변경, `null` 영수증 재읽기, 모르는 유형의 거부와 건너뛰기 테스트.
-- [ ] `indexer_block_commitment_mismatches_total`, `indexer_block_commitment_unverified_total`, `indexer_block_commitment_unsupported_tx_types_total`.
-- [ ] `SetLogger`와 유형별 한 번 경고(`sync.Map`). declared 모드 시작 로그.
-- [ ] GREEN: 8.1의 테스트 전부. declared 모드 테스트의 기댓값은 그대로다.
+- [x] `pkg/testchain/tamper.go` proxy(단일 호출과 배치).
+- [x] RED: `TestSourceRefusesAlteredBlock`의 다섯 사례가 두 영수증 경로에서 오류 없이 통과한다.
+- [x] 배치 경로, `decodeReceipts`, 빈 블록의 두 조기 반환에서 검증한다. `decodeBlock`에는 넣지 않는다.
+- [x] `chains.CommitmentProfile`, `evm.WithCommitmentCheck`. 꺼진 profile은 시작할 때 경고한다.
+- [x] `chains.KnownTxTypesProfile`, `evm.WithUnknownTxTypesRefused`. `stablenet`과 `arc`만 켠다. 기본값은 건너뛰기다.
+- [x] `examples/chainprofile`에 인터페이스 확인 줄을 더하고 `make test-examples`를 통과했다.
+- [x] 빈 블록, 영수증 타입 변경, `null` 영수증 재읽기, 모르는 유형의 거부와 건너뛰기 테스트.
+- [x] `indexer_block_commitment_mismatches_total`, `indexer_block_commitment_unverified_total`, `indexer_block_commitment_unsupported_tx_types_total`.
+- [x] `SetLogger`와 유형별 한 번 경고(`sync.Map`). declared 모드 시작 로그.
+- [x] GREEN: 8.1의 테스트 전부. declared 모드 테스트의 기댓값은 그대로다.
+
+## T3b 위치 값 (T5보다 먼저)
+
+- [ ] 로그 번호가 블록 안의 누적 순번이 아닌 체인을 어떻게 다룰지 정했다(plan.md 7절의 5번).
+- [ ] RED: 노드가 영수증과 로그의 위치 값을 바꿔 답하면 그 값이 저장된다.
+- [ ] 영수증과 로그의 블록 번호와 hash, 거래 hash와 index, 로그 번호, `removed`를 검증한 블록에서 가져온다.
+- [ ] GREEN: golden keyspace가 바뀌지 않는다.
 
 ## T4 앱 테스트
 
@@ -44,7 +51,7 @@
 - [ ] GREEN: Pebble과 PostgreSQL(`make test-postgres`), acquisition queue 사례 포함.
 - [ ] 거부한 블록의 알림이 fast path로 나가지 않는다.
 - [ ] Golden keyspace와 API snapshot이 바뀌지 않는다.
-- [ ] `TestUnknownTypeWarnedOnceConcurrently`를 `GOMAXPROCS=1 go test -race -count=200`으로 확인했다.
+- [x] `TestUnknownTypeWarnedOnceConcurrently`를 `GOMAXPROCS=1 go test -race -count=200`으로 확인했다.
 
 ## T5 벤치마크
 
@@ -55,7 +62,7 @@
 - [ ] `docs/CHAIN_CUSTOMIZATION.md` 3절: 검증 규칙, `Raw`와 영수증 디코더의 조건, 끄는 방법, 건너뛰는 경우.
 - [ ] `docs/CONFIG.md`: 메트릭 세 개와 불일치, 모르는 유형 때의 동작.
 - [ ] 설계서 5.8과 검증서 SEC-08에 `stablenet`, `arc`는 설정 없이 거부한다고 적었다.
-- [ ] `docs/UPGRADE.md`: 수집이 멈출 수 있다는 것(새 거래 유형의 hard fork 포함), 저장된 블록은 다시 검증하지 않는다는 것.
+- [ ] `docs/UPGRADE.md`: 수집이 멈출 수 있다는 것(새 거래 유형의 hard fork 포함), 저장된 블록은 다시 검증하지 않는다는 것. 외부 profile은 헤더 해시 검사를 껐어도 기본으로 비교한다는 것과 끄는 방법.
 - [ ] `CLAUDE.md`의 Sources 항목.
 - [ ] `python3 -B scripts/check_docs.py`, `git diff --check`.
 

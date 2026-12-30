@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	gethrpc "github.com/ethereum/go-ethereum/rpc"
+	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/recovered"
 	"github.com/0xmhha/indexer-go/pkg/chains"
@@ -36,11 +38,38 @@ type Source struct {
 
 	// perTxReceipts is set once the node rejects eth_getBlockReceipts.
 	perTxReceipts atomic.Bool
+
+	// verify and rules are the profile's choices for comparing a block with
+	// its header.
+	verify bool
+	rules  chains.CommitmentRules
+
+	logger *zap.Logger
+	// warned holds the unknown transaction types already reported.
+	warned sync.Map
 }
 
 // New returns a Source that decodes with profile.
 func New(c *gethrpc.Client, profile chains.Profile) *Source {
-	return &Source{rpc: c, profile: profile}
+	s := &Source{rpc: c, profile: profile, verify: true, logger: zap.NewNop()}
+	if p, ok := profile.(chains.CommitmentProfile); ok {
+		s.verify = p.VerifiesCommitments()
+	}
+	if p, ok := profile.(chains.KnownTxTypesProfile); ok {
+		s.rules.RefuseUnknownTxTypes = p.RefusesUnknownTxTypes()
+	}
+	return s
+}
+
+// SetLogger sets where the source reports what it does not verify, and
+// reports a profile that turns verification off. Call it once, before the
+// source is read.
+func (s *Source) SetLogger(logger *zap.Logger) {
+	s.logger = logger
+	if !s.verify {
+		logger.Warn("Blocks read over RPC are not compared with their header: the chain profile turns it off",
+			zap.String("profile", s.profile.ID()))
+	}
 }
 
 // NodeInfo asks the node for the facts profiles detect it by.
@@ -138,7 +167,7 @@ func (s *Source) decodeBlock(n uint64, raw json.RawMessage) (*model.Block, error
 }
 
 // BlockWithReceipts fetches block n and its receipts in one JSON-RPC batch
-// (one round trip). Receipts are checked as in Receipts. On nodes without
+// (one round trip). Both are checked as in Receipts. On nodes without
 // eth_getBlockReceipts it falls back to per-transaction receipts.
 func (s *Source) BlockWithReceipts(ctx context.Context, n uint64) (*model.Block, []*model.Receipt, error) {
 	if s.perTxReceipts.Load() {
@@ -198,6 +227,9 @@ func (s *Source) BlockWithReceipts(ctx context.Context, n uint64) (*model.Block,
 		s.perTxReceipts.Store(true)
 	}
 	if len(b.Transactions) == 0 {
+		if err := s.verifyCommitments(b, nil); err != nil {
+			return nil, nil, err
+		}
 		return b, nil, nil
 	}
 	switch {
@@ -214,15 +246,17 @@ func (s *Source) BlockWithReceipts(ctx context.Context, n uint64) (*model.Block,
 	if pre.err != nil {
 		return nil, nil, fmt.Errorf("source: receipts of block %d: %w", b.Number, pre.err)
 	}
-	rs, err := checkReceipts(b, pre.rs)
+	rs, err := s.check(b, pre.rs)
 	return b, rs, err
 }
 
 // Receipts fetches the receipts of b and checks that they belong to it: one
-// receipt per transaction, in order, with matching hashes.
+// receipt per transaction, in order, with matching hashes. It also compares b
+// and the receipts with b's header values (chains.VerifyCommitments) unless
+// the profile turns that off.
 func (s *Source) Receipts(ctx context.Context, b *model.Block) ([]*model.Receipt, error) {
 	if len(b.Transactions) == 0 {
-		return nil, nil
+		return nil, s.verifyCommitments(b, nil)
 	}
 	raw, err := s.receiptsJSON(ctx, b)
 	if err != nil {
@@ -231,14 +265,58 @@ func (s *Source) Receipts(ctx context.Context, b *model.Block) ([]*model.Receipt
 	return s.decodeReceipts(b, raw)
 }
 
-// decodeReceipts decodes a block's receipts and checks that they belong to
-// it: one receipt per transaction, in order, with matching hashes.
+// decodeReceipts decodes a block's receipts and checks them.
 func (s *Source) decodeReceipts(b *model.Block, raw json.RawMessage) ([]*model.Receipt, error) {
 	rs, err := s.profile.DecodeReceipts(raw)
 	if err != nil {
 		return nil, fmt.Errorf("source: receipts of block %d: %w", b.Number, err)
 	}
-	return checkReceipts(b, rs)
+	return s.check(b, rs)
+}
+
+// check requires rs to be the receipts of b and both to match b's header.
+func (s *Source) check(b *model.Block, rs []*model.Receipt) ([]*model.Receipt, error) {
+	rs, err := checkReceipts(b, rs)
+	if err != nil {
+		return nil, err
+	}
+	fillReceiptTypes(b, rs)
+	if err := s.verifyCommitments(b, rs); err != nil {
+		return nil, err
+	}
+	return rs, nil
+}
+
+// fillReceiptTypes gives a receipt that states no type, or type 0, the type
+// of its transaction: some nodes leave it out. The receipt root is computed
+// with that type, and another stated type is left to fail the comparison.
+func fillReceiptTypes(b *model.Block, rs []*model.Receipt) {
+	for i, r := range rs {
+		if r.Type == 0 {
+			r.Type = b.Transactions[i].Type
+		}
+	}
+}
+
+// verifyCommitments compares b and its receipts with b's header values and
+// counts what was refused or not compared.
+func (s *Source) verifyCommitments(b *model.Block, rs []*model.Receipt) error {
+	if !s.verify {
+		return nil
+	}
+	report, err := chains.VerifyCommitments(b, rs, s.rules)
+	for _, typ := range report.UnknownTypes {
+		if _, seen := s.warned.LoadOrStore(typ, true); !seen {
+			s.logger.Warn("Unknown transaction type: the transaction and receipt roots of a block that holds one are not compared with its header",
+				zap.Uint64("block", b.Number), zap.String("tx_type", txTypeLabel(typ)))
+		}
+	}
+	if err != nil {
+		countRefusal(err)
+		return fmt.Errorf("source: block %d: %w", b.Number, err)
+	}
+	countUnverified(report.Skipped)
+	return nil
 }
 
 // checkReceipts requires one receipt per transaction of b, in order, with

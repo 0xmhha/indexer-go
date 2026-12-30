@@ -137,6 +137,9 @@ bloom이나 가스만 어긋나도 오류에 그 이름이 남게 하려는 순�
 - 형식은 `rlp([status, cumulativeGasUsed, bloom, logs])`이고, 타입이 있으면 타입 바이트를 앞에 붙인다. status는 성공이 `0x01`, 실패가 빈 값이다.
 - go-ethereum의 `Receipts.EncodeIndex`는 쓸 수 없다. 모르는 타입이면 타입 바이트만 쓴다(v1.16.5 `core/types/receipt.go:369-377`). 0x16이 여기에 해당한다.
 - 영수증 타입(`model.Receipt.Type`)이 거래 타입과 다르면 `receipt_root` 불일치로 거부한다. `evmdata`의 규칙과 같다. 루트를 비교하는 블록에서만 본다.
+- RPC 소스는 비교하기 전에, 타입이 없거나 0인 영수증에 그 거래의 타입을 넣는다. 타입을 빼고 답하는 노드가 있다.
+  `receipt_root`는 넣은 타입으로 계산한다. 0이 아닌 다른 타입은 그대로 두어 거부한다. `pkg/chains`의 규칙은 바꾸지 않는다.
+  검증을 끈 profile에서도 넣는다.
 - `EncodeReceipt`는 다음을 거부한다. `Status`가 0이나 1이 아닌 영수증, 타입이 `0x80` 이상인 값(EIP-2718의 타입 바이트는 `0x7f`까지다), nil 영수증, nil 로그, 길이가 256이 아닌 bloom.
 
 **profile 인터페이스.** 인코딩을 얻는 데는 필요 없다. 지금 모델이 필요한 값을 모두 가지고 있다.
@@ -301,6 +304,7 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 | 표준 규칙을 따르지 않는 체인을 `evm` profile로 읽는 경우 | 저장소에 증거가 없다. 영수증 루트나 bloom에 system 거래를 빼거나 더하는 체인은 첫 그런 블록에서 멈춘다. 전용 profile에서 3.6으로 끈다 |
 | `stablenet`, `arc`에 새 거래 유형이 생기는 hard fork | 정상 블록을 거부한다. 업그레이드할 때까지 그 높이에서 멈춘다(3.4). 새 유형의 지원을 hard fork 전에 배포해야 한다 |
 | 거래 없는 블록 | 헤더가 빈 값이 아니면 거부한다. 지금은 통과한다 |
+| 빈 루트 자리에 0 해시를 쓰는 체인 | 거부한다. 빈 목록의 루트는 0 해시가 아니다. 거래 없는 블록과 0번 블록도 같다. 전용 profile에서 3.6으로 끈다 |
 | genesis | 거래가 없는 0번 블록은 `gas_used`를 비교하지 않는다. genesis 파일이 `gasUsed`를 정할 수 있고 실행 결과가 아니기 때문이다. `VerifyCommitments`에만 둔다 |
 
 실제 노드 확인은 HOLD다. 조건이 풀리면 `TestLiveRPCFramework`와 `TestLiveRPCStorageParity`를 검증을 켠 채 돌린다.
@@ -317,9 +321,15 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 다음은 합의 인코딩에 없거나 이번에 비교하지 않는다. 노드가 준 값을 그대로 저장한다.
 
 - 영수증의 `gasUsed`, `effectiveGasPrice`, `contractAddress`, `blobGasUsed`, `blobGasPrice`.
-- 로그의 `logIndex`, `transactionHash`, `blockNumber`, `transactionIndex`.
+- 영수증의 `blockNumber`, `transactionIndex`.
+- 로그의 `logIndex`, `transactionHash`, `blockNumber`, `transactionIndex`, `blockHash`, `removed`.
+- 블록의 `size`.
 
-`gasUsed`, `contractAddress`, 로그 위치는 검증한 값에서 다시 계산할 수 있다. 별도 작업으로 한다(7절의 3번).
+영수증의 `transactionHash`와 `blockHash`도 루트에는 없다. 이 둘은 `checkReceipts`가 블록과 대조한다.
+출금 목록과 uncle 해시는 5.3에 있다.
+
+영수증과 로그의 위치 값은 T3b에서 검증한 블록의 값으로 바꾼다.
+`gasUsed`와 `contractAddress`는 검증한 값에서 다시 계산할 수 있다. 별도 작업으로 한다(7절의 3번).
 
 ## 6. 비용과 저장된 블록
 
@@ -341,7 +351,7 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 
 ## 7. 열린 질문
 
-남은 열린 질문은 없다. 넷 모두 2026-12-29에 정했다.
+1번부터 4번은 2026-12-29에 정했다. 5번은 T3b를 시작하기 전에 정한다.
 
 | 번호 | 질문 | 결정 |
 | --- | --- | --- |
@@ -349,6 +359,7 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 | 2 | `stablenet`, `arc`는 모르는 유형의 블록을 거부할 것인가 | 거부한다(3.4) |
 | 3 | 5.4의 파생 필드도 비교할 것인가 | 별도 작업으로 한다. `logIndex`, `transactionHash`, `gasUsed`를 먼저 본다 |
 | 4 | 출금 루트, declared 모드의 헤더 bloom 포함 검사, era1 루트 검증 | 별도 작업으로 한다 |
+| 5 | 로그 번호가 블록 안의 누적 순번이 아닌 체인에서 `logIndex`를 어떻게 할 것인가 | 열려 있다(T3b) |
 
 ## 8. 작업
 
@@ -359,9 +370,21 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 | T1 | 공유 규칙 | `pkg/chains/commitment.go`, `commitment_test.go`, `x/arc/commitment_test.go`, `x/stablenet/commitment_test.go` | 항목별 오류가 나온다. 5.1의 기록 블록이 통과한다. 처음 실패는 컴파일 오류라 결함의 증거는 아니다 |
 | T2 | `evmdata` 이전 | `pkg/chainfeed/evmdata/data.go`, `data_test.go` | 결함이 하나인 거부 사례의 결과와 오류 문자열이 이전 전후에 같다 |
 | T3 | RPC 소스 연결, profile 옵션, 메트릭, 로그 | `pkg/testchain/tamper.go`, `pkg/source/rpc/{rpc.go,metrics.go,commitment_test.go}`, `pkg/chains/profile.go`, `pkg/chains/evm/evm.go`, `x/{stablenet,arc}/profile.go`, `examples/chainprofile/pkg/chains/projectarc/profile.go`, `pkg/app/{app_bootstrap.go,declared.go}` | 아래 RED가 GREEN이 된다. 기존 `pkg/source/rpc`, `pkg/fetch`, `pkg/app` 테스트의 기댓값을 바꾸지 않는다. `make test-examples`가 통과한다 |
+| T3b | 위치 값을 블록에서 가져온다 | `pkg/source/rpc/{rpc.go,commitment_test.go}` | 노드가 위치 값을 다르게 답해도 블록의 값이 저장된다. T5보다 먼저 한다 |
 | T4 | 앱 테스트 | `pkg/app/commitment_test.go` | 두 드라이버에서 통과한다 |
 | T5 | 벤치마크 | `pkg/source/rpc/commitment_bench_test.go` | 결과를 `validation.md`에 적는다 |
-| T6 | 문서 | `docs/CHAIN_CUSTOMIZATION.md` 3절, `docs/CONFIG.md`, `docs/UPGRADE.md`, `docs/analysis/refactoring-v2-design.md` 5.8, `docs/analysis/refactoring-v2-verification.md` SEC-08, `CLAUDE.md`, `checklist.md` | `python3 -B scripts/check_docs.py` 통과 |
+| T6 | 문서 | `docs/CHAIN_CUSTOMIZATION.md` 3절, `docs/CONFIG.md`, `docs/UPGRADE.md`(외부 profile의 기본 비교와 끄는 방법 포함), `docs/analysis/refactoring-v2-design.md` 5.8, `docs/analysis/refactoring-v2-verification.md` SEC-08, `CLAUDE.md`, `checklist.md` | `python3 -B scripts/check_docs.py` 통과 |
+
+T3b는 아직 구현하지 않았다. 영수증의 `blockNumber`, `blockHash`, `transactionHash`, `transactionIndex`와
+로그의 같은 네 값, `logIndex`, `removed`를 노드의 답 대신 검증한 블록에서 가져온다.
+`logIndex`는 블록 안의 누적 순번, `removed`는 `false`다.
+
+열린 질문: 로그 번호를 블록 안의 누적 순번으로 매기지 않는 체인이 있으면, 순번으로 바꾼 값은 그 체인의 노드와 다르다.
+저장소에는 그런 체인의 증거가 없다. 실제 노드로도 확인하지 않았다(7절의 5번).
+
+`T6`의 `docs/UPGRADE.md`에는 다음을 적는다.
+외부 profile도 기본으로 비교한다. `WithHeaderHashCheck(false)`로 헤더 해시 검사를 끈 profile도 같다.
+끄려면 `evm.WithCommitmentCheck(false)`를 주거나 `chains.CommitmentProfile`에서 `false`를 돌려준다.
 
 ### 8.1 RED 테스트
 

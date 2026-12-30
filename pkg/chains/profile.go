@@ -62,6 +62,21 @@ type BinaryProfile interface {
 	DeriveReceipts(b *model.Block, receipts []byte) ([]*model.Receipt, error)
 }
 
+// CommitmentProfile is implemented by profiles that say whether a block read
+// over RPC is compared with its header (VerifyCommitments). A profile that
+// does not implement it is verified.
+type CommitmentProfile interface {
+	VerifiesCommitments() bool
+}
+
+// KnownTxTypesProfile is implemented by profiles that know every transaction
+// type of their chain, so that a block with another one is refused. Without
+// it, or when it returns false, the two roots of such a block are not
+// compared. A profile that is not verified refuses nothing.
+type KnownTxTypesProfile interface {
+	RefusesUnknownTxTypes() bool
+}
+
 // HeaderCodec authenticates a header independently of its body. JSON encoding
 // must recompute the profile's hash even if ordinary RPC decoding is relaxed.
 type HeaderCodec interface {
