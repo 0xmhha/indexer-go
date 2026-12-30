@@ -14,14 +14,25 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/0xmhha/indexer-go/pkg/projection"
 	"github.com/ethereum/go-ethereum/common"
 )
 
-func Run(ctx context.Context, s *capture.Store, p chains.BinaryProfile) error {
-	return run(ctx, s, p, false)
+// pollInterval is the longest wait for new data.
+const pollInterval = 50 * time.Millisecond
+
+// Run runs the lookup worker until ctx ends or it fails. A signal to wake,
+// which may be nil, ends a wait for new data early.
+func Run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, wake *projection.Waker) error {
+	return run(ctx, s, p, false, poll(wake))
 }
-func RunSearch(ctx context.Context, s *capture.Store, p chains.BinaryProfile) error {
-	return run(ctx, s, p, true)
+
+// RunSearch is Run for the search worker.
+func RunSearch(ctx context.Context, s *capture.Store, p chains.BinaryProfile, wake *projection.Waker) error {
+	return run(ctx, s, p, true, poll(wake))
+}
+func poll(wake *projection.Waker) func(context.Context) error {
+	return func(ctx context.Context) error { return wake.Wait(ctx, pollInterval) }
 }
 
 // Cursor returns the name and the definition of a worker's cursor under the
@@ -33,7 +44,7 @@ func Cursor(profile string, search bool) (name, definition string) {
 	}
 	return model.SourceLookupWorker, (model.SourceLookupDescriptor{Version: 1, Profile: profile}).Definition()
 }
-func run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, search bool) (err error) {
+func run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, search bool, wait func(context.Context) error) (err error) {
 	if s == nil || p == nil {
 		return port.ErrInvalidData
 	}
@@ -67,7 +78,7 @@ func run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, search b
 			return e
 		}
 
-		e = runEpoch(ctx, s, p, d, c, search)
+		e = runEpoch(ctx, s, p, d, c, search, wait)
 		if errors.Is(e, capture.ErrStale) || errors.Is(e, capture.ErrCanonical) {
 			deadline := time.Now().Add(2 * time.Minute)
 			for ctx.Err() == nil && time.Now().Before(deadline) {
@@ -94,7 +105,7 @@ func run(ctx context.Context, s *capture.Store, p chains.BinaryProfile, search b
 	}
 	return ctx.Err()
 }
-func runEpoch(ctx context.Context, s *capture.Store, p chains.BinaryProfile, d model.SourceLookupDescriptor, c capture.WorkerCursor, search bool) error {
+func runEpoch(ctx context.Context, s *capture.Store, p chains.BinaryProfile, d model.SourceLookupDescriptor, c capture.WorkerCursor, search bool, wait func(context.Context) error) error {
 	if c.Through.Number == math.MaxUint64 {
 		return port.ErrInvalidData
 	}
@@ -161,14 +172,4 @@ func runEpoch(ctx context.Context, s *capture.Store, p chains.BinaryProfile, d m
 		}
 	}
 	return ctx.Err()
-}
-func wait(ctx context.Context) error {
-	t := time.NewTimer(50 * time.Millisecond)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
 }

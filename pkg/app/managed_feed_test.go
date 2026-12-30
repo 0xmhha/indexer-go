@@ -86,8 +86,13 @@ func TestManagedFeedAppCaptureProjectionRestart(t *testing.T) {
 	cfg, c, rpc := feedAppConfig(t)
 	a, e := NewApp(cfg, zap.NewNop(), false, "")
 	require.NoError(t, e)
+	waker := a.managedFeed.signal.Subscribe()
 	cancel, done := runFeedApp(t, a)
 	waitFeedProjection(t, a, c, 2)
+	// The session's commits reach the feed's signal.
+	signalled, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	require.NoError(t, waker.Wait(signalled, time.Hour))
 	state, e := a.managedFeed.store.State(t.Context())
 	require.NoError(t, e)
 	id, e := a.managedFeed.store.CanonicalAt(t.Context(), state.Generation, 2)

@@ -18,6 +18,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/feed"
 	"github.com/0xmhha/indexer-go/pkg/fetch"
+	registry "github.com/0xmhha/indexer-go/pkg/projection"
 	"github.com/0xmhha/indexer-go/pkg/source/facts"
 	"go.uber.org/zap"
 )
@@ -141,6 +142,7 @@ type managedFeed struct {
 	firstEpoch       uint64
 	projection       func(context.Context) error
 	extraTasks       []func(context.Context) error
+	signal           *registry.Signal // moved by the session's commits
 	stateSupplier    *evmstate.Supplier
 	storage          any
 	log              *zap.Logger

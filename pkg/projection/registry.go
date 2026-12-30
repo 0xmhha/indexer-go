@@ -7,6 +7,10 @@
 //
 // What a worker reads and writes is in D, which the builder chooses, so this
 // package imports no storage, chain profile or node client.
+//
+// A Signal wakes workers that wait for new data before their poll interval
+// ends. It reaches only its own process: what another process commits to the
+// same store is found by polling.
 package projection
 
 import (

@@ -167,7 +167,8 @@ func TestManagedFeedAssemblyResult(t *testing.T) {
 					required = &d
 				}
 			}
-			s.OnUsage, s.SupplementVerifier, s.Logger = nil, nil, nil
+			require.NotNil(t, s.OnCommit)
+			s.OnUsage, s.SupplementVerifier, s.Logger, s.OnCommit = nil, nil, nil, nil
 			require.Equal(t, capture.SessionConfig{RequiredSupplement: required, Storage: cfg.WindowStorage, Instance: c.Window, Plan: p.Plan, Anchor: p.Anchor}, s)
 
 			// The projection descriptor the first fetcher recorded.

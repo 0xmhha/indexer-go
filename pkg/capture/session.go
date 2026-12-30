@@ -27,6 +27,7 @@ type SessionOptions struct {
 	UsageInterval time.Duration      // zero defaults to 10s for managed volumes
 	OnUsage       func(window.Usage) // optional, synchronous; must return promptly
 	OnObjectUsage func(window.Usage)
+	OnCommit      func() // optional, see Store.WithCommitObserver
 }
 
 // Task owns its streams/leases and must release them and return when ctx is
@@ -52,7 +53,7 @@ func RunSession(ctx context.Context, db port.CaptureDatabase, fresh source.Canon
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	facts, err := sessionStore(db, opts.Window.Chain, fresh, opts.Objects)
+	facts, err := sessionStore(db, fresh, opts)
 	if err != nil {
 		return err
 	}
@@ -176,9 +177,17 @@ func RunSession(ctx context.Context, db port.CaptureDatabase, fresh source.Canon
 	return errors.Join(errs...)
 }
 
-func sessionStore(db port.CaptureDatabase, chain model.FeedChain, fresh source.CanonicalReader, objects *window.Objects) (*Store, error) {
-	if objects != nil {
-		return NewWithObjects(db, chain, fresh, objects)
+// sessionStore returns the Store through which a session commits.
+func sessionStore(db port.CaptureDatabase, fresh source.CanonicalReader, opts SessionOptions) (*Store, error) {
+	var s *Store
+	var err error
+	if opts.Objects != nil {
+		s, err = NewWithObjects(db, opts.Window.Chain, fresh, opts.Objects)
+	} else {
+		s, err = New(db, opts.Window.Chain, fresh)
 	}
-	return New(db, chain, fresh)
+	if err != nil {
+		return nil, err
+	}
+	return s.WithCommitObserver(opts.OnCommit), nil
 }

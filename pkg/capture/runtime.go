@@ -116,7 +116,7 @@ func RunFeedSession(ctx context.Context, db port.CaptureDatabase, fresh source.C
 		if !recoveryOnly(err) {
 			return err
 		}
-		facts, e := sessionStore(db, session.Window.Chain, fresh, session.Objects)
+		facts, e := sessionStore(db, fresh, session)
 		if e != nil {
 			return errors.Join(err, e)
 		}
