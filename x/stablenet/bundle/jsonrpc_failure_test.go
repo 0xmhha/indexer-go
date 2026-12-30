@@ -122,6 +122,7 @@ func failureParams() map[string]string {
 // reads differently.
 func failureParamsV2() map[string]string {
 	hash := `{"hash":` + failHash + `}`
+	id := `{"id":"placeholder"}`
 	return map[string]string{
 		"idx_getLatestHeight": `{}`, "idx_getBlock": `{"number":"0x1"}`,
 		"idx_getTransaction": hash, "idx_getReceipt": hash,
@@ -161,6 +162,15 @@ func failureParamsV2() map[string]string {
 		"stablenet_listBlacklistedAddresses": `{}`,
 		"stablenet_getProposal":              `{"contract":` + failAddress + `,"proposalId":"0x1"}`,
 		"stablenet_listProposalVotes":        `{"contract":` + failAddress + `,"proposalId":"0x1"}`,
+
+		"notify_listSettings": `{}`, "notify_getSetting": id,
+		"notify_createSetting": `{"name":"n","type":"stream","eventTypes":["block"]}`,
+		"notify_updateSetting": id, "notify_deleteSetting": id,
+		"notify_listNotifications": `{"settingId":"placeholder"}`, "notify_getNotification": id,
+		"notify_getStats":            `{"settingId":"placeholder"}`,
+		"notify_listDeliveryHistory": `{"notificationId":"placeholder"}`,
+		"notify_testSetting":         id, "notify_retryNotification": id, "notify_cancelNotification": id,
+		"notify_checkExpressions": `{}`,
 	}
 }
 

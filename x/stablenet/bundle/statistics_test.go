@@ -118,6 +118,11 @@ var plainMethods = map[jsonrpc.Protocol][]string{
 		"stablenet_getMinterAllowance", "stablenet_getProposal", "stablenet_listActiveMinters",
 		"stablenet_listBlacklistedAddresses", "stablenet_listProposalVotes", "wbft_getBlockExtra",
 		"wbft_getBlockSigners", "wbft_getEpoch",
+		"notify_cancelNotification", "notify_checkExpressions", "notify_createSetting",
+		"notify_deleteSetting", "notify_getNotification", "notify_getSetting",
+		"notify_getStats", "notify_listDeliveryHistory", "notify_listNotifications",
+		"notify_listSettings", "notify_retryNotification", "notify_testSetting",
+		"notify_updateSetting",
 	},
 }
 

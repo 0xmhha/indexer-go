@@ -125,13 +125,13 @@ func TestV2DoesNotServeV1Names(t *testing.T) {
 
 func TestV2NotifyNamesNeedTheirScope(t *testing.T) {
 	restoreRegistry(t)
-	RegisterSpec(Spec{Name: "notify_listSettings", Protocols: []Protocol{ProtocolV2}, Handler: nothing})
+	RegisterSpec(Spec{Name: "notify_registered", Protocols: []Protocol{ProtocolV2}, Handler: nothing})
 	assert.Panics(t, func() {
 		RegisterSpec(Spec{Name: "notify_other", Protocols: []Protocol{ProtocolV2},
 			Scope: middleware.ScopeAdminABI, Handler: nothing})
 	})
 	s := versionServer(t)
-	for _, method := range []string{"notify_listSettings", "notify_unknown"} {
+	for _, method := range []string{"notify_registered", "notify_unknown"} {
 		w := serve(s.V2(), context.Background(), rpcCall(method, ""))
 		assert.Contains(t, w.Body.String(), `"code":-32001`, method)
 		w = serve(s.V2(), keyContext("agent", middleware.ScopeAgentRead), rpcCall(method, ""))

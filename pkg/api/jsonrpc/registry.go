@@ -124,6 +124,7 @@ func builtinSpecs() []Spec {
 		abiSpecs(),
 		setCodeSpecs(),
 		notificationSpecs(),
+		notifyV2Specs(),
 		ethSpecs(),
 	)
 }

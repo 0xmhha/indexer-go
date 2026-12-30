@@ -296,7 +296,7 @@ curl -s http://127.0.0.1:8080/rpc \
 
 경로가 버전을 정한다. 버전 헤더나 `Deprecation` 헤더는 없고 응답에 버전 정보를 더하지 않는다. `/rpc`와 `/rpc/v1`은 같은 요청에 같은 바이트로 답한다. 버전이 달라도 필터, 알림 설정, 속도 제한, 인증은 하나다.
 
-v2의 내장 메서드는 `rpc.discover`와 아래의 "표준 메서드", `idx_*`, "v2의 로그와 필터"의 7개다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
+v2의 내장 메서드는 `rpc.discover`와 아래의 "표준 메서드", `idx_*`, "v2의 로그와 필터"의 7개, `notify_*` 13개다. v2에 없는 이름은 v1에 있더라도 `-32601`이다. `notify_`로 시작하는 이름은 있든 없든 `notify_write` 스코프를 먼저 요구한다.
 
 v2가 요청을 읽는 방식은 v1과 다르다.
 
@@ -494,6 +494,108 @@ StableNet 바이너리(`indexer-stablenet`)의 v2에만 있고 파라미터를 �
 - 블록, 행, 필터 수, 필터 크기의 상한과 오류 코드는 v1과 같다(아래 "요청 상한과 오류 코드").
 - 필터의 `fromBlock`이 `latest`이면 만들 때의 높이로 고정된다. `toBlock`이 `latest`이면 고정하지 않아서, `eth_getFilterLogs`가 조회할 때의 최신 높이까지 읽는다(v1은 만들 때의 높이로 고정한다). 범위가 10,000블록을 넘으면 `-32060`이다. `eth_getFilterChanges`는 v1처럼 범위와 무관하게 새 블록을 따라간다.
 
+### `notify_*` 메서드
+
+v1 `notification_*`에 해당하는 v2 메서드다. v2에만 있고 파라미터를 이름으로만 받는다. key, `notify_write` 스코프, 소유 규칙은 v1과 같다. 다른 key의 설정은 없는 것처럼 보이고 operator key는 모두 본다.
+
+| 메서드 | 파라미터 | 결과 |
+| --- | --- | --- |
+| `notify_listSettings` | `types`, `enabled`, `after`, `limit` | `{"settings":[...],"nextCursor":...}` |
+| `notify_getSetting` | `id` | 설정 또는 `null` |
+| `notify_createSetting` | `name`, `type`, `eventTypes`와 아래 설정 필드 | 설정 |
+| `notify_updateSetting` | `id`, `name`, `eventTypes`와 아래 설정 필드 | 설정 |
+| `notify_deleteSetting` | `id` | `true` |
+| `notify_listNotifications` | `settingId`(필수), `status`, `eventTypes`, `after`, `limit` | `{"notifications":[...],"nextCursor":...}` |
+| `notify_getNotification` | `id` | 알림 또는 `null` |
+| `notify_getStats` | `settingId` | 전송 횟수 또는 `null` |
+| `notify_listDeliveryHistory` | `notificationId`, `after`, `limit` | `{"attempts":[...],"nextCursor":...}` |
+| `notify_testSetting` | `id` | 전송 결과 |
+| `notify_retryNotification`, `notify_cancelNotification` | `id` | 바꾼 뒤의 알림 |
+| `notify_checkExpressions` | `event`, `condition`, `payload`, `log`, `transaction`, `block` | `valid`, `notify`, `error`, `result`, `decoded` |
+
+#### 값의 형식
+
+- 결과의 필드 이름은 camelCase다. 시각은 UTC의 RFC 3339 문자열이고 없으면 `null`이다.
+- 블록 번호, chain id, `minValue` 같은 체인의 수는 16진 문자열이다. 횟수, 비율, 시간은 JSON 숫자이고 단위를 이름에 담는다(`durationMs`, `successRatePercent`).
+- 파라미터의 `filter.minValue`, `transaction.value`, `log.logIndex`, `block.number`, `block.timestamp`도 16진 문자열이다. v1의 `log.index`는 v2에서 `log.logIndex`다.
+- `failedAttempts`는 만든 뒤 또는 마지막 재시도 요청 뒤에 실패한 횟수다.
+- 주소와 해시 파라미터는 `0x`(소문자 x)로 시작해야 한다. `log.data`는 `0x`로 시작하는 바이트 단위 hex다.
+- 선택 파라미터와 선택 필드는 `null`을 보내면 생략한 것과 같다. OpenRPC 문서의 스키마에도 `null`을 적는다.
+- `payload.chainId`와 `payload.decoded`는 항상 있고 모르면 `null`이다. `payload.result`는 값이 있을 때만 있다.
+- 조건이 없는 필터는 `filter: null`이다. `{}`를 보내도 `null`로 저장한다.
+- `notify_getStats`의 `successRatePercent`는 성공과 실패가 모두 없으면 `null`이다. 평균 전송 시간은 답하지 않는다.
+- `notify_checkExpressions`의 `notify`는 `log`나 `transaction` 표본이 없으면 `null`이다.
+
+#### 답하지 않는 값
+
+| 저장한 값 | 결과에 담는 것 |
+| --- | --- |
+| webhook secret | `hasWebhookSecret` |
+| webhook URL | `hasWebhookURL`과 `webhookOrigin`(`scheme://host[:port]`) |
+| Slack webhook URL | `hasSlackWebhookURL`과 `slackWebhookOrigin`(`scheme://host[:port]`) |
+| webhook 헤더 | 헤더 이름 목록 `webhookHeaderNames` |
+| 목적지가 보낸 응답 본문 | 담지 않는다 |
+| 전송 오류 문구 | Slack 응답 부분을 빼고, URL은 scheme과 host로 줄인다 |
+
+URL의 경로와 query에는 토큰이 담길 수 있어 operator key에도 답하지 않는다. 그래서 같은 host를 쓰는 두 설정은 `name`과 `id`로만 구분한다. 이메일 주소는 그대로 답하고, 알림의 `payload`는 이벤트 데이터 그대로다.
+
+#### 설정 필드와 갱신 규칙
+
+`notify_updateSetting`은 보낸 필드만 바꾼다. 읽을 때 받지 못하는 secret은 다시 보내지 않아도 남는다.
+
+| 필드 | 생략 또는 `null` | 빈 값 |
+| --- | --- | --- |
+| `name` | 그대로 | `""`는 `-32602` |
+| `enabled` | 그대로(생성할 때는 `true`) | 없음 |
+| `delivery` | 그대로 | `""`는 `durable` |
+| `payloadVersion` | 그대로(생성할 때는 `v2`) | `""`는 `v2` |
+| `condition`, `payload` | 그대로 | `""`는 지운다 |
+| `channels` | 그대로 | `[]`는 지운다 |
+| `eventTypes` | 그대로 | `[]`는 `-32602`. 모르는 값, `""`, 겹친 값도 `-32602` |
+| `filter` | 그대로 | 객체를 보내면 필터 전체를 바꾼다. `{}`는 필터를 지운다 |
+| `destination` | 그대로 | `{}`는 아무것도 바꾸지 않는다 |
+| `destination`의 각 필드 | 그대로 | `""` 또는 `[]`는 그 필드만 지운다 |
+
+- v1은 `destination` 객체를 보내면 목적지 전체를 바꾼다. 그래서 보내지 않은 secret, 헤더, 이메일 참조 주소가 지워진다. v2는 필드별로 바꾼다.
+- 같은 설정을 동시에 갱신하면 전체를 읽어 바꾸고 저장하므로 마지막 갱신만 남는다.
+- webhook 헤더와 이메일 참조 주소는 v2에서도 설정하는 파라미터가 없다. 저장돼 있으면 남는다.
+- 저장한 값과 다른 `webhookURL`을 보낼 때는 다음을 지킨다. host가 같아도 마찬가지다. 같은 URL을 다시 보내면 아무것도 바뀌지 않는다.
+  - secret이 저장돼 있으면 `webhookSecret`도 보낸다. 새 값이나 `""`(삭제)다. 없으면 `-32602`다.
+  - webhook 헤더가 저장돼 있으면 v2에서는 URL을 바꿀 수 없다. `-32602`이므로 설정을 새로 만든다.
+- Slack 요청에는 저장한 secret이나 헤더를 싣지 않으므로 Slack URL에는 이 규칙이 없다.
+- `type`은 바꿀 수 없다.
+
+#### 목록의 순서와 페이지
+
+`limit`은 1~100이고 기본은 20이다. 커서는 마지막 항목의 위치를 담으므로 항목이 늘거나 줄어도 남은 항목이 한 번씩 나온다.
+
+- 설정은 id 순이다.
+- 알림은 `settingId`가 가리키는 설정의 것만, 최신순으로 준다. 여러 설정의 알림을 한 번에 받는 방법은 없다.
+- 전송 이력은 시도 번호 순이다. 재시도를 요청하면 번호가 1부터 다시 시작해 이전 기록을 덮어쓴다(v1과 같다).
+- `nextCursor`는 그 메서드와 그 조건의 목록에만 쓴다. 다른 목록이나 다른 조건에 보내면 `-32602`다.
+- 알림 목록은 한 요청에서 최대 1,000건을 읽는다. 조건에 맞는 것이 적으면 페이지가 짧거나 비어도 `nextCursor`가 있다. `null`이 될 때까지 읽는다.
+- 설정 목록에는 읽는 건수의 상한이 없다. 상한에서 끊으면 커서에 다른 key의 설정 id가 담기기 때문이다.
+- 없거나 다른 key의 `settingId`, `notificationId`를 지정하면 빈 목록이다. 커서는 이때도 검사한다.
+
+#### 재시도와 취소
+
+`notify_retryNotification`은 `failed`나 `cancelled`인 알림만, `notify_cancelNotification`은 `pending`이나 `retrying`인 알림만 바꾼다. 다른 상태는 `-32602`이고 `data`가 현재 상태를 알려 준다. 취소한 알림은 다시 보내지 않는다. 이미 전송 중인 알림은 도착할 수 있고, 그러면 `sent`가 된다.
+
+#### 오류
+
+| 상황 | 코드 |
+| --- | --- |
+| key가 없다, 스코프가 없다 | `-32001`, `-32002` |
+| 알림이 꺼져 있다 | `-32054` `notifications are not enabled`, `data.feature`는 `notifications` |
+| 없거나 다른 key의 것을 바꾸거나 지우거나 보낸다 | `-32602`, `data`는 `setting not found` 또는 `notification not found` |
+| 설정 값이나 표본을 받을 수 없다 | `-32602`, `data`가 이유다 |
+| key의 설정 수가 상한이다 | `-32060` |
+| 저장한 기록을 읽을 수 없다 | `-32603`. 목록에서 빼지 않는다 |
+
+- `notify_testSetting`은 전송이 실패해도 오류가 아니라 `success: false`인 결과다.
+- 설정 기록 하나를 읽을 수 없으면 소유자를 알 수 없어 모든 key의 `notify_listSettings`가 `-32603`이 된다. 서버 로그가 그 기록의 저장 key를 알려 준다.
+- `notify_listNotifications`는 지정한 설정만 읽으므로 다른 설정의 손상에 영향받지 않는다.
+
 ### 오류 코드 표
 
 모든 버전이 쓰는 코드다. v2의 OpenRPC 문서는 이 표를 `components.errors`에 싣는다. `message`는 대표 문구이며 실제 응답은 더 자세할 수 있다.
@@ -517,8 +619,8 @@ StableNet 바이너리(`indexer-stablenet`)의 v2에만 있고 파라미터를 �
 | `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았거나 저장소가 실행 수집 모드가 아니다 |
 | `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
 | `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
-| `-32054` | `IndexIncomplete` | 메서드가 읽는 기능이나 색인이 꺼져 있거나 요청한 범위를 다 담지 못한다. `data.feature`가 이름이다 |
-| `-32060` | `LimitExceeded` | 블록, 행, 필터 수 또는 배치 응답 크기가 상한을 넘는다 |
+| `-32054` | `IndexIncomplete` | 메서드가 읽는 기능이나 색인이 꺼져 있거나 요청한 범위를 다 담지 못한다. `data.feature`가 이름이다. 알림이 꺼져 있으면 message가 `notifications are not enabled`다 |
+| `-32060` | `LimitExceeded` | 블록, 행, 필터 수, key의 알림 설정 수 또는 배치 응답 크기가 상한을 넘는다 |
 | `-32061` | `RequestTimeout` | 요청의 호출들이 실행 시간 상한을 넘었다 |
 | `-32062` | `ServerBusy` | 통계 query가 상한만큼 실행 중이라 시작하지 못했다. 다시 보낼 수 있다 |
 
@@ -554,7 +656,7 @@ curl -s http://127.0.0.1:8080/openrpc.json
 - 파라미터의 이름, 필수 여부, JSON Schema를 싣는다. 결과의 모양은 아직 설명하지 않으므로 모든 메서드의 `result.schema`가 `{}`다.
 - `paramStructure`가 `by-name`인 메서드는 인자가 모두 선택이어도 `params`에 객체(`{}`)를 보낸다. `params`를 빼면 `-32602`다. `notification_getSettings`, `notification_list`는 빼도 된다. `paramStructure`가 없는 메서드는 `params`를 읽지 않는다.
 - 스키마의 `pattern`은 핸들러가 거절하는 형식만 적는다. `pattern`이 없는 주소·해시는 설명에 적은 형식(20바이트, 32바이트 hex)으로 보낸다. 조건에 따라 필수가 되는 인자는 `description`에 적는다.
-- 선택 인자와 객체의 선택 필드는 `null`을 보내면 생략한 것과 같다. 스키마에는 `null`을 적지 않았다. 예외는 세 가지이며 `null`이 `-32602`다. `getExecutionCalls`의 모든 인자, `deleteContractABI`의 `address`, `getTransactionsByAddressFiltered`의 `filter.minValue`, `maxValue`, `txType`, `successOnly`다.
+- 선택 인자와 객체의 선택 필드는 `null`을 보내면 생략한 것과 같다. `notify_*`를 빼면 스키마에는 `null`을 적지 않았다. 예외는 세 가지이며 `null`이 `-32602`다. `getExecutionCalls`의 모든 인자, `deleteContractABI`의 `address`, `getTransactionsByAddressFiltered`의 `filter.minValue`, `maxValue`, `txType`, `successOnly`다.
 - 스키마를 통과해도 거절될 수 있다. `offset`의 상한(`api.max_offset`)처럼 설정에 따라 다른 값은 스키마에 없다. 블록 범위의 크기처럼 두 인자를 함께 보는 조건도 없다. 아래 요청 상한을 본다. 정수 인자는 `1.0`처럼 소수점을 붙이지 않는다.
 - 확장 필드: `x-access`는 `read` 또는 `mutate`다. `x-scope`는 API key에 필요한 스코프이며 key가 필요 없으면 없다. `x-undocumented`는 설명 없이 등록한 메서드이며 `params`가 비어 있어도 인자를 받을 수 있다. 현재 StableNet 확장 메서드가 여기에 해당한다.
 
