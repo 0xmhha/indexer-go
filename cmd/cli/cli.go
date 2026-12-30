@@ -61,7 +61,7 @@ func newCLI(opts ...Option) *cli {
 }
 
 // New returns the root command: it indexes and serves, and its
-// subcommands are resume-check and version.
+// subcommands are mcp, resume-check and version.
 func New(opts ...Option) *cobra.Command { return newCLI(opts...).command() }
 
 // Main runs the command line of the process and returns its exit code:

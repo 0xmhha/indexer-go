@@ -762,6 +762,7 @@ node:
 
 ```text
 indexer [flags]              색인하고 API를 서빙한다
+indexer mcp [flags]          표준 입출력으로 MCP를 서빙한다(`node.role: api`, PostgreSQL. 도구는 아직 없다)
 indexer resume-check [flags] 용량 중단 뒤 재개 조건을 확인하고 halt latch를 지운다(색인은 하지 않는다)
 indexer version              버전을 출력한다(--version, -v도 같다)
 ```

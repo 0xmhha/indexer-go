@@ -17,7 +17,7 @@ import (
 var chainNeutral = []string{
 	"chainfeed", "window", "capture", "feed", "fetch", "api", "source", "feature",
 	"features", "storage", "events", "core", "rpcpool", "startup", "anomaly",
-	"execution", "nodefeed", "stream", "declared", "ai",
+	"execution", "nodefeed", "stream", "declared", "ai", "mcp",
 	"../internal", "../cmd/cli", "../cmd/flags", "../execwire",
 }
 

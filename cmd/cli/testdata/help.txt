@@ -6,6 +6,7 @@ Usage:
 
 Commands:
   help          Help about any command
+  mcp           Serve MCP on standard input and output, read-only (no tools yet)
   resume-check  Check the resume conditions after a capacity halt and remove the halt latch
   version       Print the version
 

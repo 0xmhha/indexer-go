@@ -4,6 +4,10 @@
 
 ## v0.4.1에서 v0.5.0으로
 
+### 새 명령
+
+- `indexer mcp --config <file>`: 표준 입출력으로 MCP를 서빙한다. `node.role: api`와 PostgreSQL 설정이 필요하다. 아직 도구는 없고, 기존 명령과 설정의 동작은 바뀌지 않는다. [API 안내](API.md)
+
 ### 응답이 달라지는 조회
 
 모든 체인의 GraphQL:
