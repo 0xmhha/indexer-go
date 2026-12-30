@@ -114,9 +114,9 @@ P7-2를 시작할 때 로그만으로는 부족하다고 정했다. 이유와 �
 
 ## P7-11 도구, 리소스, 프롬프트, 설정
 
-- [ ] 도구 10종 연결. `indexer_query_relational`은 `QuerySpec`만 받는다. 5종은 연결했다([progress-11a.md](progress-11a.md)).
+- [ ] 도구 10종 연결. `indexer_query_relational`은 `QuerySpec`만 받는다. 7종은 연결했다([progress-11a.md](progress-11a.md), [progress-11b.md](progress-11b.md)).
 - [x] 도구의 구조화 결과는 본문 텍스트에도 실린다. 64 KiB 안에 두 벌이 들어가게 예산을 잡는다.
-- [ ] 리소스 6종, 프롬프트 4종. 프롬프트는 온체인 문자열을 직접 보간하지 않는다. 리소스 2종과 프롬프트 2종은 연결했다([progress-11a.md](progress-11a.md)).
+- [ ] 리소스 6종, 프롬프트 4종. 프롬프트는 온체인 문자열을 직접 보간하지 않는다. 리소스 3종과 프롬프트 3종은 연결했다([progress-11a.md](progress-11a.md), [progress-11b.md](progress-11b.md)).
 - [x] `mcp.*` 설정. `mcp.enabled` 기본 `false`. `ingest` 역할에서 `enabled: true`면 시작을 거부한다.
 - [x] MCP 전체 동시 쿼리 상한 `max(1, MaxConns/2)`.
 - [x] AST 테스트: `pkg/mcp`, `pkg/ai`가 `internal/rpcproxy`, `internal/client`, `pkg/rpcpool`을 import하지 않는다.

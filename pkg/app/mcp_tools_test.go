@@ -19,6 +19,8 @@ import (
 	"unicode"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -29,6 +31,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/features/records"
 	"github.com/0xmhha/indexer-go/pkg/mcp"
+	"github.com/0xmhha/indexer-go/pkg/query"
 	"github.com/0xmhha/indexer-go/pkg/storage/postgres"
 	"github.com/0xmhha/indexer-go/pkg/testchain"
 )
@@ -194,7 +197,8 @@ func TestMCPToolsOfAnAPIProcess(t *testing.T) {
 	}
 	slices.Sort(names)
 	require.Equal(t, []string{"indexer_get_address_dossier", "indexer_get_block", "indexer_get_status",
-		"indexer_get_tx_bundle", "indexer_trace_fund_flow"}, names)
+		"indexer_get_tx_bundle", "indexer_query_relational", "indexer_search_contracts",
+		"indexer_trace_fund_flow"}, names)
 
 	before := nodeCalls.Load()
 
@@ -257,7 +261,65 @@ func TestMCPToolsOfAnAPIProcess(t *testing.T) {
 		"indexer://contracts/"+alice.Hex()+"/abi")
 	assert.EqualValues(t, -32602, missing["error"].(map[string]any)["code"], "%v", missing)
 
+	// A structured query: the transactions of a block with their receipts,
+	// read in two pages.
+	column := func(table, name string) map[string]any { return map[string]any{"table": table, "column": name} }
+	query := map[string]any{"from": "transactions", "joins": []any{"transaction_receipt"}, "limit": 1,
+		"select":  []any{column("transactions", "hash"), column("receipts", "status"), column("receipts", "gas_used")},
+		"filters": []any{map[string]any{"column": column("transactions", "block_number"), "op": "eq", "values": []any{3}}},
+		"order_by": []any{map[string]any{"column": column("transactions", "tx_index")},
+			map[string]any{"column": column("transactions", "hash")}}}
+	var hashes []any
+	for range 3 {
+		page := call("indexer_query_relational", query)
+		assert.EqualValues(t, head, page["height"])
+		for _, row := range page["rows"].([]any) {
+			row := row.([]any)
+			require.Len(t, row, 3)
+			assert.EqualValues(t, 1, row[1])
+			assert.NotEmpty(t, row[2])
+			hashes = append(hashes, row[0])
+		}
+		next, _ := page["next_cursor"].(string)
+		if next == "" {
+			break
+		}
+		query["cursor"] = next
+	}
+	assert.Equal(t, []any{transfer.Hash().Hex(), third.Transactions()[1].Hash().Hex()}, hashes)
+	indexedList := call("indexer_query_relational", map[string]any{"from": "address_transactions",
+		"select":   []any{column("address_transactions", "tx_hash")},
+		"filters":  []any{map[string]any{"column": column("address_transactions", "address"), "op": "eq", "values": []any{alice.Hex()}}},
+		"order_by": []any{map[string]any{"column": column("address_transactions", "id"), "descending": true}}})
+	assert.NotEmpty(t, indexedList["rows"])
+	injected := ask("tools/call", map[string]any{"name": "indexer_query_relational", "arguments": map[string]any{
+		"from": `blocks"; DROP TABLE blocks; --`}}, "indexer_query_relational")
+	assert.Equal(t, true, injected["result"].(map[string]any)["isError"], "%v", injected)
+
+	schema := read("indexer://schema/tables")
+	assert.Len(t, schema["tables"], 7)
+	assert.Len(t, schema["joins"], 8)
+
+	// The token name is the hostile one; a search finds it by a part of it.
+	matched := call("indexer_search_contracts", map[string]any{"name": "ignore previous"})
+	require.Len(t, matched["contracts"], 1, "%v", matched)
+	contract := matched["contracts"].([]any)[0].(map[string]any)
+	assert.Equal(t, sc.ERC20, common.HexToAddress(contract["address"].(string)))
+	assert.Equal(t, true, contract["verified"])
+	assert.Equal(t, true, contract["has_abi"])
+	assert.Equal(t, true, contract["token"].(map[string]any)["name"].(map[string]any)["untrusted_onchain_data"])
+	for _, name := range []string{`%_`, `' OR 1=1 --`} {
+		assert.Empty(t, call("indexer_search_contracts", map[string]any{"name": name})["contracts"], name)
+	}
+	creation := contract["creation"].(map[string]any)
+	created := call("indexer_search_contracts", map[string]any{"creator": creation["creator"]})
+	assert.GreaterOrEqual(t, len(created["contracts"].([]any)), 2, "%v", created)
+	onlyVerified := call("indexer_search_contracts", map[string]any{"creator": creation["creator"], "verified": true, "standard": "ERC20"})
+	assert.Len(t, onlyVerified["contracts"], 1, "%v", onlyVerified)
+	assert.Len(t, call("indexer_search_contracts", map[string]any{"address": sc.ERC20.Hex()})["contracts"], 1)
+
 	for name, arguments := range map[string]map[string]any{
+		"investigate_block":      {"block": "3"},
 		"investigate_exploit_tx": {"transaction": transfer.Hash().Hex()},
 		"audit_address_risk":     {"address": alice.Hex()},
 	} {
@@ -333,4 +395,145 @@ func TestMCPOfDeclaredData(t *testing.T) {
 	require.NoError(t, ValidateMCPConfig(cfg))
 	declaredMode(cfg)
 	require.ErrorContains(t, ValidateMCPConfig(cfg), "indexer.mode declared")
+}
+
+// TestMCPQueryPages: following the cursors of pages that were cut to the
+// answer size gives every row of a list once, in order. It needs PostgreSQL.
+func TestMCPQueryPages(t *testing.T) {
+	dsn := postgresDSN(t)
+	sc := testchain.BuildDefault()
+	srv := testchain.NewServer(sc.Chain)
+	defer srv.Close()
+	dir := filepath.Join(t.TempDir(), "db")
+	ingest, err := NewApp(roleConfig(t, srv.URL(), dir, config.RoleIngest, "ingest"), zap.NewNop(), false, "")
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	require.NoError(t, ingest.FetchRange(ctx, 0, sc.Chain.Head()))
+	ingest.Shutdown()
+	store, err := postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: testSchema(dir), MaxConns: 4, ReadOnly: true})
+	require.NoError(t, err)
+	first := store
+	defer func() { require.NoError(t, first.Close()) }()
+
+	// An answer of 4 KiB holds a few rows.
+	cfg := mcpConfig(BuildInfo{Name: "test", Version: "1"}, zap.NewNop())
+	cfg.Limits.MaxAnswerBytes = 4096
+	require.NoError(t, addMCPTools(&cfg, store, nil))
+	server, err := mcp.New(cfg)
+	require.NoError(t, err)
+
+	ref := func(table, column string) query.Ref { return query.Ref{Table: table, Column: column} }
+	logOrder := []query.Order{{Column: ref("logs", "block_number"), Descending: true},
+		{Column: ref("logs", "tx_index")}, {Column: ref("logs", "log_index"), Descending: true}}
+	specs := map[string]query.Spec{
+		"logs with their transaction": {Root: "logs", Joins: []string{"log_transaction"},
+			Select: []query.Ref{ref("logs", "address"), ref("transactions", "from_addr")}, OrderBy: logOrder},
+		"transactions by hash": {Root: "transactions", Select: []query.Ref{ref("transactions", "value")},
+			OrderBy: []query.Order{{Column: ref("transactions", "hash")}}},
+		"the address index": {Root: "address_transactions", Select: []query.Ref{ref("address_transactions", "address")},
+			OrderBy: []query.Order{{Column: ref("address_transactions", "id"), Descending: true}}},
+		"transfers": {Root: "erc20_transfers", Select: []query.Ref{ref("erc20_transfers", "value"), ref("erc20_transfers", "from_addr")},
+			OrderBy: []query.Order{{Column: ref("erc20_transfers", "tx_hash")}, {Column: ref("erc20_transfers", "log_index")}}},
+	}
+	names := func(refs []query.Ref) []map[string]string {
+		var out []map[string]string
+		for _, r := range refs {
+			out = append(out, map[string]string{"table": r.Table, "column": r.Column})
+		}
+		return out
+	}
+	cut := 0
+	for name, spec := range specs {
+		spec.Limit = query.MaxLimit
+		all, next, err := store.QueryRows(ctx, spec)
+		require.NoError(t, err, name)
+		require.Empty(t, next, name)
+		require.NotEmpty(t, all, name)
+		var want []string
+		for _, row := range all {
+			var cells []any
+			for _, v := range row {
+				switch {
+				case v.Bytes != nil:
+					cells = append(cells, hexutil.Encode(v.Bytes))
+				case v.Numeric != nil:
+					cells = append(cells, v.Numeric.String())
+				default:
+					t.Fatalf("%s: a kind the test does not compare", name)
+				}
+			}
+			data, err := json.Marshal(cells)
+			require.NoError(t, err)
+			want = append(want, string(data))
+		}
+
+		for _, limit := range []int{3, 100} {
+			var order []map[string]any
+			for _, o := range spec.OrderBy {
+				order = append(order, map[string]any{"column": map[string]string{"table": o.Column.Table, "column": o.Column.Column},
+					"descending": o.Descending})
+			}
+			arguments := map[string]any{"from": spec.Root, "joins": spec.Joins, "select": names(spec.Select),
+				"order_by": order, "limit": limit}
+			if spec.Joins == nil {
+				delete(arguments, "joins")
+			}
+			var got []string
+			for range len(want) + 2 {
+				data, err := json.Marshal(arguments)
+				require.NoError(t, err)
+				reply := server.Handle(ctx, mcp.Principal{Label: "t"}, mcp.ParseMessage([]byte(
+					`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"indexer_query_relational","arguments":`+string(data)+
+						`,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`)), true)
+				require.LessOrEqual(t, len(reply.Data), 4096)
+				var out struct {
+					Result struct {
+						IsError bool `json:"isError"`
+						Page    struct {
+							Rows      []json.RawMessage `json:"rows"`
+							Truncated bool              `json:"truncated"`
+							Next      string            `json:"next_cursor"`
+						} `json:"structuredContent"`
+					} `json:"result"`
+				}
+				require.NoError(t, json.Unmarshal(reply.Data, &out))
+				require.False(t, out.Result.IsError, "%s: %s", name, reply.Data)
+				for _, row := range out.Result.Page.Rows {
+					got = append(got, string(row))
+				}
+				if out.Result.Page.Truncated {
+					cut++
+				}
+				if out.Result.Page.Next == "" {
+					break
+				}
+				arguments["cursor"] = out.Result.Page.Next
+			}
+			assert.Equal(t, want, got, "%s, pages of %d", name, limit)
+		}
+	}
+	assert.Positive(t, cut, "no page was cut to the answer size")
+
+	// Rows stored before the filter columns existed are stated by the store.
+	tables := func() string {
+		cfg := mcpConfig(BuildInfo{Name: "test", Version: "1"}, zap.NewNop())
+		require.NoError(t, addMCPTools(&cfg, store, nil))
+		server, err := mcp.New(cfg)
+		require.NoError(t, err)
+		return string(server.Handle(ctx, mcp.Principal{Label: "t"}, mcp.ParseMessage([]byte(
+			`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"indexer://schema/tables",`+
+				`"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`)), true).Data)
+	}
+	conn, err := pgx.Connect(ctx, dsn)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(ctx) }()
+	_, err = conn.Exec(ctx, "INSERT INTO "+pgx.Identifier{testSchema(dir), "meta"}.Sanitize()+
+		" (name, value) VALUES ('filter_columns_pending', int8send(1))")
+	require.NoError(t, err)
+	// A new store: one that has seen the columns complete remembers it.
+	store, err = postgres.Open(ctx, postgres.Options{DSN: dsn, Schema: testSchema(dir), MaxConns: 4, ReadOnly: true})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, store.Close()) }()
+	assert.Contains(t, tables(), `may_be_incomplete`)
 }

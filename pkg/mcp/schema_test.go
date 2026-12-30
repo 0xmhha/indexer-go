@@ -238,3 +238,13 @@ func FuzzArguments(f *testing.F) {
 		require.True(t, conforms(t, published, v), args)
 	})
 }
+
+// A string can have a least length.
+func TestSchemaMinimumLength(t *testing.T) {
+	s := &Schema{Type: TypeString, MinLength: 2, MaxLength: 4}
+	require.NoError(t, s.Validate())
+	require.JSONEq(t, `{"type":"string","minLength":2,"maxLength":4}`, string(s.JSONSchema()))
+	require.NoError(t, s.Check(json.RawMessage(`"éé"`)))
+	require.Error(t, s.Check(json.RawMessage(`"é"`)))
+	require.Error(t, (&Schema{Type: TypeString, MinLength: 5, MaxLength: 4}).Validate())
+}

@@ -1,6 +1,7 @@
 package query_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,4 +158,17 @@ func TestQuoteIdentifier(t *testing.T) {
 		_, err := query.QuoteIdentifier(bad)
 		assert.ErrorIs(t, err, query.ErrInvalidCatalog, bad)
 	}
+}
+
+// Joins lists the joins by name, as copies of what the catalog was built from.
+func TestCatalogJoins(t *testing.T) {
+	c, err := query.CoreCatalog()
+	require.NoError(t, err)
+	joins := c.Joins()
+	require.Len(t, joins, 8)
+	assert.True(t, slices.IsSortedFunc(joins, func(a, b query.Join) int { return strings.Compare(a.Name, b.Name) }))
+	assert.Equal(t, query.Join{Name: "address_transaction", Left: "address_transactions", Right: "transactions",
+		On: []query.ColumnPair{{Left: "tx_hash", Right: "hash"}}}, joins[0])
+	joins[0].On[0].Left = "changed"
+	assert.Equal(t, "tx_hash", c.Joins()[0].On[0].Left)
 }

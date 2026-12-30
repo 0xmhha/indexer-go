@@ -15,6 +15,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/mcp"
+	"github.com/0xmhha/indexer-go/pkg/query"
 )
 
 // The sizes of answers.
@@ -38,7 +39,8 @@ const (
 
 // Store is what the tools need of a storage. The rest is taken by type
 // assertion, as ai.Store says, and also port.ExecutionCallReader, the ABI
-// reader and the feature states.
+// reader and the feature states. A store without port.RelationalReader has no
+// structured query, and one without contract records no contract search.
 type Store interface {
 	ai.Store
 	GetBlock(ctx context.Context, height uint64) (*model.Block, error)
@@ -55,6 +57,9 @@ type Options struct {
 	// QueryTimeout is how long one read of a port may take; zero is
 	// ai.DefaultQueryTimeout.
 	QueryTimeout time.Duration
+	// Catalog is the catalog the store answers structured queries with; nil
+	// is query.CoreCatalog, as for a store that sets none.
+	Catalog *query.Catalog
 }
 
 // set is what the tools, resources and prompts read with.
@@ -80,7 +85,22 @@ func Register(cfg *mcp.Config, store Store, opts Options) error {
 	cfg.Tools = append(cfg.Tools, s.statusTool(), s.blockTool(), s.bundleTool(), s.dossierTool(), s.flowTool())
 	cfg.Resources = append(cfg.Resources, s.statusResource())
 	cfg.Templates = append(cfg.Templates, s.abiTemplate())
-	cfg.Prompts = append(cfg.Prompts, prompts()...)
+	if contracts, ok := store.(contractStore); ok {
+		cfg.Tools = append(cfg.Tools, s.contractsTool(contracts))
+	}
+	reader, relational := store.(port.RelationalReader)
+	if relational {
+		catalog := opts.Catalog
+		if catalog == nil {
+			if catalog, err = query.CoreCatalog(); err != nil {
+				return fmt.Errorf("agent tools: %w", err)
+			}
+		}
+		view := publish(catalog.Tables(), catalog.Joins())
+		cfg.Tools = append(cfg.Tools, s.queryTool(reader, queryArguments{catalog: catalog, view: view}))
+		cfg.Resources = append(cfg.Resources, tablesResource{s: s, p: view})
+	}
+	cfg.Prompts = append(cfg.Prompts, prompts(relational)...)
 	return nil
 }
 
