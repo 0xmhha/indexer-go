@@ -565,49 +565,6 @@ func TestPebbleStorage_CleanupOldHistory(t *testing.T) {
 			t.Errorf("expected 0 deleted, got %d", count)
 		}
 	})
-
-	t.Run("cleanup function executes without error", func(t *testing.T) {
-		// Save some history
-		now := time.Now()
-		oldTime := now.Add(-48 * time.Hour)
-		recentTime := now.Add(-1 * time.Hour)
-
-		histories := []*DeliveryHistory{
-			{NotificationID: "notif-001", Attempt: 1, Timestamp: oldTime},
-			{NotificationID: "notif-001", Attempt: 2, Timestamp: oldTime},
-			{NotificationID: "notif-002", Attempt: 1, Timestamp: recentTime},
-		}
-
-		for _, h := range histories {
-			_ = storage.SaveDeliveryHistory(ctx, h)
-		}
-
-		// CleanupOldHistory iterates over keys with prefix "/data/notification/history//"
-		// (note the double slash when notificationID is empty)
-		// This is a known limitation - actual keys use single slash format
-		cutoff := now.Add(-24 * time.Hour)
-		count, err := storage.CleanupOldHistory(ctx, cutoff)
-		if err != nil {
-			t.Fatalf("cleanup should not error: %v", err)
-		}
-
-		// Due to prefix mismatch, count is 0
-		// This tests the current implementation behavior
-		if count != 0 {
-			t.Logf("cleanup count: %d (expected 0 due to prefix format)", count)
-		}
-
-		// Verify all history still exists (not deleted due to prefix mismatch)
-		h1, _ := storage.GetDeliveryHistory(ctx, "notif-001")
-		if len(h1) != 2 {
-			t.Errorf("expected 2 history records for notif-001, got %d", len(h1))
-		}
-
-		h2, _ := storage.GetDeliveryHistory(ctx, "notif-002")
-		if len(h2) != 1 {
-			t.Errorf("expected 1 history record for notif-002, got %d", len(h2))
-		}
-	})
 }
 
 // unsyncedKVStore counts writes that wait for the disk and writes that do

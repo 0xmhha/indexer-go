@@ -10,7 +10,7 @@ import (
 var (
 	metricDeliveries = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "indexer_notification_deliveries_total",
-		Help: "Delivery attempts of stored notifications by channel and result: sent, retry (failed, retried later) or failed (given up)",
+		Help: "Delivery attempts of stored notifications by channel and result: sent, retry (failed, retried later), failed (given up) or cancelled (failed after a cancel, not retried)",
 	}, []string{"type", "result"})
 	metricDeliverySeconds = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "indexer_notification_delivery_seconds",

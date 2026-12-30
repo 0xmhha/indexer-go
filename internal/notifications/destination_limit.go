@@ -103,13 +103,18 @@ func (d *destinationLimits) wait(key string, now time.Time) time.Duration {
 }
 
 // deferDelivery puts a notification back for after wait without counting
-// an attempt: the retry processor queues it again when it is due.
+// an attempt: the retry processor queues it again when it is due. One that
+// was cancelled meanwhile stays cancelled.
 func (s *NotificationService) deferDelivery(n *Notification, wait time.Duration) {
 	next := time.Now().Add(wait)
 	n.NextRetry = &next
 	n.Status = DeliveryStatusRetrying
-	if err := s.storage.UpdateNotification(s.workCtx, n); err != nil {
-		s.logger.Warn("failed to defer a rate-limited notification", zap.String("notification_id", n.ID), zap.Error(err))
+	if !s.unlessCancelled(n.ID, func() {
+		if err := s.storage.UpdateNotification(s.workCtx, n); err != nil {
+			s.logger.Warn("failed to defer a rate-limited notification", zap.String("notification_id", n.ID), zap.Error(err))
+		}
+	}) {
+		return
 	}
 	metricDeferred.WithLabelValues(string(n.Type)).Inc()
 	s.logger.Debug("notification deferred by its destination's rate limit",

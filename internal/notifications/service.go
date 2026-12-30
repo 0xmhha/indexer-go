@@ -172,6 +172,11 @@ type NotificationService struct {
 	inflightMu sync.Mutex
 	inflight   map[string]bool
 
+	// cancelMu keeps a cancel from landing between a delivery's read of the
+	// stored state and its write: deliveries share it, CancelNotification
+	// takes it alone.
+	cancelMu sync.RWMutex
+
 	// nonTokenTransfer are contracts whose Transfer logs are not token
 	// transfers (a native coin exposed as a token contract).
 	nonTokenTransfer map[common.Address]bool
@@ -385,7 +390,7 @@ func (s *NotificationService) Stop(ctx context.Context) error {
 // created, changed or deleted (an API process, node.role api) take effect
 // here; the retry processor calls it every settingsReload.
 func (s *NotificationService) loadSettings(ctx context.Context) error {
-	settings, err := s.storage.ListSettings(ctx, &SettingsFilter{Limit: 10000})
+	settings, err := s.storage.ListSettings(ctx, &SettingsFilter{Limit: maxLoadedSettings})
 	if err != nil {
 		return err
 	}
@@ -403,6 +408,9 @@ func (s *NotificationService) loadSettings(ctx context.Context) error {
 	s.countFast()
 	return nil
 }
+
+// maxLoadedSettings is the most settings a service holds in memory.
+const maxLoadedSettings = 10000
 
 // settingsReload is how often a running service reloads its settings from
 // storage, where an API process may have changed them.
@@ -947,9 +955,10 @@ func (s *NotificationService) worker(id int) {
 func (s *NotificationService) processNotification(notification *Notification) {
 	// The queued copy may be stale (the retry processor read it before an
 	// earlier delivery finished): deliver what the storage holds, and
-	// nothing that was sent or given up already.
+	// nothing that was sent, given up or cancelled already.
 	if current, err := s.storage.GetNotification(s.workCtx, notification.ID); err == nil && current != nil {
-		if current.Status == DeliveryStatusSent || current.Status == DeliveryStatusFailed {
+		switch current.Status {
+		case DeliveryStatusSent, DeliveryStatusFailed, DeliveryStatusCancelled:
 			return
 		}
 		notification = current
@@ -981,10 +990,14 @@ func (s *NotificationService) processNotification(notification *Notification) {
 
 	// Update status to sending
 	notification.Status = DeliveryStatusRetrying
-	if err := s.storage.UpdateNotificationStatus(s.workCtx, notification.ID, DeliveryStatusRetrying, ""); err != nil {
-		s.logger.Warn("failed to update notification status to retrying",
-			zap.String("notification_id", notification.ID),
-			zap.Error(err))
+	if !s.unlessCancelled(notification.ID, func() {
+		if err := s.storage.UpdateNotificationStatus(s.workCtx, notification.ID, DeliveryStatusRetrying, ""); err != nil {
+			s.logger.Warn("failed to update notification status to retrying",
+				zap.String("notification_id", notification.ID),
+				zap.Error(err))
+		}
+	}) {
+		return
 	}
 
 	// Deliver notification
@@ -1035,14 +1048,31 @@ func (s *NotificationService) attemptDelivery(handler Handler, notification *Not
 	return result, err
 }
 
+// unlessCancelled runs write, a change of a notification's delivery state,
+// unless the stored notification is cancelled, and reports whether it ran.
+// CancelNotification of this process waits for write; a cancel by another
+// process (node.role api) can still land between the read and the write.
+func (s *NotificationService) unlessCancelled(id string, write func()) bool {
+	s.cancelMu.RLock()
+	defer s.cancelMu.RUnlock()
+	current, err := s.storage.GetNotification(s.workCtx, id)
+	if err == nil && current != nil && current.Status == DeliveryStatusCancelled {
+		return false
+	}
+	write()
+	return true
+}
+
 // giveUp marks a notification that cannot be delivered as failed, so it
 // is not retried.
 func (s *NotificationService) giveUp(notification *Notification, reason string) {
-	if err := s.storage.UpdateNotificationStatus(s.workCtx, notification.ID, DeliveryStatusFailed, reason); err != nil {
-		s.logger.Warn("failed to update notification status to failed",
-			zap.String("notification_id", notification.ID),
-			zap.Error(err))
-	}
+	s.unlessCancelled(notification.ID, func() {
+		if err := s.storage.UpdateNotificationStatus(s.workCtx, notification.ID, DeliveryStatusFailed, reason); err != nil {
+			s.logger.Warn("failed to update notification status to failed",
+				zap.String("notification_id", notification.ID),
+				zap.Error(err))
+		}
+	})
 }
 
 // handleDeliverySuccess handles successful delivery.
@@ -1052,7 +1082,12 @@ func (s *NotificationService) handleDeliverySuccess(notification *Notification, 
 	notification.SentAt = &now
 	metricDeliveries.WithLabelValues(string(notification.Type), "sent").Inc()
 
-	if err := s.storage.UpdateNotificationStatus(s.workCtx, notification.ID, DeliveryStatusSent, ""); err != nil {
+	// Sent is recorded over a cancel that came during the delivery. The lock
+	// only keeps the two writes from interleaving.
+	s.cancelMu.RLock()
+	err := s.storage.UpdateNotificationStatus(s.workCtx, notification.ID, DeliveryStatusSent, "")
+	s.cancelMu.RUnlock()
+	if err != nil {
 		s.logger.Warn("failed to update notification status to sent",
 			zap.String("notification_id", notification.ID),
 			zap.Error(err))
@@ -1083,14 +1118,19 @@ func (s *NotificationService) handleDeliveryFailure(notification *Notification, 
 	notification.Error = errMsg
 
 	if notification.RetryCount >= s.config.Retry.MaxAttempts {
-		metricDeliveries.WithLabelValues(string(notification.Type), "failed").Inc()
 		notification.Status = DeliveryStatusFailed
 		notification.NextRetry = nil
-		if stErr := s.storage.UpdateNotification(s.workCtx, notification); stErr != nil {
-			s.logger.Warn("failed to update notification status to failed",
-				zap.String("notification_id", notification.ID),
-				zap.Error(stErr))
+		if !s.unlessCancelled(notification.ID, func() {
+			if stErr := s.storage.UpdateNotification(s.workCtx, notification); stErr != nil {
+				s.logger.Warn("failed to update notification status to failed",
+					zap.String("notification_id", notification.ID),
+					zap.Error(stErr))
+			}
+		}) {
+			metricDeliveries.WithLabelValues(string(notification.Type), "cancelled").Inc()
+			return
 		}
+		metricDeliveries.WithLabelValues(string(notification.Type), "failed").Inc()
 		if stErr := s.storage.IncrementStats(s.workCtx, notification.SettingID, false, 0); stErr != nil {
 			s.logger.Warn("failed to increment failure stats",
 				zap.String("setting_id", notification.SettingID),
@@ -1102,18 +1142,23 @@ func (s *NotificationService) handleDeliveryFailure(notification *Notification, 
 			zap.String("error", cause))
 	} else {
 		// Schedule retry
-		metricDeliveries.WithLabelValues(string(notification.Type), "retry").Inc()
 		delay := s.calculateRetryDelay(notification.RetryCount)
 		nextRetry := time.Now().Add(delay)
 		notification.NextRetry = &nextRetry
 		notification.Status = DeliveryStatusRetrying
 		// The retry count and time are stored with the status, so the
 		// retry processor waits for them, also after a restart.
-		if stErr := s.storage.UpdateNotification(s.workCtx, notification); stErr != nil {
-			s.logger.Warn("failed to update notification status to retrying",
-				zap.String("notification_id", notification.ID),
-				zap.Error(stErr))
+		if !s.unlessCancelled(notification.ID, func() {
+			if stErr := s.storage.UpdateNotification(s.workCtx, notification); stErr != nil {
+				s.logger.Warn("failed to update notification status to retrying",
+					zap.String("notification_id", notification.ID),
+					zap.Error(stErr))
+			}
+		}) {
+			metricDeliveries.WithLabelValues(string(notification.Type), "cancelled").Inc()
+			return
 		}
+		metricDeliveries.WithLabelValues(string(notification.Type), "retry").Inc()
 		s.logger.Debug("scheduling notification retry",
 			zap.String("notification_id", notification.ID),
 			zap.Int("attempt", notification.RetryCount),
@@ -1196,12 +1241,16 @@ func (s *NotificationService) cleanupProcessor() {
 
 // cleanupHistory removes delivery history past its retention.
 func (s *NotificationService) cleanupHistory() {
+	if s.config.Storage.HistoryRetention <= 0 {
+		return
+	}
 	before := time.Now().Add(-s.config.Storage.HistoryRetention)
 	count, err := s.storage.CleanupOldHistory(s.ctx, before)
-	if err != nil {
-		s.logger.Error("failed to cleanup old history", zap.Error(err))
-	} else if count > 0 {
+	if count > 0 {
 		s.logger.Info("cleaned up old notification history", zap.Int64("count", count))
+	}
+	if err != nil && s.ctx.Err() == nil {
+		s.logger.Error("failed to cleanup old history", zap.Error(err))
 	}
 }
 
@@ -1340,6 +1389,8 @@ func (s *NotificationService) RetryNotification(ctx context.Context, id string) 
 
 // CancelNotification cancels a pending notification.
 func (s *NotificationService) CancelNotification(ctx context.Context, id string) error {
+	s.cancelMu.Lock()
+	defer s.cancelMu.Unlock()
 	return s.storage.UpdateNotificationStatus(ctx, id, DeliveryStatusCancelled, "cancelled by user")
 }
 
