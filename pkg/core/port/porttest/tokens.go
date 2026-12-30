@@ -2,7 +2,10 @@ package porttest
 
 import (
 	"context"
+	"fmt"
 	"math/big"
+	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -495,6 +498,25 @@ func testTokenHolderIndex(t *testing.T, newStore NewStore) {
 		assert.Empty(t, next)
 	})
 
+	t.Run("TiesAndTokensInAddressOrder", func(t *testing.T) {
+		// Addresses whose mixed-case (EIP-55) text orders unlike their bytes.
+		s := open[tokenHolderStore](t, newStore)
+		var addrs []common.Address
+		for i := 0xa0; i < 0xc0; i++ {
+			addrs = append(addrs, common.BytesToAddress([]byte{byte(i), byte(i)}))
+		}
+		for _, a := range slices.Backward(addrs) {
+			require.NoError(t, s.UpdateTokenHolder(ctx, tokensHolder(tokensERC20a, a, 7, 1)))
+			require.NoError(t, s.UpdateTokenHolder(ctx, tokensHolder(a, tokensHolder1, 7, 1)))
+		}
+		hs, _, err := s.GetTokenHolders(ctx, tokensERC20a, port.Page{})
+		require.NoError(t, err)
+		assert.Equal(t, addrs, tokensHolderAddrs(hs), "equal balances in holder address order")
+		held, _, err := s.GetHolderTokens(ctx, tokensHolder1, port.Page{})
+		require.NoError(t, err)
+		assert.Equal(t, addrs, tokensHolderTokens(held), "tokens in address order")
+	})
+
 	t.Run("ZeroBalanceRemovesHolder", func(t *testing.T) {
 		s := open[tokenHolderStore](t, newStore)
 		require.NoError(t, s.UpdateTokenHolder(ctx, tokensHolder(tokensERC20a, tokensHolder1, 5, 1)))
@@ -606,6 +628,67 @@ func testTokenHolderIndex(t *testing.T, newStore NewStore) {
 		assertTokenBalance(t, s, tokensERC20a, tokensHolder2, big.NewInt(5))
 	})
 
+	t.Run("ProcessERC20TransferReportsCorrections", func(t *testing.T) {
+		// Every balance the store sets to a bound instead of what the events
+		// add up to is reported with its token.
+		s := open[tokenHolderStore](t, newStore)
+		var corrected []common.Address
+		ctx := port.WithHolderCorrections(ctx, func(token common.Address) { corrected = append(corrected, token) })
+		process := func(token, from, to common.Address, v *big.Int) {
+			t.Helper()
+			require.NoError(t, s.ProcessERC20TransferForHolders(ctx, &port.ERC20Transfer{
+				ContractAddress: token, From: from, To: to, Value: v, BlockNumber: 1,
+			}))
+		}
+		zero := common.Address{}
+		process(tokensERC20a, zero, tokensHolder1, big.NewInt(10))
+		process(tokensERC20a, tokensHolder1, tokensHolder2, big.NewInt(10))
+		process(tokensERC20a, tokensHolder2, zero, big.NewInt(10))
+		assert.Empty(t, corrected, "balances the events explain")
+
+		process(tokensERC20b, tokensHolder1, tokensHolder2, big.NewInt(5)) // the sender has nothing
+		process(tokensERC20a, tokensHolder3, tokensHolder3, big.NewInt(1)) // to itself, without the balance
+		process(tokensERC20b, zero, tokensHolder2, tokensMaxBalance())     // past the largest balance
+		assert.Equal(t, []common.Address{tokensERC20b, tokensERC20a, tokensERC20b}, corrected)
+	})
+
+	t.Run("ProcessERC20TransferNilValue", func(t *testing.T) {
+		s := open[tokenHolderStore](t, newStore)
+		var err error
+		require.NotPanics(t, func() {
+			err = s.ProcessERC20TransferForHolders(ctx, &port.ERC20Transfer{
+				ContractAddress: tokensERC20a, From: tokensHolder1, To: tokensHolder2, BlockNumber: 1,
+			})
+		})
+		require.NoError(t, err, "no value is a value of zero")
+		assertTokenBalance(t, s, tokensERC20a, tokensHolder2, nil)
+	})
+
+	t.Run("ProcessERC20TransferBounds", func(t *testing.T) {
+		// Events of a token that is not a plain ERC-20 can add up past what
+		// a balance can be: it stays at 2^256-1, and holders stay ordered.
+		s := open[tokenHolderStore](t, newStore)
+		maxValue := tokensMaxBalance()
+		mint := func(to common.Address, v *big.Int) {
+			t.Helper()
+			require.NoError(t, s.ProcessERC20TransferForHolders(ctx, &port.ERC20Transfer{
+				ContractAddress: tokensERC20a, To: to, Value: v, BlockNumber: 1,
+			}))
+		}
+		mint(tokensHolder1, maxValue)
+		mint(tokensHolder1, big.NewInt(255))
+		mint(tokensHolder2, maxValue)
+		mint(tokensHolder3, new(big.Int).Sub(maxValue, big.NewInt(1)))
+		assertTokenBalance(t, s, tokensERC20a, tokensHolder1, maxValue)
+		hs, _, err := s.GetTokenHolders(ctx, tokensERC20a, port.FirstPage(10))
+		require.NoError(t, err)
+		assert.Equal(t, []common.Address{tokensHolder1, tokensHolder2, tokensHolder3}, tokensHolderAddrs(hs))
+	})
+
+	t.Run("ProcessERC20TransferMatchesModel", func(t *testing.T) {
+		testTransfersAgainstModel(t, open[tokenHolderStore](t, newStore))
+	})
+
 	t.Run("RejectsNil", func(t *testing.T) {
 		s := open[tokenHolderStore](t, newStore)
 		var err error
@@ -616,4 +699,142 @@ func testTokenHolderIndex(t *testing.T, newStore NewStore) {
 		require.NotPanics(t, func() { err = s.ProcessERC20TransferForHolders(ctx, nil) })
 		assert.Error(t, err)
 	})
+}
+
+// tokensMaxBalance is the largest balance a token can hold, 2^256-1.
+func tokensMaxBalance() *big.Int {
+	return new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+}
+
+// testTransfersAgainstModel processes random transfers, several a block and
+// every other block in one block transaction, and compares the store with a
+// map of balances after each block: self transfers, mints, burns, zero
+// amounts, values up to 2^256-1, overdrafts and holders that reach zero and
+// come back.
+func testTransfersAgainstModel(t *testing.T, s tokenHolderStore) {
+	ctx := context.Background()
+	const blocks, perBlock = 40, 8
+	tokens := []common.Address{tokensERC20a, tokensERC20b}
+	holders := []common.Address{tokensHolder1, tokensHolder2, tokensHolder3, tokensHolder4}
+	parties := append([]common.Address{{}}, holders...)
+	maxValue := tokensMaxBalance()
+	rng := rand.New(rand.NewPCG(1, 2)) // fixed: a failure repeats
+
+	balances := map[common.Address]map[common.Address]*big.Int{}
+	updated := map[common.Address]map[common.Address]uint64{}
+	stats := map[common.Address]*port.TokenHolderStats{}
+	for _, tok := range tokens {
+		balances[tok], updated[tok] = map[common.Address]*big.Int{}, map[common.Address]uint64{}
+	}
+	balanceOf := func(tok, h common.Address) *big.Int {
+		if v := balances[tok][h]; v != nil {
+			return v
+		}
+		return new(big.Int)
+	}
+	set := func(tok, h common.Address, v *big.Int, block uint64) {
+		if h == (common.Address{}) {
+			return
+		}
+		if v.Sign() == 0 {
+			delete(balances[tok], h)
+			return
+		}
+		balances[tok][h], updated[tok][h] = v, block
+	}
+
+	for block := uint64(1); block <= blocks; block++ {
+		blockCtx, commit := ctx, func() error { return nil }
+		if txr, ok := s.(port.BlockTransactor); ok && block%2 == 0 {
+			c, tx, err := txr.BeginBlock(ctx)
+			require.NoError(t, err)
+			defer tx.Rollback() // no-op after Commit
+			blockCtx, commit = c, tx.Commit
+		}
+		for i := 0; i < perBlock; i++ {
+			tok := tokens[rng.IntN(len(tokens))]
+			from, to := parties[rng.IntN(len(parties))], parties[rng.IntN(len(parties))]
+			var value *big.Int
+			switch rng.IntN(6) {
+			case 0:
+				value = new(big.Int)
+			case 1:
+				value = new(big.Int).Set(maxValue)
+			case 2:
+				value = new(big.Int).Rsh(maxValue, 1)
+			case 3:
+				value = new(big.Int).Set(balanceOf(tok, from)) // empties the sender
+			default:
+				value = big.NewInt(rng.Int64N(100) + 1)
+			}
+			require.NoError(t, s.ProcessERC20TransferForHolders(blockCtx, &port.ERC20Transfer{
+				ContractAddress: tok, From: from, To: to, Value: value, BlockNumber: block,
+			}))
+			down := new(big.Int).Sub(balanceOf(tok, from), value)
+			if down.Sign() < 0 {
+				down.SetInt64(0)
+			}
+			set(tok, from, down, block)
+			up := new(big.Int).Add(balanceOf(tok, to), value)
+			if up.Cmp(maxValue) > 0 {
+				up.Set(maxValue)
+			}
+			set(tok, to, up, block)
+			if stats[tok] == nil {
+				stats[tok] = &port.TokenHolderStats{TokenAddress: tok}
+			}
+			stats[tok].TransferCount++
+			stats[tok].LastActivityAt = block
+		}
+		require.NoError(t, commit())
+
+		for _, tok := range tokens {
+			var want []*port.TokenHolder
+			for h, v := range balances[tok] {
+				want = append(want, &port.TokenHolder{TokenAddress: tok, HolderAddress: h, Balance: v, LastUpdatedAt: updated[tok][h]})
+			}
+			slices.SortFunc(want, func(a, b *port.TokenHolder) int {
+				if c := b.Balance.Cmp(a.Balance); c != 0 {
+					return c
+				}
+				return a.HolderAddress.Cmp(b.HolderAddress)
+			})
+			got, _, err := s.GetTokenHolders(ctx, tok, port.Page{})
+			require.NoError(t, err)
+			require.Equal(t, holderRows(want), holderRows(got), "holders of %s after block %d", tok.Hex(), block)
+			n, err := s.GetTokenHolderCount(ctx, tok)
+			require.NoError(t, err)
+			require.Equal(t, len(want), n, "holder count of %s after block %d", tok.Hex(), block)
+			if stats[tok] != nil {
+				stats[tok].HolderCount = len(want)
+				st, err := s.GetTokenHolderStats(ctx, tok)
+				require.NoError(t, err)
+				require.Equal(t, stats[tok], st, "stats of %s after block %d", tok.Hex(), block)
+			}
+		}
+		for _, h := range holders {
+			var want []string
+			for _, tok := range tokens { // address order
+				if v := balances[tok][h]; v != nil {
+					want = append(want, tok.Hex()+" "+v.String())
+				}
+			}
+			got, _, err := s.GetHolderTokens(ctx, h, port.Page{})
+			require.NoError(t, err)
+			var have []string
+			for _, th := range got {
+				have = append(have, th.TokenAddress.Hex()+" "+th.Balance.String())
+			}
+			require.Equal(t, want, have, "tokens of %s after block %d", h.Hex(), block)
+		}
+	}
+}
+
+// holderRows is holders in a form that compares balances by value.
+func holderRows(hs []*port.TokenHolder) []string {
+	out := make([]string, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, fmt.Sprintf("%s %s %d", h.HolderAddress.Hex(), h.Balance, h.LastUpdatedAt))
+	}
+	return out
 }

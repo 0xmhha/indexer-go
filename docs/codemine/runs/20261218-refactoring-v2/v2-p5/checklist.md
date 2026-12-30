@@ -46,15 +46,15 @@
 
 ## P5-4 `token.holders`
 
-- [ ] RED: 전송 처리 뒤 `GetTokenHolders`가 빈 결과다.
-- [ ] 기능 이름, `Requires: token.transfers`, 기본 꺼짐(질문 1 결정에 따름), `OrderIndependent` 아님.
-- [ ] 로그 순서대로 `ProcessERC20TransferForHolders` 호출. 입력은 가방 우선, 없으면 `ReadTransfer`.
-- [ ] 음수 보정 횟수 계수. 알려진 토큰의 보정은 따로 센다.
-- [ ] 재시작 뒤 잔액과 보유자 수 드리프트 0(`featuretest`).
-- [ ] RED→GREEN: 재편성 뒤 값 복원(`token_holders`, `token_holder_stats`의 `undo_track`).
-- [ ] 늦게 켜서 백필해도 같은 결과(오프라인 순차 백필).
-- [ ] Pebble과 PostgreSQL 모두 `porttest`와 `TestPostgresMatchesPebble` 통과.
-- [ ] `docs`에 "이벤트 기반 잔액" 한계를 쓴다.
+- [x] RED: 전송 처리 뒤 `GetTokenHolders`가 빈 결과다.
+- [x] 기능 이름, `Requires: token.transfers`, 기본 꺼짐(질문 1 결정에 따름), `OrderIndependent` 아님.
+- [x] 로그 순서대로 `ProcessERC20TransferForHolders` 호출. 입력은 가방 우선, 없으면 `ReadTransfer`.
+- [x] 음수 보정 횟수 계수. 알려진 토큰의 보정은 따로 센다.
+- [x] 재시작 뒤 잔액과 보유자 수 드리프트 0(`featuretest`).
+- [x] RED→GREEN: 재편성 뒤 값 복원(`token_holders`, `token_holder_stats`의 `undo_track`).
+- [x] 늦게 켜서 백필해도 같은 결과(오프라인 순차 백필).
+- [x] Pebble과 PostgreSQL 모두 `porttest`와 `TestPostgresMatchesPebble` 통과.
+- [x] `docs`에 "이벤트 기반 잔액" 한계를 쓴다.
 
 ## P5-5 `internalTransactions` 읽기 경로 (질문 2 결정 뒤)
 

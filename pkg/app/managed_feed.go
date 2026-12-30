@@ -160,7 +160,7 @@ func (a *App) buildFactsFetcher(ctx context.Context, st *capture.Store, p feed.P
 			return nil, 0, fmt.Errorf("facts: unsupported state feature %s", name)
 		}
 	}
-	deps := src.BindFeatures(feature.Deps{Storage: a.storage, Logger: a.logger, Profile: p.Profile, Publish: f.Publish, Settings: a.config.FeatureSettings, PrepareConcurrency: orDefault(cfg.StateWorkers, 4), StateBatchSize: orDefault(cfg.StateBatchSize, 1)})
+	deps := src.BindFeatures(feature.Deps{Storage: a.storage, Logger: a.logger, Profile: p.Profile, Publish: f.Publish, Settings: a.config.FeatureSettings, PrepareConcurrency: orDefault(cfg.StateWorkers, 4), StateBatchSize: orDefault(cfg.StateBatchSize, 1), ChainID: a.featureChainID()})
 	pipeline, err := feature.Build(enabled, deps)
 	if err != nil {
 		return nil, 0, err

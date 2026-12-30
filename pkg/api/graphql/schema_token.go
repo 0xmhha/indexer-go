@@ -66,13 +66,16 @@ func (b *SchemaBuilder) WithTokenMetadataQueries() *SchemaBuilder {
 	return b
 }
 
+// holderDataNote says where the answers of the holder queries come from.
+const holderDataNote = "Computed from ERC-20 Transfer events by the token.holders feature, which must be enabled; without it the answer is empty."
+
 // WithTokenHolderQueries adds token holder queries to the schema builder
 func (b *SchemaBuilder) WithTokenHolderQueries() *SchemaBuilder {
 	s := b.schema
 
 	b.queries["tokenHolders"] = &graphql.Field{
 		Type:        graphql.NewNonNull(b.types.tokenHolderConnectionType),
-		Description: "Get token holders sorted by balance (descending)",
+		Description: "Get token holders sorted by balance (descending). " + holderDataNote,
 		Args: graphql.FieldConfigArgument{
 			"token": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),
@@ -87,7 +90,7 @@ func (b *SchemaBuilder) WithTokenHolderQueries() *SchemaBuilder {
 
 	b.queries["tokenHolderCount"] = &graphql.Field{
 		Type:        graphql.NewNonNull(graphql.Int),
-		Description: "Get the number of unique holders for a token",
+		Description: "Get the number of unique holders for a token. " + holderDataNote,
 		Args: graphql.FieldConfigArgument{
 			"token": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),
@@ -99,7 +102,7 @@ func (b *SchemaBuilder) WithTokenHolderQueries() *SchemaBuilder {
 
 	b.queries["tokenBalance"] = &graphql.Field{
 		Type:        graphql.NewNonNull(bigIntType),
-		Description: "Get the balance of a specific holder for a token",
+		Description: "Get the balance of a specific holder for a token. " + holderDataNote,
 		Args: graphql.FieldConfigArgument{
 			"token": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),
@@ -115,7 +118,7 @@ func (b *SchemaBuilder) WithTokenHolderQueries() *SchemaBuilder {
 
 	b.queries["tokenHolderStats"] = &graphql.Field{
 		Type:        b.types.tokenHolderStatsType,
-		Description: "Get aggregate statistics for a token",
+		Description: "Get aggregate statistics for a token. " + holderDataNote,
 		Args: graphql.FieldConfigArgument{
 			"token": &graphql.ArgumentConfig{
 				Type:        graphql.NewNonNull(addressType),

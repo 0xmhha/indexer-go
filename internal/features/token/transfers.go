@@ -94,8 +94,50 @@ func ReadTransfer(log *model.Log, excluded *common.Address) (Transfer, bool) {
 	return t, true
 }
 
+// TransfersKey is the artifact token.transfers leaves in a block: the ERC-20
+// transfers it saved, in log order, as erc20Transfers reads them. It leaves
+// none when the store would list them otherwise.
+var TransfersKey = feature.NewArtifactKey[[]*port.ERC20Transfer](TransfersName)
+
+// erc20Transfer is the stored form of the ERC-20 transfer tr read from log in b.
+func erc20Transfer(b *feature.Block, log *model.Log, tr Transfer) *port.ERC20Transfer {
+	return &port.ERC20Transfer{
+		ContractAddress: tr.Token,
+		From:            tr.From,
+		To:              tr.To,
+		Value:           tr.Value,
+		TransactionHash: log.TxHash,
+		BlockNumber:     log.BlockNumber,
+		LogIndex:        log.Index,
+		Timestamp:       b.Model.Time,
+	}
+}
+
+// erc20Transfers returns the ERC-20 transfers of b in log order, for the
+// features that run after token.transfers: the ones it handed over, or the
+// ones read from the logs when it did not (a backfill of another feature
+// alone). The caller must not change them.
+func erc20Transfers(b *feature.Block, excluded *common.Address) []*port.ERC20Transfer {
+	if handed, ok := feature.GetArtifact(b, TransfersKey); ok {
+		return handed
+	}
+	var out []*port.ERC20Transfer
+	for _, receipt := range b.Receipts {
+		for _, log := range receipt.Logs {
+			if tr, ok := ReadTransfer(log, excluded); ok && !tr.ERC721 {
+				out = append(out, erc20Transfer(b, log, tr))
+			}
+		}
+	}
+	return out
+}
+
 // HandleBlock indexes the token transfers of a block (ReadTransfer).
 func (t *transfers) HandleBlock(ctx context.Context, b *feature.Block) error {
+	var saved []*port.ERC20Transfer
+	// The store keys a transfer by its log's block and index and lists by log
+	// index.
+	asStored := true
 	for _, receipt := range b.Receipts {
 		for _, log := range receipt.Logs {
 			tr, ok := ReadTransfer(log, t.excluded)
@@ -103,18 +145,13 @@ func (t *transfers) HandleBlock(ctx context.Context, b *feature.Block) error {
 				continue
 			}
 			if !tr.ERC721 {
-				if err := t.w.SaveERC20Transfer(ctx, &port.ERC20Transfer{
-					ContractAddress: tr.Token,
-					From:            tr.From,
-					To:              tr.To,
-					Value:           tr.Value,
-					TransactionHash: log.TxHash,
-					BlockNumber:     log.BlockNumber,
-					LogIndex:        log.Index,
-					Timestamp:       b.Model.Time,
-				}); err != nil {
+				transfer := erc20Transfer(b, log, tr)
+				if err := t.w.SaveERC20Transfer(ctx, transfer); err != nil {
 					return fmt.Errorf("save ERC-20 transfer in %s: %w", log.TxHash.Hex(), err)
 				}
+				asStored = asStored && log.BlockNumber == b.Model.Number &&
+					(len(saved) == 0 || log.Index > saved[len(saved)-1].LogIndex)
+				saved = append(saved, transfer)
 				continue
 			}
 			if err := t.w.SaveERC721Transfer(ctx, &port.ERC721Transfer{
@@ -131,5 +168,8 @@ func (t *transfers) HandleBlock(ctx context.Context, b *feature.Block) error {
 			}
 		}
 	}
-	return nil
+	if !asStored {
+		return nil
+	}
+	return feature.PutArtifact(b, TransfersKey, saved)
 }

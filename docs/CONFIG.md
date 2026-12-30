@@ -386,6 +386,29 @@ system_contracts:
   include_abstracts: false
 ```
 
+### 토큰 holder (token.holders)
+
+기본으로 꺼져 있고 `token.transfers`가 필요하다. 켜면 블록의 ERC-20 전송으로 holder 잔액, holder 수, 전송 수를 기록한다.
+GraphQL `tokenHolders`, `tokenHolderCount`, `tokenBalance`, `tokenHolderStats`가 이 기록으로 답한다. 끄면 답이 비어 있다.
+
+```yaml
+features:
+  token.holders:
+    enabled: true
+```
+
+- ERC-721 전송과 체인의 native coin 컨트랙트는 세지 않는다.
+- 체인 profile이 native 잔액을 보여 주는 토큰(`NativeView`, Arc의 `0x3600…`)으로 정의한 토큰은 세지 않는다. 그 토큰의 holder 조회는 비어 있다.
+- 이미 색인한 DB에 켜면 시작할 때 저장된 블록을 순서대로 다시 읽어 채운다. 그동안 색인은 시작하지 않는다.
+- 선언형 수집(`indexer.mode: declared`)에서는 켤 수 없다. 블록 전체가 필요한 기능이다.
+- 실행 모드에서는 처음부터 켜야 한다. anchor를 지난 뒤에 켜면 시작하지 않는다.
+- 잔액은 이벤트로 계산하므로 컨트랙트의 `balanceOf`와 다를 수 있다. 한계는 [API.md](API.md)의 "토큰 holder 조회"에 적었다.
+- 잔액을 범위 안으로 보정한 횟수는 메트릭 `indexer_token_holder_corrections_total{known_token="true|false"}`가 센다.
+  `known_token="true"`는 체인 profile이 정의한 토큰이다. 블록을 다시 처리하면(재시도, 재편성) 다시 센다.
+  이 메트릭에는 체인 label이 없어서 멀티체인 모드에서는 모든 체인의 합이다.
+- 전송 1건마다 holder 기록을 읽고 쓴다. PostgreSQL에서 새 holder에게 보내는 전송 1,000건인 블록이 기능 없이 약 0.26초,
+  켜면 약 3.3초였다(부하가 있는 장비에서 한 번 측정한 값). 전송이 초당 약 300건을 넘는 체인에서는 색인이 뒤처진다.
+
 ### DEX (dex.pools, dex.trades)
 
 두 기능은 기본으로 꺼져 있다. `dex.pools`가 시장(풀, 페어, 선물 시장)을 등록하고 상태·유동성·주문을 기록하며, `dex.trades`(dex.pools 필요)가 등록된 시장의 체결을 기록하고 `dexTrade` 이벤트를 낸다.

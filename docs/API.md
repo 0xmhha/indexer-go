@@ -129,6 +129,21 @@ query AddressTransactions($address: String!, $after: String) {
 | SetCode 위임, 모듈, UserOperation, bundler, factory, paymaster, smart account 목록 | 페이지 개수 |
 | StableNet `proposals`, `mintEvents`, `burnEvents`, 검증자 서명 통계와 활동 | 페이지 개수 |
 
+### 토큰 holder 조회
+
+`tokenHolders`, `tokenHolderCount`, `tokenBalance`, `tokenHolderStats`는 `token.holders` 기능이 켜져 있어야 답한다
+([CONFIG.md](CONFIG.md)의 "토큰 holder"). 꺼져 있으면 빈 목록, 0, `"0"`, `null`이다.
+
+native 잔액을 보여 주는 토큰(Arc의 `0x3600…`)은 기록하지 않아서 켜도 같은 답이다. native 전송과 gas가 그 토큰의 `Transfer` 이벤트 없이 잔액을 바꾸기 때문이다.
+
+잔액은 컨트랙트에 묻지 않고 색인한 ERC-20 `Transfer` 이벤트로 계산한다. 그래서 다음 경우에는 `balanceOf`와 다르다.
+
+- 이벤트 없이 잔액이 바뀌는 토큰(rebase 등), 전송량과 다르게 잔액을 옮기면서 그 차이를 이벤트로 내지 않는 토큰.
+- 이벤트 없이 생긴 발행량. 처음 받은 적이 없는 계정이 보내면 그 계정의 잔액은 0으로 둔다.
+- 색인을 0번 블록보다 뒤에서 시작한 DB(`indexer.start_height`, 실행 모드의 anchor). 그 전에 받은 잔액을 모른다.
+
+계산한 잔액이 0보다 작으면 0으로, 2^256-1보다 크면 2^256-1로 둔다. 그 뒤의 값은 보정한 값에서 이어 계산한다.
+
 ### 내부 거래
 
 실행 모드(`source.execution`)에서는 `internalTransactions(transactionHash)`와 JSON-RPC v1 `getInternalTransactions`가 저장한 [호출 프레임](EXECUTION_CALL_TRACES.md)으로 답한다. root가 아닌 프레임만 호출 순서대로 낸다. 실패하거나 되돌려진 호출도 목록에 남는다.

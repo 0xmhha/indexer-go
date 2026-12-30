@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -800,14 +801,16 @@ func TokenHolderStatsKey(token common.Address) []byte {
 
 // TokenHolderByTokenIndexKey returns the index key for sorting holders by balance
 // Format: /index/token/holder/token/{token}/{inverted_balance_hex}/{holder}
-// Balance is inverted (MaxUint256 - balance) for descending order iteration
+// Balance is inverted (MaxUint256 - balance) for descending order iteration.
+// The holder is lower-case hex, so equal balances are in address order
+// (checksummed hex is not).
 func TokenHolderByTokenIndexKey(token, holder common.Address, balance *big.Int) []byte {
 	// Invert balance for descending order (MaxUint256 - balance)
 	maxUint256 := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
 	invertedBalance := new(big.Int).Sub(maxUint256, balance)
 	// Pad to 64 hex chars for consistent sorting
 	balanceHex := fmt.Sprintf("%064x", invertedBalance)
-	return []byte(fmt.Sprintf("%s%s/%s/%s", prefixIdxTokenHolderByToken, token.Hex(), balanceHex, holder.Hex()))
+	return []byte(fmt.Sprintf("%s%s/%s/%s", prefixIdxTokenHolderByToken, token.Hex(), balanceHex, hexutil.Encode(holder[:])))
 }
 
 // TokenHolderByTokenIndexPrefix returns the prefix for iterating all holders of a token
@@ -818,8 +821,9 @@ func TokenHolderByTokenIndexPrefix(token common.Address) []byte {
 
 // TokenHolderByHolderIndexKey returns the index key for looking up tokens by holder
 // Format: /index/token/holder/holder/{holder}/{token}
+// The token is lower-case hex, so the index is in token address order.
 func TokenHolderByHolderIndexKey(holder, token common.Address) []byte {
-	return []byte(fmt.Sprintf("%s%s/%s", prefixIdxTokenHolderByHolder, holder.Hex(), token.Hex()))
+	return []byte(fmt.Sprintf("%s%s/%s", prefixIdxTokenHolderByHolder, holder.Hex(), hexutil.Encode(token[:])))
 }
 
 // TokenHolderByHolderIndexPrefix returns the prefix for iterating all tokens held by an address

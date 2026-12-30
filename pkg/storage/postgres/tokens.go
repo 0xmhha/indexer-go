@@ -55,15 +55,19 @@ func (s *TokenRepo) UpdateTokenHolder(ctx context.Context, h *port.TokenHolder) 
 	if h == nil {
 		return fmt.Errorf("token holder cannot be nil")
 	}
-	return s.inTx(ctx, func(q querier) error { return updateTokenHolder(ctx, q, h) })
+	return s.inTx(ctx, func(q querier) error {
+		var exists bool
+		if err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM token_holders WHERE token = $1 AND holder = $2)",
+			h.TokenAddress.Bytes(), h.HolderAddress.Bytes()).Scan(&exists); err != nil {
+			return err
+		}
+		return writeTokenHolder(ctx, q, h, exists)
+	})
 }
 
-func updateTokenHolder(ctx context.Context, q querier, h *port.TokenHolder) error {
-	var exists bool
-	if err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM token_holders WHERE token = $1 AND holder = $2)",
-		h.TokenAddress.Bytes(), h.HolderAddress.Bytes()).Scan(&exists); err != nil {
-		return err
-	}
+// writeTokenHolder writes h over the holder's record; exists is whether it
+// has one.
+func writeTokenHolder(ctx context.Context, q querier, h *port.TokenHolder, exists bool) error {
 	if h.Balance == nil || h.Balance.Sign() == 0 {
 		if !exists {
 			return nil
@@ -111,8 +115,9 @@ func (s *TokenRepo) UpdateTokenHolderStats(ctx context.Context, st *port.TokenHo
 }
 
 // ProcessERC20TransferForHolders implements port.TokenHolderIndexWriter:
-// the sender's balance goes down (never below zero), the recipient's up;
-// the zero address (mint, burn) holds nothing.
+// the sender's balance goes down, the recipient's up, both within the
+// bounds of a record (port.BoundTokenBalance); the zero address (mint,
+// burn) holds nothing.
 func (s *TokenRepo) ProcessERC20TransferForHolders(ctx context.Context, t *port.ERC20Transfer) error {
 	if t == nil {
 		return fmt.Errorf("transfer cannot be nil")
@@ -127,6 +132,7 @@ func (s *TokenRepo) ProcessERC20TransferForHolders(ctx context.Context, t *port.
 				return nil
 			}
 			balance, err := tokenBalance(ctx, q, t.ContractAddress, holder)
+			exists := err == nil
 			if errors.Is(err, port.ErrNotFound) {
 				balance, err = new(big.Int), nil
 			}
@@ -135,15 +141,13 @@ func (s *TokenRepo) ProcessERC20TransferForHolders(ctx context.Context, t *port.
 			}
 			if sign < 0 {
 				balance.Sub(balance, value)
-				if balance.Sign() < 0 {
-					balance.SetInt64(0)
-				}
 			} else {
 				balance.Add(balance, value)
 			}
-			return updateTokenHolder(ctx, q, &port.TokenHolder{
+			port.BoundTokenBalance(ctx, t.ContractAddress, balance)
+			return writeTokenHolder(ctx, q, &port.TokenHolder{
 				TokenAddress: t.ContractAddress, HolderAddress: holder, Balance: balance, LastUpdatedAt: t.BlockNumber,
-			})
+			}, exists)
 		}
 		if err := move(t.From, -1); err != nil {
 			return fmt.Errorf("update sender balance: %w", err)
