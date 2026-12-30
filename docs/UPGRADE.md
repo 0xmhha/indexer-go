@@ -26,6 +26,19 @@ StableNet:
 - `token.holders`: 토큰 보유자와 잔액을 기록한다. 기본으로 꺼져 있고, 켜지 않으면 `tokenHolders` 계열 조회는 전처럼 빈 답을 준다. 켜면 시작할 때 저장된 블록을 모두 다시 읽어 채우고, 그동안 색인은 멈춘다. 잔액은 이벤트로 계산해 `balanceOf`와 다를 수 있다. [설정](CONFIG.md)의 "토큰 holder"
 - 저장소 포트로 보유자를 직접 기록해 온 Pebble DB는 켜기 전에 `--reindex`로 다시 색인한다. 옛 기록이 남으면 보유자가 두 번 보일 수 있다.
 
+### RPC로 읽는 블록의 검증
+
+**수집이 멈출 수 있다.** RPC로 읽은 블록은 `tx_root`, `receipt_root`, `bloom`, `gas_used`를 헤더와 비교한다. 맞지 않는 블록은 저장하지 않고 그 높이를 계속 다시 읽는다. gap recovery에서는 프로세스가 끝난다.
+
+- `stablenet`과 `arc`는 모르는 거래 유형이 담긴 블록도 거부한다. 새 거래 유형을 더하는 hard fork 전에 그 유형을 지원하는 버전으로 올린다.
+- 이미 저장한 블록은 다시 검증하지 않는다. 저장된 위치 값도 그대로다. 검증이 필요하면 다시 색인한다.
+- 외부 profile도 기본으로 비교한다. 헤더 해시 검사를 껐어도 같다. 끄려면 `evm.WithCommitmentCheck(false)`를 주거나 `chains.CommitmentProfile`에서 `false`를 돌려준다.
+- 영수증과 로그의 위치 값 일곱 가지(영수증의 블록 번호와 거래 index, 로그의 블록 번호, 블록 hash, 거래 hash, 거래 index, 로그 번호)는 노드의 답 대신 블록에서 가져온다. 로그 번호는 블록 안의 누적 순번이다. 번호를 다르게 매기는 체인은 비교를 끈다.
+- `removed: true`인 로그가 담긴 답은 모든 profile과 declared 모드에서 거부한다.
+- 외부 profile의 영수증 decoder는 호출자가 써도 되는 영수증과 로그를 돌려준다.
+
+메트릭과 동작은 [RPC 블록 검증](CONFIG.md#rpc-블록-검증), 규칙은 [체인 확장 안내](CHAIN_CUSTOMIZATION.md#3-디코딩과-검증-계약)에 있다.
+
 ### 재색인이 필요한 경우
 
 블록의 시각을 보는 데에는 재색인이 필요 없다. 위의 조회 비용을 없애려면 `--reindex`로 다시 색인해 시각을 저장한다. [재인덱싱](CONFIG.md#재인덱싱-reindex)

@@ -125,11 +125,15 @@ func (l *Logs) LogsInRange(ctx context.Context, from, to uint64) ([]*model.Log, 
 	return out, nil
 }
 
-// checkLogs requires every element of an eth_getLogs answer to be a log.
+// checkLogs requires every element of an eth_getLogs answer to be a log that
+// is not removed: a removed log belongs to a block that is not canonical.
 func checkLogs(logs []*types.Log) error {
 	for i, l := range logs {
 		if l == nil {
 			return fmt.Errorf("logs[%d] is null", i)
+		}
+		if l.Removed {
+			return fmt.Errorf("%w: logs[%d] is marked removed", ErrInconsistentReceipts, i)
 		}
 	}
 	return nil

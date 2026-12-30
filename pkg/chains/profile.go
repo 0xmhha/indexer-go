@@ -42,6 +42,8 @@ type Profile interface {
 	// transaction hash it can compute.
 	DecodeBlock(raw json.RawMessage) (*model.Block, error)
 	// DecodeReceipts converts an eth_getBlockReceipts result into the model.
+	// The returned receipts and logs belong to the caller, which may write to
+	// them: they must not be shared with other calls or kept by the profile.
 	DecodeReceipts(raw json.RawMessage) ([]*model.Receipt, error)
 	// Features lists features this chain enables by default.
 	Features() []string
