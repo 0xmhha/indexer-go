@@ -72,14 +72,19 @@ func (c *checker) text(at string, object map[string]any, key string) string {
 	return v
 }
 
-// components checks the error map, the only part of components written.
+// components checks the error map and the shared shapes, the parts of
+// components written.
 func (c *checker) components(doc map[string]any) {
 	v, present := doc["components"]
 	if !present {
 		return
 	}
 	components, _ := v.(map[string]any)
-	c.members("components", components, "errors")
+	c.members("components", components, "errors", "schemas")
+	shapes, _ := components["schemas"].(map[string]any)
+	for name, shape := range shapes {
+		c.schema("components.schemas."+name, shape)
+	}
 	errs, ok := components["errors"].(map[string]any)
 	if !ok {
 		c.fail("components: errors is not an object")
@@ -193,6 +198,12 @@ func (c *checker) schema(at string, v any) {
 			}
 		case "items":
 			c.schema(at+".items", value)
+		case "additionalProperties":
+			c.schema(at+".additionalProperties", value)
+		case "enum":
+			if list, ok := value.([]any); !ok || len(list) == 0 {
+				c.fail("%s: enum is not a non-empty list", at)
+			}
 		case "properties":
 			if properties == nil {
 				c.fail("%s: properties is not an object", at)

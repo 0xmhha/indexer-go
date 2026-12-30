@@ -86,12 +86,12 @@ func readHashRequest(params json.RawMessage) (req hashRequest, rpcErr *Error) {
 
 // ethSpecs describes the standard methods.
 func ethSpecs() []Spec {
-	spec := func(name, summary string, builtin func(*Handler, context.Context, json.RawMessage) (interface{}, *Error), params ...ParamDescriptor) Spec {
+	spec := func(name, summary string, result ResultSchema, builtin func(*Handler, context.Context, json.RawMessage) (interface{}, *Error), params ...ParamDescriptor) Spec {
 		structure := ParamsByPosition
 		if len(params) == 0 {
 			structure = ParamsNone
 		}
-		return Spec{Name: name, Summary: summary, Params: params, ParamStructure: structure,
+		return Spec{Name: name, Summary: summary, Params: params, ParamStructure: structure, Result: &result,
 			Access: AccessRead, Protocols: Protocols(), builtin: builtin}
 	}
 	// withoutSnapshot is a method that reads no indexed data.
@@ -106,25 +106,28 @@ func ethSpecs() []Spec {
 	block := described(patterned(required("block", ParamString), patternBlockTag),
 		`a block number as a hex quantity, "latest" (the latest indexed block) or "earliest" (block 0)`)
 
+	blockOrNull := nullableResult(refResult(shapeBlock))
+	modules := ResultSchema{Type: ResultObject, AdditionalProperties: &ResultSchema{Type: ResultString}}
+
 	return []Spec{
 		withoutSnapshot(spec("eth_chainId", "Returns the chain id as a hex quantity.",
-			(*Handler).ethChainID)),
+			quantityResult, (*Handler).ethChainID)),
 		spec("eth_blockNumber", `Returns the latest indexed block number, "0x0" when nothing is indexed.`,
-			(*Handler).ethBlockNumber),
+			quantityResult, (*Handler).ethBlockNumber),
 		spec("eth_getBlockByNumber", "Returns an indexed block by number, null when it is not stored.",
-			(*Handler).ethGetBlockByNumber, block, full),
+			blockOrNull, (*Handler).ethGetBlockByNumber, block, full),
 		spec("eth_getBlockByHash", "Returns an indexed block by hash, null when it is not stored.",
-			(*Handler).ethGetBlockByHash, hash("block"), full),
+			blockOrNull, (*Handler).ethGetBlockByHash, hash("block"), full),
 		spec("eth_getTransactionByHash", "Returns an indexed transaction, null when it is not stored.",
-			(*Handler).ethGetTransactionByHash, hash("transaction")),
+			nullableResult(refResult(shapeTransaction)), (*Handler).ethGetTransactionByHash, hash("transaction")),
 		spec("eth_getTransactionReceipt", "Returns the receipt of an indexed transaction, null when it is not stored.",
-			(*Handler).ethGetTransactionReceipt, hash("transaction")),
+			nullableResult(refResult(shapeReceipt)), (*Handler).ethGetTransactionReceipt, hash("transaction")),
 		withoutSnapshot(spec("net_version", "Returns the chain id as a decimal string.",
-			(*Handler).netVersion)),
+			stringResult(patternDigits), (*Handler).netVersion)),
 		withoutSnapshot(spec("web3_clientVersion", "Returns the name and version of the indexer.",
-			(*Handler).web3ClientVersion)),
+			stringResult(""), (*Handler).web3ClientVersion)),
 		withoutSnapshot(spec("rpc_modules", "Returns the method namespaces of this protocol version.",
-			(*Handler).rpcModules)),
+			modules, (*Handler).rpcModules)),
 	}
 }
 

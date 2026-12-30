@@ -81,18 +81,23 @@ func filterSpecsV2() []Spec {
 	v2 := []Protocol{ProtocolV2}
 	// An empty id is not malformed: it names no filter.
 	filterID := []ParamDescriptor{{Name: "filterId", Type: ParamString, Required: true, MayBeEmpty: true}}
+	// A filter id is the server's to choose.
+	id := stringResult("")
+	logs := arrayResult(refResult(shapeLog))
+	changes := arrayResult(anyOfResult(refResult(shapeLog), hashResult))
+	changes.Description = "logs for a log filter, block hashes for a block filter"
 	return []Spec{
 		{Name: "eth_newFilter", Summary: "Creates a log filter.",
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: newFilterFieldsV2()}},
-			ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethNewFilterV2},
+			ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethNewFilterV2, Result: &id},
 		{Name: "eth_newPendingTransactionFilter",
 			Summary:        "Creates a filter of pending transactions. The indexer has no source of them, so every poll of it is an empty list.",
-			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethNewPendingTransactionFilter},
+			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethNewPendingTransactionFilter, Result: &id},
 		{Name: "eth_uninstallFilter", Summary: "Removes a filter; false when there is none with the id.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethUninstallFilterV2},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethUninstallFilterV2, Result: &booleanResult},
 		{Name: "eth_getFilterChanges", Summary: "Returns what a filter matched since the last poll: logs, or block hashes.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethGetFilterChangesV2},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, keepsLateAnswer: true, builtin: (*Handler).ethGetFilterChangesV2, Result: &changes},
 		{Name: "eth_getFilterLogs", Summary: "Returns every log a log filter matches.",
-			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethGetFilterLogsV2},
+			Params: filterID, ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: v2, builtin: (*Handler).ethGetFilterLogsV2, Result: &logs},
 	}
 }

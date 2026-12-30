@@ -288,10 +288,11 @@ func getLogsFieldsV2() []ParamDescriptor {
 
 // logSpecsV2 describes the methods of this file.
 func logSpecsV2() []Spec {
+	logs := nullableResult(arrayResult(refResult(shapeLog)))
 	return []Spec{
 		{Name: "eth_getLogs", Summary: "Returns the logs that match a filter; null for a block hash that is not indexed.",
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: getLogsFieldsV2()}},
 			ParamStructure: ParamsByPosition, Access: AccessRead, Protocols: []Protocol{ProtocolV2},
-			builtin: (*Handler).ethGetLogsV2},
+			builtin: (*Handler).ethGetLogsV2, Result: &logs},
 	}
 }

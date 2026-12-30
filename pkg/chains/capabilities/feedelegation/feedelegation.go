@@ -68,7 +68,13 @@ func init() {
 			}
 			return &FeeDelegation{FeePayer: r.FeePayer, V: r.V, R: r.R, S: r.S, SenderHash: r.SenderHash, Invalid: r.Invalid}, nil
 		},
-		JSON: &model.ExtJSON{Names: []string{"feePayer", "fv", "fr", "fs"}, Encode: feeDelegationJSONForm},
+		JSON: &model.ExtJSON{Names: []string{"feePayer", "fv", "fr", "fs"}, Encode: feeDelegationJSONForm,
+			Members: []model.ExtJSONMember{
+				{Name: "feePayer", Object: model.ExtJSONTransaction, Type: model.ExtJSONAddress},
+				{Name: "fv", Object: model.ExtJSONTransaction, Type: model.ExtJSONQuantity},
+				{Name: "fr", Object: model.ExtJSONTransaction, Type: model.ExtJSONQuantity},
+				{Name: "fs", Object: model.ExtJSONTransaction, Type: model.ExtJSONQuantity},
+			}},
 	})
 }
 

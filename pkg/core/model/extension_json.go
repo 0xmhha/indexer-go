@@ -46,9 +46,40 @@ type ExtJSON struct {
 	// standard names, and two registered extensions cannot declare the same
 	// one.
 	Names []string
+	// Members says which object each of Names is written to and what its
+	// value is, for the result schemas the APIs publish. A name without one is
+	// not described there.
+	Members []ExtJSONMember
 	// Encode returns the JSON form of one value of the extension.
 	Encode func(v any) (ExtJSONValue, error)
 }
+
+// ExtJSONMember describes one top level member.
+type ExtJSONMember struct {
+	Name   string
+	Object ExtJSONObject
+	Type   ExtJSONType
+}
+
+// ExtJSONObject is a kind of object an extension adds members to.
+type ExtJSONObject string
+
+// The objects with top level members of extensions.
+const (
+	ExtJSONBlock       ExtJSONObject = "block"
+	ExtJSONTransaction ExtJSONObject = "transaction"
+	ExtJSONReceipt     ExtJSONObject = "receipt"
+)
+
+// ExtJSONType is the form of a member's value: a string of lower case hex.
+type ExtJSONType string
+
+// The forms of member values.
+const (
+	ExtJSONAddress  ExtJSONType = "address"
+	ExtJSONHash     ExtJSONType = "hash"
+	ExtJSONQuantity ExtJSONType = "quantity"
+)
 
 // ExtJSONValue is what one extension value adds to the JSON of its block,
 // transaction or receipt.
@@ -93,8 +124,9 @@ func RegisteredExtKeys() []*ExtKey {
 	return keys
 }
 
-// checkExtJSON panics if j is missing, or declares a name that cannot be a
-// top level member or that another extension declares. extKeysMu is held.
+// checkExtJSON panics if j is missing, declares a name that cannot be a top
+// level member or that another extension declares, or describes a member it
+// does not declare. extKeysMu is held.
 func checkExtJSON(k *ExtKey, j *ExtJSON) {
 	if j == nil || j.Encode == nil {
 		panic(fmt.Sprintf("model: extension %q has no JSON form (see NoJSON)", k.name))
@@ -107,6 +139,24 @@ func checkExtJSON(k *ExtKey, j *ExtJSON) {
 			if other != k && slices.Contains(other.codec.JSON.Names, name) {
 				panic(fmt.Sprintf("model: extensions %q and %q both declare the JSON name %q", other.name, k.name, name))
 			}
+		}
+	}
+	for i, m := range j.Members {
+		twice := slices.ContainsFunc(j.Members[:i], func(o ExtJSONMember) bool {
+			return o.Name == m.Name && o.Object == m.Object
+		})
+		if !slices.Contains(j.Names, m.Name) || twice {
+			panic(fmt.Sprintf("model: extension %q describes the JSON name %q, which it does not declare, or twice", k.name, m.Name))
+		}
+		switch m.Object {
+		case ExtJSONBlock, ExtJSONTransaction, ExtJSONReceipt:
+		default:
+			panic(fmt.Sprintf("model: extension %q describes %q of an unknown object %q", k.name, m.Name, m.Object))
+		}
+		switch m.Type {
+		case ExtJSONAddress, ExtJSONHash, ExtJSONQuantity:
+		default:
+			panic(fmt.Sprintf("model: extension %q describes %q with an unknown type %q", k.name, m.Name, m.Type))
 		}
 	}
 }

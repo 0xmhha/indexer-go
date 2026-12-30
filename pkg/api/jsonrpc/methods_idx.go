@@ -8,10 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/common/hexutil"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/pkg/core/model"
@@ -35,21 +33,10 @@ const (
 	idxTimestamp        = "timestamp"
 	idxFullTransactions = "fullTransactions"
 	idxAddress          = "address"
-	idxAfter            = "after"
-	idxLimit            = "limit"
 )
 
-// The pages of idx_listTransactions.
-const (
-	idxDefaultLimit = 20
-	idxMaxLimit     = 100
-)
-
-// idxOneSelector is why idx_getBlock refuses none or several selectors.
-const idxOneSelector = "exactly one of number, hash and timestamp"
-
-// idxBadCursor is why an after is refused.
-const idxBadCursor = "after is not a cursor of this list"
+// idxSelectors are the exclusive selectors of idx_getBlock.
+var idxSelectors = []string{idxNumber, idxHash, idxTimestamp}
 
 // addressIndexFeature is the feature that writes the address index
 // (internal/features/address), which the API does not link.
@@ -93,17 +80,24 @@ func idxSpecs() []Spec {
 		p.Description, p.Nullable = text+"; give exactly one of number, hash and timestamp", true
 		return p
 	}
-	after := described(optional(idxAfter, ParamString), "the nextCursor of the previous page; leave it out for the first page")
+	after := described(optional(paramAfter, ParamString), "the nextCursor of the previous page; leave it out for the first page")
 	after.Nullable = true
-	limit := described(optional(idxLimit, ParamInteger),
-		fmt.Sprintf("how many transactions a page holds; %d when left out", idxDefaultLimit))
-	limit.Minimum, limit.Maximum, limit.Nullable = bound(1), bound(idxMaxLimit), true
+	limit := described(optional(paramLimit, ParamInteger),
+		fmt.Sprintf("how many transactions a page holds; %d when left out", defaultPageLimit))
+	limit.Minimum, limit.Maximum, limit.Nullable = bound(1), bound(maxPageLimit), true
 	full := described(optional(idxFullTransactions, ParamBoolean), "true gives transaction objects, false (the default) their hashes")
 	full.Nullable = true
+	blockOrNull := nullableResult(refResult(shapeBlock))
+	transactionOrNull := nullableResult(refResult(shapeTransaction))
+	receiptOrNull := nullableResult(refResult(shapeReceipt))
+	page := objectResult(
+		always("transactions", arrayResult(refResult(shapeTransaction))),
+		told(always("nextCursor", nullableResult(stringResult(""))), "the after of the next page, null on the last page"),
+	)
 	return []Spec{
 		{Name: methodIdxGetLatestHeight, Summary: `Returns the latest indexed block height as a hex quantity, "0x0" when nothing is indexed.`,
-			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetLatestHeight},
-		{Name: methodIdxGetBlock, Summary: "Returns a block by number, hash or timestamp, or null when there is none. Give " + idxOneSelector + ".",
+			ParamStructure: ParamsNone, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetLatestHeight, Result: &quantityResult},
+		{Name: methodIdxGetBlock, Summary: "Returns a block by number, hash or timestamp, or null when there is none. Give " + oneOf(idxSelectors) + ".",
 			Params: []ParamDescriptor{
 				selector(idxNumber, ParamString, patternQuantity, "the number of the block, a hex quantity"),
 				selector(idxHash, ParamHash, patternHash32, "the hash of the block"),
@@ -111,11 +105,11 @@ func idxSpecs() []Spec {
 					"a time in seconds, a hex quantity: the first block at or after it, or the latest block when every block is earlier"),
 				full,
 			},
-			ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetBlock},
+			ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetBlock, Result: &blockOrNull},
 		{Name: methodIdxGetTransaction, Summary: "Returns a transaction by hash, or null when there is none.",
-			Params: hash, ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetTransaction},
+			Params: hash, ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetTransaction, Result: &transactionOrNull},
 		{Name: methodIdxGetReceipt, Summary: "Returns the receipt of a transaction, or null when it is not stored.",
-			Params: hash, ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetReceipt},
+			Params: hash, ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxGetReceipt, Result: &receiptOrNull},
 		{Name: methodIdxListTransactions,
 			Summary: "Returns one page of the transactions of an address (as sender, recipient or fee payer), newest first, with the cursor of the next page.",
 			Params: []ParamDescriptor{
@@ -124,25 +118,8 @@ func idxSpecs() []Spec {
 				limit,
 			},
 			Errors:         []ErrorDescriptor{{Code: AddressIndexIncomplete, Message: addressIndexIncompleteMessage}},
-			ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxListTransactions},
+			ParamStructure: ParamsByName, Access: AccessRead, Protocols: v2, builtin: (*Handler).idxListTransactions, Result: &page},
 	}
-}
-
-// decodeIdxParams reads by-name params, whose member names the dispatcher has
-// checked.
-func decodeIdxParams(params json.RawMessage, req any) *Error {
-	if err := json.Unmarshal(params, req); err != nil {
-		return invalidParams("params are not readable")
-	}
-	return nil
-}
-
-// given returns raw, or nil for a member that is null: the same as left out.
-func given(raw json.RawMessage) json.RawMessage {
-	if string(raw) == "null" {
-		return nil
-	}
-	return raw
 }
 
 func (h *Handler) idxGetLatestHeight(ctx context.Context, _ json.RawMessage) (interface{}, *Error) {
@@ -150,19 +127,19 @@ func (h *Handler) idxGetLatestHeight(ctx context.Context, _ json.RawMessage) (in
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	return hexutil.EncodeUint64(height), nil
+	return Quantity(height), nil
 }
 
 func (h *Handler) idxGetBlock(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
 	var req idxGetBlockReq
-	if rpcErr := decodeIdxParams(params, &req); rpcErr != nil {
+	if rpcErr := DecodeParams(params, &req); rpcErr != nil {
 		return nil, rpcErr
 	}
 	read, rpcErr := h.idxBlockReader(req)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	full, rpcErr := readBool(given(req.FullTransactions), idxFullTransactions)
+	full, rpcErr := ReadBool(req.FullTransactions, idxFullTransactions)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
@@ -171,25 +148,19 @@ func (h *Handler) idxGetBlock(ctx context.Context, params json.RawMessage) (inte
 
 // idxBlockReader returns how to read the block the one selector of req names.
 func (h *Handler) idxBlockReader(req idxGetBlockReq) (func(context.Context) (*model.Block, error), *Error) {
-	number, hash, timestamp := given(req.Number), given(req.Hash), given(req.Timestamp)
-	selectors := 0
-	for _, raw := range []json.RawMessage{number, hash, timestamp} {
-		if raw != nil {
-			selectors++
-		}
+	selected, rpcErr := ReadSelector(idxSelectors, req.Number, req.Hash, req.Timestamp)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
-	if selectors != 1 {
-		return nil, invalidParams(idxOneSelector)
-	}
-	switch {
-	case number != nil:
-		n, rpcErr := readQuantity(number, idxNumber)
+	switch idxSelectors[selected] {
+	case idxNumber:
+		n, rpcErr := ReadQuantity(req.Number, idxNumber)
 		return func(ctx context.Context) (*model.Block, error) { return h.storage.GetBlock(ctx, n) }, rpcErr
-	case hash != nil:
-		want, rpcErr := readHash(hash, idxHash)
+	case idxHash:
+		want, rpcErr := ReadHash(req.Hash, idxHash)
 		return func(ctx context.Context) (*model.Block, error) { return h.storage.GetBlockByHash(ctx, want) }, rpcErr
 	default:
-		at, rpcErr := readQuantity(timestamp, idxTimestamp)
+		at, rpcErr := ReadQuantity(req.Timestamp, idxTimestamp)
 		return func(ctx context.Context) (*model.Block, error) { return h.storage.GetBlockByTimestamp(ctx, at) }, rpcErr
 	}
 }
@@ -197,13 +168,10 @@ func (h *Handler) idxBlockReader(req idxGetBlockReq) (func(context.Context) (*mo
 // idxHashParam reads the params of a method that takes one hash.
 func idxHashParam(params json.RawMessage) (common.Hash, *Error) {
 	var req idxHashReq
-	if rpcErr := decodeIdxParams(params, &req); rpcErr != nil {
+	if rpcErr := DecodeParams(params, &req); rpcErr != nil {
 		return common.Hash{}, rpcErr
 	}
-	if given(req.Hash) == nil {
-		return common.Hash{}, invalidParams("missing " + idxHash)
-	}
-	return readHash(req.Hash, idxHash)
+	return ReadHash(req.Hash, idxHash)
 }
 
 func (h *Handler) idxGetTransaction(ctx context.Context, params json.RawMessage) (interface{}, *Error) {
@@ -237,7 +205,7 @@ func (h *Handler) idxListTransactions(ctx context.Context, params json.RawMessag
 	for range readAttempts {
 		hashes, next, err := index.GetTransactionsByAddressNewestFirst(ctx, addr, page)
 		if errors.Is(err, port.ErrInvalidCursor) {
-			return nil, invalidParams(idxBadCursor)
+			return nil, InvalidCursorError()
 		}
 		if err != nil {
 			return nil, InternalFailure(ctx, h.logger, "failed to read the address index", err)
@@ -310,43 +278,23 @@ func idxListParams(params json.RawMessage) (common.Address, port.Page, *Error) {
 	var (
 		req  idxListTransactionsReq
 		addr common.Address
+		page port.Page
 	)
-	page := port.FirstPage(idxDefaultLimit)
-	if rpcErr := decodeIdxParams(params, &req); rpcErr != nil {
+	if rpcErr := DecodeParams(params, &req); rpcErr != nil {
 		return addr, page, rpcErr
 	}
-	if given(req.Address) == nil {
-		return addr, page, invalidParams("missing " + idxAddress)
-	}
-	addr, rpcErr := readAddress(req.Address, idxAddress)
+	addr, rpcErr := ReadAddress(req.Address, idxAddress)
 	if rpcErr != nil {
 		return addr, page, rpcErr
 	}
-	if raw := given(req.Limit); raw != nil {
-		n, err := strconv.Atoi(string(raw))
-		if err != nil || n < 1 || n > idxMaxLimit {
-			return addr, page, invalidParams(fmt.Sprintf("%s must be an integer from 1 to %d", idxLimit, idxMaxLimit))
-		}
-		page.Limit = n
-	}
-	if raw := given(req.After); raw != nil {
-		after, rpcErr := readString(raw, idxAfter)
-		if rpcErr != nil {
-			return addr, page, rpcErr
-		}
-		// The store reads "" as the first page, which no page answers with.
-		if after == "" {
-			return addr, page, invalidParams(idxBadCursor)
-		}
-		page.After = after
-	}
-	return addr, page, nil
+	page, rpcErr = ReadPage(req.After, req.Limit)
+	return addr, page, rpcErr
 }
 
 // completeAddressIndex returns the address index when it covers every indexed
-// block: address.index active without a gap, the check GraphQL makes before
-// it reads the index. A page of a partial index would pass for the whole
-// history, so it is refused instead.
+// block (featureComplete). A page of a partial index would pass for the whole
+// history, so it is refused instead, with the code and message this method
+// has had since before IndexIncomplete.
 func (h *Handler) completeAddressIndex(ctx context.Context) (port.AddressTransactionsNewestFirst, *Error) {
 	const message = addressIndexIncompleteMessage
 	incomplete := NewError(AddressIndexIncomplete, message, nil)
@@ -354,17 +302,11 @@ func (h *Handler) completeAddressIndex(ctx context.Context) (port.AddressTransac
 	if !ok {
 		return nil, incomplete
 	}
-	states, ok := h.storage.(interface {
-		FeatureStates(ctx context.Context) (map[string]port.FeatureState, error)
-	})
-	if !ok {
-		return nil, incomplete
+	complete, rpcErr := featureComplete(ctx, h.storage, h.logger, addressIndexFeature)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
-	all, err := states.FeatureStates(ctx)
-	if err != nil {
-		return nil, InternalFailure(ctx, h.logger, "failed to read the feature states", err)
-	}
-	if !all[addressIndexFeature].Complete() {
+	if !complete {
 		return nil, incomplete
 	}
 	return index, nil

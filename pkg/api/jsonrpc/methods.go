@@ -232,7 +232,8 @@ func (h *Handler) call(ctx context.Context, spec *Spec, params json.RawMessage) 
 func coreSpecs() []Spec {
 	return []Spec{
 		{Name: discoverMethod, Summary: "Returns the OpenRPC document that describes the methods.",
-			ParamStructure: ParamsNone, Access: AccessRead, NoSnapshot: true, Protocols: Protocols(), builtin: (*Handler).discover},
+			ParamStructure: ParamsNone, Access: AccessRead, NoSnapshot: true, Protocols: Protocols(), builtin: (*Handler).discover,
+			Result: &anyMembers},
 		{Name: "getLatestHeight", Summary: "Returns the latest indexed block height.",
 			ParamStructure: ParamsNone, Access: AccessRead, builtin: (*Handler).getLatestHeight},
 		{Name: "getBlock", Summary: "Returns a block by number.",

@@ -24,7 +24,8 @@ const documentV2Snapshot = "testdata/api/openrpc-v2.json"
 
 // TestV2DocumentOnlyGrows compares the version 2 document with its snapshot.
 // Anything a client may rely on (a method, its access, a param, a form a param
-// takes, a described result, an error code) stays; -update records additions
+// takes, what a described result and the shared shapes promise, an error code)
+// stays; -update records additions
 // and refuses the rest, which belongs in another protocol version. It does not
 // write a snapshot from nothing, so a deleted one hides no break.
 func TestV2DocumentOnlyGrows(t *testing.T) {
@@ -79,6 +80,7 @@ type rpcDocument struct {
 		Errors map[string]struct {
 			Code int `json:"code"`
 		} `json:"errors"`
+		Schemas map[string]any `json:"schemas"`
 	} `json:"components"`
 }
 
@@ -95,18 +97,27 @@ func documentBreaks(t *testing.T, oldRaw, newRaw []byte) []string {
 			breaks = append(breaks, "error "+name)
 		}
 	}
+	results := resultSchemas{before: before.Components.Schemas, after: after.Components.Schemas}
+	for _, name := range slices.Sorted(maps.Keys(results.before)) {
+		switch next, ok := results.after[name].(map[string]any); {
+		case !ok:
+			breaks = append(breaks, "schema "+name+" removed")
+		case !results.keeps(results.before[name].(map[string]any), next):
+			breaks = append(breaks, "schema "+name)
+		}
+	}
 	for _, old := range before.Methods {
 		i := slices.IndexFunc(after.Methods, func(m documentMethod) bool { return m.Name == old.Name })
 		if i < 0 {
 			breaks = append(breaks, old.Name+": removed")
 			continue
 		}
-		breaks = append(breaks, methodBreaks(old, after.Methods[i])...)
+		breaks = append(breaks, methodBreaks(results, old, after.Methods[i])...)
 	}
 	return breaks
 }
 
-func methodBreaks(before, after documentMethod) []string {
+func methodBreaks(results resultSchemas, before, after documentMethod) []string {
 	var breaks []string
 	if before.ParamStructure != "" && after.ParamStructure != before.ParamStructure && after.ParamStructure != "either" {
 		breaks = append(breaks, before.Name+": param structure")
@@ -122,9 +133,8 @@ func methodBreaks(before, after documentMethod) []string {
 			breaks = append(breaks, before.Name+": error removed")
 		}
 	}
-	// A result may be described later. Once it is, any change counts as a
-	// break: accepts tells what a server takes, not what a client can read.
-	if len(before.Result.Schema) > 0 && !reflect.DeepEqual(before.Result.Schema, after.Result.Schema) {
+	// A result may be described later. Once it is, a client reads by it.
+	if !results.keeps(before.Result.Schema, after.Result.Schema) {
 		breaks = append(breaks, before.Name+": result")
 	}
 	for i, old := range before.Params {
@@ -150,6 +160,133 @@ func methodBreaks(before, after documentMethod) []string {
 		}
 	}
 	return breaks
+}
+
+// resultSchemas are the named shapes of the two documents whose results are
+// compared.
+type resultSchemas struct{ before, after map[string]any }
+
+const schemaRefPrefix = "#/components/schemas/"
+
+// keeps reports whether every value schema next describes is one a reader of
+// schema old expects. Unlike a param, a result is what the client reads: next
+// may describe more members and promise more, not less or otherwise. A $ref is
+// followed; the shapes the documents share are compared by name too.
+func (s resultSchemas) keeps(old, next map[string]any) bool {
+	if isAnyValue(old) {
+		return true
+	}
+	oldRef, _ := old["$ref"].(string)
+	nextRef, _ := next["$ref"].(string)
+	if oldRef != "" && oldRef == nextRef {
+		_, ok := s.after[strings.TrimPrefix(nextRef, schemaRefPrefix)]
+		return ok // the shape itself is compared by its name
+	}
+	if oldRef != "" || nextRef != "" {
+		var ok bool
+		if oldRef != "" {
+			if old, ok = s.before[strings.TrimPrefix(oldRef, schemaRefPrefix)].(map[string]any); !ok {
+				return false
+			}
+		}
+		if nextRef != "" {
+			if next, ok = s.after[strings.TrimPrefix(nextRef, schemaRefPrefix)].(map[string]any); !ok {
+				return false
+			}
+		}
+		return s.keeps(old, next)
+	}
+	for key := range mergedKeys(next, old) {
+		if !s.keywordKeeps(key, old, next) {
+			return false
+		}
+	}
+	return true
+}
+
+// isAnyValue reports whether a schema says nothing about its value.
+func isAnyValue(s map[string]any) bool {
+	for key := range s {
+		if key != "description" {
+			return false
+		}
+	}
+	return true
+}
+
+func (s resultSchemas) keywordKeeps(key string, oldSchema, nextSchema map[string]any) bool {
+	old, next := oldSchema[key], nextSchema[key]
+	switch key {
+	case "description":
+		return true
+	case "anyOf":
+		// The forms stay what they were: none more, such as null, none less.
+		oldForms, _ := old.([]any)
+		nextForms, _ := next.([]any)
+		kept := func(o, n any) bool { return s.keeps(o.(map[string]any), n.(map[string]any)) }
+		return len(oldForms) == len(nextForms) &&
+			!slices.ContainsFunc(oldForms, func(o any) bool {
+				return !slices.ContainsFunc(nextForms, func(n any) bool { return kept(o, n) })
+			}) &&
+			!slices.ContainsFunc(nextForms, func(n any) bool {
+				return !slices.ContainsFunc(oldForms, func(o any) bool { return kept(o, n) })
+			})
+	}
+	switch key {
+	case "type", "pattern", "maximum", "maxItems", "maxLength", "minimum", "minItems", "minLength",
+		"enum", "required", "properties", "items", "additionalProperties":
+		if old == nil && key != "properties" {
+			return true // more is said than before
+		}
+		if next == nil {
+			return false
+		}
+	default: // a keyword the comparison does not know
+		return reflect.DeepEqual(old, next)
+	}
+	switch key {
+	case "maximum", "maxItems", "maxLength", "minimum", "minItems", "minLength":
+		was, wasNumber := old.(float64)
+		is, isNumber := next.(float64)
+		if !wasNumber || !isNumber {
+			return false
+		}
+		if strings.HasPrefix(key, "max") {
+			return is <= was
+		}
+		return is >= was
+	case "enum":
+		oldValues, _ := old.([]any)
+		nextValues, _ := next.([]any)
+		return !slices.ContainsFunc(nextValues, func(v any) bool { return !slices.Contains(oldValues, v) })
+	case "required":
+		oldNames, _ := old.([]any)
+		nextNames, _ := next.([]any)
+		return !slices.ContainsFunc(oldNames, func(name any) bool { return !slices.Contains(nextNames, name) })
+	case "properties":
+		oldFields, _ := old.(map[string]any)
+		nextFields, _ := next.(map[string]any)
+		// A new member of a map is one of its values, also when the map had
+		// named none.
+		values, _ := oldSchema["additionalProperties"].(map[string]any)
+		for name, field := range nextFields {
+			if _, had := oldFields[name]; !had && values != nil && !s.keeps(values, field.(map[string]any)) {
+				return false
+			}
+		}
+		for name, field := range oldFields {
+			kept, ok := nextFields[name].(map[string]any)
+			if !ok || !s.keeps(field.(map[string]any), kept) {
+				return false
+			}
+		}
+		return true
+	case "items", "additionalProperties":
+		oldSchema, _ := old.(map[string]any)
+		nextSchema, ok := next.(map[string]any)
+		return ok && s.keeps(oldSchema, nextSchema)
+	}
+	return reflect.DeepEqual(old, next) // type and pattern
 }
 
 // accepts reports whether schema next takes every value schema old takes. It
@@ -316,6 +453,73 @@ func TestDocumentBreaksOfMethods(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, documentBreaks(t, document(tc.old), document(tc.next)))
+		})
+	}
+}
+
+// TestDocumentBreaksOfResults: a described result, with the shared shapes it
+// names, may gain members and narrow what it says; nothing else.
+func TestDocumentBreaksOfResults(t *testing.T) {
+	const (
+		ref   = `{"$ref":"#/components/schemas/B"}`
+		b     = `{"type":"object","properties":{"a":{"type":"string","pattern":"^0x"},"n":{"anyOf":[{"type":"string"},{"type":"null"}]},"e":{"type":"string","enum":["x","y"]},"i":{"type":"integer","minimum":1,"maximum":9},"l":{"type":"array","items":{"$ref":"#/components/schemas/T"}},"o":{"type":"object","additionalProperties":{"type":"string"}},"u":{"type":"string"}},"required":["a","n"]}`
+		tee   = `{"type":"object","properties":{"x":{"type":"string"}},"required":["x"]}`
+		other = `{"type":"object","properties":{}}`
+	)
+	document := func(result, schemas string) string {
+		return `{"methods":[{"name":"m","params":[],"result":{"schema":` + result + `}}],"components":{"schemas":{` + schemas + `}}}`
+	}
+	shapes := `"B":` + b + `,"T":` + tee + `,"Z":` + other
+	old := document(ref, shapes)
+	edit := func(from, to string) string {
+		next := strings.Replace(old, from, to, 1)
+		if next == old {
+			t.Fatalf("%q changes nothing", from)
+		}
+		return next
+	}
+	broken := []string{"schema B"}
+	for name, tc := range map[string]struct {
+		next string
+		want []string
+	}{
+		"same":                {old, nil},
+		"member added":        {edit(`"u":{"type":"string"}`, `"u":{"type":"string"},"w":{"type":"string"}`), nil},
+		"required added":      {edit(`["a","n"]`, `["a","n","u"]`), nil},
+		"described":           {edit(`"u":{"type":"string"}`, `"u":{"type":"string","description":"d"}`), nil},
+		"pattern added":       {edit(`"u":{"type":"string"}`, `"u":{"type":"string","pattern":"^a"}`), nil},
+		"enum narrowed":       {edit(`["x","y"]`, `["x"]`), nil},
+		"bounds narrowed":     {edit(`"minimum":1,"maximum":9`, `"minimum":2,"maximum":8`), nil},
+		"shape added":         {document(ref, shapes+`,"N":{}`), nil},
+		"member removed":      {edit(`,"u":{"type":"string"}`, ``), broken},
+		"required dropped":    {edit(`["a","n"]`, `["a"]`), broken},
+		"type changed":        {edit(`"u":{"type":"string"}`, `"u":{"type":"integer"}`), broken},
+		"type dropped":        {edit(`"u":{"type":"string"}`, `"u":{}`), broken},
+		"made nullable":       {edit(`"u":{"type":"string"}`, `"u":{"anyOf":[{"type":"string"},{"type":"null"}]}`), broken},
+		"null dropped":        {edit(`{"anyOf":[{"type":"string"},{"type":"null"}]}`, `{"type":"string"}`), broken},
+		"form added":          {edit(`{"type":"null"}]`, `{"type":"null"},{"type":"boolean"}]`), broken},
+		"form removed":        {edit(`,{"type":"null"}]`, `]`), broken},
+		"pattern changed":     {edit(`^0x`, `^0X`), broken},
+		"pattern removed":     {edit(`,"pattern":"^0x"`, ``), broken},
+		"enum widened":        {edit(`["x","y"]`, `["x","y","z"]`), broken},
+		"enum removed":        {edit(`,"enum":["x","y"]`, ``), broken},
+		"maximum raised":      {edit(`"maximum":9`, `"maximum":10`), broken},
+		"minimum removed":     {edit(`"minimum":1,`, ``), broken},
+		"items removed":       {edit(`,"items":{"$ref":"#/components/schemas/T"}`, ``), broken},
+		"items other shape":   {edit(`"items":{"$ref":"#/components/schemas/T"}`, `"items":{"$ref":"#/components/schemas/Z"}`), broken},
+		"map member":          {edit(`"o":{"type":"object",`, `"o":{"type":"object","properties":{"k":{"type":"string"}},`), nil},
+		"map member of other": {edit(`"o":{"type":"object",`, `"o":{"type":"object","properties":{"k":{"type":"integer"}},`), broken},
+		"map opened":          {edit(`,"additionalProperties":{"type":"string"}`, ``), broken},
+		"unknown keyword":     {edit(`"u":{"type":"string"}`, `"u":{"type":"string","format":"f"}`), broken},
+		"member of a shape":   {edit(`"properties":{"x":{"type":"string"}},`, `"properties":{},`), []string{"schema T"}},
+		"shape removed":       {document(ref, `"B":`+b+`,"T":`+tee), []string{"schema Z removed"}},
+		"result other shape":  {document(`{"$ref":"#/components/schemas/Z"}`, shapes), []string{"m: result"}},
+		"result inlined":      {document(b, shapes), nil},
+		"result nullable now": {document(`{"anyOf":[`+ref+`,{"type":"null"}]}`, shapes), []string{"m: result"}},
+		"result dangling":     {document(`{"$ref":"#/components/schemas/none"}`, shapes), []string{"m: result"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, documentBreaks(t, []byte(old), []byte(tc.next)))
 		})
 	}
 }

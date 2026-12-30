@@ -68,6 +68,8 @@ type openRPCDocument struct {
 
 type openRPCComponents struct {
 	Errors map[string]openRPCError `json:"errors"`
+	// Schemas are the shapes the results share.
+	Schemas map[string]map[string]any `json:"schemas"`
 }
 
 type openRPCInfo struct {
@@ -111,7 +113,7 @@ func openRPC(registry map[string]*Spec, p Protocol) (json.RawMessage, error) {
 		Methods: make([]openRPCMethod, 0, len(registry)),
 	}
 	for _, name := range slices.Sorted(maps.Keys(registry)) {
-		doc.Methods = append(doc.Methods, describeMethod(registry[name]))
+		doc.Methods = append(doc.Methods, describeMethod(registry[name], p))
 	}
 	if p == ProtocolV2 {
 		doc.Info.Version = protocolVersionV2
@@ -119,7 +121,11 @@ func openRPC(registry map[string]*Spec, p Protocol) (json.RawMessage, error) {
 		for _, e := range ErrorTable() {
 			errs[e.Name] = openRPCError{Code: e.Code, Message: e.Message}
 		}
-		doc.Components = &openRPCComponents{Errors: errs}
+		schemas := map[string]map[string]any{}
+		for name, shape := range resultShapes() {
+			schemas[name] = shape.schema()
+		}
+		doc.Components = &openRPCComponents{Errors: errs, Schemas: schemas}
 	}
 	out, err := json.Marshal(doc)
 	if err != nil {
@@ -128,7 +134,7 @@ func openRPC(registry map[string]*Spec, p Protocol) (json.RawMessage, error) {
 	return out, nil
 }
 
-func describeMethod(s *Spec) openRPCMethod {
+func describeMethod(s *Spec, p Protocol) openRPCMethod {
 	m := openRPCMethod{
 		Name:    s.Name,
 		Summary: s.Summary,
@@ -140,6 +146,9 @@ func describeMethod(s *Spec) openRPCMethod {
 	}
 	if m.Access == "" {
 		m.Access = AccessRead
+	}
+	if p == ProtocolV2 && s.Result != nil {
+		m.Result = openRPCParam{Name: resultName, Schema: s.Result.schema()}
 	}
 	if s.Scope != "" && s.Scope != middleware.ScopePublicRead {
 		m.Scope = string(s.Scope)

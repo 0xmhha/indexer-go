@@ -14,7 +14,7 @@ import (
 // read the same way. An escaped punctuation character is portable too.
 const portableEscapes = "dDwWbBsSnrtfv"
 
-// checkDescription returns why the params or errors of spec cannot be
+// checkDescription returns why the params, errors or result of spec cannot be
 // described, or nil.
 func checkDescription(spec Spec) error {
 	if err := checkMembers(spec.Params); err != nil {
@@ -31,6 +31,9 @@ func checkDescription(spec Spec) error {
 		if e.Message == "" {
 			return fmt.Errorf("error %d has no message", e.Code)
 		}
+	}
+	if err := checkResult(spec.Result); err != nil {
+		return fmt.Errorf("result: %w", err)
 	}
 	return nil
 }

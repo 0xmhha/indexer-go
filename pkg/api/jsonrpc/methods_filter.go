@@ -467,7 +467,7 @@ func filterSpecs() []Spec {
 			Params:         []ParamDescriptor{{Name: "filter", Type: ParamObject, Required: true, Fields: logFilterFields()}},
 			ParamStructure: ParamsByPosition, Access: AccessRead, keepsLateAnswer: true, builtin: (*Handler).ethNewFilter},
 		{Name: "eth_newBlockFilter", Summary: "Creates a filter of new blocks.",
-			ParamStructure: ParamsNone, Access: AccessRead, Protocols: Protocols(), keepsLateAnswer: true, builtin: (*Handler).ethNewBlockFilter},
+			ParamStructure: ParamsNone, Access: AccessRead, Protocols: Protocols(), keepsLateAnswer: true, builtin: (*Handler).ethNewBlockFilter, Result: &ResultSchema{Type: ResultString}},
 		{Name: "eth_newPendingTransactionFilter", Summary: "Creates a filter of pending transactions.",
 			ParamStructure: ParamsNone, Access: AccessRead, keepsLateAnswer: true, builtin: (*Handler).ethNewPendingTransactionFilter},
 		{Name: "eth_uninstallFilter", Summary: "Removes a filter.",
