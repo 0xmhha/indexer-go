@@ -14,7 +14,7 @@ import (
 // bootstrap anchor). It keeps immutable fork facts/events. Heights above the
 // new cursor cannot authorize reads/GC even while old pointers remain on disk.
 func (s *Store) Reset(ctx context.Context, generation uint64, ancestor model.FeedBlock) error {
-	return s.db.CaptureUpdate(ctx, s.chain, func(tx port.CaptureWriter) error {
+	return s.committed(s.db.CaptureUpdate(ctx, s.chain, func(tx port.CaptureWriter) error {
 		st, err := loadState(tx)
 		if err != nil {
 			return err
@@ -38,7 +38,7 @@ func (s *Store) Reset(ctx context.Context, generation uint64, ancestor model.Fee
 		st.Through = ancestor
 		digest, _ := st.Plan.Digest()
 		return emit(tx, &st, "capture_reset", model.CaptureIdentity{Block: ancestor, Generation: st.Generation, PlanVersion: st.Plan.Version, PlanDigest: digest})
-	})
+	}))
 }
 
 // Finalize accepts a checkpoint ALREADY authenticated by the chain-specific

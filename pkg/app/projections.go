@@ -17,6 +17,7 @@ type projectionDeps struct {
 	store   *capture.Store
 	profile chains.BinaryProfile
 	fresh   source.CanonicalReader
+	wake    *registry.Waker // one worker's own
 }
 
 // newProjectionRegistry returns the registry of the projections a feed's
@@ -29,6 +30,21 @@ func newProjectionRegistry() (*registry.Registry[projectionDeps], error) {
 		}
 	}
 	return r, nil
+}
+
+// projectionTasks returns one task per name, each with its own waker of
+// signal.
+func projectionTasks(r *registry.Registry[projectionDeps], names []string, d projectionDeps, signal *registry.Signal) ([]registry.Task, error) {
+	tasks := make([]registry.Task, 0, len(names))
+	for _, name := range names {
+		d.wake = signal.Subscribe()
+		one, err := r.Tasks([]string{name}, d)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, one...)
+	}
+	return tasks, nil
 }
 
 func projectionDescriptors() []registry.Descriptor[projectionDeps] {
@@ -44,21 +60,21 @@ func projectionDescriptors() []registry.Descriptor[projectionDeps] {
 			Name:       projection.Summary,
 			Definition: func(projectionDeps) string { return projection.SummaryDefinition },
 			Run: func(ctx context.Context, d projectionDeps) error {
-				return projection.RunSummary(ctx, d.store, d.profile, d.fresh)
+				return projection.RunSummary(ctx, d.store, d.profile, d.fresh, d.wake)
 			},
 		},
 		{
 			Name:       model.SourceLookupWorker,
 			Definition: lookup(false),
 			Run: func(ctx context.Context, d projectionDeps) error {
-				return evmlookup.Run(ctx, d.store, d.profile)
+				return evmlookup.Run(ctx, d.store, d.profile, d.wake)
 			},
 		},
 		{
 			Name:       model.SourceSearchWorker,
 			Definition: lookup(true),
 			Run: func(ctx context.Context, d projectionDeps) error {
-				return evmlookup.RunSearch(ctx, d.store, d.profile)
+				return evmlookup.RunSearch(ctx, d.store, d.profile, d.wake)
 			},
 		},
 	}

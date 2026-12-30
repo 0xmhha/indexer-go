@@ -95,3 +95,35 @@ func TestProjectionSettingsFollowTheRegistry(t *testing.T) {
 	cfg.Source.Feed.Projections = []string{testSummaryWorker}
 	require.EqualError(t, preflightFeedsWith(cfg, false, r.Supported), `feed: unsupported independent projection "execution.summary.v1"`)
 }
+
+// Each projection task takes its own waker of the feed's signal.
+func TestProjectionTasksWakeSeparately(t *testing.T) {
+	r := projection.New[projectionDeps]()
+	var wakers []*projection.Waker
+	require.NoError(t, r.Register(projection.Descriptor[projectionDeps]{
+		Name:       "probe",
+		Definition: func(projectionDeps) string { return "probe" },
+		Run: func(_ context.Context, d projectionDeps) error {
+			wakers = append(wakers, d.wake)
+			return nil
+		},
+	}))
+	var signal projection.Signal
+	tasks, e := projectionTasks(r, []string{"probe", "probe"}, projectionDeps{}, &signal)
+	require.NoError(t, e)
+	require.Len(t, tasks, 2)
+	for _, task := range tasks {
+		require.NoError(t, task(t.Context()))
+	}
+	require.NotNil(t, wakers[0])
+	require.NotNil(t, wakers[1])
+	require.NotSame(t, wakers[0], wakers[1])
+	signal.Notify()
+	for _, w := range wakers {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		require.NoError(t, w.Wait(ctx, time.Hour))
+		cancel()
+	}
+	_, e = projectionTasks(r, []string{"probe", "absent"}, projectionDeps{}, &signal)
+	require.Error(t, e)
+}

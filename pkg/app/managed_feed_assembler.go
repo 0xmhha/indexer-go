@@ -18,6 +18,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/feed"
 	"github.com/0xmhha/indexer-go/pkg/fetch"
+	registry "github.com/0xmhha/indexer-go/pkg/projection"
 	sourcerpc "github.com/0xmhha/indexer-go/pkg/source/rpc"
 	"github.com/0xmhha/indexer-go/pkg/storage"
 	"github.com/0xmhha/indexer-go/pkg/window"
@@ -328,8 +329,9 @@ func recordWindowBinding(ctx context.Context, db port.CaptureDatabase, chain mod
 // newManagedFeed returns the managed feed with its capture session; the
 // fetcher, telemetry and tasks are added by the later steps.
 func (s *managedFeedAssembler) newManagedFeed(st *capture.Store, p feed.Program, db port.CaptureDatabase, required *model.SupplementStreamDescriptor) *managedFeed {
-	m := &managedFeed{store: st, program: p, db: db, storage: s.storage, log: s.logger, session: capture.SessionConfig{Storage: s.config.WindowStorage, Instance: s.feed.Window, Plan: p.Plan, Anchor: p.Anchor, Logger: s.logger, OnUsage: s.observeRaw}}
+	m := &managedFeed{store: st, program: p, db: db, storage: s.storage, log: s.logger, signal: &registry.Signal{}, session: capture.SessionConfig{Storage: s.config.WindowStorage, Instance: s.feed.Window, Plan: p.Plan, Anchor: p.Anchor, Logger: s.logger, OnUsage: s.observeRaw}}
 	m.session.RequiredSupplement, m.session.SupplementVerifier = required, evmstate.Verifier(p.Profile)
+	m.session.OnCommit = m.signal.Notify
 	return m
 }
 
@@ -449,7 +451,7 @@ func (s *managedFeedAssembler) addProjectionTasks(m *managedFeed, st *capture.St
 	if err != nil {
 		return err
 	}
-	tasks, err := projections.Tasks(s.feed.Projections, projectionDeps{store: st, profile: p.Profile, fresh: s.profileSrc})
+	tasks, err := projectionTasks(projections, s.feed.Projections, projectionDeps{store: st, profile: p.Profile, fresh: s.profileSrc}, m.signal)
 	if err != nil {
 		return err
 	}

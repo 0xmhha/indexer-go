@@ -160,6 +160,7 @@ func TestManagedFeedNewManagedFeedSession(t *testing.T) {
 	require.Same(t, log, sess.Logger)
 	sess.OnUsage(window.Usage{})
 	require.Len(t, usage, 1)
-	sess.RequiredSupplement, sess.SupplementVerifier, sess.Logger, sess.OnUsage = nil, nil, nil, nil
+	require.NotNil(t, sess.OnCommit)
+	sess.RequiredSupplement, sess.SupplementVerifier, sess.Logger, sess.OnUsage, sess.OnCommit = nil, nil, nil, nil, nil
 	require.Equal(t, capture.SessionConfig{Storage: cfg.WindowStorage, Instance: "arc", Plan: p.Plan, Anchor: anchor}, sess)
 }

@@ -74,6 +74,16 @@ type Store struct {
 	canonical        source.CanonicalReader
 	objects          *window.Objects
 	verifySupplement SupplementVerifier
+	onCommit         func()
+}
+
+// WithCommitObserver returns a copy of s which calls f, if not nil, after each
+// Commit and Reset that succeeded, so after its transaction has ended. f must
+// return promptly.
+func (s *Store) WithCommitObserver(f func()) *Store {
+	out := *s
+	out.onCommit = f
+	return &out
 }
 
 // New requires a live, uncached canonical reader. The RPC composition must
@@ -177,7 +187,7 @@ func (s *Store) Commit(ctx context.Context, in Input) error {
 	if appendDB, ok := s.db.(port.CaptureAppender); ok {
 		update = appendDB.CaptureAppend
 	}
-	return update(ctx, s.chain, func(tx port.CaptureWriter) error {
+	return s.committed(update(ctx, s.chain, func(tx port.CaptureWriter) error {
 		st, err := loadState(tx)
 		if err != nil {
 			return err
@@ -244,7 +254,16 @@ func (s *Store) Commit(ctx context.Context, in Input) error {
 		}
 		st.Through = id.Block
 		return emit(tx, &st, "facts_ready", id)
-	})
+	}))
+}
+
+// committed calls the commit observer if err, the result of a finished
+// transaction, is nil. It returns err.
+func (s *Store) committed(err error) error {
+	if err == nil && s.onCommit != nil {
+		s.onCommit()
+	}
+	return err
 }
 
 // Read returns an immutable captured input, including fork inputs retained

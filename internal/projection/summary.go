@@ -12,6 +12,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/capture"
 	"github.com/0xmhha/indexer-go/pkg/chains"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
+	registry "github.com/0xmhha/indexer-go/pkg/projection"
 	"github.com/0xmhha/indexer-go/pkg/source"
 	"github.com/0xmhha/indexer-go/pkg/source/facts"
 	"github.com/ethereum/go-ethereum/common"
@@ -23,6 +24,9 @@ const (
 	Summary           = "execution.summary.v1"
 	SummaryDefinition = "evm-commitments-summary-v1"
 )
+
+// pollInterval is the longest wait for new data.
+const pollInterval = 50 * time.Millisecond
 
 type SummaryOutput struct {
 	Block             model.FeedBlock `json:"block"`
@@ -36,8 +40,15 @@ type SummaryOutput struct {
 }
 
 // RunSummary writes one SummaryOutput per captured block until ctx ends or
-// it fails.
-func RunSummary(ctx context.Context, store *capture.Store, profile chains.BinaryProfile, fresh source.CanonicalReader) error {
+// it fails. A signal to wake, which may be nil, ends a wait for new data early.
+func RunSummary(ctx context.Context, store *capture.Store, profile chains.BinaryProfile, fresh source.CanonicalReader, wake *registry.Waker) error {
+	return runSummary(ctx, store, profile, fresh, func(ctx context.Context) error {
+		return wake.Wait(ctx, pollInterval)
+	})
+}
+
+// runSummary is RunSummary with the wait between two reads of the state.
+func runSummary(ctx context.Context, store *capture.Store, profile chains.BinaryProfile, fresh source.CanonicalReader, wait func(context.Context) error) error {
 	if store == nil || profile == nil || fresh == nil {
 		return model.ErrCaptureInvalid
 	}
@@ -59,35 +70,27 @@ func RunSummary(ctx context.Context, store *capture.Store, profile chains.Binary
 		if src.Epoch() != cursor.Epoch {
 			continue
 		}
-		e = runEpoch(ctx, store, src, cursor)
+		e = runEpoch(ctx, store, src, cursor, wait)
 		if e == capture.ErrStale || e == capture.ErrCanonical {
 			// Canonical mismatch is resolved only by the capture supervisor. Do not
 			// skip ahead, forge a new epoch or spin fresh RPCs on an obsolete fork.
-			deadline := time.NewTimer(2 * time.Minute)
-			tick := time.NewTicker(50 * time.Millisecond)
+			deadline := time.Now().Add(2 * time.Minute)
 			changed := false
-		wait:
-			for {
-				select {
-				case <-ctx.Done():
-					e = ctx.Err()
-					break wait
-				case <-deadline.C:
-					break wait
-				case <-tick.C:
-					st, err := store.State(ctx)
-					if err != nil {
-						e = err
-						break wait
-					}
-					if st.Generation != src.Epoch() {
-						changed = true
-						break wait
-					}
+			for time.Now().Before(deadline) {
+				st, err := store.State(ctx)
+				if err != nil {
+					e = err
+					break
+				}
+				if st.Generation != src.Epoch() {
+					changed = true
+					break
+				}
+				if err = wait(ctx); err != nil {
+					e = err
+					break
 				}
 			}
-			deadline.Stop()
-			tick.Stop()
 			if changed {
 				continue
 			}
@@ -96,7 +99,7 @@ func RunSummary(ctx context.Context, store *capture.Store, profile chains.Binary
 	}
 	return ctx.Err()
 }
-func runEpoch(ctx context.Context, store *capture.Store, src *facts.Source, cursor capture.WorkerCursor) error {
+func runEpoch(ctx context.Context, store *capture.Store, src *facts.Source, cursor capture.WorkerCursor, wait func(context.Context) error) error {
 	if cursor.Through.Number == math.MaxUint64 {
 		return model.ErrCaptureInvalid
 	}
@@ -107,7 +110,7 @@ func runEpoch(ctx context.Context, store *capture.Store, src *facts.Source, curs
 			return e
 		}
 		if next > head {
-			if e = pause(ctx); e != nil {
+			if e = wait(ctx); e != nil {
 				return e
 			}
 			continue
@@ -145,14 +148,4 @@ func runEpoch(ctx context.Context, store *capture.Store, src *facts.Source, curs
 		next++
 	}
 	return ctx.Err()
-}
-func pause(ctx context.Context) error {
-	t := time.NewTimer(50 * time.Millisecond)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
 }

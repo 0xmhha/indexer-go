@@ -30,6 +30,9 @@ type SessionConfig struct {
 	// OnUsage optionally receives every raw window usage sample after it is
 	// logged, for capacity monitoring; it must return promptly.
 	OnUsage func(window.Usage)
+	// OnCommit optionally is called after each commit and reset of the
+	// session's captured chain (see Store.WithCommitObserver).
+	OnCommit func()
 }
 
 func RunConfiguredSession(ctx context.Context, db port.CaptureDatabase, fresh source.CanonicalReader, cfg SessionConfig, receive, process Task) error {
@@ -77,5 +80,5 @@ func configuredOptions(cfg SessionConfig) (SessionOptions, error) {
 			observe(u)
 		}
 	}
-	return SessionOptions{Window: opts, Objects: cfg.Objects, Plan: cfg.Plan, Anchor: cfg.Anchor, RawConsumers: cfg.RawConsumers, Create: cfg.Create, UsageInterval: cfg.UsageInterval, OnUsage: onUsage, RequiredSupplement: cfg.RequiredSupplement, SupplementVerifier: cfg.SupplementVerifier}, nil
+	return SessionOptions{Window: opts, Objects: cfg.Objects, Plan: cfg.Plan, Anchor: cfg.Anchor, RawConsumers: cfg.RawConsumers, Create: cfg.Create, UsageInterval: cfg.UsageInterval, OnUsage: onUsage, RequiredSupplement: cfg.RequiredSupplement, SupplementVerifier: cfg.SupplementVerifier, OnCommit: cfg.OnCommit}, nil
 }
