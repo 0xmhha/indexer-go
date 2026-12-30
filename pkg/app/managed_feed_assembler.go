@@ -10,7 +10,6 @@ import (
 	"github.com/0xmhha/indexer-go/internal/client"
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/feedtelemetry"
-	"github.com/0xmhha/indexer-go/internal/projection"
 	"github.com/0xmhha/indexer-go/pkg/capture"
 	"github.com/0xmhha/indexer-go/pkg/chainfeed/evmstate"
 	"github.com/0xmhha/indexer-go/pkg/chainfeed/evmtrace"
@@ -131,7 +130,10 @@ func (s *managedFeedAssembler) assemble(ctx context.Context) (*managedFeed, erro
 		m.first.Close()
 		return nil, err
 	}
-	s.addProjectionTasks(m, st, p)
+	if err := s.addProjectionTasks(m, st, p); err != nil {
+		m.first.Close()
+		return nil, err
+	}
 	m.projection = m.project
 	assembled = true
 	return m, nil
@@ -442,9 +444,15 @@ func (s *managedFeedAssembler) addCallTraceTask(ctx context.Context, m *managedF
 }
 
 // addProjectionTasks adds one task per independent projection worker.
-func (s *managedFeedAssembler) addProjectionTasks(m *managedFeed, st *capture.Store, p feed.Program) {
-	profileSrc := s.profileSrc
-	for _, name := range s.feed.Projections {
-		m.extraTasks = append(m.extraTasks, func(ctx context.Context) error { return projection.Run(ctx, name, st, p.Profile, profileSrc) })
+func (s *managedFeedAssembler) addProjectionTasks(m *managedFeed, st *capture.Store, p feed.Program) error {
+	projections, err := newProjectionRegistry()
+	if err != nil {
+		return err
 	}
+	tasks, err := projections.Tasks(s.feed.Projections, projectionDeps{store: st, profile: p.Profile, fresh: s.profileSrc})
+	if err != nil {
+		return err
+	}
+	m.extraTasks = append(m.extraTasks, tasks...)
+	return nil
 }

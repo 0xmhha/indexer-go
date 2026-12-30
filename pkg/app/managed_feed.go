@@ -11,7 +11,6 @@ import (
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/feedtelemetry"
 	"github.com/0xmhha/indexer-go/internal/notifications"
-	"github.com/0xmhha/indexer-go/internal/projection"
 	"github.com/0xmhha/indexer-go/pkg/capture"
 	"github.com/0xmhha/indexer-go/pkg/chainfeed/evmstate"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
@@ -25,6 +24,16 @@ import (
 
 // Validate all enabled chain plans before any chain can open a DB/RPC/volume.
 func preflightFeeds(cfg *config.Config, gap bool) error {
+	projections, err := newProjectionRegistry()
+	if err != nil {
+		return err
+	}
+	return preflightFeedsWith(cfg, gap, projections.Supported)
+}
+
+// preflightFeedsWith is preflightFeeds with the check that says which
+// projection names exist.
+func preflightFeedsWith(cfg *config.Config, gap bool, supported func(string) bool) error {
 	if cfg.Source.Execution != nil && cfg.Source.Execution.Ingress != nil && cfg.MultiChain.Enabled {
 		return fmt.Errorf("source.execution.ingress requires exclusive single-chain full ingest")
 	}
@@ -54,7 +63,7 @@ func preflightFeeds(cfg *config.Config, gap bool) error {
 			return err
 		}
 		for _, name := range f.Projections {
-			if !projection.Supported(name) {
+			if !supported(name) {
 				return fmt.Errorf("feed: unsupported independent projection %q", name)
 			}
 		}
