@@ -124,28 +124,29 @@ func (h *handler) applyDeltas(ctx context.Context, b *feature.Block, merged []ch
 	n := b.Model.Number
 	if h.prefetch != nil {
 		// Read every changed account at once instead of one by one.
-		changed := map[common.Address]bool{}
-		for _, d := range merged {
-			if d.Delta.Sign() != 0 {
-				changed[d.Address] = true
-			}
-		}
-		if err := h.prefetch.PrefetchBalances(ctx, sortedAddresses(changed)); err != nil {
+		if err := h.prefetch.PrefetchBalances(ctx, sortedAddresses(changedAccounts(b, merged))); err != nil {
 			return fmt.Errorf("read balances of block %d: %w", n, err)
 		}
 	}
 
 	initialized := map[common.Address]bool{}
+	initialize := func(addr common.Address) error {
+		if initialized[addr] {
+			return nil
+		}
+		if err := h.ensureInitialized(ctx, addr, n); err != nil {
+			return fmt.Errorf("initialize balance of %s at block %d: %w", addr.Hex(), n, err)
+		}
+		initialized[addr] = true
+		return nil
+	}
 	diverged := map[common.Address]bool{}
 	for _, d := range merged {
 		if d.Delta.Sign() == 0 || diverged[d.Address] {
 			continue
 		}
-		if !initialized[d.Address] {
-			if err := h.ensureInitialized(ctx, d.Address, n); err != nil {
-				return fmt.Errorf("initialize balance of %s at block %d: %w", d.Address.Hex(), n, err)
-			}
-			initialized[d.Address] = true
+		if err := initialize(d.Address); err != nil {
+			return err
 		}
 		err := h.w.UpdateBalance(ctx, d.Address, n, d.Delta, d.TxHash)
 		switch {
@@ -159,6 +160,10 @@ func (h *handler) applyDeltas(ctx context.Context, b *feature.Block, merged []ch
 	// once and its last record is the node's balance.
 	causes := map[common.Address]resyncCause{}
 	for _, addr := range unpricedBlobPayers(b) {
+		// The fee may be the payer's only change of the block.
+		if err := initialize(addr); err != nil {
+			return err
+		}
 		// A missing blob fee leaves a balance too high, so it does not
 		// explain one that would have become negative.
 		if !diverged[addr] {
@@ -194,6 +199,21 @@ const (
 	// block's changes lack the blob fee.
 	causeUnpricedBlobGas resyncCause = "blob gas price unknown"
 )
+
+// changedAccounts returns the accounts whose balance the block changes: those
+// of merged and the payers of a blob fee that merged does not hold.
+func changedAccounts(b *feature.Block, merged []chains.BalanceDelta) map[common.Address]bool {
+	changed := map[common.Address]bool{}
+	for _, d := range merged {
+		if d.Delta.Sign() != 0 {
+			changed[d.Address] = true
+		}
+	}
+	for _, addr := range unpricedBlobPayers(b) {
+		changed[addr] = true
+	}
+	return changed
+}
 
 // unpricedBlobPayers returns the gas payers of the block's blob transactions
 // whose receipt carries no blob gas price. A receipt of another transaction
