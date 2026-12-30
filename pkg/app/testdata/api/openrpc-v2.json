@@ -890,7 +890,7 @@
     }
   },
   "info": {
-    "description": "The eth_, net_, web3_ and rpc_ methods are a read-only part of the Ethereum API, served from indexed data: there is no eth_call and no state.",
+    "description": "The eth_, net_, web3_ and rpc_ methods are a read-only part of the Ethereum API, served from indexed data: there is no eth_call, and eth_getBalance answers recorded balances only.",
     "title": "indexer-go JSON-RPC API",
     "version": "2.0.0"
   },

@@ -17,11 +17,23 @@
 - `blocks`의 `pageInfo`: 번호 범위를 주지 않은 목록은 `endCursor`가 페이지의 가장 낮은 번호, `startCursor`가 가장 높은 번호다. 전에는 반대였다. 번호 범위가 최신 높이를 넘는 목록은 색인한 블록이 뒤에 없으면 `hasNextPage`가 거짓이다. 전에는 참이었다. 필터에 맞는 블록이 없는데 `hasNextPage`가 참인 페이지는 `null`이던 `endCursor`에 마지막으로 읽은 번호를 준다.
 - `rpcProxyMetrics`: 항상 0이던 요청 수와 `activeWorkers`가 proxy가 노드에 보낸 요청을 센다. 이 값으로 만든 경보는 기준을 다시 정한다. `queueDepth`는 항상 0이다.
 - `installedModules`: `account`와 `moduleType`을 함께 주면 둘 다 맞는 모듈만 답한다. 전에는 `moduleType`을 무시했다. 아는 값이 아닌 `moduleType`은 빈 목록을 답한다. 한 페이지가 `limit`보다 적거나 비어도 `hasNextPage`가 참일 수 있으므로 `endCursor`로 이어 읽는다.
+- `internalTransactions`와 JSON-RPC v1 `getInternalTransactions`: 실행 수집 모드(`source.execution`)에서 저장한 호출 프레임으로 답한다. 전에는 항상 빈 목록이었다. 다른 모드의 응답은 그대로다. 빈 목록이 내부 호출이 없다는 뜻인지는 새 조회 `internalTransactionsCollected`가 알려 준다. [API 안내](API.md)
 
 StableNet:
 
 - 시스템 컨트랙트 기록의 `timestamp`, 제안의 `createdAt`, `systemContractEvents` 구독의 `timestamp`: 블록의 시각을 보인다. 전에 색인한 자료도 재색인 없이 채워진다. [API 안내](API.md)
 - 시각 없이 저장된 기록이 있으면 조회가 그 블록을 읽는다. Pebble에서는 서로 다른 높이마다 블록 전체를 하나씩 해석한다. 거래 200건이 담긴 블록들의 기록 3,000건을 채우는 데 약 1초가 걸렸다.
+
+### 새 JSON-RPC v2 메서드
+
+`/rpc/v2`에 메서드가 늘었다. `/rpc`와 `/rpc/v1`에는 `eth_getBalance`만 늘었고 없어진 메서드는 없다. `eth_getBalance`는 저장한 잔액으로만 답하고 노드에 묻지 않는다. 모든 v2 메서드는 `/rpc/v2/openrpc.json`에 결과의 모양을 적는다. [API 안내](API.md)
+
+- 색인 데이터: 블록 목록, 저장한 잔액과 이력, 컨트랙트 생성, 실행 수집 모드의 호출과 상태
+- 토큰 전송, set code authorization, 컨트랙트 ABI와 로그 디코딩
+- 알림: `notify_*` 13개. key와 `notify_write` 스코프는 v1과 같다. webhook URL과 비밀값은 답하지 않고, 새로 만드는 설정의 본문은 버전 2다
+- StableNet 바이너리: `wbft_*` 4개와 `stablenet_*` 5개
+
+메서드가 읽는 기능이 꺼져 있거나 색인한 블록을 다 처리하지 못했으면 빈 답이 아니라 `-32054`로 답한다.
 
 ### 새로 켤 수 있는 기능
 
@@ -33,6 +45,7 @@ StableNet:
 
 ### 알림
 
+- 조건식과 payload 식의 `bigCmp`는 512자를 넘는 문자열을 실행 오류로 처리한다. uint256은 10진수로 78자까지라 이벤트 인자를 비교하는 식은 해당하지 않는다. [설정](CONFIG.md#notifications)
 - 취소한 알림은 보내지 않는다. 전에는 대기열에 있던 알림이 그대로 전송됐고, 실패하면 다시 `retrying`이 되어 재시도를 이어 갔다. 전송 중에 취소하면 실패나 연기는 `cancelled`로 남고, 성공은 `sent`로 기록한다. 소유자의 재시도 요청은 취소한 알림도 다시 보낸다. `node.role: api` 프로세스에서 취소하면, 색인 프로세스가 상태를 쓰는 순간과 겹칠 때 취소가 덮일 수 있다.
 - 보관 기간(`notifications.storage.history_retention`, 기본 168h)이 지난 전송 이력을 지운다. 전에는 지우지 않았다. 더 오래 남기려면 올리기 전에 값을 늘린다. 지운 이력은 되돌릴 수 없다. 알림 자체와 설정 통계는 남는다.
 - 알림을 보내는 프로세스(`all`, `ingest`)가 시작 1시간 뒤부터 1시간마다 지운다. 지운 수는 `cleaned up old notification history` 로그의 `count`로 남는다. 쌓인 이력이 많으면 첫 실행이 오래 걸린다. 그동안에도 전송은 이어지고, 중간에 멈추면 다음 실행이 나머지를 지운다.
