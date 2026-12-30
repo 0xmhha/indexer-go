@@ -57,6 +57,10 @@ const (
 	// registration-time cost estimate: decoded arguments are at most a
 	// few hundred characters except dynamic bytes and strings.
 	expressionStringSize = 4096
+	// maxIntegerLength is the most characters of an integer bigCmp reads. A
+	// uint256 has at most 78 digits, 258 characters in binary; parsing time
+	// grows faster than the length, which the cost limit does not count.
+	maxIntegerLength = 512
 )
 
 // expressions are a setting's compiled condition and payload.
@@ -121,7 +125,11 @@ func argValue(t abi.Type, s string) (any, error) {
 func bigInt(v ref.Val) (*big.Int, error) {
 	switch x := v.(type) {
 	case types.String:
-		n, ok := new(big.Int).SetString(strings.TrimSpace(string(x)), 0)
+		text := strings.TrimSpace(string(x))
+		if len(text) > maxIntegerLength {
+			return nil, fmt.Errorf("bigCmp: an integer is longer than %d characters", maxIntegerLength)
+		}
+		n, ok := new(big.Int).SetString(text, 0)
 		if !ok {
 			return nil, fmt.Errorf("bigCmp: %q is not an integer", string(x))
 		}
