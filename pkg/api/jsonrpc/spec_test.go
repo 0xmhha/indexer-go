@@ -84,6 +84,9 @@ func sample(p ParamDescriptor) any {
 	case ParamObject:
 		return members(p.Fields)
 	case ParamArray:
+		if p.Items != nil && p.Items.Type == ParamHash {
+			return []any{sample(*p.Items)}
+		}
 		return []any{"1"}
 	}
 	return nil
@@ -108,7 +111,13 @@ func minimalParams(spec Spec) any {
 	}
 	switch spec.ParamStructure {
 	case ParamsByName:
-		return members(spec.Params)
+		out := members(spec.Params)
+		// One of the selectors, which are all optional, has to be given.
+		switch spec.Name {
+		case methodIdxListERC20Transfers, methodIdxListERC721Transfers, methodIdxListSetCodeAuths:
+			out[spec.Params[0].Name] = sample(spec.Params[0])
+		}
+		return out
 	case ParamsByPosition:
 		out := []any{}
 		for _, p := range spec.Params {
@@ -123,7 +132,7 @@ func minimalParams(spec Spec) any {
 
 func TestBuiltinSpecsAreDescribed(t *testing.T) {
 	specs := builtinSpecs()
-	require.Len(t, specs, 93)
+	require.Len(t, specs, 106)
 	for _, spec := range specs {
 		assert.NotEmpty(t, spec.Summary, spec.Name)
 		assert.Contains(t, []AccessMode{AccessRead, AccessMutate}, spec.Access, spec.Name)
@@ -433,6 +442,20 @@ func TestBuiltinDispatchTable(t *testing.T) {
 		"notification_updateSetting":          {"updateNotificationSetting", notify, false},
 		"rpc.discover":                        {"discover", "", false},
 		"setContractABI":                      {"", admin, false},
+
+		"idx_getERC20Transfer":          {"idxGetERC20Transfer", "", true},
+		"idx_listERC20Transfers":        {"idxListERC20Transfers", "", true},
+		"idx_getERC721Transfer":         {"idxGetERC721Transfer", "", true},
+		"idx_listERC721Transfers":       {"idxListERC721Transfers", "", true},
+		"idx_getERC721Owner":            {"idxGetERC721Owner", "", true},
+		"idx_getSetCodeAuthorization":   {"idxGetSetCodeAuthorization", "", true},
+		"idx_listSetCodeAuthorizations": {"idxListSetCodeAuthorizations", "", true},
+		"idx_getSetCodeInfo":            {"idxGetSetCodeInfo", "", true},
+		"idx_listSetCodeTransactions":   {"idxListSetCodeTransactions", "", true},
+		"idx_setContractABI":            {"idxSetContractABI", admin, false},
+		"idx_getContractABI":            {"idxGetContractABI", "", true},
+		"idx_deleteContractABI":         {"idxDeleteContractABI", admin, false},
+		"idx_decodeLog":                 {"idxDecodeLog", "", true},
 	}
 
 	got := map[string]row{}

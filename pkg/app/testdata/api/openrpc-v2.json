@@ -336,6 +336,107 @@
         ],
         "type": "object"
       },
+      "ERC20Transfer": {
+        "properties": {
+          "blockNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "from": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "logIndex": {
+            "description": "the index of the Transfer log in its block",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "the time of the block in seconds",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "to": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "token": {
+            "description": "the ERC-20 contract",
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "transactionHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "value": {
+            "description": "the amount in the token's smallest unit",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "from",
+          "to",
+          "value",
+          "transactionHash",
+          "blockNumber",
+          "logIndex",
+          "timestamp"
+        ],
+        "type": "object"
+      },
+      "ERC721Transfer": {
+        "properties": {
+          "blockNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "from": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "logIndex": {
+            "description": "the index of the Transfer log in its block",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "the time of the block in seconds",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "to": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "token": {
+            "description": "the ERC-721 contract",
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "tokenId": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "transactionHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "from",
+          "to",
+          "tokenId",
+          "transactionHash",
+          "blockNumber",
+          "logIndex",
+          "timestamp"
+        ],
+        "type": "object"
+      },
       "Log": {
         "properties": {
           "address": {
@@ -491,6 +592,101 @@
           "contractAddress",
           "logs",
           "type"
+        ],
+        "type": "object"
+      },
+      "SetCodeAuthorization": {
+        "properties": {
+          "address": {
+            "description": "the account whose code is delegated to; the zero address clears a delegation",
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "authority": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the signer, null when none was recovered"
+          },
+          "authorizationIndex": {
+            "description": "the place in the authorization list of the transaction",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "blockHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "blockNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "chainId": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the check the indexer makes that the authorization failed, such as recovery_failed, invalid_signature or nonce_overflow; null when it failed none, which does not mean that it took effect"
+          },
+          "nonce": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "r": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "s": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "the time of the block in seconds",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "transactionHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "transactionIndex": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "yParity": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transactionHash",
+          "blockNumber",
+          "blockHash",
+          "transactionIndex",
+          "authorizationIndex",
+          "chainId",
+          "address",
+          "nonce",
+          "yParity",
+          "r",
+          "s",
+          "authority",
+          "error",
+          "timestamp"
         ],
         "type": "object"
       },
@@ -1252,6 +1448,135 @@
       "x-access": "read"
     },
     {
+      "name": "idx_decodeLog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address of the contract",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the topics of the log, at most 4; the first names the event",
+          "name": "topics",
+          "required": true,
+          "schema": {
+            "items": {
+              "pattern": "^0x[0-9a-fA-F]{64}$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          }
+        },
+        {
+          "description": "the data of the log in hex with 0x; left out, empty",
+          "name": "data",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "args": {
+                  "description": "in the order of the event",
+                  "items": {
+                    "properties": {
+                      "hashed": {
+                        "description": "the log holds only a hash of the value",
+                        "type": "boolean"
+                      },
+                      "indexed": {
+                        "type": "boolean"
+                      },
+                      "name": {
+                        "description": "the name of the argument; an unnamed one is arg\u003cposition\u003e, counted from 0. Names can repeat",
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "description": "by type: an integer is a hex quantity (\"-0x...\" below zero), an address and bytes are lower case hex, a bool is a boolean, a string is a string, an array is an array, and a tuple is an array of its components in order; when hashed, the 32 byte topic"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "type",
+                      "indexed",
+                      "hashed",
+                      "value"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "signature": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "signature",
+                "args"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Decodes a log with the stored ABI of its contract. Returns null when the contract has no ABI, the log has no topic or the ABI has no such event; topics or data that do not fit the event are invalid params.",
+      "x-access": "read"
+    },
+    {
+      "name": "idx_deleteContractABI",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address of the contract",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "summary": "Deletes the stored ABI of a contract. Returns true, also when it had none.",
+      "x-access": "mutate",
+      "x-scope": "admin_abi"
+    },
+    {
       "errors": [
         {
           "code": -32000,
@@ -1413,6 +1738,105 @@
       "x-access": "read"
     },
     {
+      "name": "idx_getContractABI",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address of the contract",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "properties": {
+                "abi": {
+                  "description": "the stored ABI",
+                  "items": {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "address": {
+                  "pattern": "^0x[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                "events": {
+                  "description": "in the order of their signatures",
+                  "items": {
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      },
+                      "topic": {
+                        "description": "the first topic of its logs; an anonymous event has none",
+                        "pattern": "^0x[0-9a-f]{64}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "signature"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "functions": {
+                  "description": "in the order of their signatures",
+                  "items": {
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "selector": {
+                        "pattern": "^0x[0-9a-f]{8}$",
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "signature",
+                      "selector"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "address",
+                "abi",
+                "events",
+                "functions"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns the stored ABI of a contract with its events and functions, or null when it has none.",
+      "x-access": "read"
+    },
+    {
       "errors": [
         {
           "code": -32054,
@@ -1447,6 +1871,148 @@
         }
       },
       "summary": "Returns how a contract was created, or null when the address is not one the index saw created.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getERC20Transfer",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the hash of the transaction",
+          "name": "txHash",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the index of the Transfer log in its block, a hex quantity",
+          "name": "logIndex",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/ERC20Transfer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns the ERC-20 transfer a log records, or null when the log is none.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getERC721Owner",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the token contract",
+          "name": "token",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the token id, a hex quantity of at most 256 bits",
+          "name": "tokenId",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns the owner of an ERC-721 token as of the latest indexed block, from the indexed Transfer logs, not from the contract. A burned token answers the zero address, a token with no indexed transfer null.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getERC721Transfer",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the hash of the transaction",
+          "name": "txHash",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the index of the Transfer log in its block, a hex quantity",
+          "name": "logIndex",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/ERC721Transfer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns the ERC-721 transfer a log records, or null when the log is none.",
       "x-access": "read"
     },
     {
@@ -1734,6 +2300,115 @@
         }
       },
       "summary": "Returns the receipt of a transaction, or null when it is not stored.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getSetCodeAuthorization",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the hash of the transaction",
+          "name": "txHash",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{64}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the place in the authorization list, a hex quantity",
+          "name": "authorizationIndex",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/SetCodeAuthorization"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "summary": "Returns one authorization of a set code transaction, or null when there is none.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_getSetCodeInfo",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "address": {
+              "pattern": "^0x[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "asAuthorityCount": {
+              "description": "the authorizations the address signed, in effect or not",
+              "type": "integer"
+            },
+            "asTargetCount": {
+              "description": "the authorizations that name the address, in effect or not",
+              "type": "integer"
+            },
+            "lastActivityBlock": {
+              "anyOf": [
+                {
+                  "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the block of the latest of them, null when there is none"
+            }
+          },
+          "required": [
+            "address",
+            "asTargetCount",
+            "asAuthorityCount",
+            "lastActivityBlock"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns how often authorizations named an address, and the block of the latest.",
       "x-access": "read"
     },
     {
@@ -2091,6 +2766,242 @@
         }
       },
       "summary": "Returns one page of the contracts an account created, in the order of their creation blocks, oldest first.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_listERC20Transfers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the token contract; give exactly one of token, from and to",
+          "name": "token",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the sender; give exactly one of token, from and to",
+          "name": "from",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the recipient; give exactly one of token, from and to",
+          "name": "to",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many transfers a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            },
+            "transfers": {
+              "items": {
+                "$ref": "#/components/schemas/ERC20Transfer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "transfers",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the ERC-20 transfers of a token contract, a sender or a recipient, in block and log order, oldest first. A chain's native coin contract has none. Give exactly one of token, from and to.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_listERC721Transfers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the token contract; give exactly one of token, from and to",
+          "name": "token",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the sender; give exactly one of token, from and to",
+          "name": "from",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the recipient; give exactly one of token, from and to",
+          "name": "to",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many transfers a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            },
+            "transfers": {
+              "items": {
+                "$ref": "#/components/schemas/ERC721Transfer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "transfers",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the ERC-721 transfers of a token contract, a sender or a recipient, in block and log order, oldest first. Give exactly one of token, from and to.",
       "x-access": "read"
     },
     {
@@ -2525,6 +3436,207 @@
     {
       "errors": [
         {
+          "code": -32054,
+          "message": "index is not complete"
+        }
+      ],
+      "name": "idx_listSetCodeAuthorizations",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the hash of the transaction; give exactly one of txHash, target and authority",
+          "name": "txHash",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the account delegated to; give exactly one of txHash, target and authority",
+          "name": "target",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the signer; give exactly one of txHash, target and authority",
+          "name": "authority",
+          "schema": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-fA-F]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many authorizations a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "authorizations": {
+              "items": {
+                "$ref": "#/components/schemas/SetCodeAuthorization"
+              },
+              "type": "array"
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            }
+          },
+          "required": [
+            "authorizations",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the authorizations of a transaction (in list order), or of those that name a target or were signed by an authority (newest first). Give exactly one of txHash, target and authority.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "block not found"
+        }
+      ],
+      "name": "idx_listSetCodeTransactions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the number of the block, a hex quantity",
+          "name": "blockNumber",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x(0|[1-9a-fA-F][0-9a-fA-F]*)$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the nextCursor of the previous page; leave it out for the first page",
+          "name": "after",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "description": "how many transactions a page holds; 20 when left out",
+          "name": "limit",
+          "schema": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            },
+            "transactions": {
+              "items": {
+                "$ref": "#/components/schemas/Transaction"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "transactions",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
+      },
+      "summary": "Returns one page of the set code transactions of a block, in block order.",
+      "x-access": "read"
+    },
+    {
+      "errors": [
+        {
           "code": -32053,
           "message": "address index is not complete"
         }
@@ -2604,6 +3716,40 @@
       },
       "summary": "Returns one page of the transactions of an address (as sender, recipient or fee payer), newest first, with the cursor of the next page.",
       "x-access": "read"
+    },
+    {
+      "name": "idx_setContractABI",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "the address of the contract",
+          "name": "address",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "type": "string"
+          }
+        },
+        {
+          "description": "the ABI, a JSON array as a string, at most 1 MiB",
+          "name": "abi",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "summary": "Stores the ABI of a contract, replacing the one it has. Returns true.",
+      "x-access": "mutate",
+      "x-scope": "admin_abi"
     },
     {
       "name": "net_version",

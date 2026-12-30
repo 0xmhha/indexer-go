@@ -208,6 +208,7 @@ func resultShapes() map[string]ResultSchema {
 			always("amount", quantityResult),
 		),
 	}
+	addAssetShapes(shapes)
 	addExtensionMembers(shapes)
 	return shapes
 }
