@@ -108,6 +108,15 @@ func (a *App) initClient() error {
 	return nil
 }
 
+// featureChainID is the node's chain id as feature.Deps takes it: 0 if it is
+// unknown or does not fit.
+func (a *App) featureChainID() uint64 {
+	if a.chainID == nil || !a.chainID.IsUint64() {
+		return 0
+	}
+	return a.chainID.Uint64()
+}
+
 // testConnection tests the Ethereum client connection
 func (a *App) testConnection(ctx context.Context) error {
 	chainID, err := a.client.GetChainID(ctx)
@@ -544,6 +553,7 @@ func (a *App) initFetcher(ctx context.Context) error {
 		BlockAt:            a.fetcher.BlockAt,
 		Contracts:          token.NewEthClientAdapter(a.client.EthClient()),
 		Settings:           a.config.FeatureSettings,
+		ChainID:            a.featureChainID(),
 	}
 	if a.nodeFeed != nil {
 		deps.BalanceAt = a.nodeFeed.BalanceAt

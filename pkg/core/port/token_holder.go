@@ -23,6 +23,39 @@ type TokenHolderStats struct {
 	LastActivityAt uint64         `json:"lastActivityAt"` // Block number of last activity
 }
 
+// MaxTokenBalance returns the largest balance a holder record holds,
+// 2^256-1: what a uint256 can.
+func MaxTokenBalance() *big.Int {
+	return new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+}
+
+type holderCorrectionsKey struct{}
+
+// WithHolderCorrections returns ctx with report, which
+// ProcessERC20TransferForHolders calls, on its own goroutine, for every
+// balance it sets to a bound instead of what the events add up to.
+func WithHolderCorrections(ctx context.Context, report func(token common.Address)) context.Context {
+	return context.WithValue(ctx, holderCorrectionsKey{}, report)
+}
+
+// BoundTokenBalance brings a balance of token that a transfer computed into
+// the range of a holder record, in place, and reports a correction to ctx's
+// WithHolderCorrections. It is for ProcessERC20TransferForHolders
+// implementations.
+func BoundTokenBalance(ctx context.Context, token common.Address, balance *big.Int) {
+	switch {
+	case balance.Sign() < 0:
+		balance.SetInt64(0)
+	case balance.BitLen() > 256:
+		balance.Set(MaxTokenBalance())
+	default:
+		return
+	}
+	if report, ok := ctx.Value(holderCorrectionsKey{}).(func(common.Address)); ok && report != nil {
+		report(token)
+	}
+}
+
 // TokenHolderIndexReader defines read operations for token holder indexing
 type TokenHolderIndexReader interface {
 	// GetTokenHolders returns one page of a token's holders, sorted by
@@ -60,7 +93,10 @@ type TokenHolderIndexWriter interface {
 	UpdateTokenHolderStats(ctx context.Context, stats *TokenHolderStats) error
 
 	// ProcessERC20TransferForHolders processes an ERC20 transfer event and updates holder balances.
-	// This is called during indexing to maintain holder balances.
+	// This is called during indexing to maintain holder balances: the value
+	// leaves From and reaches To, the zero address holds nothing and a nil
+	// value is zero. A balance stays between 0 and MaxTokenBalance; one the
+	// events would take past a bound is reported (WithHolderCorrections).
 	ProcessERC20TransferForHolders(ctx context.Context, transfer *ERC20Transfer) error
 }
 

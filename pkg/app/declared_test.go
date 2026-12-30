@@ -150,6 +150,10 @@ func TestDeclaredModeRejects(t *testing.T) {
 			declaredMode(c)
 			c.Features[records.Name] = config.FeatureConfig{Enabled: &off}
 		},
+		"token holders": func(c *config.Config) {
+			declaredMode(c)
+			c.Features["token.holders"] = config.FeatureConfig{Enabled: &on}
+		},
 		"unknown mode": func(c *config.Config) { c.Indexer.Mode = "explorer" },
 	} {
 		cfg := config.NewConfig()

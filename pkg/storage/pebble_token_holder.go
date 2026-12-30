@@ -45,20 +45,17 @@ func tokenHolderToJSON(h *port.TokenHolder) *TokenHolderJSON {
 }
 
 // fromJSON converts JSON to TokenHolder
-func tokenHolderFromJSON(j *TokenHolderJSON) *port.TokenHolder {
-	balance := big.NewInt(0)
-	if j.Balance != "" {
-		parsed, ok := new(big.Int).SetString(j.Balance, 10)
-		if ok {
-			balance = parsed
-		}
+func tokenHolderFromJSON(j *TokenHolderJSON) (*port.TokenHolder, error) {
+	balance, ok := new(big.Int).SetString(j.Balance, 10)
+	if !ok {
+		return nil, fmt.Errorf("token holder balance %q is no number", j.Balance)
 	}
 	return &port.TokenHolder{
 		TokenAddress:  common.HexToAddress(j.TokenAddress),
 		HolderAddress: common.HexToAddress(j.HolderAddress),
 		Balance:       balance,
 		LastUpdatedAt: j.LastUpdatedAt,
-	}
+	}, nil
 }
 
 // toJSON converts TokenHolderStats to JSON-serializable format
@@ -218,7 +215,16 @@ func (s *PebbleStorage) UpdateTokenHolder(ctx context.Context, holder *port.Toke
 
 	// Get existing holder data if any (for old index cleanup)
 	oldHolder, err := s.getTokenHolder(ctx, holder.TokenAddress, holder.HolderAddress)
-	hasOldHolder := err == nil && oldHolder != nil
+	if err != nil && !errors.Is(err, port.ErrNotFound) {
+		return err
+	}
+	return s.writeTokenHolder(ctx, holder, oldHolder)
+}
+
+// writeTokenHolder replaces old, the stored record of the holder or nil when
+// it has none, with holder.
+func (s *PebbleStorage) writeTokenHolder(ctx context.Context, holder, oldHolder *port.TokenHolder) error {
+	hasOldHolder := oldHolder != nil
 
 	batch := s.newBatch(ctx)
 	defer func() { _ = batch.Close() }()
@@ -327,63 +333,49 @@ func (s *PebbleStorage) ProcessERC20TransferForHolders(ctx context.Context, tran
 		return fmt.Errorf("transfer cannot be nil")
 	}
 
-	// Update sender balance (subtract)
-	if transfer.From != (common.Address{}) {
-		fromHolder, err := s.getTokenHolder(ctx, transfer.ContractAddress, transfer.From)
-		if err != nil {
-			// New holder with zero balance being subtracted - create with zero
-			fromHolder = &port.TokenHolder{
-				TokenAddress:  transfer.ContractAddress,
-				HolderAddress: transfer.From,
-				Balance:       big.NewInt(0),
-				LastUpdatedAt: transfer.BlockNumber,
-			}
-		}
-
-		newBalance := new(big.Int).Sub(fromHolder.Balance, transfer.Value)
-		if newBalance.Sign() < 0 {
-			newBalance = big.NewInt(0)
-		}
-
-		fromHolder.Balance = newBalance
-		fromHolder.LastUpdatedAt = transfer.BlockNumber
-
-		if err := s.UpdateTokenHolder(ctx, fromHolder); err != nil {
-			return fmt.Errorf("failed to update sender balance: %w", err)
-		}
+	value := transfer.Value
+	if value == nil {
+		value = new(big.Int)
 	}
-
-	// Update receiver balance (add)
-	if transfer.To != (common.Address{}) {
-		toHolder, err := s.getTokenHolder(ctx, transfer.ContractAddress, transfer.To)
-		if err != nil {
-			// New holder
-			toHolder = &port.TokenHolder{
-				TokenAddress:  transfer.ContractAddress,
-				HolderAddress: transfer.To,
-				Balance:       big.NewInt(0),
-				LastUpdatedAt: transfer.BlockNumber,
-			}
+	// The sender goes down and the recipient up; the zero address (mint,
+	// burn) holds nothing.
+	move := func(address common.Address, sign int) error {
+		if address == (common.Address{}) {
+			return nil
 		}
-
-		newBalance := new(big.Int).Add(toHolder.Balance, transfer.Value)
-		toHolder.Balance = newBalance
-		toHolder.LastUpdatedAt = transfer.BlockNumber
-
-		if err := s.UpdateTokenHolder(ctx, toHolder); err != nil {
-			return fmt.Errorf("failed to update receiver balance: %w", err)
+		old, err := s.getTokenHolder(ctx, transfer.ContractAddress, address)
+		if err != nil && !errors.Is(err, port.ErrNotFound) {
+			return err
 		}
+		balance := new(big.Int)
+		if old != nil {
+			balance.Set(old.Balance)
+		}
+		if sign < 0 {
+			balance.Sub(balance, value)
+		} else {
+			balance.Add(balance, value)
+		}
+		port.BoundTokenBalance(ctx, transfer.ContractAddress, balance)
+		return s.writeTokenHolder(ctx, &port.TokenHolder{
+			TokenAddress: transfer.ContractAddress, HolderAddress: address,
+			Balance: balance, LastUpdatedAt: transfer.BlockNumber,
+		}, old)
+	}
+	if err := move(transfer.From, -1); err != nil {
+		return fmt.Errorf("failed to update sender balance: %w", err)
+	}
+	if err := move(transfer.To, 1); err != nil {
+		return fmt.Errorf("failed to update receiver balance: %w", err)
 	}
 
 	// Update transfer count in stats
 	stats, err := s.GetTokenHolderStats(ctx, transfer.ContractAddress)
+	if errors.Is(err, port.ErrNotFound) {
+		stats, err = &port.TokenHolderStats{TokenAddress: transfer.ContractAddress}, nil
+	}
 	if err != nil {
-		stats = &port.TokenHolderStats{
-			TokenAddress:   transfer.ContractAddress,
-			HolderCount:    0,
-			TransferCount:  0,
-			LastActivityAt: transfer.BlockNumber,
-		}
+		return err
 	}
 	stats.TransferCount++
 	stats.LastActivityAt = transfer.BlockNumber
@@ -412,31 +404,17 @@ func (s *PebbleStorage) getTokenHolder(ctx context.Context, token, holder common
 		return nil, fmt.Errorf("failed to unmarshal token holder: %w", err)
 	}
 
-	return tokenHolderFromJSON(&jsonData), nil
+	return tokenHolderFromJSON(&jsonData)
 }
 
 // updateHolderCountInBatch updates the holder count in a batch
 func (s *PebbleStorage) updateHolderCountInBatch(ctx context.Context, batch *pebble.Batch, token common.Address, delta int) error {
-	// Get current stats
-	key := TokenHolderStatsKey(token)
-	value, closer, err := s.kv(ctx).Get(key)
-
-	var stats *port.TokenHolderStats
-	if err == nil {
-		defer func() { _ = closer.Close() }()
-		var jsonData TokenHolderStatsJSON
-		if err := json.Unmarshal(value, &jsonData); err == nil {
-			stats = tokenHolderStatsFromJSON(&jsonData)
-		}
+	stats, err := s.GetTokenHolderStats(ctx, token)
+	if errors.Is(err, port.ErrNotFound) {
+		stats, err = &port.TokenHolderStats{TokenAddress: token}, nil
 	}
-
-	if stats == nil {
-		stats = &port.TokenHolderStats{
-			TokenAddress:   token,
-			HolderCount:    0,
-			TransferCount:  0,
-			LastActivityAt: 0,
-		}
+	if err != nil {
+		return err
 	}
 
 	stats.HolderCount += delta
@@ -450,7 +428,7 @@ func (s *PebbleStorage) updateHolderCountInBatch(ctx context.Context, batch *peb
 		return fmt.Errorf("failed to marshal token holder stats: %w", err)
 	}
 
-	if err := batch.Set(key, data, nil); err != nil {
+	if err := batch.Set(TokenHolderStatsKey(token), data, nil); err != nil {
 		return fmt.Errorf("failed to set token holder stats: %w", err)
 	}
 

@@ -75,6 +75,8 @@ type Deps struct {
 	Logger  *zap.Logger
 	// Profile is the chain profile of the node, or nil if it is unknown.
 	Profile chains.Profile
+	// ChainID is the node's chain id, or 0 if it is unknown or does not fit.
+	ChainID uint64
 	// Publish sends an event to subscribers. Events published while a block
 	// is processed are delivered only after the block commits.
 	Publish func(events.Event) bool
