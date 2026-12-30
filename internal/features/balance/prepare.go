@@ -35,12 +35,7 @@ func (h *handler) PrepareBlock(ctx context.Context, b *feature.Block) (feature.P
 		return feature.PreparedHandler{}, fmt.Errorf("native balance changes of block %d: %w", b.Model.Number, err)
 	}
 	merged := mergeDeltas(deltas)
-	changed := map[common.Address]bool{}
-	for _, d := range merged {
-		if d.Delta.Sign() != 0 {
-			changed[d.Address] = true
-		}
-	}
+	changed := changedAccounts(b, merged)
 	if b.Model.Number == 0 {
 		changed[b.Model.Miner] = true
 	}

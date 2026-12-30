@@ -84,6 +84,56 @@ func TestUnpricedBlobGasResetsAPayerWithoutChanges(t *testing.T) {
 	require.Equal(t, big.NewInt(68), store.balances[blobPayer])
 }
 
+// The first record of an account is its balance before the block, also when
+// the fee is the only change: earlier blocks are answered from it.
+func TestUnpricedBlobGasRecordsTheBalanceBeforeTheBlock(t *testing.T) {
+	reads := &blobReads{}
+	store := &firstRecord{preparationRecords: &preparationRecords{balances: map[common.Address]*big.Int{}}}
+	h := blobHandler(reads, store.preparationRecords, 0, zap.NewNop())
+	h.w = store
+	require.NoError(t, h.HandleBlock(context.Background(), blobBlock(nil, 1)))
+	require.Equal(t, []uint64{4, 5}, reads.blocks)
+	require.Equal(t, big.NewInt(100), store.first)
+	require.Equal(t, big.NewInt(68), store.balances[blobPayer])
+}
+
+// Preparation reads that balance too, by the parent's hash: the node may have
+// dropped the state before the block when the writer reaches it.
+func TestPreparedUnpricedBlobGasReadsThePayer(t *testing.T) {
+	reads := &blobReads{}
+	store := &firstRecord{preparationRecords: &preparationRecords{balances: map[common.Address]*big.Int{}}}
+	h := blobHandler(reads, store.preparationRecords, 0, zap.NewNop())
+	h.w = store
+	block := blobBlock(nil, 1)
+	block.Model.ParentHash = common.Hash{4}
+	var prepared []common.Address
+	h.deps = feature.Deps{PrepareConcurrency: 1, BalanceAtHash: func(_ context.Context, addr common.Address, hash common.Hash) (*big.Int, error) {
+		require.Equal(t, common.Hash{4}, hash)
+		prepared = append(prepared, addr)
+		return big.NewInt(100), nil
+	}}
+	p, err := h.PrepareBlock(context.Background(), block)
+	require.NoError(t, err)
+	require.Equal(t, []common.Address{blobPayer}, prepared)
+	require.NoError(t, p.Handler.HandleBlock(context.Background(), block))
+	require.Equal(t, []uint64{5}, reads.blocks, "the writer reads the balance after the block only")
+	require.Equal(t, big.NewInt(100), store.first)
+	require.Equal(t, big.NewInt(68), store.balances[blobPayer])
+}
+
+// firstRecord keeps the first balance written.
+type firstRecord struct {
+	*preparationRecords
+	first *big.Int
+}
+
+func (r *firstRecord) SetBalance(ctx context.Context, addr common.Address, block uint64, balance *big.Int) error {
+	if r.first == nil {
+		r.first = balance
+	}
+	return r.preparationRecords.SetBalance(ctx, addr, block, balance)
+}
+
 func TestPricedBlobGasReadsNothingMore(t *testing.T) {
 	reads := &blobReads{}
 	store := &preparationRecords{balances: map[common.Address]*big.Int{blobPayer: big.NewInt(100)}}
