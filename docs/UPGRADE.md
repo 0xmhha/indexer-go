@@ -23,6 +23,17 @@ StableNet:
 - 시스템 컨트랙트 기록의 `timestamp`, 제안의 `createdAt`, `systemContractEvents` 구독의 `timestamp`: 블록의 시각을 보인다. 전에 색인한 자료도 재색인 없이 채워진다. [API 안내](API.md)
 - 시각 없이 저장된 기록이 있으면 조회가 그 블록을 읽는다. Pebble에서는 서로 다른 높이마다 블록 전체를 하나씩 해석한다. 거래 200건이 담긴 블록들의 기록 3,000건을 채우는 데 약 1초가 걸렸다.
 
+### 새 JSON-RPC v2 메서드
+
+`/rpc/v2`에 메서드가 늘었다. `/rpc`와 `/rpc/v1`의 메서드와 응답은 바뀌지 않는다. 모든 v2 메서드는 `/rpc/v2/openrpc.json`에 결과의 모양을 적는다. [API 안내](API.md)
+
+- 색인 데이터: 블록 목록, 저장한 잔액과 이력, 컨트랙트 생성, 실행 수집 모드의 호출과 상태
+- 토큰 전송, set code authorization, 컨트랙트 ABI와 로그 디코딩
+- 알림: `notify_*` 13개. key와 `notify_write` 스코프는 v1과 같다. webhook URL과 비밀값은 답하지 않고, 새로 만드는 설정의 본문은 버전 2다
+- StableNet 바이너리: `wbft_*` 4개와 `stablenet_*` 5개
+
+메서드가 읽는 기능이 꺼져 있거나 색인한 블록을 다 처리하지 못했으면 빈 답이 아니라 `-32054`로 답한다.
+
 ### 새로 켤 수 있는 기능
 
 - `mcp.enabled`: API 프로세스가 `POST /mcp`를 서빙한다. 기본으로 꺼져 있고 `agent_read` 스코프의 key가 필요하다. [설정](CONFIG.md#mcp-mcp)

@@ -31,7 +31,7 @@ const (
 	documentTitle     = "indexer-go JSON-RPC API"
 	// documentDescription says what the methods with Ethereum names are.
 	documentDescription = "The eth_, net_, web3_ and rpc_ methods are a read-only part of the Ethereum API, " +
-		"served from indexed data: there is no eth_call and no state."
+		"served from indexed data: there is no eth_call, and eth_getBalance answers recorded balances only."
 
 	resultName        = "result"
 	resultDescription = "The shape of the result is not described yet."
