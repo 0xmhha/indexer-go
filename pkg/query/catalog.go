@@ -76,6 +76,17 @@ func newIdentifier(name string) (identifier, error) {
 	return identifier(name), nil
 }
 
+// QuoteIdentifier returns name quoted for SQL text, for a caller that writes
+// its own statements. It refuses, with ErrInvalidCatalog, a name NewCatalog
+// would refuse.
+func QuoteIdentifier(name string) (string, error) {
+	id, err := newIdentifier(name)
+	if err != nil {
+		return "", err
+	}
+	return string(quoteIdentifier(id)), nil
+}
+
 type tableColumn struct {
 	Column
 	id identifier

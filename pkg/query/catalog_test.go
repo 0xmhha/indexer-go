@@ -1,6 +1,7 @@
 package query_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -146,4 +147,14 @@ func TestCoreCatalogIsBuiltPerCall(t *testing.T) {
 		names = append(names, table.Name)
 	}
 	assert.Equal(t, []string{"address_transactions", "blocks", "erc20_transfers", "erc721_transfers", "logs", "receipts", "transactions"}, names)
+}
+
+func TestQuoteIdentifier(t *testing.T) {
+	got, err := query.QuoteIdentifier("from")
+	require.NoError(t, err)
+	assert.Equal(t, `"from"`, got)
+	for _, bad := range []string{"", "A", "1a", `a"b`, "a b", strings.Repeat("a", 64)} {
+		_, err := query.QuoteIdentifier(bad)
+		assert.ErrorIs(t, err, query.ErrInvalidCatalog, bad)
+	}
 }

@@ -24,7 +24,8 @@
 //
 // Compile checks a Spec and returns the Plan the ingestion follows: which
 // logs are wanted (Filter), which table a log goes to (Match) and its
-// decoded fields (Decode).
+// decoded fields (Decode). TablePlan.Schema compiles a table into a typed
+// database table.
 package declared
 
 import (
