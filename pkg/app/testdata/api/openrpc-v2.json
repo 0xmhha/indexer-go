@@ -25,6 +25,10 @@
         "code": -32002,
         "message": "forbidden"
       },
+      "IndexIncomplete": {
+        "code": -32054,
+        "message": "index is not complete"
+      },
       "InternalError": {
         "code": -32603,
         "message": "internal error"
@@ -73,6 +77,569 @@
         "code": -32001,
         "message": "unauthorized"
       }
+    },
+    "schemas": {
+      "AccessListEntry": {
+        "properties": {
+          "address": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "storageKeys": {
+            "items": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "address",
+          "storageKeys"
+        ],
+        "type": "object"
+      },
+      "Authorization": {
+        "properties": {
+          "address": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "chainId": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "nonce": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "r": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "s": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "yParity": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "nonce",
+          "yParity"
+        ],
+        "type": "object"
+      },
+      "Block": {
+        "properties": {
+          "baseFeePerGas": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "blobGasUsed": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "blockAccessListHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "difficulty": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "excessBlobGas": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "extensions": {
+            "additionalProperties": {},
+            "description": "what a chain adds beyond the members described here, by the name of the extension",
+            "type": "object"
+          },
+          "extraData": {
+            "pattern": "^0x([0-9a-f]{2})*$",
+            "type": "string"
+          },
+          "gasLimit": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "gasUsed": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "hash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "logsBloom": {
+            "pattern": "^0x[0-9a-f]{512}$",
+            "type": "string"
+          },
+          "miner": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "mixHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "nonce": {
+            "pattern": "^0x[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "number": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "parentBeaconBlockRoot": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "parentHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "receiptsRoot": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "requestsHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "sha3Uncles": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "size": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "slotNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "stateRoot": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "timestamp": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "transactions": {
+            "description": "transaction hashes, or transaction objects when they were asked for",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^0x[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/Transaction"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "transactionsRoot": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "uncles": {
+            "items": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withdrawals": {
+            "items": {
+              "$ref": "#/components/schemas/Withdrawal"
+            },
+            "type": "array"
+          },
+          "withdrawalsRoot": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "hash",
+          "parentHash",
+          "nonce",
+          "sha3Uncles",
+          "transactionsRoot",
+          "stateRoot",
+          "receiptsRoot",
+          "miner",
+          "extraData",
+          "mixHash",
+          "gasLimit",
+          "gasUsed",
+          "timestamp",
+          "transactions",
+          "uncles"
+        ],
+        "type": "object"
+      },
+      "Log": {
+        "properties": {
+          "address": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "blockHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "blockNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "data": {
+            "pattern": "^0x([0-9a-f]{2})*$",
+            "type": "string"
+          },
+          "logIndex": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "topics": {
+            "items": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transactionHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "transactionIndex": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "topics",
+          "data",
+          "blockNumber",
+          "transactionHash",
+          "transactionIndex",
+          "blockHash",
+          "logIndex",
+          "removed"
+        ],
+        "type": "object"
+      },
+      "Receipt": {
+        "properties": {
+          "blobGasPrice": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "blobGasUsed": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "blockHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "blockNumber": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "contractAddress": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cumulativeGasUsed": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "effectiveGasPrice": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "extensions": {
+            "additionalProperties": {},
+            "description": "what a chain adds beyond the members described here, by the name of the extension",
+            "type": "object"
+          },
+          "from": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "gasUsed": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/Log"
+            },
+            "type": "array"
+          },
+          "logsBloom": {
+            "pattern": "^0x[0-9a-f]{512}$",
+            "type": "string"
+          },
+          "status": {
+            "description": "0x1 for success and 0x0 for failure; a receipt from before Byzantium has none",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transactionHash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "transactionIndex": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "type": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transactionHash",
+          "transactionIndex",
+          "blockHash",
+          "blockNumber",
+          "from",
+          "to",
+          "cumulativeGasUsed",
+          "gasUsed",
+          "contractAddress",
+          "logs",
+          "type"
+        ],
+        "type": "object"
+      },
+      "Transaction": {
+        "properties": {
+          "accessList": {
+            "items": {
+              "$ref": "#/components/schemas/AccessListEntry"
+            },
+            "type": "array"
+          },
+          "authorizationList": {
+            "items": {
+              "$ref": "#/components/schemas/Authorization"
+            },
+            "type": "array"
+          },
+          "blobVersionedHashes": {
+            "items": {
+              "pattern": "^0x[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blockHash": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blockNumber": {
+            "anyOf": [
+              {
+                "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chainId": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "extensions": {
+            "additionalProperties": {},
+            "description": "what a chain adds beyond the members described here, by the name of the extension",
+            "type": "object"
+          },
+          "feePayer": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "fr": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "from": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "fs": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "fv": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "gas": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "gasPrice": {
+            "description": "the signed price of types 0x0 and 0x1; the price paid for the others, left out when it is not known",
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "hash": {
+            "pattern": "^0x[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^0x([0-9a-f]{2})*$",
+            "type": "string"
+          },
+          "maxFeePerBlobGas": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "maxFeePerGas": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "maxPriorityFeePerGas": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "nonce": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "r": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "s": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "pattern": "^0x[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transactionIndex": {
+            "anyOf": [
+              {
+                "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "v": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "yParity": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blockHash",
+          "blockNumber",
+          "from",
+          "gas",
+          "hash",
+          "input",
+          "nonce",
+          "to",
+          "transactionIndex",
+          "type"
+        ],
+        "type": "object"
+      },
+      "Withdrawal": {
+        "properties": {
+          "address": {
+            "pattern": "^0x[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "index": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          },
+          "validatorIndex": {
+            "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "validatorIndex",
+          "address",
+          "amount"
+        ],
+        "type": "object"
+      }
     }
   },
   "info": {
@@ -85,9 +652,11 @@
       "name": "eth_blockNumber",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+          "type": "string"
+        }
       },
       "summary": "Returns the latest indexed block number, \"0x0\" when nothing is indexed.",
       "x-access": "read"
@@ -96,9 +665,11 @@
       "name": "eth_chainId",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+          "type": "string"
+        }
       },
       "summary": "Returns the chain id as a hex quantity.",
       "x-access": "read"
@@ -126,9 +697,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Block"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns an indexed block by hash, null when it is not stored.",
       "x-access": "read"
@@ -156,9 +735,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Block"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns an indexed block by number, null when it is not stored.",
       "x-access": "read"
@@ -176,9 +763,22 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "description": "logs for a log filter, block hashes for a block filter",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Log"
+              },
+              {
+                "pattern": "^0x[0-9a-f]{64}$",
+                "type": "string"
+              }
+            ]
+          },
+          "type": "array"
+        }
       },
       "summary": "Returns what a filter matched since the last poll: logs, or block hashes.",
       "x-access": "read"
@@ -196,9 +796,13 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Log"
+          },
+          "type": "array"
+        }
       },
       "summary": "Returns every log a log filter matches.",
       "x-access": "read"
@@ -305,9 +909,20 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/Log"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns the logs that match a filter; null for a block hash that is not indexed.",
       "x-access": "read"
@@ -328,9 +943,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns an indexed transaction, null when it is not stored.",
       "x-access": "read"
@@ -351,9 +974,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Receipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns the receipt of an indexed transaction, null when it is not stored.",
       "x-access": "read"
@@ -362,9 +993,10 @@
       "name": "eth_newBlockFilter",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "type": "string"
+        }
       },
       "summary": "Creates a filter of new blocks.",
       "x-access": "read"
@@ -459,9 +1091,10 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "type": "string"
+        }
       },
       "summary": "Creates a log filter.",
       "x-access": "read"
@@ -470,9 +1103,10 @@
       "name": "eth_newPendingTransactionFilter",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "type": "string"
+        }
       },
       "summary": "Creates a filter of pending transactions. The indexer has no source of them, so every poll of it is an empty list.",
       "x-access": "read"
@@ -490,9 +1124,10 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "type": "boolean"
+        }
       },
       "summary": "Removes a filter; false when there is none with the id.",
       "x-access": "read"
@@ -562,9 +1197,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Block"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns a block by number, hash or timestamp, or null when there is none. Give exactly one of number, hash and timestamp.",
       "x-access": "read"
@@ -573,9 +1216,11 @@
       "name": "idx_getLatestHeight",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "pattern": "^0x(0|[1-9a-f][0-9a-f]*)$",
+          "type": "string"
+        }
       },
       "summary": "Returns the latest indexed block height as a hex quantity, \"0x0\" when nothing is indexed.",
       "x-access": "read"
@@ -596,9 +1241,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Receipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns the receipt of a transaction, or null when it is not stored.",
       "x-access": "read"
@@ -619,9 +1272,17 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       },
       "summary": "Returns a transaction by hash, or null when there is none.",
       "x-access": "read"
@@ -678,9 +1339,33 @@
         }
       ],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "properties": {
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the after of the next page, null on the last page"
+            },
+            "transactions": {
+              "items": {
+                "$ref": "#/components/schemas/Transaction"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "transactions",
+            "nextCursor"
+          ],
+          "type": "object"
+        }
       },
       "summary": "Returns one page of the transactions of an address (as sender, recipient or fee payer), newest first, with the cursor of the next page.",
       "x-access": "read"
@@ -689,9 +1374,11 @@
       "name": "net_version",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "pattern": "^[0-9]+$",
+          "type": "string"
+        }
       },
       "summary": "Returns the chain id as a decimal string.",
       "x-access": "read"
@@ -700,9 +1387,11 @@
       "name": "rpc.discover",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "additionalProperties": {},
+          "type": "object"
+        }
       },
       "summary": "Returns the OpenRPC document that describes the methods.",
       "x-access": "read"
@@ -711,9 +1400,13 @@
       "name": "rpc_modules",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
       },
       "summary": "Returns the method namespaces of this protocol version.",
       "x-access": "read"
@@ -722,9 +1415,10 @@
       "name": "web3_clientVersion",
       "params": [],
       "result": {
-        "description": "The shape of the result is not described yet.",
         "name": "result",
-        "schema": {}
+        "schema": {
+          "type": "string"
+        }
       },
       "summary": "Returns the name and version of the indexer.",
       "x-access": "read"

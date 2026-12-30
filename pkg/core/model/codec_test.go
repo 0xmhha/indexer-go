@@ -146,6 +146,28 @@ func TestExtensions(t *testing.T) {
 	})
 }
 
+// TestExtensionMembersMustFitTheirNames: a described member is one the
+// extension declares, once per object, with a known object and type.
+func TestExtensionMembersMustFitTheirNames(t *testing.T) {
+	member := model.ExtJSONMember{Name: "modelTestMember", Object: model.ExtJSONBlock, Type: model.ExtJSONHash}
+	undeclared, unknownObject, unknownType := member, member, member
+	undeclared.Name = "modelTestOther"
+	unknownObject.Object = "log"
+	unknownType.Type = "text"
+	for name, members := range map[string][]model.ExtJSONMember{
+		"undeclared name": {undeclared},
+		"described twice": {member, member},
+		"unknown object":  {unknownObject},
+		"unknown type":    {unknownType},
+	} {
+		form := model.NoJSON()
+		form.Names, form.Members = []string{member.Name}, members
+		require.Panics(t, func() {
+			model.RegisterExtCodec(model.NewExtKey("model_test."+name), model.ExtCodec{JSON: form})
+		}, name)
+	}
+}
+
 func TestUnclesAndWithdrawals(t *testing.T) {
 	for name, ws := range map[string][]model.Withdrawal{
 		"absent": nil,

@@ -48,6 +48,10 @@ type Spec struct {
 	Protocols   []Protocol
 	Errors      []ErrorDescriptor
 	Deprecation *Deprecation
+	// Result describes what the method answers, in the version 2 document
+	// only; the version 1 document describes no result. Nil leaves it
+	// undescribed.
+	Result *ResultSchema
 
 	// builtin serves a method of this package, which needs the Handler's
 	// own state.

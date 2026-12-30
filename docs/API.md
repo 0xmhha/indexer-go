@@ -372,6 +372,7 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 | `-32051` | `ExecutionCallsNotCollected` | 요청한 범위의 호출을 수집하지 않았다 |
 | `-32052` | `ExecutionCallCursorStale` | 호출 커서가 저장한 데이터와 맞지 않는다 |
 | `-32053` | `AddressIndexIncomplete` | `address.index`가 꺼져 있거나 색인한 블록을 모두 처리하지 못했다 |
+| `-32054` | `IndexIncomplete` | 메서드가 읽는 기능이 꺼져 있거나 색인한 블록을 모두 처리하지 못했다. `data.feature`가 기능 이름이다 |
 | `-32060` | `LimitExceeded` | 블록, 행, 필터 수 또는 배치 응답 크기가 상한을 넘는다 |
 | `-32061` | `RequestTimeout` | 요청의 호출들이 실행 시간 상한을 넘었다 |
 | `-32062` | `ServerBusy` | 통계 query가 상한만큼 실행 중이라 시작하지 못했다. 다시 보낼 수 있다 |
@@ -386,7 +387,17 @@ v2에만 있고 파라미터를 이름으로만 받는다. 블록, 트랜잭션,
 
 ### OpenRPC 문서
 
-서버는 제공하는 메서드를 OpenRPC 1.3.2 문서로 설명한다. v1 경로의 `rpc.discover` 메서드와 `GET /openrpc.json`(멀티체인은 `GET /chains/{id}/openrpc.json`)이 같은 문서를 돌려준다. v2는 `/rpc/v2`의 `rpc.discover`와 `GET /rpc/v2/openrpc.json`(멀티체인은 `/chains/{id}/rpc/v2/openrpc.json`)이다. v2 문서는 `info.version`이 `2.0.0`이고 `components.errors`가 있다. 아래 설명은 v1 문서 기준이다.
+서버는 제공하는 메서드를 OpenRPC 1.3.2 문서로 설명한다. v1 경로의 `rpc.discover` 메서드와 `GET /openrpc.json`(멀티체인은 `GET /chains/{id}/openrpc.json`)이 같은 문서를 돌려준다. v2는 `/rpc/v2`의 `rpc.discover`와 `GET /rpc/v2/openrpc.json`(멀티체인은 `/chains/{id}/rpc/v2/openrpc.json`)이다. v2 문서는 `info.version`이 `2.0.0`이고 `components.errors`와 `components.schemas`가 있다.
+
+v2 문서는 이 저장소의 모든 메서드의 결과를 `result.schema`에 설명한다. 확장 프로젝트가 더한 메서드는 `Spec.Result`를 적었을 때만 설명이 있다. 함께 쓰는 모양은 `components.schemas`에 있고 `$ref`로 가리킨다.
+
+- 모양은 `Block`, `Transaction`, `Receipt`, `Log`, `AccessListEntry`, `Authorization`, `Withdrawal`이다.
+- `required`는 항상 쓰는 필드다. 값이 `null`일 수 있는 필드는 스키마에 `null`이 함께 적혀 있다.
+- 체인이 더하는 최상위 필드는 그 체인을 링크한 바이너리의 문서에만 있다. `extensions`는 어떤 키든 담는 객체다.
+- 공개한 결과에는 필드를 더할 수만 있다. 필드 제거, 타입이나 `null` 허용 여부의 변경, 필수를 선택으로 바꾸기는 하지 않는다. `enum`, `anyOf`, `pattern`, 범위를 넓히는 것도 하지 않는다.
+- 따라서 클라이언트는 모르는 필드를 무시해야 한다.
+
+아래 설명은 v1 문서 기준이다.
 
 ```bash
 curl -s http://127.0.0.1:8080/openrpc.json

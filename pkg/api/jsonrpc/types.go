@@ -50,6 +50,7 @@ const (
 	ExecutionCallsNotCollected = -32051 // The calls of the asked range are not collected
 	ExecutionCallCursorStale   = -32052 // A call cursor no longer matches the stored data
 	AddressIndexIncomplete     = -32053 // The address index does not cover every indexed block
+	IndexIncomplete            = -32054 // An optional feature does not cover every indexed block
 )
 
 // NewError creates a new JSON-RPC error

@@ -38,7 +38,11 @@ func init() {
 			}
 			return &fields, nil
 		},
-		JSON: &model.ExtJSON{Names: []string{blockAccessListHashName, slotNumberName}, Encode: headerFieldsJSON},
+		JSON: &model.ExtJSON{Names: []string{blockAccessListHashName, slotNumberName}, Encode: headerFieldsJSON,
+			Members: []model.ExtJSONMember{
+				{Name: blockAccessListHashName, Object: model.ExtJSONBlock, Type: model.ExtJSONHash},
+				{Name: slotNumberName, Object: model.ExtJSONBlock, Type: model.ExtJSONQuantity},
+			}},
 	})
 }
 

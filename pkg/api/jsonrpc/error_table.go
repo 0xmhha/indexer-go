@@ -28,6 +28,7 @@ func ErrorTable() []ErrorInfo {
 		{"ExecutionCallsNotCollected", ExecutionCallsNotCollected, "execution_calls_not_collected", "the calls of the asked range are not collected"},
 		{"ExecutionCallCursorStale", ExecutionCallCursorStale, "execution_call_cursor_stale", "a call cursor no longer matches the stored data"},
 		{"AddressIndexIncomplete", AddressIndexIncomplete, "address index is not complete", "the address.index feature is off or has not processed every indexed block"},
+		{"IndexIncomplete", IndexIncomplete, indexIncompleteMessage, "a feature the method reads is off or has not processed every indexed block; data.feature names it"},
 		{"LimitExceeded", LimitExceeded, "limit exceeded", "more blocks, rows or filters than the server allows"},
 		{"RequestTimeout", RequestTimeout, "execution time limit exceeded", "the calls of the request took longer than api.jsonrpc.max_execution_time"},
 		{"ServerBusy", ServerBusy, "too many statistic queries are running", "api.max_concurrent_statistics statistic queries of the chain are running; the call may be repeated"},

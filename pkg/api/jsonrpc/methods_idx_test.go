@@ -224,7 +224,7 @@ func TestIdxListTransactionsDefaultLimit(t *testing.T) {
 	st, b, _ := idxStore(t)
 	ctx := context.Background()
 	addr := common.Address{5}
-	for range idxDefaultLimit + 1 {
+	for range defaultPageLimit + 1 {
 		require.NoError(t, st.AddTransactionToAddressIndex(ctx, addr, b.Transactions[0].Hash))
 	}
 	page := idxList(t, idxServer(t, st), fmt.Sprintf(`{"address":%q}`, addr.Hex()))
