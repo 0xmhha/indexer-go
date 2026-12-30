@@ -15,6 +15,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/stream"
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/gqlerrors"
@@ -60,6 +61,9 @@ type HandlerOptions struct {
 	// at once; it is shared with the other handlers of the same store. Nil
 	// means no limit.
 	Statistics *apimiddleware.StatisticGate
+	// Services returns the chain's running feature service of a name, nil
+	// when there is none, for the extensions that serve one.
+	Services func(name string) feature.Service
 }
 
 // NewHandler creates a new GraphQL handler
@@ -75,6 +79,7 @@ func NewHandlerWithOptions(store port.QueryStore, logger *zap.Logger, opts *Hand
 		builder.schema.stream = opts.Stream
 		builder.schema.verification = opts.Verification
 		builder.schema.verificationTimeout = opts.VerificationTimeout
+		builder.schema.services = opts.Services
 	}
 	if opts == nil || !opts.ExtensionsOnly {
 		builder = builder.WithModules(opts)

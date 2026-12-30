@@ -10,6 +10,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 )
 
 // Extensions let packages outside the API, such as chain-specific code
@@ -42,6 +43,16 @@ func RegisterExtension(name string, fn func(*Extension)) {
 
 // Storage returns the schema's storage.
 func (e *Extension) Storage() port.QueryStore { return e.b.schema.storage }
+
+// Service returns the running service of the feature name on the schema's
+// chain, nil when the process runs none. A resolver asks at request time: a
+// service stops when its chain does.
+func (e *Extension) Service(name string) feature.Service {
+	if e.b.schema.services == nil {
+		return nil
+	}
+	return e.b.schema.services(name)
+}
 
 // Logger returns the schema's logger.
 func (e *Extension) Logger() *zap.Logger { return e.b.schema.logger }

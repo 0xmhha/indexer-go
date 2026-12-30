@@ -85,8 +85,8 @@ func TestDEXOrderBookMatchesChain(t *testing.T) {
 	}
 	app := startDEXApp(t, srv, filepath.Join(t.TempDir(), "db"), sc, cfg)
 	defer app.Shutdown()
-	require.NotNil(t, app.orderBook)
-	books := app.orderBook
+	books := orderBooks(app)
+	require.NotNil(t, books)
 	perp := port.DexMarketKey{Address: sc.OrderManager, ID: sc.PerpMarket}
 
 	// Up to block 4 the three orders rest: the books follow the blocks.
@@ -131,7 +131,7 @@ func TestDEXOrderBookMatchesChain(t *testing.T) {
 	}
 
 	// GraphQL serves the book with its comparison.
-	h, err := graphql.NewHandler(app.storage, zap.NewNop())
+	h, err := graphql.NewHandlerWithOptions(app.storage, zap.NewNop(), &graphql.HandlerOptions{Services: app.service})
 	require.NoError(t, err)
 	res := h.ExecuteQuery(`query($m: String!) { dexOrderBook(market: $m, marketId: "7") {
 		venue blockNumber midPrice bids { price baseAmount quoteAmount } asks { price baseAmount }
@@ -153,6 +153,12 @@ func TestDEXOrderBookMatchesChain(t *testing.T) {
 	require.NotNil(t, r)
 	assert.Equal(t, []string{"reserve1: indexed 19804, chain 19805"}, r.Mismatches)
 	assert.True(t, results[perp].InSync())
+}
+
+// orderBooks returns app's running order books, nil when it keeps none.
+func orderBooks(app *App) *orderbook.Service {
+	r, _ := app.service(orderbook.Name).(*orderbook.Runner)
+	return r.Service()
 }
 
 // levelStrings shows levels as "<price>:<base>" with whole prices.

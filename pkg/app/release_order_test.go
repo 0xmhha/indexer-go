@@ -177,7 +177,7 @@ func TestShutdownReleaseOrderByMode(t *testing.T) {
 		require.NoError(t, cfg.SetFeatureSettings(orderbook.Name, orderbook.Settings{StepBps: 100, Levels: 5, ReconcileInterval: "0"}))
 		rec, a, err := newReleaseTracedApp(t, cfg)
 		require.NoError(t, err)
-		require.NotNil(t, a.orderBook)
+		require.NotNil(t, orderBooks(a))
 		requireShutdownOrder(t, rec, a, wantReleaseOrderBook, wantReleaseAgain(wantReleaseOrderBook))
 	})
 	t.Run("multichain", func(t *testing.T) {

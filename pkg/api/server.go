@@ -18,6 +18,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/api/graphql"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -44,7 +45,9 @@ type Server struct {
 	verificationTimeout time.Duration
 	notificationService notifications.Service
 	notificationStreams *notifications.Streams
-	chains              ChainStores
+	// services finds the feature services of the server's own chain.
+	services func(name string) feature.Service
+	chains   ChainStores
 	// build, chain and schemaHash are what /version says: the running
 	// build, and the server's own chain and GraphQL schema, both zero
 	// without one.
@@ -85,6 +88,10 @@ type ServerOptions struct {
 	// Chain describes the server's own chain in /version; the chains of
 	// multichain mode are described by Chains (ChainDescriptions).
 	Chain ChainDescription
+	// Services returns the server's own chain's running feature service of a
+	// name; the chains of multichain mode give theirs through Chains
+	// (ChainServices).
+	Services func(name string) feature.Service
 
 	// ticketClock replaces time.Now for ticket expiry (tests).
 	ticketClock func() time.Time
@@ -171,6 +178,7 @@ func NewServerWithOptions(config *Config, logger *zap.Logger, store port.QuerySt
 	}
 	if opts != nil {
 		s.build, s.chain = opts.Build, opts.Chain
+		s.services = opts.Services
 	}
 
 	if s.servesStream() {

@@ -118,7 +118,7 @@ func (a *App) releaseSteps() []releaseStep {
 			}
 			a.logger.Info("Multi-chain manager stopped")
 		}},
-		{stepOrderBook, func() bool { return a.orderBook != nil }, func(context.Context) { a.closeOrderBook() }},
+		{stepOrderBook, a.services.opened, func(context.Context) { a.services.close() }},
 		{stepOperations, a.ops.opened, func(context.Context) { a.ops.close(a.logger) }},
 		{stepDetach, func() bool { return a.storage != nil }, func(context.Context) {
 			records.Detach(a.storage)

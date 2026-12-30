@@ -111,6 +111,7 @@ func (a *App) initAPIServer() error {
 	// under /chains/{id}/.
 	if a.multichain == nil {
 		serverOpts.Chain = a.chainDescription()
+		serverOpts.Services = a.service
 	}
 	setVerification(serverOpts, a.contractVerifier, a.config.Verifier)
 	var store port.QueryStore // nil in multichain mode: chains are served under /chains/{id}/

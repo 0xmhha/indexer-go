@@ -339,11 +339,4 @@ func TestSettings(t *testing.T) {
 	c, err = Settings{ReconcileInterval: "0s"}.config()
 	require.NoError(t, err)
 	assert.Zero(t, c.reconcile)
-
-	svc, err := NewService(newMemStore(), nil, Settings{}, nil)
-	require.NoError(t, err)
-	Attach("store", svc)
-	assert.Same(t, svc, Lookup("store"))
-	svc.Close()
-	assert.Nil(t, Lookup("store"), "closing detaches")
 }

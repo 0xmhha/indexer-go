@@ -10,6 +10,7 @@ import (
 	"github.com/0xmhha/indexer-go/internal/verification"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 	"github.com/0xmhha/indexer-go/pkg/events"
+	"github.com/0xmhha/indexer-go/pkg/feature"
 	"github.com/0xmhha/indexer-go/pkg/stream"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
@@ -41,6 +42,10 @@ type Schema struct {
 	// stream is the outbox of the change stream (streamSequence); nil when
 	// events are not kept
 	stream stream.Outbox
+
+	// services finds the chain's running feature services
+	// (Extension.Service); nil when the handler was given none.
+	services func(name string) feature.Service
 }
 
 // SchemaBuilder helps construct a GraphQL schema using the Builder pattern

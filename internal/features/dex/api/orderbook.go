@@ -54,7 +54,6 @@ var (
 var errNoBooks = errors.New("order books are not enabled (features.dex.orderbook)")
 
 func registerOrderBook(e *graphql.Extension) {
-	store := e.Storage()
 	e.AddQuery("dexOrderBook", &gql.Field{
 		Type:        bookType,
 		Description: "A market's order book, null when no market is registered under the address and id",
@@ -65,7 +64,8 @@ func registerOrderBook(e *graphql.Extension) {
 			"stepBps":  {Type: gql.Int, Description: "Price step of pool and pair levels in basis points (default features.dex.orderbook.step_bps)"},
 		},
 		Resolve: func(p gql.ResolveParams) (interface{}, error) {
-			svc := orderbook.Lookup(store)
+			runner, _ := e.Service(orderbook.Name).(*orderbook.Runner)
+			svc := runner.Service()
 			if svc == nil {
 				return nil, errNoBooks
 			}
