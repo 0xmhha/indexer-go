@@ -29,12 +29,12 @@ Phase 0, 1, 2, 3A, 3B, 6은 끝났다. 남은 작업의 순서는 [roadmap](road
 | V2-P3A | PostgreSQL Store 분해, 배치 조회(행위 보존) | [v2-p3a](v2-p3a/plan.md) | DONE. 0~2 (#284, `5bc0e5d`), 3 (#301, `04a1285`), 4 (#304, `402ede5`), 5 (#306, `1a9004b`), 6 (#310, `c5168e9`), 7 (#312, `74cf728`), 8 (#313, `01f5ba4`), 9 (#315, `fd7d8a4`), 10 (#317, `9a233c3`), 11 (#319, `fbc2364`), 12 (#321, `55ca71a`), 13 (#323, `e06b250`). 마감 검증: 검증서 §3 항목 8개 중 7개 충족. 미충족 1개는 `TestPool4NonStarvationUnderQueryEngine`이며 계획 §9대로 P3B-9에서 만든다([closing-validation](v2-p3a/closing-validation.md)) |
 | V2-P3B | 목록 조회, `pkg/query`, 필터 컬럼 (계약 변경) | [v2-p3b](v2-p3b/plan.md) | DONE(D30으로 미룬 항목 제외). E1 (#404), B1 (#405), A1 (#406), C1 (#407), A2 (#408), C2 (#409), B2 (#410), A3 (#411), B3 (#412), C3 (#414), D1은 문서. [마감 검증](v2-p3b/closing-validation.md). 미룬 설계는 [deferred-designs](v2-p3b/deferred-designs.md) |
 | V2-P4 | 전파 우선 P2P, Go CL, `x/wbft`, `x/wemix` | [v2-p4](v2-p4/plan.md) | READY. [순서](roadmap.md) 6번 |
-| V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | READY. [순서](roadmap.md) 3번 |
+| V2-P5 | Derived 3-Tier 파이프라인 | [v2-p5](v2-p5/plan.md) | IMPL. [순서](roadmap.md) 3번 |
 | V2-P6 | OpenRPC, 버전 API, DataLoader, 통합 WS | [v2-p6](v2-p6/plan.md) | DONE(미룬 항목 제외). 1 (#345), 2 (#352, #354), 3 (#361), 4 (#390), 6 (#386), 7 핵심 (#385, #394, #395, #397, #398), 8 (#349, #357), 9 (#362), 10 (#366), 11 (#381), 12 (#364), 13 (#344, #351), 14 (#348), 15 (#355), 16 (#374), 17 (#371), 18 (#387), 19 (#359, #388), 20 (#383), 21 (#358, #360, #368), 23 (#396), 24 (#367). 미룬 것: 5(v1 번역기), 7의 나머지 이름, 22. 3B 뒤에 다시 정한다. [마감 검증](v2-p6/closing-validation.md) |
-| V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | READY. [순서](roadmap.md) 3번과 5번 |
+| V2-P7 | 이상 감지, AI Agent, MCP | [v2-p7](v2-p7/plan.md) | IMPL. [순서](roadmap.md) 3번과 5번 |
 | V2-FU | 후속: 실패 상태 경합(R1, DONE #286, `633962e`), 저장 디코더 길이 검사(DONE #285, `e0920fc`), solc 취소 뒤 설치(DONE #277, `5e7d2cf`), Arc 보존 해제 때 마커 디렉터리 동기화(DONE #290, `21fd02f`), Pebble 열기 실패 때 디스크 검사 고루틴 정리(DONE #305, `82c256f`), `ChainInstance.Stop` 시간 초과 뒤 인덱서 닫기(DONE #307, `5d99d30`) | 이 README의 후속 목록 | DONE |
-| V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | [v2-post-1](v2-post-1/plan.md) | READY ([순서](roadmap.md) 3번) |
-| V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | READY. [순서](roadmap.md) 3번, 5번, 7번 |
+| V2-POST-1 | RPC 수집 블록의 커밋먼트 검증(TxRoot, ReceiptRoot, Bloom, GasUsed) | [v2-post-1](v2-post-1/plan.md) | IMPL ([순서](roadmap.md) 3번) |
+| V2-P8 | Frontend 가이드, 종합 자격 | [v2-p8](v2-p8/plan.md) | IMPL. [순서](roadmap.md) 3번, 5번, 7번 |
 
 문서 PR #280(`docs: record refactoring v2 decisions and e4 design`, `2858a5b`)이 결정 기록과 e4 설계를 머지했다. 위 표는 2026-12-18 기준 main `e2d565e`까지 반영했다.
 
@@ -131,6 +131,8 @@ P2-b는 `pkg/storage/postgres/assembly.go`를 바꾸므로 P3A와 같은 시기�
 - 2026-12-24 D30: V2-P3B의 범위를 다시 나눴다([plan §13](v2-p3b/plan.md)). 뒤 단계가 요구하는 것은 `pkg/query`와 확장 마이그레이션뿐이다. (1) 목록 조회의 묶음 읽기, 작은 `pkg/query`, 필터 컬럼 네 개, 확장 마이그레이션의 형태만 한다. (2) 파티셔닝, `jsonb`, 내장 배열 제거, `undo_by_height` 확대, Capability 표, contract 단계는 조건을 적어 미룬다. (3) 코어의 `schema_migrations`는 그대로 두고 확장 기록만 따로 둔다. (4) `PostState`는 계속 거절한다(D9). (5) 가격이 없는 blob receipt는 가스를 낸 계정을 노드 잔액으로 맞춘다. 범위 (1), (2)는 같은 날 사용자가 확정했고 구현을 승인했다.
 - 2026-12-29 D31: 남은 작업 전체의 순서를 정했다([roadmap](roadmap.md)). 결함 수정(v0.4.1) → Phase 5, Phase 7의 앞부분, P8-3을 병렬로 → API v2 마무리(v0.5.0) → Phase 7의 나머지와 Phase 8(v0.6.0) → Phase 4(v0.7.0) → 종합 자격이다. Phase 4, 5, 7, 8의 열린 질문도 같은 문서에서 정했다. V2-POST-1의 방향, 새 외부 패키지, 실행기 저장소 주소, 게이트 한도는 사용자가 정한다.
 - 2026-12-29 D32: RPC로 읽은 블록은 저장하기 전에 `TxRoot`, `ReceiptRoot`, `Bloom`, `GasUsed`를 다시 계산해 헤더와 비교한다. 다르면 거부하고 아무것도 저장하지 않으며 같은 높이를 다시 시도한다. 규칙은 원본 인코딩 경로와 공유한다. 다른 노드에 묻는 것은 고르지 않았고 나중에 더할 수 있다. 경고만 남기고 저장하는 것은 고르지 않았다. 모르는 거래 유형이 있는 블록은 `stablenet`과 `arc`에서 거부하고, 일반 `evm` profile에서는 두 루트만 건너뛴다. 끄는 설정은 두지 않는다([plan](v2-post-1/plan.md)).
+- 2026-12-30 D33: MCP 서버(P7-9부터 P7-12)는 명세 2026-07-28을 기준으로 만들고, 아직 옮기지 않은 클라이언트를 위해 2025-11-25와 2025-06-18도 받는다. 계획서는 2025-11-25를 현재 판으로 보았으나 그 뒤 판이 나와 세션과 `initialize`가 없어졌다. 어느 판에서도 세션과 SSE를 두지 않는다. 답이 64 KiB 이하라 나눠 보낼 이유가 작다. 핵심은 판을 모르는 분배기 하나이고 판마다 봉투만 바꾼다. 단점은 두 판을 모두 시험해야 한다는 것이다.
+- 2026-12-30 D34: RPC로 읽은 영수증과 로그의 위치 값 일곱 개(블록 번호, 거래 순번, 로그 번호 등)는 커밋먼트를 확인한 블록에서 계산해 채운다. 노드의 값이 다르면 메트릭과 경고로 알린다. 거부하지 않는 까닭은 정확히 계산할 수 있는 값 때문에 색인이 멈추기 때문이다. `removed: true`인 로그는 블록이 정본이 아니라는 신호이므로 모든 profile에서 거부하고 다시 읽는다. 로그 번호를 다르게 매기는 체인은 전용 profile에서 검증을 끈다. 새 설정은 두지 않는다. `gasUsed`와 `contractAddress`는 체인마다 규칙이 달라 따로 다룬다.
 
 ## 후속 항목 (리뷰에서 나온 범위 밖 결함)
 
