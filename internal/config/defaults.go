@@ -54,6 +54,8 @@ func (c *Config) SetDefaults() {
 		c.API.AllowedOrigins = []string{"*"}
 	}
 
+	c.MCP.setDefaults()
+
 	// MultiChain defaults
 	if c.MultiChain.HealthCheckInterval == 0 {
 		c.MultiChain.HealthCheckInterval = 30 * time.Second

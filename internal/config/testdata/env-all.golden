@@ -103,6 +103,12 @@
     "MaxSubscriptionConnectionsPerClient": 7,
     "SubscriptionInitTimeout": 9000000000
   },
+  "MCP": {
+    "Enabled": true,
+    "CallsPerMinute": 120,
+    "ConcurrentCalls": 4,
+    "MaxAnswerBytes": 4096
+  },
   "SystemContracts": {
     "Enabled": true,
     "SourcePath": "/fake/contracts",

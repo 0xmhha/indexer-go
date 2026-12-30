@@ -16,6 +16,7 @@
 | `/v1/subscriptions/stream` | API key 소유자의 알림 stream |
 | `/v1/auth/ws-ticket` | 브라우저가 알림 stream을 열 때 쓰는 일회용 티켓 발급(POST) |
 | `/api` | Etherscan 호환 API |
+| `/mcp` | MCP (POST). `mcp.enabled`일 때만 있고 `/chains/{id}/` 아래에는 없다 (아래 "7. MCP") |
 | `/version` | 빌드, 프로토콜, 스키마, 체인 정보 (GET, 아래 `GET /version`) |
 | `/health`, `/metrics` | 상태·Prometheus 지표 |
 
@@ -708,16 +709,76 @@ API snapshot과 로컬 시험은 이름·계약·회귀를 검증한다. 실제 
 
 ERC-4337 클라이언트는 [현재 AA 목록·상세 쿼리](ACCOUNT_ABSTRACTION.md)를 따른다.
 
-## 7. MCP (stdio)
+## 7. MCP
 
-`indexer mcp --config <file>`은 [Model Context Protocol](https://modelcontextprotocol.io) 클라이언트 하나를 표준 입출력으로 상대한다. 지금은 프로토콜만 있고 도구, 리소스, 프롬프트 목록은 비어 있다. HTTP 전송은 없다.
+[Model Context Protocol](https://modelcontextprotocol.io) 서버는 두 가지 전송을 가진다. 표준 입출력(`indexer mcp`)과 HTTP(`POST /mcp`)다.
+지금은 프로토콜만 있고 도구, 리소스, 프롬프트 목록은 비어 있다.
+두 전송 모두 개정 `2026-07-28`, `2025-11-25`, `2025-06-18`을 받는다.
+
+### 표준 입출력
+
+`indexer mcp --config <file>`은 클라이언트 하나를 표준 입출력으로 상대한다.
 
 - 설정은 API 프로세스와 같다. `node.role: api`와 `database.driver: postgres`가 필요하고, 색인 프로세스가 스키마를 만든 뒤에 시작한다. DB는 읽기 전용으로 연다.
 - 노드에 요청하지 않고 포트를 열지 않는다. 그래서 DB가 어느 체인의 것인지는 확인하지 않는다.
-- 개정 `2026-07-28`, `2025-11-25`, `2025-06-18`을 받는다. 이전 두 개정은 `initialize`로 시작한다.
+- 이전 두 개정은 `initialize`로 시작한다.
 - 표준 출력에는 프로토콜 메시지만 쓰고 로그는 표준 오류로 보낸다.
 - 입력이 끝나면 시작한 호출의 응답을 최대 2초 기다려 쓴 뒤, 남은 호출을 취소하고 종료한다.
   종료 신호나 읽기, 쓰기 실패에는 기다리지 않는다. 표준 출력이 닫히면 쓰기 실패이고 종료 코드는 1이다.
 - 메시지는 1 MiB, 호출 응답은 64 KiB까지다. 넘는 응답은 자르지 않고 오류로 답한다.
 - 요청 id는 JSON으로 256바이트까지다. 1024바이트를 넘는 uri는 없는 리소스의 오류에 되돌려 주지 않는다.
 - 인증은 없다. 명령을 실행할 수 있고 설정 파일의 DSN을 읽을 수 있는 사람이 접근 경계다.
+
+### HTTP (`POST /mcp`)
+
+API 프로세스(`node.role: api`)가 `mcp.enabled: true`이면 API 서버에서 `POST /mcp`를 서빙한다. 기본은 꺼져 있다. [설정](CONFIG.md#mcp-mcp)
+
+- 인증은 정적 API key다. 명세의 OAuth 인가 방식이 아니므로 OAuth만 지원하는 클라이언트는 연결할 수 없다.
+- 서버는 TLS를 직접 처리하지 않는다. key가 평문으로 가지 않게 앞단에서 TLS를 종료한다.
+- `agent_read` 스코프가 있는 key를 `Authorization: Bearer`나 `X-API-Key`로 보낸다. URL의 `api_key`는 값과 상관없이 400으로 거절한다.
+- 요청 하나에 메시지 하나를 보내고 `application/json` 객체 하나를 받는다. SSE와 세션은 없다.
+  `Mcp-Session-Id`와 `Last-Event-ID`는 무시하고 되돌려 주지 않는다.
+- `X-API-Key`와 `Authorization: Bearer`를 함께 보내면 `X-API-Key`를 쓴다. 그 key가 틀리면 다른 header가 맞아도 거절한다.
+- `Origin`이 있으면 `api.allowed_origins`에 이름으로 적힌 것이어야 한다. 아니면 403이다.
+  서버 자신의 host도 적혀 있어야 하고, `*`는 여기서 아무 origin도 허용하지 않는다. `Origin`이 없는 요청은 받는다.
+- 알림(notification)은 202로 받고 본문이 없다. 배치는 받지 않는다. 메시지는 1 MiB까지다.
+  `jsonrpc`가 `"2.0"`이 아닌 메시지는 알림이나 응답이어도 400이다.
+
+현행 개정(`2026-07-28`)은 요청이 스스로 완결한다. 헤더 `MCP-Protocol-Version`, `Mcp-Method`가 본문과 같아야 한다.
+`tools/call`, `resources/read`, `prompts/get`에는 `Mcp-Name`(`params.name`이나 `params.uri`)도 필요하다.
+ASCII 헤더에 담을 수 없는 값은 `=?base64?...?=`로 적는다.
+`MCP-Protocol-Version: 2026-07-28`을 보낸 메시지의 본문에 `_meta` 버전이 없으면, 알림을 포함해 모두 400(`-32020`)이다.
+
+```bash
+curl -s https://indexer.example.com/mcp \
+  -H "Authorization: Bearer $MCP_KEY" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
+```
+
+이전 개정(`2025-11-25`, `2025-06-18`)은 `initialize`를 보낸 뒤 모든 요청에 `MCP-Protocol-Version`을 싣는다.
+서버는 세션이 없으므로 `initialize` 여부를 기억하지 않는다. 헤더도 `_meta` 버전도 없는 요청은 400이다.
+
+```bash
+curl -s https://indexer.example.com/mcp \
+  -H "Authorization: Bearer $MCP_KEY" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -H 'MCP-Protocol-Version: 2025-11-25' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+```
+
+| 상태 | 경우 |
+| --- | --- |
+| 200 | 결과와, 실행한 메서드가 답한 JSON-RPC 오류 |
+| 202 | 알림 |
+| 400 | 읽을 수 없는 메시지, 헤더 불일치(`-32020`), 지원하지 않는 버전(`-32022`, `data`에 `supported`와 `requested`), `_meta` 오류(`-32602`), URL의 key |
+| 401, 403 | key가 없거나 모르는 key(401, `WWW-Authenticate: Bearer`), `agent_read` 없는 key와 허용하지 않는 origin(403) |
+| 404 | 현행 개정의 모르는 메서드(`-32601`) |
+| 405, 406, 415, 413 | POST가 아님, `Accept`가 JSON을 제외함, `Content-Type`이 JSON이 아님, 메시지가 너무 큼 |
+| 429 | key의 한도를 넘은 `resources/read`, `prompts/get`(`Retry-After`, 코드 `429`), API 서버의 주소별 요청 속도 제한 |
+
+key마다 `tools/call`, `resources/read`, `prompts/get`의 분당 호출 수와 동시 실행 수에 한도가 있다. 다른 메서드는 세지 않는다.
+한도를 넘은 `tools/call`은 200이고 결과가 `isError: true`다. 걸린 한도와 다시 시도할 시간은 `content`의 글에만 있다.
+도구의 출력 스키마와 맞지 않는 `structuredContent`는 싣지 않는다. 다른 두 메서드는 오류의 `data`에 `limit`, `max`, `retryAfterSeconds`를 담는다.
+동시 한도를 넘은 호출은 대기하지 않고 바로 거절한다.

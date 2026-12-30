@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 
 	"github.com/0xmhha/indexer-go/internal/config"
@@ -66,6 +68,20 @@ func openPostgres(ctx context.Context, db *config.DatabaseConfig) (*postgres.Sto
 		Schema:   db.Postgres.Schema,
 		MaxConns: db.Postgres.MaxConns,
 	})
+}
+
+// postgresPoolSize is the most connections the pool of db opens: max_conns,
+// else what the DSN and pgxpool give.
+func postgresPoolSize(db *config.DatabaseConfig) (int32, error) {
+	if db.Postgres.MaxConns > 0 {
+		return db.Postgres.MaxConns, nil
+	}
+	cfg, err := pgxpool.ParseConfig(db.Postgres.DSN)
+	if err != nil {
+		// The text of the parser may repeat the DSN.
+		return 0, errors.New("database.postgres.dsn cannot be parsed")
+	}
+	return cfg.MaxConns, nil
 }
 
 // postgresStats returns the size statistics of a PostgreSQL store.

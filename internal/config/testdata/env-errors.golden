@@ -82,6 +82,14 @@ INDEXER_SYSTEM_CONTRACTS_ENABLED=maybe
   invalid INDEXER_SYSTEM_CONTRACTS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS=maybe
   invalid INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_MCP_ENABLED=maybe
+  invalid INDEXER_MCP_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
+INDEXER_MCP_CALLS_PER_MINUTE=many
+  invalid INDEXER_MCP_CALLS_PER_MINUTE: strconv.Atoi: parsing "many": invalid syntax
+INDEXER_MCP_CONCURRENT_CALLS=several
+  invalid INDEXER_MCP_CONCURRENT_CALLS: strconv.Atoi: parsing "several": invalid syntax
+INDEXER_MCP_MAX_ANSWER_BYTES=large
+  invalid INDEXER_MCP_MAX_ANSWER_BYTES: strconv.Atoi: parsing "large": invalid syntax
 INDEXER_NOTIFICATIONS_ENABLED=maybe
   invalid INDEXER_NOTIFICATIONS_ENABLED: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_NOTIFICATIONS_WEBHOOK_ENABLED=maybe

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"go.uber.org/zap"
@@ -171,6 +172,22 @@ func HeaderKeyIdentity(r *http.Request, keys map[string]string, scopes map[strin
 	}
 	ctx := WithAPIKeyLabel(r.Context(), label)
 	return WithAPIKeyScopes(ctx, scopesFor(scopes, label)), true
+}
+
+// HasHeaderKey reports whether r sends a key, known or not, where
+// HeaderKeyIdentity reads it.
+func HasHeaderKey(r *http.Request) bool { return headerAPIKey(r) != "" }
+
+// HasQueryKey reports whether r names the key parameter in its query, with
+// any value, also in a query that does not parse.
+func HasQueryKey(r *http.Request) bool {
+	for _, pair := range strings.FieldsFunc(r.URL.RawQuery, func(c rune) bool { return c == '&' || c == ';' }) {
+		name, _, _ := strings.Cut(pair, "=")
+		if decoded, err := url.QueryUnescape(name); err == nil && decoded == apiKeyQueryParam {
+			return true
+		}
+	}
+	return false
 }
 
 // headerAPIKey returns the key of the X-API-Key header or Authorization:

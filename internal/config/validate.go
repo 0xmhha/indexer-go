@@ -58,7 +58,7 @@ func (c *Config) Validate() error {
 	if err := c.validateNode(); err != nil {
 		return err
 	}
-	return nil
+	return c.validateMCP()
 }
 
 // validateOperations checks window storage, the operations guard and its observation.

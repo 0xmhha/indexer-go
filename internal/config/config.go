@@ -21,6 +21,7 @@ type Config struct {
 	Log                LogConfig                `yaml:"log"`
 	Indexer            IndexerConfig            `yaml:"indexer"`
 	API                APIConfig                `yaml:"api"`
+	MCP                MCPConfig                `yaml:"mcp"`
 	SystemContracts    SystemContractsConfig    `yaml:"system_contracts"`
 	MultiChain         MultiChainConfig         `yaml:"multichain"`
 	Watchlist          WatchlistConfig          `yaml:"watchlist"`

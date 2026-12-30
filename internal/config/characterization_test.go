@@ -92,6 +92,10 @@ var envVars = []envVar{
 	{"INDEXER_SYSTEM_CONTRACTS_ENABLED", "true", "maybe"},
 	{"INDEXER_SYSTEM_CONTRACTS_SOURCE_PATH", "/fake/contracts", ""},
 	{"INDEXER_SYSTEM_CONTRACTS_INCLUDE_ABSTRACTS", "true", "maybe"},
+	{"INDEXER_MCP_ENABLED", "true", "maybe"},
+	{"INDEXER_MCP_CALLS_PER_MINUTE", "120", "many"},
+	{"INDEXER_MCP_CONCURRENT_CALLS", "4", "several"},
+	{"INDEXER_MCP_MAX_ANSWER_BYTES", "4096", "large"},
 	{"INDEXER_NOTIFICATIONS_ENABLED", "true", "maybe"},
 	{"INDEXER_NOTIFICATIONS_WEBHOOK_ENABLED", "true", "maybe"},
 	{"INDEXER_NOTIFICATIONS_EMAIL_ENABLED", "true", "maybe"},
@@ -232,7 +236,7 @@ func TestEnvVarTableMatchesSource(t *testing.T) {
 	for _, v := range envVars {
 		inTable[v.Name] = true
 	}
-	require.Len(t, envVars, 76)
+	require.Len(t, envVars, 80)
 	read := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, name := range files {

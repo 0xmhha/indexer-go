@@ -708,7 +708,8 @@ notifications:
   | `notify_write` | 알림 API(GraphQL 알림 필드, JSON-RPC `notification_*`), `/v1/subscriptions/stream` |
   | `admin_abi` | JSON-RPC `setContractABI`·`deleteContractABI`, GraphQL `registerContract`·`unregisterContract`(두 변이는 컨트랙트 등록 서비스가 연결된 서버에만 있다. 현재 `pkg/app`은 연결하지 않는다) |
   | `ops_admin` | `GET /subscribers` |
-  | `public_read`, `agent_read`, `admin_verify` | 이름만 예약돼 있다. 강제하는 곳이 없다 |
+  | `agent_read` | [`/mcp`](#mcp-mcp) |
+  | `public_read`, `admin_verify` | 이름만 예약돼 있다. 강제하는 곳이 없다 |
 
   키가 없으면 GraphQL은 `UNAUTHENTICATED`, JSON-RPC는 `-32001`, HTTP는 401이다. 키는 있으나 스코프가 없으면 GraphQL은 `FORBIDDEN`, JSON-RPC는 `-32002`, HTTP는 403이다. 알림 스트림(`/v1/subscriptions/stream`)도 같다: 키가 없으면 401, `notify_write`가 없는 키는 403(`FORBIDDEN`)이다. `api.keys`가 비어 있으면 스코프가 필요한 호출은 모두 거절한다(개발용 우회는 없다). 동작이 바뀌는 점: 지금까지 키 없이 부를 수 있던 ABI 설정·삭제, 컨트랙트 등록·해제, `/subscribers`는 해당 스코프를 가진 키가 있어야 한다. 소스 검증(GraphQL `verifyContract`, etherscan `verifysourcecode`)은 키 없이 공개로 둔다. 남용은 이미 검증된 컨트랙트 덮어쓰기 거절, 컴파일과 잡 상한, 요청 속도 제한으로 막는다. 운영자 라벨(`notifications.operator_labels`)은 스코프를 따로 얻지 않는다.
 - 스트림 채널: 설정의 `type`이 `stream`(GraphQL `STREAM`, `destination`은 빈 객체)이면 알림을 그 설정을 만든 키의 스트림 연결로 보낸다. 같은 키로 `/v1/subscriptions/stream`에 WebSocket으로 연결한다(키는 `X-API-Key` 헤더, `Authorization: Bearer`, 또는 `api_key` 질의 인자. 질의 인자는 앞단 proxy의 접속 로그에 남을 수 있다. 이 경로의 `api_key` 질의 인자는 [v0.4.0 다음 릴리스에서 거절하며](API.md#질의-인자의-key-api_key), 지금은 key 라벨마다 한 번 경고한다. 브라우저는 [일회용 티켓](API.md#브라우저의-stream-연결)을 쓴다). 키가 없으면 401, 키에 `notify_write` 스코프가 없으면 403, 키의 연결 수가 `max_streams_per_owner`를 넘으면 429다. 메시지는 JSON 텍스트 하나씩이다: `{"type":"notification","notification":{...}}`(webhook과 같은 알림 객체, `id`로 중복을 거른다)와 `{"type":"lagging","from_block":N}`. `lagging`은 fast 설정을 가진 키에게, fast path 대기열이 차서 블록 N부터 fast 평가를 건너뛰었다는 것을 알린다(대기열에 다시 블록이 들어갈 때까지 한 번). 스트림 알림은 저장하지도 재시도하지도 않는다. 연결이 없을 때 만든 알림은 사라지고, 연결의 대기열(메시지 1,024개 또는 16 MiB)이 차면 그 연결을 close 1008 `SLOW_SUBSCRIBER`로 끊는다. 대기열이 비어 있으면 16 MiB보다 큰 메시지 하나도 보낸다. durable 알림은 이벤트 64개씩 잇달아 보내므로, 본문이 큰 v2 설정의 연결은 메시지를 바로 읽어야 한다. 놓치면 안 되는 알림은 webhook을 쓴다. 스트림은 블록을 평가하는 프로세스(`all`)에서만 열린다. `node.role: api` 프로세스에서는 열리지 않는다. `operator_labels`의 키는 모든 설정을 보고 관리하며, 소유자 기록 전에 만든 설정(owner 없음)은 운영자만 볼 수 있다. 운영자가 설정을 고쳐도 owner는 그대로다.
@@ -750,6 +751,44 @@ notifications:
   - 업그레이드 순서: `node.role`을 나눠 쓰면 `ingest` 프로세스를 먼저 올리고 `api` 프로세스를 올린다. 알림은 `ingest` 쪽에서 만들어진다. 옛 `ingest`는 `payloadVersion`을 모르므로 `v2` 설정에도 v1 본문을 보낸다. 옛 프로세스가 설정을 다시 저장하면(수정, 조건식 오류로 끄기) `payloadVersion`이 사라져 v1이 된다. 그러므로 모든 프로세스를 올린 뒤에 `v2`를 설정한다.
 - webhook과 Slack의 주소가 loopback, 사설·link-local 대역(cloud metadata `169.254.169.254` 포함), CGNAT, 문서·예약 대역이거나 `localhost`·`.internal`·`.local`·점 없는 이름이면 등록을 거절하고, 보낼 때도 이름을 푼 실제 주소를 다시 검사한다(등록 뒤 DNS를 바꾸는 우회 방지). redirect는 따라가지 않는다(3xx 응답이 결과가 된다). 같은 망의 수신기로 보내야 하는 개발 환경만 `allow_private_destinations: true`를 쓴다.
 
+### MCP (`mcp`)
+
+API 서버의 `POST /mcp`와 key별 한도다. `indexer mcp`(표준 입출력)는 이 절을 읽지 않는다. 프로토콜과 호출 예는 [API 안내](API.md#http-post-mcp)에 있다.
+
+```yaml
+node:
+  role: api
+api:
+  enabled: true
+  keys:
+    agent: "<24자 이상 키>"
+  key_scopes:
+    agent: [agent_read]
+mcp:
+  enabled: true           # 기본 false
+  calls_per_minute: 60    # 최대 600
+  concurrent_calls: 2     # 최대 8
+  max_answer_bytes: 65536 # 1024~65536
+```
+
+| 키 | 환경 변수 | 기본 | 뜻 |
+| --- | --- | --- | --- |
+| `enabled` | `INDEXER_MCP_ENABLED` | `false` | `/mcp`를 서빙한다 |
+| `calls_per_minute` | `INDEXER_MCP_CALLS_PER_MINUTE` | 60 (최대 600) | key 하나가 1분에 할 수 있는 `tools/call`, `resources/read`, `prompts/get` 수. 하나씩 다시 차고, 쉰 key는 1분치를 한꺼번에 쓸 수 있다 |
+| `concurrent_calls` | `INDEXER_MCP_CONCURRENT_CALLS` | 2 (최대 8) | key 하나가 동시에 실행하거나 대기시킬 수 있는 호출 수 |
+| `max_answer_bytes` | `INDEXER_MCP_MAX_ANSWER_BYTES` | 65536 (1024~65536) | 호출 응답의 크기. 넘는 응답은 자르지 않고 오류로 답한다 |
+
+- 상한을 넘는 값과 음수는 낮추지 않고 시작할 때 거절한다. 0은 기본값이다.
+- `enabled: true`는 `node.role: api`(PostgreSQL, 단일 체인)에서만 받는다. 다른 역할과 멀티체인은 시작할 때 거절한다.
+- `api.enabled`가 필요하다. `agent_read`를 가진 key가 `api.keys`에 없어도 시작을 거절한다.
+- `/mcp`는 `api.enable_api_key_auth`와 상관없이 항상 key를 요구한다. 인증은 정적 key이며 명세의 OAuth가 아니다.
+- TLS는 서버 앞단에서 종료한다. `api.rate_limit`은 `/mcp`에도 적용한다.
+- `Origin` header가 있는 요청은 그 origin이 `api.allowed_origins`에 이름으로 적혀 있어야 한다. 서버 자신의 host도 같고, `*`는 세지 않는다.
+- 모든 key의 호출을 합친 동시 실행 수는 PostgreSQL 연결 풀의 절반(최소 1)이다.
+- key 하나가 그 자리를 모두 차지하지 않게 `concurrent_calls`는 그 수보다 1 작은 값(최소 1)까지만 쓴다. 설정을 낮추면 시작할 때 로그를 한 줄 남긴다.
+  그 수가 1이면 남길 자리가 없어, 누가 호출하든 하나씩 차례로 실행한다.
+- 메트릭은 `api_mcp_requests_total{method,outcome}`와 `api_mcp_refusals_total{reason}`이다. key 라벨은 없다.
+
 ### Node Identity
 
 ```yaml
@@ -781,7 +820,7 @@ node:
 
 ```text
 indexer [flags]              색인하고 API를 서빙한다
-indexer mcp [flags]          표준 입출력으로 MCP를 서빙한다(`node.role: api`, PostgreSQL. 도구는 아직 없다)
+indexer mcp [flags]          표준 입출력으로 MCP를 서빙한다(HTTP는 `mcp.enabled`. `node.role: api`, PostgreSQL. 도구는 아직 없다)
 indexer resume-check [flags] 용량 중단 뒤 재개 조건을 확인하고 halt latch를 지운다(색인은 하지 않는다)
 indexer version              버전을 출력한다(--version, -v도 같다)
 ```
@@ -916,6 +955,10 @@ INDEXER_API_GRAPHQL_MAX_SUBSCRIPTIONS_PER_CONNECTION=0
 INDEXER_API_SUBSCRIPTION_MAX_CATCH_UP_READS=2
 INDEXER_API_MAX_SUBSCRIPTION_CONNECTIONS_PER_CLIENT=0
 INDEXER_API_SUBSCRIPTION_INIT_TIMEOUT=0s
+INDEXER_MCP_ENABLED=false
+INDEXER_MCP_CALLS_PER_MINUTE=60
+INDEXER_MCP_CONCURRENT_CALLS=2
+INDEXER_MCP_MAX_ANSWER_BYTES=65536
 INDEXER_LOG_LEVEL=info
 INDEXER_LOG_FORMAT=json
 ```

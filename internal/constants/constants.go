@@ -307,3 +307,20 @@ const (
 	// DefaultHealthCheckInterval is the default health check interval
 	DefaultHealthCheckInterval = 30 * time.Second
 )
+
+// Quotas of the MCP endpoint (mcp.*). A setting above its Max is refused at
+// startup.
+const (
+	// DefaultMCPCallsPerMinute and MaxMCPCallsPerMinute bound the calls of
+	// one API key that reach a backend in a minute.
+	DefaultMCPCallsPerMinute = 60
+	MaxMCPCallsPerMinute     = 600
+	// DefaultMCPConcurrentCalls and MaxMCPConcurrentCalls bound the calls of
+	// one API key that run or wait at once.
+	DefaultMCPConcurrentCalls = 2
+	MaxMCPConcurrentCalls     = 8
+	// MaxMCPAnswerBytes is the largest answer of a call, the default too, and
+	// MinMCPAnswerBytes the smallest limit a setting may give.
+	MaxMCPAnswerBytes = 64 << 10
+	MinMCPAnswerBytes = 1 << 10
+)
