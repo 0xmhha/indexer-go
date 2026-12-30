@@ -130,6 +130,14 @@ query AddressTransactions($address: String!, $after: String) {
 | SetCode 위임, 모듈, UserOperation, bundler, factory, paymaster, smart account 목록 | 페이지 개수 |
 | StableNet `proposals`, `mintEvents`, `burnEvents`, 검증자 서명 통계와 활동 | 페이지 개수 |
 
+### 저장한 값의 한계
+
+아래 값은 v1 JSON-RPC와 GraphQL이 답하는 색인한 값이다. 이름이 뜻하는 체인의 값과 다를 수 있다. 정확한 값은 노드에서 조회한다.
+
+- EIP-7702의 `applied`, `hasDelegation`, `delegationTarget`: 거래의 성공 여부와 서명만 보고 판정한다. chain id, nonce, 계정의 코드는 보지 않는다. 실행에 실패한 거래의 위임도 체인에서는 남지만 적용되지 않은 것으로 답한다. 현재 위임은 `eth_getCode`로 확인한다.
+- StableNet `totalSupply`: 색인한 mint와 burn 이벤트로 계산한다. genesis 배정액이 들어 있지 않고, 거버넌스 burn은 이벤트가 둘이라 두 번 뺀다. 정확한 값은 `NativeCoinAdapter`의 `totalSupply()`를 호출해 얻는다.
+- StableNet `burnEvents`, `burnHistory`: 거버넌스 burn 하나가 `Burn`과 `BurnExecuted` 두 항목으로 나온다. `withdrawalId`는 `BurnExecuted` 항목에만 있다.
+
 ### 토큰 holder 조회
 
 `tokenHolders`, `tokenHolderCount`, `tokenBalance`, `tokenHolderStats`는 `token.holders` 기능이 켜져 있어야 답한다
