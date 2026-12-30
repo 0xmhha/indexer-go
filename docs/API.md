@@ -724,13 +724,16 @@ ERC-4337 클라이언트는 [현재 AA 목록·상세 쿼리](ACCOUNT_ABSTRACTIO
 | `indexer_get_tx_bundle` | `hash` | 트랜잭션, receipt, 로그, 내부 호출 |
 | `indexer_get_address_dossier` | `address`나 `transaction` 중 하나, `budget`(4096~16384) | 잔액, 최근 활동, 토큰, 컨트랙트 기록이나 트랜잭션 요약 |
 | `indexer_trace_fund_flow` | `address`, `direction`(`out` 기본, `in`, `both`), `max_depth`(3까지), `max_edges`(100까지), `from_block`, `to_block` | 네이티브와 ERC-20 이동 그래프 |
+| `indexer_query_relational` | `from`, `joins`, `select`, `filters`, `any_of`, `order_by`, `limit`(100까지, 기본 20), `cursor` | 색인 테이블의 행 한 페이지 ([구조화 조회](#구조화-조회)) |
+| `indexer_search_contracts` | `address`, `name`(2~64자), `creator` 중 하나, `standard`, `verified`, `cursor`(`creator`만) | 컨트랙트의 생성, 검증, ABI 유무, 토큰 메타데이터 |
 
 | 리소스 | 내용 |
 | --- | --- |
 | `indexer://status` | `indexer_get_status`와 같은 답 |
 | `indexer://contracts/{address}/abi` | 등록했거나 검증한 ABI. 없으면 리소스가 없다는 오류다 |
+| `indexer://schema/tables` | `indexer_query_relational`이 읽는 테이블, 열, 유일 키, 조인, 한도 |
 
-프롬프트는 `investigate_exploit_tx`(`transaction`)와 `audit_address_risk`(`address`)다.
+프롬프트는 `investigate_exploit_tx`(`transaction`), `audit_address_risk`(`address`), `investigate_block`(`block`: 번호나 해시)이다.
 첫 메시지는 고정한 지시문이고, 둘째 메시지는 확인한 인자를 담은 JSON이다. 형식이 틀린 인자는 `-32602`다.
 
 답의 공통 규칙은 다음과 같다.
@@ -750,6 +753,47 @@ ERC-4337 클라이언트는 [현재 AA 목록·상세 쿼리](ACCOUNT_ABSTRACTIO
 - 내부 호출(`calls.state`)은 실행 모드의 DB에만 있다. `not_collected`는 호출이 없다는 뜻이 아니라 모른다는 뜻이다.
 - DB 조회 하나는 2초까지다. 넘으면 도구 오류다. 자금 흐름과 dossier의 토큰 목록은 예외로, 읽은 것만 답하고
   `query_timeout`으로 표시한다.
+
+### 구조화 조회
+
+`indexer_query_relational`은 SQL 글을 받지 않는다. 열은 `{"table","column"}`으로 가리키고 조인은 이름으로 고른다.
+
+```json
+{"from": "transactions", "joins": ["transaction_receipt"],
+ "select": [{"table": "transactions", "column": "hash"}, {"table": "receipts", "column": "status"}],
+ "filters": [{"column": {"table": "transactions", "column": "block_number"}, "op": "eq", "values": [100]}],
+ "order_by": [{"column": {"table": "transactions", "column": "hash"}}], "limit": 50}
+```
+
+- 연산자는 `eq`, `gte`, `lte`, `in`, `is_null`, `is_not_null`이다. 값은 `values` 배열에 담는다.
+- `bigint`와 `integer` 값은 JSON 정수나 10진 문자열이다. 2^53 이상인 JSON 수는 거절한다. `numeric`은 10진 문자열, `bytes`는 `0x` 16진수다.
+- `order_by`는 행을 하나로 정하는 유일 키로 끝나야 한다. null이 될 수 있는 열로는 정렬하지 않는다.
+- 인코딩한 자료를 담는 열은 보이지 않고 어느 자리에도 쓸 수 없다.
+- 답의 `columns`는 열의 이름과 종류이고 `rows`는 같은 순서의 값 배열이다. 2^53 이상인 정수와 `numeric`은 문자열이다.
+- `next_cursor`를 같은 질의의 `cursor`에 주면 이어 읽는다. 다른 질의의 cursor는 거절한다.
+- 답이 커지면 페이지를 앞에서 자르고 `truncated: true`로 알린다. 그때의 `next_cursor`는 마지막으로 보인 행 다음부터다.
+  행 하나도 들어가지 않으면 도구 오류다.
+- 답의 `height`보다 높은 블록의 행은 싣지 않는다. 오름차순(`order_by`의 첫 열 기준)에서 읽은 행이 모두 그런 행이면
+  `returned: 0`과 `read_again: true`로 답한다. 이때 `next_cursor`는 요청에 준 cursor이고, 첫 페이지였으면 없다.
+  같은 호출을 나중에 다시 하면 그 행을 읽는다. 내림차순에서는 `next_cursor`가 그대로 앞으로 간다.
+- 보장: `next_cursor`를 끝까지 따라가면, 첫 답의 `height` 이하 블록에서 그때 저장돼 있던 행은 모두 한 번씩 온다.
+  `read_again`이면 `next_cursor`가 없어도 끝이 아니다. 블록 순서로 정렬했다면 남은 행은 모두 첫 답보다 새 것이다.
+  읽는 사이에 reorg가 일어나면 이 보장은 없다.
+- 첫 답의 `height`보다 높은 블록의 행은 올 수도 있고 빠질 수도 있다. 블록 순서가 아닌 정렬에서는
+  페이지 중간에서 뺀 행과, 이미 지나간 자리에 새로 색인된 행이 빠진다. 새 행까지 받으려면 처음부터 다시 조회한다.
+- `limit`과 정수 값은 소수점이나 지수 없이 쓴다. 인자에 `null`을 주면 거절한다.
+- 조회는 2초까지다. 넘으면 블록 범위를 좁히거나 색인된 열을 `eq`로 거르라는 도구 오류다.
+- 필터 열(`tx_type`, `value`, `method_selector`, `gas_used`)을 아직 채우지 못한 DB에서는 그 열을 쓴 답에 `incomplete_columns`가 붙는다.
+  오래된 행은 null로 읽히고 그 열로 거르면 빠진다. 스키마 리소스에는 `may_be_incomplete`로 표시한다.
+
+`indexer_search_contracts`는 이름 검색에서 토큰 이름이나 심볼의 일부를 대소문자 구분 없이 찾는다. 검증한 컨트랙트 이름이나 접두사 검색은 없다.
+이름 검색은 25개까지 읽고 더 있으면 `more_matches: true`다. `creator`는 오래된 것부터 25개씩이며 `next_cursor`로 이어 읽는다.
+`standard`와 `verified`는 읽은 것에만 적용한다. `looked_at`이 그 개수이고, 답이 비어도 `next_cursor`가 있을 수 있다.
+
+이름 검색에는 cursor가 없다. 답 크기 때문에 뺀 `omitted_contracts`개는 이어 읽을 수 없다.
+`more_matches`도 마찬가지여서, 찾는 컨트랙트가 그 뒤에 있을 수 있다. 이름을 더 길게 주어 좁히거나 `address`로 조회한다.
+항목 하나가 답에 들어가지 않으면 토큰 이름과 심볼을 더 짧게 자른다. 그래도 넘으면 둘을 빼고 `text_omitted: true`를 붙인다.
+이름 검색이 2초를 넘으면 `address`나 `creator`로 조회한다. 이름 검색은 저장한 토큰을 모두 읽으므로 이름을 바꿔도 빨라지지 않는다.
 
 ### 표준 입출력
 

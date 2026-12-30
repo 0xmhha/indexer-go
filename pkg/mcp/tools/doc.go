@@ -15,6 +15,13 @@
 // have is found=false, not an error. Text from the chain is only ai.Untrusted
 // (TestAnswerTypes). Numbers of 256 bits are decimal strings.
 //
+// # Structured queries
+//
+// indexer_query_relational reads a query.Spec, never SQL text. Names are
+// looked up in the published part of the catalog, which has no opaque column,
+// before the store is asked. Rows of a block above the answer's height are
+// left out.
+//
 // # Size
 //
 // A tool result is sent twice, as an object and again as escaped text, so an

@@ -372,7 +372,7 @@ func TestPrompts(t *testing.T) {
 
 // The published specs, and no tool that writes.
 func TestPublishedSpecs(t *testing.T) {
-	s := server(t, newFake(), Options{})
+	s := server(t, newQueryFake(), Options{})
 	specs := map[string]any{}
 	for _, method := range []string{"tools/list", "resources/list", "resources/templates/list", "prompts/list"} {
 		out, _ := ask(t, s, false, method, "")
@@ -385,7 +385,7 @@ func TestPublishedSpecs(t *testing.T) {
 		annotations := tool["annotations"].(map[string]any)
 		assert.Equal(t, true, annotations["readOnlyHint"], tool["name"])
 		assert.Equal(t, false, annotations["destructiveHint"], tool["name"])
-		assert.Regexp(t, "^indexer_(get|trace)_", tool["name"])
+		assert.Regexp(t, "^indexer_(get|trace|query|search)_", tool["name"])
 	}
 	data, err := json.MarshalIndent(specs, "", "  ")
 	require.NoError(t, err)
@@ -409,11 +409,12 @@ func TestAnswerTypes(t *testing.T) {
 		reflect.TypeFor[ai.Direction](), reflect.TypeFor[ai.AssetKind](), reflect.TypeFor[ai.Omission](),
 		reflect.TypeFor[ai.WindowEnd](), reflect.TypeFor[CallState](), reflect.TypeFor[TransactionsState](),
 		reflect.TypeFor[anomaly.Category](), reflect.TypeFor[anomaly.Severity](),
-		reflect.TypeFor[port.MatchGrade](), reflect.TypeFor[port.TokenStandard](),
+		reflect.TypeFor[port.MatchGrade](), reflect.TypeFor[port.TokenStandard](), reflect.TypeFor[ColumnKind](),
 	}
 	for _, answer := range []reflect.Type{
 		reflect.TypeFor[Status](), reflect.TypeFor[BlockAnswer](), reflect.TypeFor[Bundle](),
 		reflect.TypeFor[Dossier](), reflect.TypeFor[Flow](), reflect.TypeFor[ABI](),
+		reflect.TypeFor[Rows](), reflect.TypeFor[Contracts](), reflect.TypeFor[Schema](),
 	} {
 		assert.Empty(t, ai.CheckAnswerType(answer, trusted...), answer.String())
 	}

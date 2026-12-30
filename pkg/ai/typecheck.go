@@ -15,6 +15,7 @@ import (
 // answer may hold: what they write is wrapped, or is digits and fixed marks.
 var checked = map[reflect.Type]bool{
 	reflect.TypeFor[Untrusted]():      true,
+	reflect.TypeFor[Cell]():           true,
 	reflect.TypeFor[common.Hash]():    true,
 	reflect.TypeFor[common.Address](): true,
 	reflect.TypeFor[big.Int]():        true,
@@ -26,8 +27,8 @@ var checked = map[reflect.Type]bool{
 // each place that could carry text that is not Untrusted: a string whose type
 // is not listed in trusted, and whatever the type alone does not decide (an
 // interface, bytes, a map keyed by strings, a type with its own MarshalJSON or
-// MarshalText other than Untrusted, common.Hash, common.Address, big.Int and
-// time.Time). Nothing is returned for a type that passes.
+// MarshalText other than Untrusted, Cell, common.Hash, common.Address, big.Int
+// and time.Time). Nothing is returned for a type that passes.
 //
 // Marshal does not call it: check the item type the answer is built from.
 //

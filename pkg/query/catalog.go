@@ -1,6 +1,7 @@
 package query
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -108,6 +109,7 @@ func (t *table) uniqueWithin(columns []string) bool {
 }
 
 type join struct {
+	def         Join // the catalog's own copy
 	left, right *table
 	on          [][2]tableColumn
 	// oneRight reports that a row of left matches at most one row of right,
@@ -204,7 +206,8 @@ func newTable(def Table) (*table, error) {
 }
 
 func (c *Catalog) newJoin(def Join) (*join, error) {
-	j := &join{left: c.tables[def.Left], right: c.tables[def.Right]}
+	def = cloneJoin(def)
+	j := &join{def: def, left: c.tables[def.Left], right: c.tables[def.Right]}
 	if j.left == nil || j.right == nil || j.left == j.right || len(def.On) == 0 {
 		return nil, fmt.Errorf("%w: join %q needs two tables of the catalog and a condition", ErrInvalidCatalog, def.Name)
 	}
@@ -238,6 +241,21 @@ func (c *Catalog) Tables() []Table {
 		return 0
 	})
 	return out
+}
+
+// Joins returns a copy of the catalog's joins, ordered by name.
+func (c *Catalog) Joins() []Join {
+	out := make([]Join, 0, len(c.joins))
+	for _, j := range c.joins {
+		out = append(out, cloneJoin(j.def))
+	}
+	slices.SortFunc(out, func(a, b Join) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
+
+func cloneJoin(j Join) Join {
+	j.On = slices.Clone(j.On)
+	return j
 }
 
 func cloneTable(t Table) Table {

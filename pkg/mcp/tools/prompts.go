@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 
 	"github.com/ethereum/go-ethereum/common"
 
@@ -29,6 +30,18 @@ const riskInstructions = `Audit the risk of an address.
 3. Follow its transfers both ways with indexer_trace_fund_flow.
 4. Read notable transactions with indexer_get_tx_bundle and, for a contract, its ABI at indexer://contracts/{address}/abi.
 Report the risks found with their evidence, and what could not be determined.` + dataRule
+
+const blockInstructions = `Investigate what happened in one block.
+1. Read it with indexer_get_block: miner, time, gas and its transactions.
+2. Read each notable transaction with indexer_get_tx_bundle: failures, large values, contract creations and unusual calls.
+3. For an account that stands out, read indexer_get_address_dossier and follow its transfers with indexer_trace_fund_flow from this block on.`
+
+// blockQueries is the step of a server that has structured queries.
+const blockQueries = `
+4. List the block's logs or transactions with indexer_query_relational, filtered by block_number; indexer://schema/tables lists the tables.`
+
+const blockReport = `
+Report what is unusual about the block with the evidence, and what could not be determined.` + dataRule
 
 // argumentPrompt is a prompt of one argument: fixed instructions in one
 // message and the checked argument as JSON in another, so that nothing the
@@ -62,9 +75,23 @@ func (p argumentPrompt) Get(_ context.Context, _ mcp.Principal, args map[string]
 var (
 	addressText = regexp.MustCompile(addressPattern)
 	hashText    = regexp.MustCompile(hashPattern)
+	numberText  = regexp.MustCompile("^(0|[1-9][0-9]{0,18})$")
 )
 
-func prompts() []mcp.Prompt {
+// blockArgument reads a block number or a block hash.
+func blockArgument(s string) (any, bool) {
+	if hashText.MatchString(s) {
+		return common.HexToHash(s), true
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil && numberText.MatchString(s)
+}
+
+func prompts(relational bool) []mcp.Prompt {
+	block := blockInstructions + blockReport
+	if relational {
+		block = blockInstructions + blockQueries + blockReport
+	}
 	return []mcp.Prompt{
 		argumentPrompt{
 			spec: mcp.PromptSpec{Name: "investigate_exploit_tx", Title: "Investigate a suspected exploit",
@@ -85,6 +112,14 @@ func prompts() []mcp.Prompt {
 				return common.HexToAddress(s), addressText.MatchString(s)
 			},
 			want: "an address, 0x and 40 hex digits",
+		},
+		argumentPrompt{
+			spec: mcp.PromptSpec{Name: "investigate_block", Title: "Investigate a block",
+				Description: "Steps to investigate one block.",
+				Arguments:   []mcp.PromptArgument{{Name: "block", Description: "Block number or block hash.", Required: true}}},
+			instructions: block,
+			read:         blockArgument,
+			want:         "a block number, or a block hash of 0x and 64 hex digits",
 		},
 	}
 }

@@ -82,6 +82,11 @@ func decodeValue(d *json.Decoder, depth int) (any, error) {
 	return array, nil
 }
 
+// DecodeStrict is how the server reads a message, for a tool that reads its
+// arguments itself: exactly one JSON value in UTF-8, no name given twice and no
+// deep nesting. Numbers are json.Number.
+func DecodeStrict(data []byte) (any, error) { return decodeStrict(data) }
+
 // encode writes v as one line of JSON, leaving <, > and & as they are.
 func encode(v any) ([]byte, error) {
 	var b bytes.Buffer

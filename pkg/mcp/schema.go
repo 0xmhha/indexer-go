@@ -43,8 +43,9 @@ const (
 type Schema struct {
 	Type        Type
 	Description string
-	// MaxLength is the most code points of a string without Enum.
-	MaxLength int
+	// MaxLength is the most code points of a string without Enum, MinLength
+	// the least; zero is no least length.
+	MinLength, MaxLength int
 	// Pattern restricts a string. It is published as it is, so it keeps to
 	// what RE2 and ECMA-262 read the same way.
 	Pattern string
@@ -66,6 +67,9 @@ func (s *Schema) Validate() error {
 	case TypeString:
 		if s.MaxLength <= 0 && len(s.Enum) == 0 {
 			return errors.New("a string needs a maximum length or an enum")
+		}
+		if s.MinLength < 0 || (s.MaxLength > 0 && s.MinLength > s.MaxLength) {
+			return errors.New("a string's least length is above its maximum")
 		}
 		if _, err := regexp.Compile(s.Pattern); err != nil {
 			return fmt.Errorf("pattern: %w", err)
@@ -104,6 +108,9 @@ func (s *Schema) published() map[string]any {
 	}
 	switch s.Type {
 	case TypeString:
+		if s.MinLength > 0 {
+			out["minLength"] = s.MinLength
+		}
 		if s.MaxLength > 0 {
 			out["maxLength"] = s.MaxLength
 		}
@@ -195,6 +202,8 @@ func (s *Schema) checkString(v any, refuse func(string, ...any) error) error {
 		return refuse("must be a string")
 	case s.MaxLength > 0 && utf8.RuneCountInString(text) > s.MaxLength:
 		return refuse("must have at most %d characters", s.MaxLength)
+	case utf8.RuneCountInString(text) < s.MinLength:
+		return refuse("must have at least %d characters", s.MinLength)
 	case len(s.Enum) > 0 && !slices.Contains(s.Enum, text):
 		return refuse("must be one of %s", strings.Join(s.Enum, ", "))
 	}
