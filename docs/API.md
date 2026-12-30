@@ -97,7 +97,7 @@ query TransactionByHash($hash: String!) {
 
 ### Pagination
 
-`PaginationInput`은 `limit`, `offset`, `after`를 제공한다. Cursor가 지원되는 목록에서는 반환된 `pageInfo.endCursor`를 다음 `after`로 보낸다. `offset`은 `api.max_offset`(기본 10,000)까지만 받는다. 넘으면 저장소를 읽기 전에 거절하므로 깊은 페이지는 `after`로 읽는다. GraphQL에서는 건너뛰는 항목도 `max_complexity`에 센다. offset을 준 목록 필드는 50개마다 1(올림)을 더한다. `after`로 이어 읽는 페이지와 번호로 위치를 계산하는 `blocks`는 더하지 않는다. Cursor는 불투명한 값이며 클라이언트가 새로 만들지 않는다. 각 목록의 필터·순서·범위 제한은 해당 resolver와 [설정](CONFIG.md)을 확인한다.
+`PaginationInput`은 `limit`, `offset`, `after`를 제공한다. Cursor가 지원되는 목록에서는 반환된 `pageInfo.endCursor`를 다음 `after`로 보낸다. `offset`은 `api.max_offset`(기본 10,000)까지만 받는다. 넘으면 저장소를 읽기 전에 거절하므로 깊은 페이지는 `after`로 읽는다. GraphQL에서는 건너뛰는 항목도 `max_complexity`에 센다. offset을 준 목록 필드는 50개마다 1(올림)을 더한다. `after`로 이어 읽는 페이지와 번호로 위치를 계산하는 `blocks`는 더하지 않는다. `transactions`는 `after`와 함께 준 `offset`도 센다. Cursor는 불투명한 값이며 클라이언트가 새로 만들지 않는다. 각 목록의 필터·순서·범위 제한은 해당 resolver와 [설정](CONFIG.md)을 확인한다.
 
 ```graphql
 query AddressTransactions($address: String!, $after: String) {
@@ -121,8 +121,8 @@ query AddressTransactions($address: String!, $after: String) {
 | `epochs` | 기록한 epoch 전체 |
 | `topFeePayers` | 블록 범위의 fee payer 전체 |
 | `internalTransactionsRPC` | 그 거래의 내부 거래 전체 |
-| `blocks` | 번호 범위와 무관하게 색인한 최신 높이에 1을 더한 값(0번이 아닌 블록부터 색인했으면 실제 블록 수보다 크다). 끝을 넘은 페이지는 0. timestamp나 miner 필터를 주면 페이지 개수 |
-| `transactions` | `from`, `to`, `type` 필터가 없으면 블록 범위와 무관하게 색인한 거래 전체. 필터를 주면 찾은 일치 항목 수이고, 후보를 다 읽지 않았으면 하한 |
+| `blocks` | 번호 범위와 무관하게 색인한 최신 높이에 1을 더한 값(0번이 아닌 블록부터 색인했으면 실제 블록 수보다 크다). `offset`이나 `after`로 페이지의 시작이 `numberTo`(번호 범위가 없으면 0번)를 넘으면 0. `numberTo`가 최신 높이보다 크면 최신 높이와 `numberTo` 사이의 빈 페이지는 0이 아니다. timestamp나 miner 필터를 주면 페이지 개수 |
+| `transactions` | `from`, `to`, `type` 필터가 없으면 블록 범위와 무관하게 색인한 거래 전체. 필터를 주면 찾은 일치 항목 수이고, 후보를 다 읽지 않았으면 하한이며, `after`를 주면 cursor 뒤부터 센다 |
 | `logs` | 블록 범위를 주면 읽은 블록(`scannedThrough` 참고)의 일치 로그 수(`after`를 주어도 같다). 없으면 멈출 때까지 찾은 수(하한)이고, `after`를 주면 cursor 뒤부터 센다 |
 | `blocksByTimeRange`, `transactionsByAddress`, `transactionsByAddressFiltered`, `contractsByCreator`, `balanceHistory` | 페이지 개수 |
 | 내부 거래, ERC-20, ERC-721, NFT 소유 목록 | 페이지 개수 |
@@ -177,6 +177,41 @@ Cursor는 마지막 로그의 transaction hash와 log index를 담는다. 새 �
 - reorg로 트랜잭션이 빠졌거나 log index가 달라진 cursor
 
 Cursor에는 블록 정보가 없다. reorg 뒤에 같은 트랜잭션이 같은 log index로 다시 들어오면 새 체인의 그 위치부터 이어 답한다. `reorgs`에서 reorg를 확인하면 첫 페이지부터 다시 읽는다.
+
+### `blocks`의 cursor
+
+`blocks`는 `pagination.after`에 앞 페이지의 `pageInfo.endCursor`를 받아 그 뒤를 답한다. `after`를 주면 `offset`은 쓰지 않는다. Cursor는 블록 번호다.
+
+| 목록 | 페이지 순서 | `endCursor` | 다음 페이지 |
+| --- | --- | --- | --- |
+| 번호 범위 없음(timestamp, miner 필터 포함) | 최신 페이지부터. 페이지 안은 번호 오름차순 | 페이지의 가장 낮은 번호 | 그 번호보다 낮은 블록 |
+| 번호 범위 있음 | 번호 오름차순 | 페이지의 가장 높은 번호 | 그 번호보다 높은 블록 |
+
+`startCursor`는 목록 순서에서 페이지의 첫 블록이다. 번호 범위가 없으면 가장 높은 번호다.
+
+timestamp나 miner 필터를 주면 한 페이지가 읽는 `limit`개 블록에서 일치하는 것만 답한다. 그래서 `hasNextPage`가 참인데 페이지가 적거나 빌 수 있다. 빈 페이지의 `endCursor`는 마지막으로 읽은 블록이므로 그 값으로 이어 읽는다.
+
+번호 범위가 최신 높이를 넘으면, 색인한 블록이 뒤에 없는 페이지의 `hasNextPage`는 거짓이다. 0번보다 높은 블록부터 색인했으면 번호 범위가 없는 목록은 첫 저장 블록 아래로도 빈 페이지를 0번까지 잇는다. 여기서 빈 페이지가 나오면 첫 저장 블록을 지난 것이다.
+
+번호는 높이를 가리키므로 reorg 뒤에도 유효하고, 새 체인의 그 높이에서 이어 답한다. 다음 값은 `invalid pagination cursor`다.
+
+- 10진수가 아닌 값
+- 색인한 최신 높이보다 큰 값(reorg로 체인이 짧아진 경우를 포함한다)
+- 번호 범위 밖의 값
+
+### `transactions`의 cursor
+
+`transactions`는 `pagination.after`에 트랜잭션 hash를 받아 그보다 오래된 트랜잭션부터 답한다. 순서는 cursor가 없을 때와 같이 최신순이다. `after`를 주면 `offset`은 쓰지 않는다. 새 블록이 추가되어도 cursor는 유효하다. reorg 뒤에 같은 트랜잭션이 다시 들어오면 새 위치부터 이어 답한다.
+
+읽는 블록 범위는 cursor가 없을 때와 같다. 블록 범위가 없고 색인을 쓰지 않는 조회는 최신 블록에서 10,000개까지다. `blockNumberTo` 없이 10,000블록을 넘는 범위도 최신 블록을 기준으로 자른다. 이 두 경우에는 새 블록이 들어오면 범위의 아래쪽 끝이 올라간다. cursor가 범위 밖으로 밀리면 거절하므로 `scannedThrough`를 보고 `blockNumberTo`로 이어 읽는다.
+
+다음 값은 `invalid pagination cursor`다.
+
+- 32 byte hex가 아닌 값
+- 저장되어 있지 않은 트랜잭션(reorg로 빠진 경우를 포함한다)
+- 필터에 맞지 않거나 읽는 범위 밖에 있는 트랜잭션
+
+`from`이나 `to`를 주소 색인으로 답하는 조회는 cursor까지 색인을 앞에서부터 읽는다. 그래서 cursor가 깊을수록 비용이 늘어난다. 그 밖의 경우에는 cursor의 블록부터 읽는다.
 
 ### `installedModules`의 필터
 

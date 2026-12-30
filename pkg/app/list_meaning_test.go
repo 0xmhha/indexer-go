@@ -51,7 +51,7 @@ func TestListFieldDescriptions(t *testing.T) {
 		"LogConnection": "With a block range: the number of matching logs in the blocks read (see scannedThrough). " +
 			"Without one: the matches found before the query stopped, a lower bound; with pagination.after it counts from the cursor.",
 		"TransactionConnection": "Depends on the query. transactions without a from, to or type filter: the number of indexed transactions, " +
-			"whatever the block range. transactions with one: the matches found, a lower bound when not every candidate was read. " +
+			"whatever the block range. transactions with one: the matches found, a lower bound when not every candidate was read, counted from the cursor with pagination.after. " +
 			"transactionsByAddress and transactionsByAddressFiltered: the number of nodes in this page.",
 	}
 

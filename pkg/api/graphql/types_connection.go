@@ -87,7 +87,7 @@ func (r *TypeRegistry) initConnectionTypes() {
 			"totalCount": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.Int),
 				Description: "Depends on the query. transactions without a from, to or type filter: the number of indexed transactions, " +
-					"whatever the block range. transactions with one: the matches found, a lower bound when not every candidate was read. " +
+					"whatever the block range. transactions with one: the matches found, a lower bound when not every candidate was read, counted from the cursor with pagination.after. " +
 					"transactionsByAddress and transactionsByAddressFiltered: the number of nodes in this page.",
 			},
 			"pageInfo": &graphql.Field{

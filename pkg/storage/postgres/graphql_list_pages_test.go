@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"slices"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -27,6 +28,8 @@ type pagedStore interface {
 	SetReceipt(ctx context.Context, receipt *model.Receipt) error
 	IndexLogs(ctx context.Context, logs []*model.Log) error
 	SetLatestHeight(ctx context.Context, height uint64) error
+	AddTransactionToAddressIndex(ctx context.Context, addr common.Address, txHash common.Hash) error
+	SetFeatureState(ctx context.Context, name string, st port.FeatureState) error
 }
 
 // onBothDrivers runs test on a Pebble store and on a PostgreSQL store (the
@@ -361,5 +364,168 @@ func TestGraphQLInstalledModulesByAccountAndType(t *testing.T) {
 			`{ installedModules(account: "%s", moduleType: "VALIDATOR", pagination: {after: "x"}) { totalCount } }`, account.Hex()), nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid pagination cursor")
+	})
+}
+
+// TestGraphQLTransactionsPageByCursor follows pageInfo.endCursor through every
+// way transactions reads: the pages join into the list.
+func TestGraphQLTransactionsPageByCursor(t *testing.T) {
+	onBothDrivers(t, func(t *testing.T, store pagedStore) {
+		ctx := context.Background()
+		// seedLogs holds transactions far apart; a block with more of them
+		// than one read of the address index follows.
+		seedLogs(t, store)
+		seedLogBlock(t, store, 20004, make([][]logSpec, 300)...)
+		counts := []struct {
+			height uint64
+			txs    int
+		}{{20004, 300}, {20003, 1}, {10004, 1}, {9999, 1}, {5, 1}, {3, 3}, {1, 1}}
+		list := func(from, to uint64) []string {
+			hashes := []string{}
+			for _, c := range counts {
+				for i := c.txs - 1; i >= 0 && c.height >= from && c.height <= to; i-- {
+					hashes = append(hashes, logTxHash(c.height, i).Hex())
+				}
+			}
+			return hashes
+		}
+		for i := len(counts) - 1; i >= 0; i-- {
+			for j := range counts[i].txs {
+				require.NoError(t, store.AddTransactionToAddressIndex(ctx, common.Address{1}, logTxHash(counts[i].height, j)))
+			}
+		}
+		h, err := graphql.NewHandler(store, zap.NewNop())
+		require.NoError(t, err)
+
+		type m = map[string]interface{}
+		page := func(filter, pagination m) (*connPage, error) {
+			return readConnPage(h, "transactions", `query($filter: TransactionFilter, $pagination: PaginationInput) {
+				transactions(filter: $filter, pagination: $pagination) {
+					nodes { hash } totalCount scannedThrough pageInfo { hasNextPage hasPreviousPage endCursor }
+				}
+			}`, m{"filter": filter, "pagination": pagination})
+		}
+		walk := func(t *testing.T, filter m, limit int) []string {
+			got := []string{}
+			pagination := m{"limit": limit}
+			for {
+				p, err := page(filter, pagination)
+				require.NoError(t, err)
+				for _, n := range p.Nodes {
+					got = append(got, n["hash"].(string))
+				}
+				require.LessOrEqual(t, len(got), 400, "the walk does not end")
+				if !p.PageInfo.HasNextPage {
+					return got
+				}
+				require.Len(t, p.Nodes, limit)
+				pagination = m{"limit": limit, "after": *p.PageInfo.EndCursor}
+			}
+		}
+		check := func(t *testing.T, filter m, want []string) {
+			limits := []int{7, 100}
+			if len(want) < 20 {
+				limits = []int{1, 2, len(want)}
+			}
+			for _, limit := range limits {
+				assert.Equal(t, want, walk(t, filter, limit), "limit %d", limit)
+			}
+		}
+		from := common.Address{1}.Hex()
+		for name, c := range map[string]struct {
+			filter m
+			want   []string
+		}{
+			// Without a range the newest 10,000 blocks are read, from 10006.
+			"scan":                   {m{}, list(10006, 20005)},
+			"scan by type":           {m{"type": 0}, list(10006, 20005)},
+			"range":                  {m{"blockNumberFrom": "3", "blockNumberTo": "9999"}, list(3, 9999)},
+			"range cut at the limit": {m{"blockNumberTo": "20005"}, list(10005, 20005)},
+			"range without an end":   {m{"blockNumberFrom": "1"}, list(10005, 20005)},
+			"range with addresses":   {m{"blockNumberFrom": "1", "blockNumberTo": "10004", "from": from, "type": 0}, list(4, 10004)},
+		} {
+			t.Run(name, func(t *testing.T) { check(t, c.filter, c.want) })
+		}
+		t.Run("cut range behind a cursor", func(t *testing.T) {
+			filter := m{"blockNumberTo": "20005"}
+			first, err := page(filter, m{"limit": 2})
+			require.NoError(t, err)
+			next, err := page(filter, m{"limit": 2, "after": *first.PageInfo.EndCursor})
+			require.NoError(t, err)
+			require.NotNil(t, next.ScannedThrough)
+			assert.Equal(t, "10005", *next.ScannedThrough)
+		})
+		t.Run("cursor below the blocks read", func(t *testing.T) {
+			for _, filter := range []m{{}, {"blockNumberFrom": "1"}} {
+				_, err := page(filter, m{"after": logTxHash(9999, 0).Hex()})
+				require.ErrorContains(t, err, "invalid pagination cursor")
+			}
+		})
+
+		require.NoError(t, store.SetFeatureState(ctx, "address.index", port.FeatureState{Active: true}))
+		t.Run("address index", func(t *testing.T) { check(t, m{"from": from}, list(0, 20005)) })
+	})
+}
+
+// TestGraphQLBlocksPageByCursor follows pageInfo.endCursor through the block
+// lists. The PostgreSQL store reads a page of the newest-first list with its
+// latest block window, which a cursor page must not use.
+func TestGraphQLBlocksPageByCursor(t *testing.T) {
+	onBothDrivers(t, func(t *testing.T, store pagedStore) {
+		ctx := context.Background()
+		for height := range uint64(30) {
+			seedLogBlock(t, store, height+1)
+		}
+		require.NoError(t, store.SetLatestHeight(ctx, 30))
+		h, err := graphql.NewHandler(store, zap.NewNop())
+		require.NoError(t, err)
+
+		type m = map[string]interface{}
+		for name, c := range map[string]struct {
+			filter      m
+			newestFirst bool
+			from, to    int
+		}{
+			"newest first": {m{}, true, 1, 30},
+			"range":        {m{"numberFrom": "3", "numberTo": "27"}, false, 3, 27},
+		} {
+			t.Run(name, func(t *testing.T) {
+				var want []string
+				for i := c.from; i <= c.to; i++ {
+					if c.newestFirst {
+						want = append(want, fmt.Sprint(c.to+c.from-i))
+					} else {
+						want = append(want, fmt.Sprint(i))
+					}
+				}
+				for _, limit := range []int{1, 7} {
+					got := []string{}
+					pagination := m{"limit": limit}
+					for {
+						p, err := readConnPage(h, "blocks", `query($filter: BlockFilter, $pagination: PaginationInput) {
+							blocks(filter: $filter, pagination: $pagination) {
+								nodes { number } totalCount pageInfo { hasNextPage hasPreviousPage endCursor }
+							}
+						}`, m{"filter": c.filter, "pagination": pagination})
+						require.NoError(t, err)
+						keys := make([]string, len(p.Nodes))
+						for i, n := range p.Nodes {
+							keys[i] = n["number"].(string)
+						}
+						if c.newestFirst { // a page is ascending inside
+							slices.Reverse(keys)
+						}
+						got = append(got, keys...)
+						require.LessOrEqual(t, len(got), len(want), "limit %d: a block comes twice", limit)
+						if !p.PageInfo.HasNextPage {
+							break
+						}
+						require.NotNil(t, p.PageInfo.EndCursor)
+						pagination = m{"limit": limit, "after": *p.PageInfo.EndCursor}
+					}
+					assert.Equal(t, want, got, "limit %d", limit)
+				}
+			})
+		}
 	})
 }

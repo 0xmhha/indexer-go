@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -46,10 +47,14 @@ var errOffsetTooDeep = fmt.Errorf("offset above %d requires a block range (block
 // transactions instead of the chain length. Other filters read blocks
 // newest first, at most maxUnboundedScan of them.
 //
+// With a cursor the list continues behind its transaction: the index is read
+// up to it, or blocks are read downward from its block, and the blocks read
+// end where they do without one. A cursor below them is refused.
+//
 // totalCount is exact when there is no address filter (global counter, as
 // before) or when every candidate was read; otherwise it is a lower bound
 // (at least one more match exists when hasNextPage is true).
-func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilter, pagination PaginationParams, latestHeight uint64) (interface{}, error) {
+func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilter, pagination PaginationParams, after *txCursor, latestHeight uint64) (interface{}, error) {
 	if pagination.Offset > maxUnboundedOffset {
 		return nil, errOffsetTooDeep
 	}
@@ -59,7 +64,7 @@ func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilte
 	var scannedThrough *uint64
 	if addr, reader, ok := s.addressIndexFor(ctx, filter); ok {
 		var err error
-		if collected, err = s.indexedTransactions(ctx, reader, addr, filter, need); err != nil {
+		if collected, err = s.indexedTransactions(ctx, reader, addr, filter, need, after); err != nil {
 			return nil, err
 		}
 	} else {
@@ -67,17 +72,17 @@ func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilte
 		if latestHeight >= maxUnboundedScan {
 			lowest = latestHeight - maxUnboundedScan + 1
 		}
+		top := latestHeight
+		if after != nil {
+			if after.height < lowest {
+				return nil, errInvalidListCursor
+			}
+			top = after.height
+		}
 		// The page may fill with the newest block, so the reads start at
 		// one block and grow, but not past what the matches per block so far
 		// suggest the page still needs.
-		scan := blockScan{from: lowest, to: latestHeight, first: 1, descending: true,
-			expected: func(visited uint64) uint64 {
-				if len(collected) == 0 {
-					return blockReadChunk
-				}
-				found, missing := uint64(len(collected)), uint64(need-len(collected))
-				return (missing*visited + found - 1) / found
-			}}
+		scan := blockScan{from: lowest, to: top, first: 1, descending: true, expected: expectedBlocks(&collected, need)}
 		if len(collected) < need {
 			err := scanBlocks(ctx, s.storage, scan, func(h uint64, block *model.Block, err error) (bool, error) {
 				switch {
@@ -85,7 +90,7 @@ func (s *Schema) recentTransactions(ctx context.Context, filter TransactionFilte
 				case err != nil:
 					return false, fmt.Errorf("failed to get block %d: %w", h, err)
 				default:
-					matches := s.filterTransactionsFromBlocks([]*model.Block{block}, filter)
+					matches := s.filterTransactionsFromBlocks([]*model.Block{after.older(block)}, filter)
 					reverseSlice(matches)
 					collected = append(collected, matches...)
 				}
@@ -144,16 +149,27 @@ func (s *Schema) addressIndexFor(ctx context.Context, filter TransactionFilter) 
 // indexedTransactions reads addr's index newest first and keeps the
 // transactions matching filter until it has need of them. The index also
 // holds transactions where addr is the other party or the fee payer, so
-// every one is checked against the filter.
-func (s *Schema) indexedTransactions(ctx context.Context, reader port.AddressTransactionsNewestFirst, addr common.Address, filter TransactionFilter, need int) ([]map[string]interface{}, error) {
+// every one is checked against the filter. With a cursor the entries up to
+// its transaction are passed over without reading their transactions; the
+// index has no seek by hash, so this grows with the depth of the cursor.
+func (s *Schema) indexedTransactions(ctx context.Context, reader port.AddressTransactionsNewestFirst, addr common.Address, filter TransactionFilter, need int, after *txCursor) ([]map[string]interface{}, error) {
 	var collected []map[string]interface{}
 	seen := map[common.Hash]bool{}
 	blockTimes := map[uint64]uint64{}
 	page := port.Page{Limit: addressIndexChunk}
+	pending := after != nil // the cursor's entry is not reached yet
 	for len(collected) < need {
 		hashes, next, err := reader.GetTransactionsByAddressNewestFirst(ctx, addr, page)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read the address index: %w", err)
+		}
+		if pending {
+			i := slices.Index(hashes, after.hash)
+			if i < 0 {
+				hashes = nil
+			} else {
+				pending, hashes = false, hashes[i+1:]
+			}
 		}
 		txs, locations, err := s.storage.GetTransactions(ctx, hashes)
 		if err != nil {
@@ -161,6 +177,12 @@ func (s *Schema) indexedTransactions(ctx context.Context, reader port.AddressTra
 		}
 		for i, tx := range txs {
 			if tx == nil || locations[i] == nil || seen[tx.Hash] || !s.matchesTransactionFilter(tx, filter) {
+				continue
+			}
+			// The entries passed over are not remembered. An index written before
+			// blocks were atomic can repeat a block's entries after a restart, so
+			// in the cursor's block only older transactions follow.
+			if after != nil && locations[i].BlockHeight == after.height && locations[i].TxIndex >= after.index {
 				continue
 			}
 			seen[tx.Hash] = true
@@ -185,6 +207,9 @@ func (s *Schema) indexedTransactions(ctx context.Context, reader port.AddressTra
 			break
 		}
 		page = port.Page{After: next, Limit: addressIndexChunk}
+	}
+	if pending {
+		return nil, errInvalidListCursor // not in the index
 	}
 	return collected, nil
 }
@@ -257,7 +282,7 @@ func (s *Schema) earliestLogs(ctx context.Context, filter LogFilter, pagination 
 		}
 	}
 	if pending != nil {
-		return nil, errInvalidLogCursor // past the blocks read
+		return nil, errInvalidListCursor // past the blocks read
 	}
 
 	resp := s.buildLogConnectionResponse(collected, len(collected), pagination)

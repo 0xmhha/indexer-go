@@ -10,6 +10,7 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/gethconv"
 	"github.com/0xmhha/indexer-go/pkg/core/model"
 	"github.com/0xmhha/indexer-go/pkg/core/port"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/graphql-go/graphql"
 	"go.uber.org/zap"
 )
@@ -85,6 +86,15 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 	pagination := parsePaginationParams(p, 0)
 	filter := parseBlockFilter(p)
 	userRequestedRange := filter.hasNumberFilter()
+	var after *uint64
+	if pagination.After != "" {
+		n, err := parseBlockCursor(pagination.After)
+		if err != nil {
+			return nil, err
+		}
+		after = &n
+		pagination.Offset = 0 // a cursor replaces the offset, as in port.Page
+	}
 
 	// Stores with a snapshot window can read the indexed tip and default
 	// height range together. Explicit ranges retain the generic reader path.
@@ -92,7 +102,7 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 	var blocks []*model.Block
 	var err error
 	reader, windowRead := s.storage.(port.LatestBlockWindowReader)
-	windowRead = windowRead && !userRequestedRange
+	windowRead = windowRead && !userRequestedRange && after == nil
 	if windowRead {
 		latestHeight, blocks, err = reader.GetLatestBlockWindow(ctx, pagination.Offset, pagination.Limit)
 	} else {
@@ -120,9 +130,17 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 	// Calculate block range based on pagination mode
 	// Default queries (no user filter) use reverse order (latest blocks first)
 	// User-filtered queries use forward order
-	blockRange, ok := s.calculateBlockRange(filter, latestHeight, pagination, userRequestedRange)
+	var blockRange BlockRange
+	var ok bool
+	if after != nil {
+		if blockRange, ok, err = blockRangeAfter(*after, filter, latestHeight, pagination.Limit, userRequestedRange); err != nil {
+			return nil, err
+		}
+	} else {
+		blockRange, ok = s.calculateBlockRange(filter, latestHeight, pagination, userRequestedRange)
+	}
 	if !ok {
-		return emptyConnection(pagination.Offset > 0), nil
+		return emptyConnection(after != nil || pagination.Offset > 0), nil
 	}
 
 	// Fetch and filter blocks
@@ -135,8 +153,7 @@ func (s *Schema) resolveBlocks(p graphql.ResolveParams) (interface{}, error) {
 
 	filteredBlocks := filterBlocks(blocks, filter)
 	nodes := s.blocksToNodes(filteredBlocks)
-	reverseOrder := !userRequestedRange
-	result := s.buildBlockConnectionResponse(filteredBlocks, nodes, 0, filter, blockRange, pagination, reverseOrder)
+	result := s.buildBlockConnectionResponse(filteredBlocks, nodes, filter, blockRange, pagination, latestHeight, !userRequestedRange)
 	// graphql-go resolves this function only if totalCount is selected,
 	// including aliases/fragments. Memoize for repeated aliases in a query.
 	result["totalCount"] = sync.OnceValue(func() interface{} {
@@ -175,29 +192,39 @@ func (s *Schema) calculateBlockTotalCount(ctx context.Context, filter BlockFilte
 	return int(latestHeight + 1)
 }
 
-// buildBlockConnectionResponse builds the GraphQL connection response for blocks
-// reverseOrder indicates default (no filter) pagination where latest blocks come first
-func (s *Schema) buildBlockConnectionResponse(blocks []*model.Block, nodes []interface{}, totalCount int, filter BlockFilter, blockRange BlockRange, pagination PaginationParams, reverseOrder bool) map[string]interface{} {
-	var hasNextPage, hasPreviousPage bool
-	if reverseOrder {
-		hasNextPage = blockRange.StartBlock > 0
-		hasPreviousPage = pagination.Offset > 0
-	} else {
-		hasNextPage = blockRange.EndBlock < filter.NumberTo
-		hasPreviousPage = pagination.Offset > 0
+// buildBlockConnectionResponse builds the GraphQL connection response for
+// blocks. newestFirst is the list without a number filter, whose pages go down
+// the chain and are ascending inside.
+//
+// endCursor is the block of the page the list continues behind: the lowest of
+// a newest-first page, the highest of a range page. A filtered page with no
+// match while more follows names the last block it read instead.
+func (s *Schema) buildBlockConnectionResponse(blocks []*model.Block, nodes []interface{}, filter BlockFilter, blockRange BlockRange, pagination PaginationParams, latestHeight uint64, newestFirst bool) map[string]interface{} {
+	hasNextPage := blockRange.StartBlock > 0
+	edge := blockRange.StartBlock
+	if !newestFirst {
+		// Blocks not indexed yet are not another page.
+		hasNextPage = blockRange.EndBlock < min(filter.NumberTo, latestHeight)
+		edge = blockRange.EndBlock
 	}
 
 	var startCursor, endCursor interface{}
-	if len(blocks) > 0 {
-		startCursor = fmt.Sprintf("%d", blocks[0].Number)
-		endCursor = fmt.Sprintf("%d", blocks[len(blocks)-1].Number)
+	switch {
+	case len(blocks) > 0:
+		first, last := blocks[0].Number, blocks[len(blocks)-1].Number
+		if newestFirst {
+			first, last = last, first
+		}
+		startCursor = fmt.Sprintf("%d", first)
+		endCursor = fmt.Sprintf("%d", last)
+	case hasNextPage:
+		endCursor = fmt.Sprintf("%d", edge)
 	}
 
 	return buildConnectionResponse(ConnectionResponse{
 		Nodes:           nodes,
-		TotalCount:      totalCount,
 		HasNextPage:     hasNextPage,
-		HasPreviousPage: hasPreviousPage,
+		HasPreviousPage: pagination.After != "" || pagination.Offset > 0,
 		StartCursor:     startCursor,
 		EndCursor:       endCursor,
 	})
@@ -338,6 +365,14 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 	ctx := extractContext(p.Context)
 	pagination := parsePaginationParams(p, 0)
 	filter := parseTransactionFilter(p)
+	var cursorHash common.Hash
+	if pagination.After != "" {
+		var err error
+		if cursorHash, err = parseTxCursor(pagination.After); err != nil {
+			return nil, err
+		}
+		pagination.Offset = 0 // a cursor replaces the offset, as in port.Page
+	}
 
 	// Get latest height
 	latestHeight, err := s.storage.GetLatestHeight(ctx)
@@ -348,16 +383,26 @@ func (s *Schema) resolveTransactions(p graphql.ResolveParams) (interface{}, erro
 		return nil, fmt.Errorf("failed to get latest height: %w", s.resolveFailure("failed to get latest height", err))
 	}
 
+	var after *txCursor
+	if pagination.After != "" {
+		if after, err = s.txCursorAt(ctx, cursorHash, filter, latestHeight); err != nil {
+			return nil, err
+		}
+	}
+
 	// Without a block range, read only as many recent blocks as the page
 	// needs instead of loading the whole chain.
 	if filter.BlockNumberFrom == 0 && filter.BlockNumberTo == 0 {
-		return s.recentTransactions(ctx, filter, pagination, latestHeight)
+		return s.recentTransactions(ctx, filter, pagination, after, latestHeight)
 	}
 
 	// Set default and validate block range
 	blockFrom, blockTo, cut := s.normalizeBlockRange(filter.BlockNumberFrom, filter.BlockNumberTo, latestHeight, true)
 	if blockFrom > blockTo {
 		return nil, refuseArgument("filter.blockNumberFrom", "invalid block range: blockNumberFrom (%d) > blockNumberTo (%d)", blockFrom, blockTo)
+	}
+	if after != nil {
+		return s.rangeTransactionsAfter(ctx, filter, pagination, after, blockFrom, blockTo, cut)
 	}
 
 	// Read the blocks a chunk at a time and keep only the matches, so a long
@@ -491,7 +536,7 @@ func (s *Schema) buildTxConnectionResponse(txs []map[string]interface{}, totalCo
 		Nodes:           toInterfaceSlice(txs),
 		TotalCount:      totalCount,
 		HasNextPage:     end < totalFiltered,
-		HasPreviousPage: pagination.Offset > 0,
+		HasPreviousPage: pagination.After != "" || pagination.Offset > 0,
 		StartCursor:     startCursor,
 		EndCursor:       endCursor,
 	})

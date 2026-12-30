@@ -14,9 +14,9 @@ import (
 	"github.com/0xmhha/indexer-go/pkg/core/port"
 )
 
-// errInvalidLogCursor answers a pagination.after that does not name a log of
-// the list asked for.
-var errInvalidLogCursor = errors.New("invalid pagination cursor")
+// errInvalidListCursor answers a pagination.after that does not name an item
+// of the list asked for.
+var errInvalidListCursor = errors.New("invalid pagination cursor")
 
 // logCursor is the log a logs cursor names, "transactionHash:logIndex": the
 // last log of a page. The list continues after it in chain order. The cursor
@@ -30,15 +30,15 @@ type logCursor struct {
 func parseLogCursor(after string) (*logCursor, error) {
 	hash, index, ok := strings.Cut(after, ":")
 	if !ok {
-		return nil, errInvalidLogCursor
+		return nil, errInvalidListCursor
 	}
 	tx, err := hexutil.Decode(hash)
 	if err != nil || len(tx) != common.HashLength {
-		return nil, errInvalidLogCursor
+		return nil, errInvalidListCursor
 	}
 	n, err := strconv.ParseUint(index, 10, 32)
 	if err != nil {
-		return nil, errInvalidLogCursor
+		return nil, errInvalidListCursor
 	}
 	return &logCursor{tx: common.BytesToHash(tx), index: uint(n)}, nil
 }
@@ -48,7 +48,7 @@ func parseLogCursor(after string) (*logCursor, error) {
 func (s *Schema) cursorBlock(ctx context.Context, c *logCursor) (uint64, error) {
 	_, location, err := s.storage.GetTransaction(ctx, c.tx)
 	if errors.Is(err, port.ErrNotFound) {
-		return 0, errInvalidLogCursor
+		return 0, errInvalidListCursor
 	}
 	if err != nil {
 		return 0, fmt.Errorf("failed to get the cursor's transaction: %w", s.resolveFailure("failed to get the cursor's transaction", err))
@@ -65,7 +65,7 @@ func (c *logCursor) rest(logs []map[string]interface{}) ([]map[string]interface{
 			return logs[i+1:], nil
 		}
 	}
-	return nil, errInvalidLogCursor
+	return nil, errInvalidListCursor
 }
 
 // restOfModels is rest for logs not converted yet.
@@ -75,5 +75,5 @@ func (c *logCursor) restOfModels(logs []*model.Log) ([]*model.Log, error) {
 			return logs[i+1:], nil
 		}
 	}
-	return nil, errInvalidLogCursor
+	return nil, errInvalidListCursor
 }

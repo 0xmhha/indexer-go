@@ -41,10 +41,11 @@ const maxListMultiplier = 1000
 // and pages up to offset 1,000 add at most 20.
 const offsetRowsPerCost = 50
 
-// cursorLists are the list fields that continue from pagination.after and
-// then ignore the offset. Every other
-// list is charged for its offset even when a cursor is given, which also
-// holds for a chain extension's list, as this package does not name those.
+// cursorLists are the list fields that are not charged for their offset when
+// a cursor is given: they continue from pagination.after and ignore the
+// offset. Every other list is charged for its offset even then, which also
+// holds for a chain extension's list, as this package does not name those,
+// and for transactions, which ignores the offset but is not in this map.
 // TestPaginatedFieldsAreClassified holds the core schema to this.
 var cursorLists = map[string]bool{
 	// core schema

@@ -13,6 +13,8 @@
 모든 체인의 GraphQL:
 
 - `logs`: `pagination.after`를 주면 그 cursor 다음 로그부터 답한다. 전에는 무시하고 첫 페이지를 답했다. 이때 `offset`은 쓰지 않는다. 블록 범위나 필터를 바꾸면서 앞의 cursor를 함께 보내면, cursor의 로그가 새 목록에 없을 때 `invalid pagination cursor`로 거절한다. [API 안내](API.md)
+- `blocks`, `transactions`: `pagination.after`를 주면 그 cursor 뒤부터 답한다. 전에는 무시하고 첫 페이지를 답했다. 이때 `offset`은 쓰지 않고, 형식이 다르거나 목록에 없는 cursor는 `invalid pagination cursor`로 거절한다. [API 안내](API.md)
+- `blocks`의 `pageInfo`: 번호 범위를 주지 않은 목록은 `endCursor`가 페이지의 가장 낮은 번호, `startCursor`가 가장 높은 번호다. 전에는 반대였다. 번호 범위가 최신 높이를 넘는 목록은 색인한 블록이 뒤에 없으면 `hasNextPage`가 거짓이다. 전에는 참이었다. 필터에 맞는 블록이 없는데 `hasNextPage`가 참인 페이지는 `null`이던 `endCursor`에 마지막으로 읽은 번호를 준다.
 - `rpcProxyMetrics`: 항상 0이던 요청 수와 `activeWorkers`가 proxy가 노드에 보낸 요청을 센다. 이 값으로 만든 경보는 기준을 다시 정한다. `queueDepth`는 항상 0이다.
 - `installedModules`: `account`와 `moduleType`을 함께 주면 둘 다 맞는 모듈만 답한다. 전에는 `moduleType`을 무시했다. 아는 값이 아닌 `moduleType`은 빈 목록을 답한다. 한 페이지가 `limit`보다 적거나 비어도 `hasNextPage`가 참일 수 있으므로 `endCursor`로 이어 읽는다.
 

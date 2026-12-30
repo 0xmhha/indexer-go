@@ -32,7 +32,7 @@ func TestParseLogCursor(t *testing.T) {
 		if c.ok {
 			assert.NoError(t, err, c.name)
 		} else {
-			assert.ErrorIs(t, err, errInvalidLogCursor, c.name)
+			assert.ErrorIs(t, err, errInvalidListCursor, c.name)
 		}
 	}
 }
@@ -45,7 +45,7 @@ func TestLogCursorNamesItsTransaction(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, logs[2:], rest)
 	_, err = (&logCursor{tx: common.Hash{4}}).restOfModels(logs)
-	assert.ErrorIs(t, err, errInvalidLogCursor)
+	assert.ErrorIs(t, err, errInvalidListCursor)
 }
 
 type cursorStore struct {
@@ -65,9 +65,9 @@ func TestLogCursorStoreFailure(t *testing.T) {
 		_, got := s.cursorBlock(context.Background(), &logCursor{})
 		return got
 	}
-	assert.ErrorIs(t, block(port.ErrNotFound), errInvalidLogCursor)
+	assert.ErrorIs(t, block(port.ErrNotFound), errInvalidListCursor)
 	failure := errors.New("disk")
 	got := block(failure)
 	assert.ErrorIs(t, got, failure)
-	assert.NotErrorIs(t, got, errInvalidLogCursor)
+	assert.NotErrorIs(t, got, errInvalidListCursor)
 }
