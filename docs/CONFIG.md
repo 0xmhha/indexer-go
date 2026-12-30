@@ -61,6 +61,25 @@ blob 거래의 영수증에 blob gas price가 없으면(era1 archive처럼 conse
 
 [빠른 시작](QUICKSTART.md), [기능 상태 규약](EXTENDING.md#6-결정성-규약), [남은 운영 결정](analysis/open-items.md)을 함께 확인한다.
 
+## RPC 블록 검증
+
+RPC로 읽은 블록은 거래와 영수증을 헤더와 비교한 뒤에 저장한다. 설정 항목은 없다. 규칙과 끄는 방법은 [체인 확장 안내](CHAIN_CUSTOMIZATION.md#3-디코딩과-검증-계약)에 있다.
+
+- **불일치:** 블록을 저장하지 않고 같은 높이를 다시 읽는다. 오류 로그에 높이, 어긋난 항목, 계산값과 헤더값이 남는다. 노드가 올바르게 답하면 재시작 없이 이어 간다.
+- **모르는 거래 유형:** `stablenet`과 `arc`는 블록을 거부한다. 새 유형을 더하는 hard fork라면 인덱서를 올려야 이어 간다. `evm`은 블록을 받고 두 루트를 건너뛴다. 유형마다 source에서 한 번 경고한다.
+- **위치 값:** 영수증과 로그의 위치가 블록과 다르면 블록의 값을 저장한다. 필드마다 프로세스에서 한 번 경고한다. 경고와 메트릭에 체인 이름이 없으므로, 여러 체인을 색인하면 어느 노드의 값이 달랐는지 구분하지 못한다.
+- **removed 로그:** 블록을 저장하지 않고 다시 읽는다.
+- **gap recovery:** 같은 높이가 계속 실패하면 프로세스가 끝난다.
+
+| 메트릭 | 라벨 | 세는 것 |
+| --- | --- | --- |
+| `indexer_block_commitment_mismatches_total` | `commitment` | 불일치로 거부한 읽기. 시도마다 1 |
+| `indexer_block_commitment_unsupported_tx_types_total` | `tx_type` | 모르는 유형으로 거부한 읽기. 시도마다 1 |
+| `indexer_block_commitment_unverified_total` | `commitment` | 루트를 비교하지 않고 받은 블록 |
+| `indexer_block_position_values_replaced_total` | `field` | 위치 값을 바꿔 받은 블록. 블록과 필드마다 1이고 다시 읽으면 다시 센다 |
+
+`field`는 `receipt_block_number`, `receipt_transaction_index`, `log_block_number`, `log_block_hash`, `log_transaction_hash`, `log_transaction_index`, `log_index`다. 거부한 블록은 이 메트릭에 세지 않는다.
+
 ## Head 관측과 health 조회
 
 live 처리 루프와 head 알림은 매번 새 RPC 조회를 시작한다. background progress와 syncing 중 블록별 metric 판정은 체인별 최근 1초 이내의 성공 관측 및 진행 중인 조회를 공유한다. background timer는 관측 만료 시각에 맞춰 갱신하므로 처리 실패·긴 batch 대기 중에도 progress를 갱신한다. raw node head와 finalized target은 별도로 관리하며 confirmations target을 raw head로 사용하지 않는다.

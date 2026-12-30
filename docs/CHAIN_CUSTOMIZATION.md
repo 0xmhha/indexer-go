@@ -57,6 +57,27 @@ func (*Profile) Detect(info chains.NodeInfo) bool {
 
 `BinaryProfile`은 선택 사항이다. 이를 구현한 profile만 era1 입력을 받는다. 고유 거래의 JSON decoder를 더했다면 binary decoder도 같은 규칙으로 구현하거나 해당 binary 입력을 명시적으로 거부한다. archive receipt는 실행 gasUsed·거래 위치·effective gas price 등을 복원해야 하며, JSON 경로와 같은 입력에서 대조한다. 현 EVM binary 구현은 blob gas price를 복원하지 않으므로 nil을 정확한 0으로 해석하지 않는다.
 
+### RPC 블록을 헤더와 비교하는 규칙
+
+RPC 소스는 블록을 저장하기 전에 거래와 영수증에서 `tx_root`, `gas_used`, `bloom`, `receipt_root`를 다시 계산해 헤더와 비교한다. 하나라도 다르면 `chains.ErrCommitmentMismatch`로 읽기가 실패하고 같은 높이를 다시 읽는다. 거래가 없는 블록도 비교한다. era1, IPC 피드, declared 모드는 이 경로를 지나지 않는다. `rpc.record_dir`의 기록을 재생하는 경로는 지난다.
+
+profile의 decoder가 지켜야 하는 조건이다.
+
+- `WithTxDecoder`의 decoder는 `Transaction.Raw`에 정식 인코딩을 넣는다. `Raw`가 빈 거래는 모르는 유형으로 본다.
+- `WithReceiptDecoder`의 decoder는 `Type`, `Status`, `CumulativeGasUsed`, `Bloom`과 로그의 `Address`, `Topics`, `Data`를 채운다. `TxHash`와 `BlockHash`는 블록과 같아야 한다. `Type`이 없거나 0인 영수증은 거래의 타입을 받는다.
+- 돌려준 영수증과 로그는 호출자의 것이다. 호출자가 값을 직접 쓰므로 호출끼리 공유하거나 profile이 보관하지 않는다. 항목이 nil이면 읽기를 거부한다.
+
+모르는 거래 유형의 처리는 profile이 유형을 모두 아는지에 따라 다르다.
+
+- `WithUnknownTxTypesRefused()`를 준 profile(`stablenet`, `arc`)은 그 블록을 `chains.ErrUnsupportedTxType`으로 거부한다.
+- 그 밖의 profile은 그 블록의 `tx_root`와 `receipt_root`만 건너뛴다. `gas_used`와 `bloom`은 비교하고, 영수증마다 로그로 계산한 bloom도 비교한다. 로그의 data, 개수, 순서와 거래 목록은 확인되지 않는다.
+
+검증을 통과한 블록에서는 헤더가 보장하지 않는 위치 값도 블록에서 가져온다. 영수증의 `blockNumber`, `transactionIndex`와 로그의 `blockNumber`, `blockHash`, `transactionHash`, `transactionIndex`, `logIndex`다. `logIndex`는 블록 안의 누적 순번이다. 두 루트를 건너뛴 블록도 같다. `gasUsed`와 `contractAddress`는 노드의 값 그대로다. 로그의 `transactionHash`가 아예 없으면 기본 decoder가 먼저 거부한다.
+
+`removed: true`인 로그는 그 블록이 canonical이 아니라는 뜻이다. 모든 profile에서 `source.ErrInconsistentReceipts`로 거부하고 다시 읽는다. declared 모드는 위치 값을 노드의 답대로 두지만 이 거부는 같다.
+
+**끄는 방법.** 루트나 bloom, 가스를 다르게 계산하거나 로그 번호를 다르게 매기는 체인은 `evm.WithCommitmentCheck(false)`를 준다. `chains.Profile`을 직접 구현하면 `chains.CommitmentProfile`에서 `false`를 돌려준다. 그러면 비교, 모르는 유형의 거부, 위치 값의 대체가 모두 없다. 시작할 때 경고를 남긴다. 설정 항목은 없다. `WithHeaderHashCheck(false)`는 이 비교를 끄지 않는다.
+
 비잔티움 이전 영수증(`status` 대신 32바이트 상태 루트)은 지원하지 않는다. 모델에 상태 루트 필드가 없어 틀린 `Status`로 저장할 수 없으므로, 그런 블록을 처음 읽는 높이에서 `chains.ErrPreByzantiumReceipt`로 인덱싱이 멈춘다. 건너뛰지 않고 그 아래 블록은 모두 저장된다. 영수증 상태를 쓰지 않는 읽기 경로(declared 모드의 era1 등)도 같은 높이에서 멈춘다.
 
 ## 4. Native 회계와 상태

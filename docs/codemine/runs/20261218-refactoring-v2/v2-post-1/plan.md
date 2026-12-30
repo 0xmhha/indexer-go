@@ -318,17 +318,27 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 
 ### 5.4 루트가 보장하지 않는 값
 
-다음은 합의 인코딩에 없거나 이번에 비교하지 않는다. 노드가 준 값을 그대로 저장한다.
+다음은 합의 인코딩에 없고 블록에서 정해지지도 않는다. 노드가 준 값을 그대로 저장한다.
 
 - 영수증의 `gasUsed`, `effectiveGasPrice`, `contractAddress`, `blobGasUsed`, `blobGasPrice`.
-- 영수증의 `blockNumber`, `transactionIndex`.
-- 로그의 `logIndex`, `transactionHash`, `blockNumber`, `transactionIndex`, `blockHash`, `removed`.
 - 블록의 `size`.
 
 영수증의 `transactionHash`와 `blockHash`도 루트에는 없다. 이 둘은 `checkReceipts`가 블록과 대조한다.
 출금 목록과 uncle 해시는 5.3에 있다.
 
-영수증과 로그의 위치 값은 T3b에서 검증한 블록의 값으로 바꾼다.
+영수증과 로그의 위치 값은 합의 인코딩에 없지만 블록에서 정해진다. 2026-12-30에 다음과 같이 정했다(T3b).
+
+- 검증하는 profile은 일곱 값을 노드의 답과 상관없이 검증한 블록에서 가져온다. 영수증의 `blockNumber`, `transactionIndex`와 로그의 `blockNumber`, `blockHash`, `transactionHash`, `transactionIndex`, `logIndex`(블록 안의 누적 순번)다.
+- 검증에 성공한 뒤에 바꾼다. 두 루트를 건너뛴 블록도 같다. era1, node feed, execution 모드는 이미 같은 번호를 쓴다.
+- 다른 값이 있었으면 `indexer_block_position_values_replaced_total{field}`를 블록과 필드마다 한 번 늘리고, 필드마다 프로세스에서 한 번 경고한다. 거부한 블록은 세지 않고 기록하지 않는다.
+- `removed: true`인 로그는 모든 profile에서 `ErrInconsistentReceipts`로 거부하고 다시 읽는다. 검증을 꺼도 같다. 빠진 값이 아니라 블록이 canonical이 아니라는 뜻이기 때문이다. custom 디코더의 nil 영수증과 nil 로그도 거부한다.
+- 영수증의 `transactionHash`, `blockHash`가 틀리면 전처럼 거부한다.
+- 검증을 끈 profile은 노드의 위치 값을 유지한다. 새 설정은 없다.
+- `gasUsed`와 `contractAddress`는 체인마다 규칙이 달라 별도 작업이다.
+- 값을 영수증에 직접 쓰므로 디코더는 호출자 것인 영수증과 로그를 돌려준다. `Profile.DecodeReceipts`와 `evm.WithReceiptDecoder`의 doc comment에 적었다.
+- declared 모드는 노드의 번호를 유지하고 검증하지 않는다. `removed: true`는 거부한다.
+
+로그의 `transactionHash`가 아예 없으면 go-ethereum의 영수증 디코딩이 전처럼 먼저 거부한다. 빠진 값을 채우지 않는다.
 `gasUsed`와 `contractAddress`는 검증한 값에서 다시 계산할 수 있다. 별도 작업으로 한다(7절의 3번).
 
 ## 6. 비용과 저장된 블록
@@ -351,7 +361,7 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 
 ## 7. 열린 질문
 
-1번부터 4번은 2026-12-29에 정했다. 5번은 T3b를 시작하기 전에 정한다.
+1번부터 4번은 2026-12-29에, 5번은 2026-12-30에 정했다.
 
 | 번호 | 질문 | 결정 |
 | --- | --- | --- |
@@ -359,7 +369,7 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 | 2 | `stablenet`, `arc`는 모르는 유형의 블록을 거부할 것인가 | 거부한다(3.4) |
 | 3 | 5.4의 파생 필드도 비교할 것인가 | 별도 작업으로 한다. `logIndex`, `transactionHash`, `gasUsed`를 먼저 본다 |
 | 4 | 출금 루트, declared 모드의 헤더 bloom 포함 검사, era1 루트 검증 | 별도 작업으로 한다 |
-| 5 | 로그 번호가 블록 안의 누적 순번이 아닌 체인에서 `logIndex`를 어떻게 할 것인가 | 열려 있다(T3b) |
+| 5 | 로그 번호가 블록 안의 누적 순번이 아닌 체인에서 `logIndex`를 어떻게 할 것인가 | 검증하는 profile은 순번을 쓴다. 다른 번호를 쓰는 체인은 검증을 끈다(5.4) |
 
 ## 8. 작업
 
@@ -375,12 +385,7 @@ HTTP 200에 담긴 틀린 내용은 성공으로 본다(`:193`). 그래서 재�
 | T5 | 벤치마크 | `pkg/source/rpc/commitment_bench_test.go` | 결과를 `validation.md`에 적는다 |
 | T6 | 문서 | `docs/CHAIN_CUSTOMIZATION.md` 3절, `docs/CONFIG.md`, `docs/UPGRADE.md`(외부 profile의 기본 비교와 끄는 방법 포함), `docs/analysis/refactoring-v2-design.md` 5.8, `docs/analysis/refactoring-v2-verification.md` SEC-08, `CLAUDE.md`, `checklist.md` | `python3 -B scripts/check_docs.py` 통과 |
 
-T3b는 아직 구현하지 않았다. 영수증의 `blockNumber`, `blockHash`, `transactionHash`, `transactionIndex`와
-로그의 같은 네 값, `logIndex`, `removed`를 노드의 답 대신 검증한 블록에서 가져온다.
-`logIndex`는 블록 안의 누적 순번, `removed`는 `false`다.
-
-열린 질문: 로그 번호를 블록 안의 누적 순번으로 매기지 않는 체인이 있으면, 순번으로 바꾼 값은 그 체인의 노드와 다르다.
-저장소에는 그런 체인의 증거가 없다. 실제 노드로도 확인하지 않았다(7절의 5번).
+T3b의 결정은 5.4에 있다. 구현은 `pkg/source/rpc/positions.go`이고, `removed`와 nil 항목의 거부는 `checkReceipts`에 있다.
 
 `T6`의 `docs/UPGRADE.md`에는 다음을 적는다.
 외부 profile도 기본으로 비교한다. `WithHeaderHashCheck(false)`로 헤더 해시 검사를 끈 profile도 같다.

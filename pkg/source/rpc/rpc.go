@@ -251,9 +251,10 @@ func (s *Source) BlockWithReceipts(ctx context.Context, n uint64) (*model.Block,
 }
 
 // Receipts fetches the receipts of b and checks that they belong to it: one
-// receipt per transaction, in order, with matching hashes. It also compares b
-// and the receipts with b's header values (chains.VerifyCommitments) unless
-// the profile turns that off.
+// receipt per transaction, in order, with matching hashes and no removed log.
+// It also compares b and the receipts with b's header values
+// (chains.VerifyCommitments) and takes the positions of receipts and logs from
+// b, unless the profile turns that off.
 func (s *Source) Receipts(ctx context.Context, b *model.Block) ([]*model.Receipt, error) {
 	if len(b.Transactions) == 0 {
 		return nil, s.verifyCommitments(b, nil)
@@ -274,7 +275,9 @@ func (s *Source) decodeReceipts(b *model.Block, raw json.RawMessage) ([]*model.R
 	return s.check(b, rs)
 }
 
-// check requires rs to be the receipts of b and both to match b's header.
+// check requires rs to be the receipts of b and both to match b's header,
+// then gives the receipts and logs their places in b, unless the profile turns
+// the comparison off.
 func (s *Source) check(b *model.Block, rs []*model.Receipt) ([]*model.Receipt, error) {
 	rs, err := checkReceipts(b, rs)
 	if err != nil {
@@ -283,6 +286,9 @@ func (s *Source) check(b *model.Block, rs []*model.Receipt) ([]*model.Receipt, e
 	fillReceiptTypes(b, rs)
 	if err := s.verifyCommitments(b, rs); err != nil {
 		return nil, err
+	}
+	if s.verify {
+		s.takePositions(b, rs)
 	}
 	return rs, nil
 }
@@ -320,14 +326,26 @@ func (s *Source) verifyCommitments(b *model.Block, rs []*model.Receipt) error {
 }
 
 // checkReceipts requires one receipt per transaction of b, in order, with
-// matching transaction and block hashes.
+// matching transaction and block hashes, and no missing or removed log. A
+// removed log says that b is not canonical: the height is read again.
 func checkReceipts(b *model.Block, rs []*model.Receipt) ([]*model.Receipt, error) {
 	if len(rs) != len(b.Transactions) {
 		return nil, fmt.Errorf("%w: block %d has %d transactions, %d receipts", ErrInconsistentReceipts, b.Number, len(b.Transactions), len(rs))
 	}
 	for i, r := range rs {
+		if r == nil {
+			return nil, fmt.Errorf("%w: block %d receipt %d is missing", ErrInconsistentReceipts, b.Number, i)
+		}
 		if r.TxHash != b.Transactions[i].Hash || r.BlockHash != b.Hash {
 			return nil, fmt.Errorf("%w: block %d receipt %d is for tx %s in block %s", ErrInconsistentReceipts, b.Number, i, r.TxHash.Hex(), r.BlockHash.Hex())
+		}
+		for j, l := range r.Logs {
+			if l == nil {
+				return nil, fmt.Errorf("%w: block %d receipt %d: log %d is missing", ErrInconsistentReceipts, b.Number, i, j)
+			}
+			if l.Removed {
+				return nil, fmt.Errorf("%w: block %d receipt %d: log %d is marked removed", ErrInconsistentReceipts, b.Number, i, j)
+			}
 		}
 	}
 	return rs, nil
