@@ -57,6 +57,9 @@ type TableSchema struct {
 	Indexes []Index
 }
 
+// TablePrefix begins the name of every declared table's database table.
+const TablePrefix = tablePrefix
+
 const (
 	tablePrefix = "declared_"
 	// undoSuffix ends the name of the index undo_by_height_track creates.

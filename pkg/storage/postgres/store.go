@@ -54,6 +54,15 @@ type Options struct {
 	WritablePrefixes []string
 	// Catalog names what QueryRows may read; nil is query.CoreCatalog.
 	Catalog *query.Catalog
+	// Extensions are the migrations of tables their callers own
+	// (extensions.go), applied after the core ones.
+	Extensions []Extension
+	// OwnedPrefixes name the namespaces that belong to the caller. A
+	// recorded one that Extensions does not hold is dormant: left alone.
+	OwnedPrefixes []string
+	// Logger takes the store's warnings, those of Open included; nil
+	// drops them until SetLogger.
+	Logger *zap.Logger
 }
 
 // Store implements the storage ports on PostgreSQL. It is the facade over
@@ -95,6 +104,10 @@ type Pool4Coordinator struct {
 	// their orphaned blocks; 0 keeps all (SetOrphanRetention).
 	orphanRetention atomic.Uint64
 
+	// extensions and owned are Options.Extensions and OwnedPrefixes.
+	extensions []Extension
+	owned      []string
+
 	logger *zap.Logger
 
 	// genesis answers for accounts without a recorded balance
@@ -120,7 +133,9 @@ var (
 // migrates nor reads the database, so tests can attach a store to a pool
 // they configured themselves.
 func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
-	c := &Pool4Coordinator{pool: markedPool{pool}, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop()}
+	c := &Pool4Coordinator{pool: markedPool{pool}, schema: schema, readOnly: opts.ReadOnly, writable: opts.WritablePrefixes, logger: zap.NewNop(),
+		extensions: opts.Extensions, owned: opts.OwnedPrefixes}
+	c.SetLogger(opts.Logger)
 	tokens := &TokenRepo{Pool4Coordinator: c}
 	blocks := &BlockRepo{Pool4Coordinator: c}
 	receipts := &TxReceiptLogRepo{Pool4Coordinator: c, blocks: blocks}
@@ -150,8 +165,12 @@ func newStore(pool *pgxpool.Pool, schema string, opts Options) *Store {
 }
 
 // Open connects to the database, creates the schema when missing, and
-// brings it to the current version unless the store is read-only.
+// brings it and its extensions to the current version unless the store is
+// read-only.
 func Open(ctx context.Context, opts Options) (*Store, error) {
+	if err := checkExtensionOptions(opts); err != nil {
+		return nil, err
+	}
 	cfg, schema, err := poolConfig(opts)
 	if err != nil {
 		return nil, err
@@ -187,18 +206,15 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 		return nil, fmt.Errorf("postgres: connect: %w", err)
 	}
 	s := newStore(pool, schema, opts)
+	core := s.Migrate
 	if opts.ReadOnly {
-		if err := s.checkVersion(ctx); err != nil {
-			pool.Close()
-			return nil, err
-		}
-		if err := s.loadExecutionMode(ctx); err != nil {
-			pool.Close()
-			return nil, err
-		}
-		return s, nil
+		core = s.checkVersion
 	}
-	if err := s.Migrate(ctx); err != nil {
+	if err := core(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	if err := s.migrateExtensions(ctx); err != nil {
 		pool.Close()
 		return nil, err
 	}

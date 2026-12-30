@@ -63,7 +63,7 @@ func TestExecutionIngressOwnerRefusesConfigRemovalBeforeRPCAndAPI(t *testing.T) 
 	cfg.Database.Postgres.Schema = testSchema(t.TempDir())
 	cfg.API.Enabled = false
 	t.Cleanup(func() { dropTestSchemas(cfg.Database.Postgres.DSN, cfg.Database.Postgres.Schema) })
-	s, err := openPostgres(t.Context(), &cfg.Database)
+	s, err := openPostgres(t.Context(), &cfg.Database, zap.NewNop())
 	require.NoError(t, err)
 	h := &types.Header{Number: big.NewInt(0), Root: types.EmptyRootHash, Difficulty: big.NewInt(1)}
 	header, err := rlp.EncodeToBytes(h)

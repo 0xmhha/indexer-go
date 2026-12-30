@@ -103,7 +103,7 @@ func dropTestSchemas(dsn, schema string) {
 // normalizeVolatile does for Pebble: undo, orphans and reorganizations, and
 // the outbox depend on how blocks were processed, not only on the chain.
 var pgDumpSkipped = map[string]bool{
-	"schema_migrations": true, "undo_log": true, "undo_blocks": true, "undo_by_height": true,
+	"schema_migrations": true, "schema_extension_migrations": true, "undo_log": true, "undo_blocks": true, "undo_by_height": true,
 	"reorgs": true, "orphaned_blocks": true, "orphaned_transactions": true,
 	"outbox": true, "outbox_sequence": true, "outbox_cursors": true,
 }

@@ -922,6 +922,48 @@ DELETE FROM schema_migrations WHERE version = 26;
 COMMIT;
 ```
 
+### 확장 migration 원장 (migration 27)
+
+코어 릴리스와 따로 모양이 바뀌는 표는 소유자가 자기 migration으로 만든다. 적용한 기록은 `schema_extension_migrations`에 네임스페이스와 번호마다 남는다. 지금은 이 원장에 등록하는 기능이 없어 표가 비어 있다.
+
+- 코어 migration 다음에 네임스페이스, 번호 순서로 적용한다. 하나가 트랜잭션 하나다.
+- 기록한 migration의 이름이나 문장이 빌드의 것과 다르면 시작을 거절한다. 원장의 번호가 빌드보다 많아도 거절한다.
+- `declared_`로 시작하는 네임스페이스는 엔진의 것이다. 설정에서 빠지면 표를 그대로 두고 경고를 한 번 남긴다. 그 밖의 모르는 네임스페이스가 있으면 색인 프로세스는 시작하지 않고, `node.role: api` 프로세스는 경고만 한다.
+- 확장 표의 행은 체인 데이터다. `--reindex`와 `--clear-data`가 지운다. 표와 원장은 남는다.
+
+#### 확장 하나를 지우기
+
+이 DB를 쓰는 프로세스를 모두 멈추고 실행한다. `<namespace>`는 지울 네임스페이스다. `<tables>`는 그 네임스페이스의 표 이름을 쉼표로 이은 것이고, `<table list>`는 같은 이름을 `'a', 'b'`처럼 문자열로 쓴 것이다. 표의 행은 함께 지워진다. 설정에 그 확장이 남아 있으면 다음 시작에 표가 다시 만들어진다.
+
+<!-- extension-down -->
+```sql
+-- 먼저: SET search_path TO <schema>;
+BEGIN;
+DROP TABLE <tables>;
+DELETE FROM undo_by_height WHERE tbl IN (<table list>);
+DELETE FROM undo_log WHERE tbl IN (<table list>);
+DELETE FROM schema_extension_migrations WHERE namespace = '<namespace>';
+COMMIT;
+```
+
+#### migration 26으로 되돌리기
+
+확장을 모두 지운 뒤에 실행한다. 남은 기록이 있으면 SQL이 멈춘다. 그때는 `ROLLBACK;`을 실행한다.
+
+<!-- extension-ledger-down -->
+```sql
+-- 먼저: SET search_path TO <schema>;
+BEGIN;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM schema_extension_migrations) THEN
+        RAISE EXCEPTION 'remove every extension first';
+    END IF;
+END $$;
+DROP TABLE schema_extension_migrations;
+DELETE FROM schema_migrations WHERE version = 27;
+COMMIT;
+```
+
 ## Environment Variables
 
 Docker/Kubernetes 배포 시 환경변수를 사용할 수 있습니다:

@@ -141,7 +141,7 @@ func (s *ExecutionRepo) BootstrapExecution(ctx context.Context, r io.Reader, m f
 	return out, err
 }
 func emptyExecutionBootstrap(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relkind IN ('r','p') AND c.relname NOT IN ('schema_migrations','undo_by_height') ORDER BY c.relname`)
+	rows, err := tx.Query(ctx, `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relkind IN ('r','p') AND c.relname NOT IN ('schema_migrations','schema_extension_migrations','undo_by_height') ORDER BY c.relname`)
 	if err != nil {
 		return err
 	}

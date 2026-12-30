@@ -11,6 +11,7 @@ import (
 
 	"github.com/0xmhha/indexer-go/internal/config"
 	"github.com/0xmhha/indexer-go/internal/opsguard"
+	"github.com/0xmhha/indexer-go/pkg/declared"
 	"github.com/0xmhha/indexer-go/pkg/storage"
 	"github.com/0xmhha/indexer-go/pkg/storage/postgres"
 )
@@ -28,22 +29,30 @@ var (
 // usesPostgres reports whether db selects the PostgreSQL store.
 func usesPostgres(db *config.DatabaseConfig) bool { return db.Driver == config.DriverPostgres }
 
+// postgresOptions are the options every opening of an indexed database
+// shares. The declared_ namespaces belong to the engine: a database may hold
+// tables of declarations this configuration no longer has.
+func postgresOptions(db *config.DatabaseConfig, logger *zap.Logger) postgres.Options {
+	return postgres.Options{
+		DSN:           db.Postgres.DSN,
+		Schema:        db.Postgres.Schema,
+		MaxConns:      db.Postgres.MaxConns,
+		OwnedPrefixes: []string{declared.TablePrefix},
+		Logger:        logger,
+	}
+}
+
 // openStore opens the store db selects: for indexing, or read-only for an
 // API process (node.role api, PostgreSQL only), which still writes the
 // key-value prefixes in writable (its notification settings).
 func openStore(ctx context.Context, db *config.DatabaseConfig, readOnly bool, writable []string, logger *zap.Logger) (storage.Storage, error) {
 	if usesPostgres(db) {
-		s, err := postgres.Open(ctx, postgres.Options{
-			DSN:              db.Postgres.DSN,
-			Schema:           db.Postgres.Schema,
-			MaxConns:         db.Postgres.MaxConns,
-			ReadOnly:         readOnly,
-			WritablePrefixes: writable,
-		})
+		opts := postgresOptions(db, logger)
+		opts.ReadOnly, opts.WritablePrefixes = readOnly, writable
+		s, err := postgres.Open(ctx, opts)
 		if err != nil {
 			return nil, err
 		}
-		s.SetLogger(logger)
 		return s, nil
 	}
 	if readOnly {
@@ -62,12 +71,8 @@ func openStore(ctx context.Context, db *config.DatabaseConfig, readOnly bool, wr
 	return s, nil
 }
 
-func openPostgres(ctx context.Context, db *config.DatabaseConfig) (*postgres.Store, error) {
-	return postgres.Open(ctx, postgres.Options{
-		DSN:      db.Postgres.DSN,
-		Schema:   db.Postgres.Schema,
-		MaxConns: db.Postgres.MaxConns,
-	})
+func openPostgres(ctx context.Context, db *config.DatabaseConfig, logger *zap.Logger) (*postgres.Store, error) {
+	return postgres.Open(ctx, postgresOptions(db, logger))
 }
 
 // postgresPoolSize is the most connections the pool of db opens: max_conns,
@@ -198,7 +203,7 @@ func reindexDatabases(cfg *config.Config, log *zap.Logger) error {
 // the user data too.
 func clearPostgres(db *config.DatabaseConfig, all bool, log *zap.Logger) error {
 	ctx := context.Background()
-	s, err := openPostgres(ctx, db)
+	s, err := openPostgres(ctx, db, log)
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
 	}

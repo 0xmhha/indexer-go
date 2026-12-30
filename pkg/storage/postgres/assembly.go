@@ -45,8 +45,9 @@ var preservedTables = map[string]bool{
 }
 
 // schemaTables describe the schema, not data: they are never cleared (the
-// schema version, and the tables undone by height, migration 0012).
-var schemaTables = map[string]bool{"schema_migrations": true, "undo_by_height": true}
+// schema version, the ledger of extension migrations, and the tables undone
+// by height, migration 0012).
+var schemaTables = map[string]bool{"schema_migrations": true, "schema_extension_migrations": true, "undo_by_height": true}
 
 // ClearChainData deletes the indexed chain data for a reindex: every table
 // except preservedTables, and the kv rows under kvPrefixes (the chain data

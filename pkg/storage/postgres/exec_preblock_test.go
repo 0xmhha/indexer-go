@@ -60,8 +60,12 @@ func TestExecutionPreBlockMigrationPreservesExistingPartitions(t *testing.T) {
 // This is test-only reconstruction, not a supported production downgrade.
 func restoreExecutionV16(t *testing.T, s *Store) {
 	t.Helper()
-	// The filter columns are removed by their documented down SQL.
-	_, err := schemaConn(t, s.schema).Exec(t.Context(), filterDownSQL(t))
+	// The extension ledger and the filter columns are removed by their
+	// documented down SQL, newest first.
+	conn := schemaConn(t, s.schema)
+	_, err := conn.Exec(t.Context(), documentedSQL(t, ledgerDownMarker))
+	require.NoError(t, err)
+	_, err = conn.Exec(t.Context(), documentedSQL(t, filterDownMarker))
 	require.NoError(t, err)
 	_, err = s.pool.Exec(t.Context(), `ALTER TABLE exec_control DROP COLUMN consensus_policy_digest,DROP COLUMN ingress_policy_digest; DROP TABLE exec_raw_deletions,exec_ingress_payloads,exec_source_owner,exec_reorg_checks,exec_consensus,exec_call_orphan_frames,exec_call_orphan_blocks,exec_state_proofs,exec_blob_entries,exec_blob_blocks,exec_call_frames,exec_call_blocks; ALTER TABLE exec_publications DROP COLUMN call_traces,DROP COLUMN blob_sidecars,DROP COLUMN state_proofs`)
 	require.NoError(t, err)

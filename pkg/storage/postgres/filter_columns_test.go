@@ -6,7 +6,6 @@ import (
 	"errors"
 	"math"
 	"math/big"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -27,20 +26,6 @@ const filterSchemaVersion = 26
 // filterDownMarker precedes the documented down SQL, so the tests run the
 // text an operator is given.
 const filterDownMarker = "<!-- filter-columns-down -->"
-
-// filterDownSQL returns the down SQL of the PostgreSQL documentation.
-func filterDownSQL(t testing.TB) string {
-	t.Helper()
-	doc, err := os.ReadFile("../../../docs/CONFIG.md")
-	require.NoError(t, err)
-	_, rest, ok := strings.Cut(string(doc), filterDownMarker)
-	require.True(t, ok, "docs/CONFIG.md has no %s", filterDownMarker)
-	_, rest, ok = strings.Cut(rest, "```sql\n")
-	require.True(t, ok)
-	sql, _, ok := strings.Cut(rest, "```")
-	require.True(t, ok)
-	return sql
-}
 
 // schemaConn connects with search_path set to schema, as the operator does
 // to run the down SQL.
@@ -391,7 +376,10 @@ func TestFilterColumnsDownScript(t *testing.T) {
 		// The progress of the filling goes too, or an upgrade would skip rows.
 		_, err = conn.Exec(t.Context(), "INSERT INTO meta (name, value) VALUES ('filter_columns_filled', '\\x00')")
 		require.NoError(t, err)
-		_, err = conn.Exec(t.Context(), filterDownSQL(t))
+		// Later migrations are undone first.
+		_, err = conn.Exec(t.Context(), documentedSQL(t, ledgerDownMarker))
+		require.NoError(t, err)
+		_, err = conn.Exec(t.Context(), documentedSQL(t, filterDownMarker))
 		require.NoError(t, err)
 		require.Equal(t, before, describeSchema(t, conn, schema))
 	}

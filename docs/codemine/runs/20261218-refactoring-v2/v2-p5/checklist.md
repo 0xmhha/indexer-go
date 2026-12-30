@@ -106,8 +106,8 @@
 
 ## P5-10 PostgreSQL `declared_<name>`
 
-- [ ] 선행: 확장 원장(`schema_extension_migrations`)이 있다. 없으면 이 작업이 [3B 계획 7장](../v2-p3b/plan.md)의 표대로 만든다.
-- [ ] 원장: 체크섬이 다르면 거절, 모르는 네임스페이스는 쓰기만 거절, 중복 등록 거절, reindex와 부트스트랩이 원장을 데이터로 보지 않음, 되돌리는 SQL 테스트.
+- [x] 선행: 확장 원장(`schema_extension_migrations`)이 있다. 없으면 이 작업이 [3B 계획 7장](../v2-p3b/plan.md)의 표대로 만든다.
+- [x] 원장: 체크섬이 다르면 거절, 모르는 네임스페이스는 쓰기만 거절, 중복 등록 거절, reindex와 부트스트랩이 원장을 데이터로 보지 않음, 되돌리는 SQL 테스트.
 - [ ] RED: 범위 조회와 코어 테이블 JOIN이 불가능하다.
 - [ ] `port.DeclaredTableStore`(선택 포트)와 PostgreSQL 구현. 값은 모두 바인딩.
 - [ ] 테이블 생성 직후 `undo_by_height_track`을 호출한다.
