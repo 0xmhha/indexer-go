@@ -66,7 +66,6 @@ var envVars = []envVar{
 	{"INDEXER_API_PORT", "9090", "port"},
 	{"INDEXER_API_GRAPHQL", "true", "maybe"},
 	{"INDEXER_API_JSONRPC", "true", "maybe"},
-	{"INDEXER_API_WEBSOCKET", "true", "maybe"},
 	{"INDEXER_API_WEBSOCKET_KEEPALIVE", "false", "maybe"},
 	{"INDEXER_API_REST", "false", "maybe"},
 	{"INDEXER_API_SUBSCRIPTION_ENGINE", "false", "maybe"},
@@ -221,7 +220,7 @@ func checkGolden(t *testing.T, name string, got []byte) {
 }
 
 // envReadAllowedFiles lists the files that may call os.Environ: it scans the
-// whole environment for the removed event bus variables (legacyEventBusEnv).
+// whole environment for the variables of removed settings (removedEnv).
 var envReadAllowedFiles = map[string]bool{"eventbus.go": true}
 
 // TestEnvVarTableMatchesSource keeps the table complete. It parses every
@@ -236,7 +235,7 @@ func TestEnvVarTableMatchesSource(t *testing.T) {
 	for _, v := range envVars {
 		inTable[v.Name] = true
 	}
-	require.Len(t, envVars, 80)
+	require.Len(t, envVars, 79)
 	read := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, name := range files {
@@ -330,7 +329,7 @@ func TestLoadFromEnvLegacyEventBus(t *testing.T) {
 	t.Setenv("INDEXER_EVENTBUS_KAFKA_BROKERS", "fake")
 	c := NewConfig()
 	require.NoError(t, c.LoadFromEnv())
-	require.Equal(t, []string{"INDEXER_EVENTBUS_KAFKA_BROKERS", "INDEXER_EVENTBUS_REDIS_ADDR"}, c.legacyEventBusEnv)
+	require.Equal(t, []string{"INDEXER_EVENTBUS_KAFKA_BROKERS", "INDEXER_EVENTBUS_REDIS_ADDR"}, c.removedEnv)
 	require.Equal(t, []string{
 		"INDEXER_EVENTBUS_REDIS_ADDR are ignored: the Redis and Kafka event buses were removed",
 		"INDEXER_EVENTBUS_KAFKA_BROKERS are ignored: the Redis and Kafka event buses were removed",

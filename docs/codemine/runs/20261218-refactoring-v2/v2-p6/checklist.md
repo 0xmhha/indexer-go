@@ -249,7 +249,7 @@
 - [x] 맵 상한: 키당 발급 수, 전체 크기, 만료 청소.
 - [x] `/v1/subscriptions/stream?ticket=`에서 티켓을 받는다. (`connection_init.payload`는 하지 않음. 알림 stream에는 `connection_init`이 없고, `/graphql/ws`는 key가 필요한 구독이 없어 티켓을 받지 않는다.)
 - [x] 이 경로의 `?api_key=`를 다음 릴리스에서는 키 라벨마다 한 번 경고하며 받는다(D29). 값은 로그에 쓰지 않는다.
-- [ ] (미룸, v0.4.0 다음 릴리스) 그다음 릴리스에서 이 경로에 한해 거절한다(D29).
+- [x] 그다음 릴리스(v0.5.0)에서 이 경로에 한해 거절한다(D29). [진행](progress-announced-removals.md)
 - [x] 티켓이 로그에 남지 않는다.
 - [x] 프로세스 로컬임을 문서에 쓴다.
 - [x] 새 동시성 케이스(동시 사용 경쟁: 한 티켓을 동시에 두 번 쓰면 하나만 성공)만 CPU1/race/count200.
@@ -259,6 +259,7 @@
 - [x] 선행: 질문 8이 정해졌다(D29).
 - [x] `internal/api/websocket/`와 `/ws` 등록을 지운다.
 - [x] 설정 키 `api.enable_websocket`, `--websocket`, `INDEXER_API_WEBSOCKET` 처리: 한 릴리스 동안 받고 시작할 때 경고한다. 기본값은 `false`다. 이 키만 켠 설정은 `/graphql/ws`를 안내하며 거절한다. `Config.Validate`의 "하나는 켜져 있어야 한다" 검사를 고친다.
+- [x] v0.5.0에서 세 설정과 이 설정의 검사를 없앤다(D29). [진행](progress-announced-removals.md)
 - [x] `CLAUDE.md`, `docs`의 `/ws` 언급을 고친다.
 - [x] `goleak` 대상에서 해당 패키지가 빠진다.
 - [x] `/ws`가 없음을 확인하는 라우트 테스트를 더한다.

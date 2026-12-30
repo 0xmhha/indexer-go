@@ -36,8 +36,6 @@ INDEXER_API_GRAPHQL=maybe
   invalid INDEXER_API_GRAPHQL: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_API_JSONRPC=maybe
   invalid INDEXER_API_JSONRPC: strconv.ParseBool: parsing "maybe": invalid syntax
-INDEXER_API_WEBSOCKET=maybe
-  invalid INDEXER_API_WEBSOCKET: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_API_WEBSOCKET_KEEPALIVE=maybe
   invalid INDEXER_API_WEBSOCKET_KEEPALIVE: strconv.ParseBool: parsing "maybe": invalid syntax
 INDEXER_API_REST=maybe

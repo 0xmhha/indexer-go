@@ -62,7 +62,6 @@
     "Port": 9090,
     "EnableGraphQL": true,
     "EnableJSONRPC": true,
-    "EnableWebSocket": true,
     "EnableWebSocketKeepAlive": false,
     "EnableCORS": true,
     "AllowedOrigins": [

@@ -39,14 +39,20 @@ type EventBusConfig struct {
 // the removed Redis and Kafka event bus settings.
 var legacyEventBusEnvPrefixes = []string{"INDEXER_EVENTBUS_REDIS_", "INDEXER_EVENTBUS_KAFKA_"}
 
-// legacyEventBusEnv returns the names of the set variables that carry one of
-// legacyEventBusEnvPrefixes, sorted.
-func legacyEventBusEnv() []string {
+// webSocketHubEnv is the variable of the removed api.enable_websocket.
+const webSocketHubEnv = "INDEXER_API_WEBSOCKET"
+
+// removedEnv returns the names of the set variables that carry one of
+// legacyEventBusEnvPrefixes or are webSocketHubEnv, sorted.
+func removedEnv() []string {
 	var names []string
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
 		if value == "" {
 			continue
+		}
+		if name == webSocketHubEnv {
+			names = append(names, name)
 		}
 		for _, prefix := range legacyEventBusEnvPrefixes {
 			if strings.HasPrefix(name, prefix) {
@@ -61,7 +67,7 @@ func legacyEventBusEnv() []string {
 // legacyEnvNames returns the recorded legacy variable names with the prefix.
 func (c *Config) legacyEnvNames(prefix string) []string {
 	var out []string
-	for _, name := range c.legacyEventBusEnv {
+	for _, name := range c.removedEnv {
 		if strings.HasPrefix(name, prefix) {
 			out = append(out, name)
 		}

@@ -166,8 +166,6 @@ func API() *ConfigGroup {
 			Field: func(c *config.Config) any { return &c.API.EnableGraphQL }},
 		Flag{Name: "jsonrpc", Key: "api.enable_jsonrpc", Env: "INDEXER_API_JSONRPC", Usage: "Serve JSON-RPC",
 			Field: func(c *config.Config) any { return &c.API.EnableJSONRPC }},
-		Flag{Name: "websocket", Key: "api.enable_websocket", Env: "INDEXER_API_WEBSOCKET", Usage: "No effect: the /ws event hub was removed",
-			Field: func(c *config.Config) any { return &c.API.EnableWebSocket }},
 	)
 }
 

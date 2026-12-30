@@ -41,7 +41,6 @@ func TestNotificationExpressions(t *testing.T) {
 	cfg.API.Host = "127.0.0.1"
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
-	cfg.API.EnableWebSocket = false
 	cfg.API.Keys = map[string]string{"alice": key}
 	cfg.Notifications.Enabled = true
 	enableTestChainFeatures(cfg)
@@ -142,7 +141,6 @@ func TestNotificationExpressionDryRun(t *testing.T) {
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = true
-	cfg.API.EnableWebSocket = false
 	cfg.API.Keys = map[string]string{"alice": key}
 	cfg.Notifications.Enabled = true
 	enableTestChainFeatures(cfg)

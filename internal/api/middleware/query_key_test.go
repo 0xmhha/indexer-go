@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,27 +12,28 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 )
 
-// TestWarnQueryKeyOnceUnderConcurrency: concurrent requests of a label log
-// one warning.
-func TestWarnQueryKeyOnceUnderConcurrency(t *testing.T) {
-	core, logs := observer.New(zap.DebugLevel)
-	labels := []string{"ops", "web"}
-	served := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
-	handler := WarnQueryKey(func(*http.Request) bool { return true }, "/tickets", zap.New(core))(served)
+// TestRefuseQueryKey: a selected request naming the key in its query is
+// answered before the handler; the others are served.
+func TestRefuseQueryKey(t *testing.T) {
+	served := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	selected := func(r *http.Request) bool { return r.URL.Path == "/stream" }
+	handler := RefuseQueryKey(selected, "use a header")(served)
 
-	var wg sync.WaitGroup
-	for i := range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			req := httptest.NewRequest(http.MethodGet, "/stream?api_key=some-key", nil)
-			req = req.WithContext(WithAPIKeyLabel(req.Context(), labels[i%len(labels)]))
-			handler.ServeHTTP(httptest.NewRecorder(), req)
-		}()
+	for target, want := range map[string]int{
+		"/stream?api_key=some-key":  http.StatusUnauthorized,
+		"/stream?api_key":           http.StatusUnauthorized,
+		"/stream?x=1;api_key=a":     http.StatusUnauthorized,
+		"/stream?ticket=t":          http.StatusNoContent,
+		"/stream":                   http.StatusNoContent,
+		"/graphql?api_key=some-key": http.StatusNoContent,
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		assert.Equal(t, want, w.Code, target)
+		if want == http.StatusUnauthorized {
+			assert.JSONEq(t, `{"code":"UNAUTHENTICATED","error":"use a header"}`, w.Body.String(), target)
+		}
 	}
-	wg.Wait()
-
-	require.Equal(t, len(labels), logs.Len())
 }
 
 // TestRecoveryDoesNotLogTheQueryKey: the panic entry of a request names its

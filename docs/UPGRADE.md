@@ -46,6 +46,19 @@ StableNet:
 
 - `features.records`: 인자 두 개의 이름이 같은 이벤트를 쓰는 표가 있으면 시작하지 않는다. 전에는 받아들이고 두 값 가운데 하나만 저장했다. 이벤트 시그니처의 인자 이름을 서로 다르게 바꾸고 그 표를 `rebuild`에 적으면 처음부터 다시 채운다.
 
+### 없앤 것
+
+v0.4.0에서 예고한 두 가지를 없앴다. 올리기 전에 클라이언트와 설정을 고친다.
+
+| 대상 | v0.5.0의 동작 | 할 일 |
+| --- | --- | --- |
+| 알림 stream(`/v1/subscriptions/stream`, `/chains/{id}/v1/subscriptions/stream`)의 `?api_key=` | 값과 상관없이 `401`이다. 헤더의 key를 함께 보내도 같다. [API 안내](API.md#질의-인자의-key-api_key) | 브라우저는 [일회용 티켓](API.md#브라우저의-stream-연결), 그 밖의 클라이언트는 헤더를 쓴다. URL에 `api_key`를 남기지 않는다 |
+| 설정 파일의 `api.enable_websocket` | 값이 `false`여도 시작하지 않는다. 오류는 `line 12: api: unknown setting`처럼 줄 번호만 알린다 | 줄을 지운다 |
+| `--websocket` | `unknown flag: --websocket`으로 끝난다(exit 2) | 명령에서 지운다 |
+| `INDEXER_API_WEBSOCKET` | 값을 읽지 않는다. 값이 있으면 `Unsupported setting ignored` 경고가 남는다 | 환경에서 지운다. 이전 `docker-compose.yml`은 `false`를 넣으므로 새 파일로 바꾼다 |
+
+다른 경로의 `?api_key=`와 `api.enable_websocket_keepalive`는 그대로다.
+
 ### PostgreSQL schema 27
 
 - 색인 프로세스를 처음 시작하면 schema가 27이 된다. 빈 원장 표 `schema_extension_migrations` 하나를 만든다. 기존 표는 바꾸지 않는다.

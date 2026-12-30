@@ -273,13 +273,6 @@ func (c *Config) loadAPIEnv() error {
 		}
 		c.API.EnableJSONRPC = val
 	}
-	if enableWebSocket := os.Getenv("INDEXER_API_WEBSOCKET"); enableWebSocket != "" {
-		val, err := strconv.ParseBool(enableWebSocket)
-		if err != nil {
-			return fmt.Errorf("invalid INDEXER_API_WEBSOCKET: %w", err)
-		}
-		c.API.EnableWebSocket = val
-	}
 	if enableWebSocketKeepAlive := os.Getenv("INDEXER_API_WEBSOCKET_KEEPALIVE"); enableWebSocketKeepAlive != "" {
 		val, err := strconv.ParseBool(enableWebSocketKeepAlive)
 		if err != nil {
@@ -553,7 +546,7 @@ func (c *Config) loadEventBusEnv() error {
 		}
 		c.EventBus.HistorySize = val
 	}
-	c.legacyEventBusEnv = legacyEventBusEnv()
+	c.removedEnv = removedEnv()
 	return nil
 }
 

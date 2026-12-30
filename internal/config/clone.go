@@ -42,7 +42,7 @@ func (c *Config) Clone() *Config {
 	out.Operations.Capacity = clonePointer(c.Operations.Capacity)
 	out.Operations.Observation = clonePointer(c.Operations.Observation)
 	out.Features = cloneFeatures(c.Features)
-	out.legacyEventBusEnv = slices.Clone(c.legacyEventBusEnv)
+	out.removedEnv = slices.Clone(c.removedEnv)
 	return &out
 }
 

@@ -153,6 +153,7 @@ func TestUsageErrors(t *testing.T) {
 		{"positional before flags", []string{"start", "--rpc", "http://127.0.0.1:8545"}, []string{`unknown command "start" for "indexer"`, "takes flags, not arguments"}},
 		{"misspelled command", []string{"resum-check"}, []string{"Did you mean 'indexer resume-check'?"}},
 		{"misspelled flag", []string{"--rpcc", "http://127.0.0.1:8545"}, []string{"unknown flag: --rpcc", "Did you mean --rpc?"}},
+		{"removed hub flag", []string{"--websocket"}, []string{"unknown flag: --websocket"}},
 		{"single dash", []string{"-rpc", "http://127.0.0.1:8545"}, []string{"Long flags take two dashes: --rpc."}},
 		{"clear and reindex", []string{"--clear-data", "--reindex"}, []string{"give only one of them"}},
 		{"indexing flag on resume-check", []string{"resume-check", "--rpc", "x"}, []string{"unknown flag: --rpc", "Run 'indexer resume-check --help'"}},

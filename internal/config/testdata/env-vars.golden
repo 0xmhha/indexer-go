@@ -71,8 +71,6 @@ INDEXER_API_GRAPHQL=true
   .API.EnableGraphQL: false -> true
 INDEXER_API_JSONRPC=true
   .API.EnableJSONRPC: false -> true
-INDEXER_API_WEBSOCKET=true
-  .API.EnableWebSocket: false -> true
 INDEXER_API_WEBSOCKET_KEEPALIVE=false
   .API.EnableWebSocketKeepAlive: true -> false
 INDEXER_API_REST=false

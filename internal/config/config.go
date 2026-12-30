@@ -37,9 +37,9 @@ type Config struct {
 	// not listed keep the chain profile's default.
 	Features map[string]FeatureConfig `yaml:"features"`
 
-	// legacyEventBusEnv names the set environment variables of the removed
-	// Redis and Kafka event bus settings (names only, never values).
-	legacyEventBusEnv []string
+	// removedEnv names the set environment variables of removed settings
+	// (names only, never values).
+	removedEnv []string
 }
 
 // FeatureConfig configures one feature: enabled, and the feature's own

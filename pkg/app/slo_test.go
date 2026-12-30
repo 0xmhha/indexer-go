@@ -93,7 +93,6 @@ func runSLOLoad(t *testing.T, subscribers, slow, blocks, swaps int, interval tim
 	cfg.API.Port = freeAPIPort(t)
 	cfg.API.EnableGraphQL = true
 	cfg.API.EnableJSONRPC = false
-	cfg.API.EnableWebSocket = false
 	cfg.API.RateLimit.Enabled = false // every client comes from 127.0.0.1
 	cfg.EventBus.SubscriberBufferSize = queue
 	on := true

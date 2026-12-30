@@ -60,7 +60,6 @@
     "Port": 8080,
     "EnableGraphQL": false,
     "EnableJSONRPC": false,
-    "EnableWebSocket": false,
     "EnableWebSocketKeepAlive": true,
     "EnableCORS": false,
     "AllowedOrigins": [
@@ -273,7 +272,6 @@
     "Port": 8080,
     "EnableGraphQL": false,
     "EnableJSONRPC": false,
-    "EnableWebSocket": false,
     "EnableWebSocketKeepAlive": false,
     "EnableCORS": false,
     "AllowedOrigins": [

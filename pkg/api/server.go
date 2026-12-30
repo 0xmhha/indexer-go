@@ -304,7 +304,9 @@ func (s *Server) setupMiddleware() {
 
 	// A browser's WebSocket request presents a ticket instead of a key; it
 	// is redeemed before the API key middleware, on the stream paths only.
+	// Those paths take no key in the URL, which is refused first.
 	if s.tickets != nil {
+		s.router.Use(apimiddleware.RefuseQueryKey(s.isStreamPath, queryKeyRefusal))
 		s.router.Use(apimiddleware.TicketAuth(s.tickets, s.isStreamUpgrade))
 	}
 
@@ -329,13 +331,6 @@ func (s *Server) setupMiddleware() {
 		// notification API); the rest of the API stays open.
 		s.router.Use(apimiddleware.APIKeyIdentifyScoped(s.config.APIKeys, scopes, s.logger))
 		s.logger.Info("API keys configured for protected operations", zap.Int("configured_keys", len(s.config.APIKeys)))
-	}
-
-	// The stream paths still take a key in the query; the next release will
-	// not, so the label of such a key is told once. It runs after the API
-	// key middleware, which names the label.
-	if s.tickets != nil {
-		s.router.Use(apimiddleware.WarnQueryKey(s.isStreamUpgrade, TicketPath, s.logger))
 	}
 }
 
