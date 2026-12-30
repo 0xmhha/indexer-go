@@ -27,7 +27,10 @@ type Untrusted struct {
 }
 
 // NewUntrusted cleans s and cuts it at MaxTextBytes.
-func NewUntrusted(s string) Untrusted {
+func NewUntrusted(s string) Untrusted { return newUntrusted(s, MaxTextBytes) }
+
+// newUntrusted is NewUntrusted with a limit of at most MaxTextBytes.
+func newUntrusted(s string, limit int) Untrusted {
 	var b strings.Builder
 	invalid := false
 	for i := 0; i < len(s); {
@@ -45,7 +48,7 @@ func NewUntrusted(s string) Untrusted {
 				continue
 			}
 		}
-		if b.Len()+utf8.RuneLen(r) > MaxTextBytes {
+		if b.Len()+utf8.RuneLen(r) > limit {
 			return cut(b.String(), true)
 		}
 		b.WriteRune(r)

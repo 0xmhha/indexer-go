@@ -1,6 +1,7 @@
 // Package ai holds what an answer for an outside agent is built with: the form
-// free text from the chain takes, a byte budget for the answer, and a check
-// that no other string gets into an answer type.
+// free text from the chain takes, a byte budget for the answer, a check that no
+// other string gets into an answer type, and the Facade that builds the
+// answers from storage read ports.
 //
 // # Text from the chain
 //
@@ -52,6 +53,26 @@
 // whole items, the lowest priority first. The budget covers that list, not
 // what a transport writes around it.
 //
-// The package reads nothing: no node, no database, no chain profile
+// # Facade
+//
+// Facade answers two questions: a Dossier of an address or a transaction, and
+// the FundFlow around an account. It reads through the ports of pkg/core/port
+// that it is given, in the store's read snapshot when it has one, and states
+// the height it read at. What the store does not have is reported as not
+// available (SectionState), never as zero or as an empty list. It reads a
+// bounded number of records, so a number taken over part of a history names
+// that part (Window, SectionState, EdgeWindow).
+//
+// A store that is a port.RelationalReader (PostgreSQL) is asked through
+// pkg/query for the edges of a flow and the token list of a dossier: the
+// newest transfers, inside the block range. Another store is read through
+// ports that list some histories oldest first only, so a range does not reach
+// past what was read. The answers say which was done.
+//
+// A request reads for at most Options.Timeout and then fails with
+// ErrDeadline. Names and symbols in an answer are cut shorter than
+// MaxTextBytes.
+//
+// The package reaches no node, no storage implementation and no chain profile
 // (TestPackageReachesNoNodeStorageOrChain).
 package ai

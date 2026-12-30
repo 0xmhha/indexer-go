@@ -39,7 +39,7 @@ pkg/
     port/                       Storage ports: interfaces and their value types (imports no implementation)
     gethconv/                   go-ethereum type conversions
   storage/                      PebbleDB implementation of the ports; the Storage union is for assembly only
-  ai/                           Building blocks of agent answers: chain text only as Untrusted (cleaned, 1 KiB, wrapped as data; structure only, no prompt injection guarantee), Marshal drops whole items by priority within a byte budget, CheckAnswerType rejects other strings in answer types; links no node client, storage or x/<chain> (deps_test.go)
+  ai/                           Building blocks of agent answers: chain text only as Untrusted (cleaned, 1 KiB, wrapped as data; structure only, no prompt injection guarantee), Marshal drops whole items by priority within a byte budget, CheckAnswerType rejects other strings in answer types; links no node client, storage or x/<chain> (deps_test.go); `Facade` (`Dossier`, `FundFlow` depth <=3 and <=100 edges) reads bounded windows through the storage ports (on a `port.RelationalReader` the flow and the token list use `pkg/query`: newest first, inside the block range), asks no node and reports what the store lacks as not available; `AnomalyReader` and `AgentEnricher` have no implementation
   query/                        Structured list queries over a table catalog, compiled to SQL text and bound arguments (no driver, nothing executed; SEC-09 checks in sql_static_security_test.go)
 internal/                       Engine-only packages an extension module cannot import (the extension points above stay in pkg/)
   config/                       YAML/env/flag configuration
